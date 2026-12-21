@@ -189,7 +189,7 @@ Releases do not include a `.deb` either: injected by hand, the tweak alone misse
 | Bundle ID | `app.retrine.player` | Must match your signing App ID; extension IDs follow it. Type `com.spotify.client` to keep Spotify’s ID. |
 | macOS runner | `macos-latest` | Both `macos-latest` (Apple Silicon) and `macos-26-intel` (Intel) use Xcode 26.6. If queued for over 30 seconds, the build retries the same commit on the other runner; after five switches it waits on the last runner. |
 
-The downloaded file is validated first, so an HTML login page or a truncated download fails immediately.
+GitHub Actions queues macOS immediately and validates the download before installing build tools. It reuses the compiled Clover library when the source, toolchain and runner architecture match. A separate Linux job watches for runner delays.
 
 <details>
 <summary><b>Build on Mac or Linux (prebuilt kit)</b></summary>
@@ -223,7 +223,7 @@ On a Mac, `make release` keeps Spotify’s `com.spotify.client` unless you set `
 
 #### Assemble on Linux with a prebuilt kit
 
-On Linux, assemble without compiling by downloading `retrine-prebuilt-kit.tar.gz` and `retrine-prebuilt-kit.tar.gz.sha256` from a release into the same folder (your checked-out source must match that release tag). Requires `python3`, `unzip`, `ldid` (`bash scripts/install-ldid.sh <dir>`), and `cyan` (plus `lief` in cyan’s environment on arm64 Linux). GitHub Actions uses this same Linux assembly path first and falls back to compiling on macOS only when the kit does not match.
+On Linux, assemble without compiling by downloading `retrine-prebuilt-kit.tar.gz` and `retrine-prebuilt-kit.tar.gz.sha256` from a release into the same folder (your checked-out source must match that release tag). Requires `python3`, `unzip`, `ldid` (`bash scripts/install-ldid.sh <dir>`), and `cyan` (plus `lief` in cyan’s environment on arm64 Linux).
 
 ```sh
 python3 -B scripts/prebuilt_kit.py verify-extract retrine-prebuilt-kit.tar.gz --out kit --check-inputs

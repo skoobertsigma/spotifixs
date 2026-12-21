@@ -83,7 +83,9 @@ Sources/Shared/ShaderPort/Draft.m_CFLAGS := -I$(SG_CLOVER)/include
 spotifyglass.all.tweak.variables: sg-clover
 .PHONY: sg-clover
 sg-clover:
-	@bash $(SG_CLOVER)/build-ios.sh
+	@if [ "$$SG_CLOVER_PREBUILT" != 1 ] || [ ! -s "$(SG_CLOVER)/build/ios/libclover_wgsl.a" ]; then \
+		bash $(SG_CLOVER)/build-ios.sh; \
+	fi
 
 after-stage::
 	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"

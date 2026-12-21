@@ -189,7 +189,7 @@ Retrine은 버전마다 바뀌는 Spotify 내부 클래스를 후킹하므로, �
 | Bundle ID | `app.retrine.player` | 서명할 App ID와 같아야 하며, 앱 확장 ID도 이를 따라갑니다. Spotify ID를 유지하려면 `com.spotify.client`를 직접 입력합니다. |
 | macOS runner | `macos-latest` | `macos-latest`(Apple Silicon)와 `macos-26-intel`(Intel) 모두 Xcode 26.6을 사용합니다. 30초 안에 러너가 배정되지 않으면 같은 커밋으로 다른 러너에서 다시 시도하며, 최대 다섯 번 전환한 뒤 마지막 러너를 기다립니다. |
 
-내려받은 파일은 빌드 전에 검증하므로, HTML 로그인 페이지나 중간에 끊긴 파일이면 즉시 실패합니다.
+GitHub Actions는 바로 macOS 러너를 요청하고 빌드 도구를 설치하기 전에 내려받은 파일을 검증합니다. 소스와 툴체인, 러너 아키텍처가 같으면 컴파일된 Clover 라이브러리를 재사용합니다. 별도의 Linux 작업은 러너 배정 지연을 감시합니다.
 
 <details>
 <summary><b>Mac 및 Linux(사전 빌드 키트)에서 빌드</b></summary>
@@ -223,7 +223,7 @@ Mac에서 `make release`로 만든 IPA는 번들 ID를 따로 지정하지 않�
 
 #### Linux에서 사전 빌드 키트로 조립
 
-Linux에서는 컴파일 없이 릴리스에 첨부된 `retrine-prebuilt-kit.tar.gz`와 `retrine-prebuilt-kit.tar.gz.sha256`을 같은 폴더에 받아 조립할 수 있습니다(체크아웃한 소스가 해당 릴리스 태그와 일치해야 합니다). `python3`, `unzip`, `ldid`(`bash scripts/install-ldid.sh <폴더>`), `cyan`이 필요하며, arm64 Linux에서는 `cyan` 환경에 `lief`도 설치하세요. GitHub Actions 빌드도 같은 방식으로 Linux에서 먼저 조립하고, 키트가 맞지 않을 때만 macOS에서 컴파일합니다.
+Linux에서는 컴파일 없이 릴리스에 첨부된 `retrine-prebuilt-kit.tar.gz`와 `retrine-prebuilt-kit.tar.gz.sha256`을 같은 폴더에 받아 조립할 수 있습니다(체크아웃한 소스가 해당 릴리스 태그와 일치해야 합니다). `python3`, `unzip`, `ldid`(`bash scripts/install-ldid.sh <폴더>`), `cyan`이 필요하며, arm64 Linux에서는 `cyan` 환경에 `lief`도 설치하세요.
 
 ```sh
 python3 -B scripts/prebuilt_kit.py verify-extract retrine-prebuilt-kit.tar.gz --out kit --check-inputs

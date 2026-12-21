@@ -14,6 +14,58 @@ GITHUB = Path(__file__).resolve().parents[1] / ".github"
 WORKFLOWS = GITHUB / "workflows"
 
 
+class IPABuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = yaml.safe_load((WORKFLOWS / "build-ipa.yml").read_text(encoding="utf-8"))
+        cls.jobs = cls.workflow["jobs"]
+        cls.steps = cls.jobs["build"]["steps"]
+
+    def test_manual_build_queues_mac_and_watchdog_together(self):
+        self.assertEqual(set(self.workflow[True]), {"workflow_dispatch"})
+        self.assertEqual(set(self.jobs), {"build", "runner-watchdog"})
+        for job in self.jobs.values():
+            self.assertNotIn("needs", job)
+        self.assertIn("macos-latest", self.jobs["build"]["runs-on"])
+        self.assertIn("inputs.runner_hops < 5", self.jobs["runner-watchdog"]["if"])
+        self.assertEqual(sum("scripts/download-ipa.py" in s.get("run", "") for s in self.steps), 1)
+        validate = next(i for i, s in enumerate(self.steps) if s.get("id") == "spotify")
+        setup = next(i for i, s in enumerate(self.steps) if s.get("uses") == "./.github/actions/setup-theos")
+        self.assertLess(validate, setup)
+
+    def test_clover_reuse_requires_matching_sources_and_tools(self):
+        restore = next(s for s in self.steps if s.get("id") == "clover")
+        save = next(s for s in self.steps if s.get("uses", "").startswith("actions/cache/save@"))
+        self.assertNotIn("restore-keys", restore["with"])
+        for component in ("runner.arch", "steps.sdk.outputs.toolchain", "hashFiles('vendor/clover-wgsl/**')"):
+            self.assertIn(component, restore["with"]["key"])
+        self.assertEqual(restore["with"]["path"], "vendor/clover-wgsl/build/ios/libclover_wgsl.a")
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        self.assertIn("steps.clover.outputs.cache-primary-key", save["with"]["key"])
+        compile_step = next(s for s in self.steps if "vendor/clover-wgsl/build-ios.sh" in s.get("run", ""))
+        self.assertIn("steps.archive.outputs.ready != 'true'", compile_step["if"])
+        build = next(s for s in self.steps if s.get("name") == "Build IPA")
+        self.assertLess(self.steps.index(compile_step), self.steps.index(save))
+        self.assertLess(self.steps.index(save), self.steps.index(build))
+        self.assertEqual(build["env"]["SG_CLOVER_PREBUILT"], "1")
+
+    def test_missing_empty_or_invalid_archive_falls_back_to_build(self):
+        check = next(s for s in self.steps if s.get("id") == "archive")
+        self.assertIn("steps.clover.outputs.cache-hit == 'true'", check["if"])
+        for contents in (None, b"", b"broken", b"ok"):
+            with self.subTest(contents=contents), TemporaryDirectory() as tmp:
+                library = Path(tmp) / "vendor/clover-wgsl/build/ios/libclover_wgsl.a"
+                library.parent.mkdir(parents=True)
+                if contents is not None:
+                    library.write_bytes(contents)
+                script = 'xcrun() { [[ "$1 $2" == "ar -t" && "$(cat "$3")" == ok ]] && echo member.o; }\n'
+                subprocess.run(["bash", "-ec", script + check["run"]], cwd=tmp, check=True,
+                               capture_output=True, env=dict(os.environ, GITHUB_OUTPUT="output", RUNNER_TEMP="."))
+                output = Path(tmp) / "output"
+                self.assertEqual(output.read_text().strip() if output.exists() else "",
+                                 "ready=true" if contents == b"ok" else "")
+
+
 class WorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
