@@ -1,4 +1,5 @@
 #import "Shared/ShaderPort/SGPortHost.h"
+#import "Shared/ShaderPort/SGPortLyricMotion.h"
 #import "Shared/Player/PlayerState.h"
 #import "../now-playing/artwork.h"
 #import <QuartzCore/QuartzCore.h>

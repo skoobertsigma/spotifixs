@@ -1,5 +1,5 @@
 // Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
-#import "Shared/ShaderPort/SGPortLyricMotion.h"
+// Included inside @implementation. Import SGPortLyricMotion.h at file scope for Clang modules.
 
 static CGRect presentedLine(UIView *row, CALayer *scroll) {
     CALayer *layer = row.layer.presentationLayer ?: row.layer;
