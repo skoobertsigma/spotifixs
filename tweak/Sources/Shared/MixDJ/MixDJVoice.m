@@ -14,6 +14,8 @@
 #import "MixDJ.h"
 #import "MixDJClaude.h"
 #import "MixDJVoice.h"
+#import "EchoStage.h"
+#import "EchoStageVoice.h"
 #import "MixDJVibes.h"
 #import "MixDJEleven.h"
 #import "MixDJVoicePicker.h"
@@ -439,6 +441,7 @@ typedef NS_ENUM(NSInteger, SGMixDJSaid) { SGMixDJSaidMood, SGMixDJSaidPick, SGMi
 @interface SGMixDJSpeaker : NSObject <AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
 @property (nonatomic, strong) AVSpeechSynthesizer *synthesizer;
 @property (nonatomic, strong) AVAudioPlayer *player;
+@property (nonatomic, strong) SGEchoStageVoice *stageVoice;
 @property (nonatomic) BOOL clipOn;                               // a clip is playing, or about to (it starts late)
 @property (nonatomic) SGMixDJSaid playing;                       // what the clip playing is
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *clips;   // {data, what}, to play after it
@@ -455,6 +458,7 @@ typedef NS_ENUM(NSInteger, SGMixDJSaid) { SGMixDJSaidMood, SGMixDJSaidPick, SGMi
 @end
 
 static SGMixDJSpeaker *speaker(void);
+static void speakNormally(AVSpeechUtterance *utterance, SGMixDJSaid what);
 static NSString *withoutTags(NSString *text);
 
 NSNotificationName const SGMixDJSpeakingNotification = @"SGMixDJSpeakingNotification";
@@ -580,6 +584,36 @@ static NSTimeInterval landingFromNow(void) {
     while (self.clips.count) {
         NSDictionary *clip = self.clips.firstObject;
         [self.clips removeObjectAtIndex:0];
+        SGMixDJSaid kind = [clip[@"what"] integerValue];
+        AVSpeechUtterance *speech = clip[@"speech"];
+        if (SGEchoVoiceVenue() && ![clip[@"plain"] boolValue]) {
+            SGEchoStageVoice *stage = [SGEchoStageVoice new];
+            self.stageVoice = stage;
+            self.playing = kind;
+            self.clipOn = YES;
+            __weak typeof(self) weak = self;
+            [stage prepare:speech recording:clip[@"data"] ready:^NSTimeInterval {
+                NSTimeInterval wait = weak.ducked ? 0.05 : kDip;
+                duckDown();
+                weak.line = clip[@"text"];
+                sg_sentences++;
+                onAir();
+                return wait;
+            } done:^(BOOL played) {
+                typeof(self) current = weak;
+                if (!current) return;
+                current.clipOn = NO;
+                current.stageVoice = nil;
+                if (!played) {
+                    NSMutableDictionary *retry = [clip mutableCopy];
+                    retry[@"plain"] = @YES;
+                    [current.clips insertObject:retry atIndex:0];
+                }
+                [current playNext];
+            }];
+            return;
+        }
+        if (speech) { speakNormally(speech, kind); return; }
         NSError *error;
         AVAudioPlayer *player = [[AVAudioPlayer alloc] initWithData:clip[@"data"] error:&error];
         if (!player) {
@@ -677,6 +711,8 @@ static void stopSpeaking(void) {
     sg_cue++;
     sg_saidEarly = nil;
     [s.clips removeAllObjects];
+    [s.stageVoice stop];
+    s.stageVoice = nil;
     [s.player stop];
     s.player = nil;
     s.clipOn = NO;
@@ -693,6 +729,8 @@ static void stopPickTalk(void) {
     for (NSDictionary *clip in s.clips) if ([clip[@"what"] integerValue] != SGMixDJSaidPick) [kept addObject:clip];
     s.clips = kept;
     if (s.clipOn && s.playing == SGMixDJSaidPick) {
+        [s.stageVoice stop];
+        s.stageVoice = nil;
         [s.player stop];
         s.player = nil;
         s.clipOn = NO;
@@ -713,7 +751,11 @@ static const NSTimeInterval kAsideFinish = 1.2, kAsideFade = 0.3;
 static NSTimeInterval asideLeft(BOOL *clip) {
     SGMixDJSpeaker *s = speaker();
     if (clip) *clip = NO;
-    if (s.clipOn && s.player && s.playing == SGMixDJSaidAside) {
+    if (s.clipOn && (s.player || s.stageVoice) && s.playing == SGMixDJSaidAside) {
+        if (s.stageVoice) {
+            if (clip) *clip = YES;
+            return s.stageVoice.remaining;
+        }
         if (clip) *clip = YES;
         return MAX(0.01, s.player.duration - s.player.currentTime);
     }
@@ -733,6 +775,7 @@ static NSTimeInterval asideTail(void) {
 static NSTimeInterval busyFor(void) {
     SGMixDJSpeaker *s = speaker();
     NSTimeInterval left = asideTail();
+    if (s.stageVoice && s.playing != SGMixDJSaidAside) left += s.stageVoice.remaining;
     if (s.clipOn && s.player && s.playing != SGMixDJSaidAside) left += MAX(0, s.player.duration - s.player.currentTime);
     for (NSDictionary *clip in s.clips) if ([clip[@"what"] integerValue] != SGMixDJSaidAside) left += [clip[@"length"] doubleValue];
     if (s.synthesizer.isSpeaking && s.saying != SGMixDJSaidAside) left += MAX(0, s.speechEnds - CFAbsoluteTimeGetCurrent());
@@ -757,10 +800,14 @@ static NSTimeInterval dropAsides(BOOL *queues) {
         quiet = left;
         how = [NSString stringWithFormat:@"finishes its sentence (%.1f s)", left];
     } else if (left > 0 && clip) {
+        SGEchoStageVoice *stage = s.stageVoice;
+        [stage fade:kAsideFade];
         AVAudioPlayer *fading = s.player;
         [fading setVolume:0 fadeDuration:kAsideFade];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAsideFade * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (s.player != fading || !s.clipOn) return;
+            if (s.player != fading || s.stageVoice != stage || !s.clipOn) return;
+            [stage stop];
+            s.stageVoice = nil;
             [fading stop];
             s.player = nil;
             s.clipOn = NO;
@@ -794,7 +841,6 @@ static void sayOnPhone(NSString *text, NSDictionary *persona, SGMixDJSaid what) 
     NSString *said = speakable(withoutTags(text));
     if (!said.length) return;
     SGMixDJSpeaker *s = speaker();
-    s.saying = what;
     AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:said];
     AVSpeechSynthesisVoice *voice = voiceFor(persona);
     utterance.voice = voice;
@@ -807,6 +853,19 @@ static void sayOnPhone(NSString *text, NSDictionary *persona, SGMixDJSaid what) 
     }
     utterance.rate = AVSpeechUtteranceDefaultSpeechRate * pace;
     utterance.volume = 1;
+    if (s.stageVoice || SGEchoVoiceVenue()) {
+        [s.clips addObject:@{@"speech":utterance, @"what":@(what), @"text":said, @"length":@(said.length / 14.0 + .25)}];
+        [s playNext];
+        return;
+    }
+    speakNormally(utterance, what);
+}
+
+static void speakNormally(AVSpeechUtterance *utterance, SGMixDJSaid what) {
+    SGMixDJSpeaker *s = speaker();
+    s.saying = what;
+    NSString *said = utterance.speechString;
+    AVSpeechSynthesisVoice *voice = utterance.voice;
     // The first words wait for the music's dip; a sentence after another follows at once.
     utterance.preUtteranceDelay = s.ducked || s.synthesizer.isSpeaking ? 0.05 : kDip;
     utterance.postUtteranceDelay = 0.1;
@@ -826,6 +885,12 @@ static void sayOnPhone(NSString *text, NSDictionary *persona, SGMixDJSaid what) 
         if (number == s.utterances && !s.sounding) [s settled];
         onAir();
     });
+}
+
+void SGEchoStagePreview(void) {
+    if (!SGEchoVoiceVenue() || speaker().sounding || SGMixDJPickTalkWaiting() || SGSleepTimerIsFading()) return;
+    // Echo's existing iPhone voices read English. A preview never reaches a paid voice provider.
+    sayOnPhone(@"You're listening to Echo. I'm right here, and the next track is yours.", @{}, SGMixDJSaidAside);
 }
 
 // Spent ElevenLabs credits send the DJ to the iPhone's voice for a few hours, not silence.

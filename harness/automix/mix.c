@@ -20,6 +20,7 @@
 #include "Shared/AutoMix/SGAutoMixAnalysis.h"
 #include "Shared/AutoMix/SGAutoMixEngine.h"
 #include "Shared/AutoMix/SGAutoMixPlan.h"
+#include "Shared/AutoMix/SGEchoTransition.h"
 
 #define NO_MAIN
 #include "analyze.c"
@@ -224,6 +225,17 @@ static int onsetsAcross(const float *x, uint32_t n, double lo, double hi, double
 static double aBpm = 81.4, bBpm = 86.5;
 static SongMap aMap, bMap;
 
+// ECHO_MOVE 0 lets Echo choose, 1..4 force a gesture on eligible blends.
+static void submit(SGAutoMixPlan *plan) {
+    const char *move = getenv("ECHO_MOVE");
+    if (move) {
+        int selected = SGEchoChooseMove(plan, atoi(move), true);
+        plan->echoMove = selected == SGEchoClean ? 0 : selected;
+        printf("Echo move %d\n", plan->echoMove);
+    }
+    SGAutoMixEngineSubmitPlan(plan);
+}
+
 int main(int argc, char **argv) {
     const char *outPath = argc > 1 ? argv[1] : "mix.wav";
     bool synthetic = argc < 4;
@@ -397,7 +409,7 @@ int main(int argc, char **argv) {
                 double bZeroGuess = landing - seekPoint * kRate;
                 if (SGAutoMixPlanFromMaps(&in, ma, &aMap.map, aZeroGuess, exit, mb, &bMap.map, bZeroGuess, entry, &plan, &pinned)) {
                     SGAutoMixPlanStyle(&plan, volume, eq, effect);
-                    SGAutoMixEngineSubmitPlan(&plan);
+                    submit(&plan);
                     planned = true;
                     printf("plan from the maps at %.2f s of output (%.1f s of B read, %.1f s of A held): %s\n", written / kRate, read,
                            (boundary - old) / kRate, plan.how);
@@ -454,7 +466,7 @@ int main(int argc, char **argv) {
                 SGAutoMixPlanInput in = {(uint64_t)old + (uint64_t)(0.35 * kRate), aAnalyzed, aTo, (uint64_t)boundary, 0, kRate, transition, true};
                 SGAutoMixMakePlan(&in, &a, &b, &plan);
                 SGAutoMixPlanStyle(&plan, volume, eq, effect);
-                SGAutoMixEngineSubmitPlan(&plan);
+                submit(&plan);
                 planned = true;
                 printf("plan at %.2f s of output (B %.1f s ahead, A %.1f s held): A %.2f BPM (%.2f), B %.2f BPM (%.2f), %s\n",
                        written / kRate, ahead, aLeft, a.bpm, a.confidence, b.bpm, b.confidence, plan.how);

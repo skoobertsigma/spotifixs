@@ -79,6 +79,7 @@ typedef struct {
     // How it sounds (SGAutoMixVolume, SGAutoMixEQ, SGAutoMixEffect): set by SGAutoMixPlanStyle from the pair, 0 left to
     // the preset.
     uint8_t volume, eq, effect;
+    uint8_t echoMove;          // Final beat of an automatic Echo transition, zero for an ordinary mix.
     // Spotify's way (every plan but a cut): the preset (SGAutoMixPreset); whether the overlap's halves lie either side of
     // the cue (its middle on the cue, where the basses swap) rather than all of it before; whether it is Spotify's
     // fallback; and how long the basses take to change hands and the old song to go at the end, a sixteenth of the new

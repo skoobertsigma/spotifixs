@@ -61,6 +61,7 @@
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Headers/SPTPlayer.h"
 #import "MixDJ.h"
+#import "EchoStage.h"
 #import "MixDJPlaybackIdentity.h"
 #import "MixDJSettle.h"
 #import "MixDJSources.h"
@@ -3652,6 +3653,7 @@ void SGMixDJSetOn(BOOL on) {
     BOOL switchedOn = on && !sg_wasOn;
     sg_wasOn = on;
     SGSetEnabled(SGKeyMixDJ, on);
+    SGEchoStagePlayback(SGPlayerState());
     SGMixDJNote(on ? @"on" : @"off");
     sg_generation++;
     sg_pick = nil;
@@ -3795,6 +3797,7 @@ static void noteNextBefore(SPTPlayerState *state) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (state.isPaused) SGMixDJHush();
+    SGEchoStagePlayback(state);
     notePlaying(state);
     // Stop or restart the queue check on pause and resume.
     keepTimer();
@@ -3823,6 +3826,7 @@ static void noteNextBefore(SPTPlayerState *state) {
     static SGMixDJWatcher *watcher;
     dispatch_async(dispatch_get_main_queue(), ^{
         sg_wasOn = SGMixDJOn();
+        SGEchoStageStart();
         watcher = [SGMixDJWatcher new];
         SGAddPlayerStateObserver(watcher);
     });

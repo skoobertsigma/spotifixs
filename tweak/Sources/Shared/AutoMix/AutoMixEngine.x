@@ -42,6 +42,7 @@
 #import "SGAutoMixEngine.h"
 #import "SGAutoMixPairs.h"
 #import "SGAutoMixPlan.h"
+#import "Shared/MixDJ/EchoStage.h"
 #import "SGAutoMixStructure.h"
 
 // While gathering the engine pulls 1.33x. Spotify keeps only so much decoded ahead: pulled 2x it ran dry and stalled to
@@ -94,6 +95,7 @@ static CFAbsoluteTime sg_previewAsked;
 static BOOL sg_previewLanded;
 // The listener's pair for the transition under way (SGAutoMixPairs.h), read at the boundary.
 static SGAutoMixPair sg_pair;
+static BOOL sg_preserveTransition;
 // When the planned mix plays, for the Live Activity: 0 while none is planned.
 static CFAbsoluteTime sg_mixStart, sg_mixEnd;
 // The planned mix's two songs where their cues meet, for the DJ (SGAutoMixPlannedBlend): the old song's second (-1 when
@@ -341,11 +343,13 @@ static BOOL mapFor(id track, double duration, SGAutoMixSongMap *map) {
 }
 
 // The listener's own transition from `from` into `to` (SGAutoMixPairs.h): AutoMix's own throughout when none is set.
-static SGAutoMixPair yourPair(id from, id to) {
+static SGAutoMixPair yourPair(id from, id to, BOOL *configured) {
+    if (configured) *configured = NO;
     SGAutoMixPair pair = SGAutoMixPairAutomatic();
     if (isSong(from) && isSong(to)) {
-        SGAutoMixPairFor(SGAutoMixTrackID(SGURIString(((SPTPlayerTrack *)from).URI)),
-                         SGAutoMixTrackID(SGURIString(((SPTPlayerTrack *)to).URI)), &pair);
+        BOOL found = SGAutoMixPairFor(SGAutoMixTrackID(SGURIString(((SPTPlayerTrack *)from).URI)),
+                                      SGAutoMixTrackID(SGURIString(((SPTPlayerTrack *)to).URI)), &pair);
+        if (configured) *configured = found;
     }
     return pair;
 }
@@ -369,6 +373,8 @@ static NSString *styleText(SGAutoMixPair pair) {
 // The listener's sound on a plan about to go to the engine, and AutoMix's own where it is left to it (an eased cut).
 static void style(SGAutoMixPlan *plan) {
     SGAutoMixPlanStyle(plan, sg_pair.volume, sg_pair.eq, sg_pair.effect);
+    // A draft, manual cue or saved sound always wins over an Echo flourish.
+    plan->echoMove = sg_preserveTransition ? 0 : SGEchoStageMove(plan);
 }
 
 // The sound for the log: the preset (Spotify's, or its fallback), the pair's, and what AutoMix chose on this plan.
@@ -429,7 +435,7 @@ static double songEnd(SPTPlayerState *state, double *exit) {
     if (!mapFor(state.track, state.duration, &a)) return state.duration;
     double at = SGAutoMixExitTime(&a, kOutro);
     id next = nextSong(state);
-    SGAutoMixPair pair = yourPair(state.track, next);
+    SGAutoMixPair pair = yourPair(state.track, next, NULL);
     double yours = pair.exit;
     if (yours > 0 && yours < state.duration - kOutro - 2) {
         at = yours;
@@ -1179,7 +1185,8 @@ static void networkChanged(void) {
             sg_boundaryAt = CFAbsoluteTimeGetCurrent();
             sg_oldTrack = sg_last.track;
             sg_freshTrack = state.track;
-            sg_pair = yourPair(sg_oldTrack, sg_freshTrack);
+            sg_pair = yourPair(sg_oldTrack, sg_freshTrack, &sg_preserveTransition);
+            sg_preserveTransition |= sg_preview;
             sg_preview = NO;
             // Gentle: the new song is not seeked into (the seek is a fetch Spotify may not have ready); the plan comes
             // from the sound.
@@ -1410,7 +1417,7 @@ NSString *SGAutoMixPlayTransition(void) {
     // the listener's or the map's as before.
     double exit, end = songEnd(state, &exit);
     if (exit <= 0) {
-        exit = yourPair(state.track, state.future.firstObject).exit;
+        exit = yourPair(state.track, state.future.firstObject, NULL).exit;
         if (!(exit > 0) || exit >= state.duration - kOutro - 2) exit = SGAutoMixExitTime(&a, kOutro);
         end = exit + MAX(kOutro, 4 * 60 / a.tempo) + 1;
     }

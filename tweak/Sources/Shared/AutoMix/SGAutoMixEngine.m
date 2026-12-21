@@ -25,6 +25,9 @@ static double ticksPerSecond(void) { return 44100; }
 #endif
 #include "Shared/Player/SGTimePitch.h"
 #include "SGAutoMixEngine.h"
+#include "SGEchoTransition.h"
+
+static SGEchoDeck sg_echoDeck;
 
 enum {
     kChannels = 2,
@@ -548,6 +551,7 @@ static void startMix(void) {
     memset(R.aStages, 0, sizeof R.aStages);
     memset(R.bStages, 0, sizeof R.bStages);
     startEffect(p);
+    SGEchoDeckStart(&sg_echoDeck, p);
     R.busGain = 1;
     R.release = 1 - exp(-1 / (0.15 * R.rate));
     R.mode = kMix;
@@ -935,6 +939,10 @@ static UInt32 renderMix(AudioBufferList *data, UInt32 at, UInt32 count, SGAutoMi
                 R.handed += n;
                 if (R.handed >= kHandover) R.bUnit = NULL;
             }
+        }
+        if (sg_echoDeck.move != SGEchoClean) {
+            for (UInt32 i = 0; i < n; i++)
+                SGEchoDeckFrame(&sg_echoDeck, R.done + i, &R.a[0][i], &R.a[1][i]);
         }
         // The filters every 64 frames, at the middle of each; the gains at the step's start and end, and slid between them
         // frame by frame (set once a step, a fade went by in 256 frame stairs).

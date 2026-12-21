@@ -158,6 +158,8 @@ typedef void (*SGPlayerOutputProcessor)(AudioUnitRenderActionFlags *flags, UInt3
 typedef BOOL (*SGPlayerOutputEffects)(float *left, float *right, UInt32 frames, double sampleRate);
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects effects, SGPlayerOutputProcessor reader);
 void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects);
+// Independent stereo scene after optional audio effects, before the output limiter and gain.
+void SGPlayerSetSceneEffects(SGPlayerOutputEffects scene);
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader);
 // Control side only. Gain/limiter settings for music outputs, independent of
 // shared-effect admission. Sleep-timer gain remains independent of this switch.

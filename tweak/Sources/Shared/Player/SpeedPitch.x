@@ -325,16 +325,23 @@ void SGPlayerEndProcessing(void) {
     SGRenderGateLeave(&sg_processing);
 }
 
-void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects) {
+// Share the existing render admission and scratch lanes. Neither control can
+// accidentally switch off the other when the user changes audio settings.
+static _Atomic(SGPlayerOutputEffects) sg_sceneEffects;
+
+static void setEffectsSlot(_Atomic(SGPlayerOutputEffects) *slot, SGPlayerOutputEffects callback) {
     os_unfair_lock_lock(&sg_outputProcLock);
-    if (effects) {
-        atomic_store_explicit(&sg_outputEffects, effects, memory_order_release);
-        setWorkBit(kWorkEffects, YES);
-    } else {
-        setWorkBit(kWorkEffects, NO);
-        atomic_store_explicit(&sg_outputEffects, NULL, memory_order_release);
-    }
+    atomic_store_explicit(slot, callback, memory_order_release);
+    setWorkBit(kWorkEffects, atomic_load(&sg_outputEffects) != NULL || atomic_load(&sg_sceneEffects) != NULL);
     os_unfair_lock_unlock(&sg_outputProcLock);
+}
+
+void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects) {
+    setEffectsSlot(&sg_outputEffects, effects);
+}
+
+void SGPlayerSetSceneEffects(SGPlayerOutputEffects scene) {
+    setEffectsSlot(&sg_sceneEffects, scene);
 }
 
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader) {

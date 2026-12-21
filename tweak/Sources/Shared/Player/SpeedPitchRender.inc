@@ -231,7 +231,7 @@ static void scaleSample(void *data, UInt32 at, UInt32 bytes, BOOL isFloat, float
 // Envelopes are per-output. Only admitted effects use the shared scratch lanes;
 // their float headroom survives mandatory control and is quantized at the end.
 static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data,
-                               BOOL musicBuffer, SGPlayerOutputEffects effects) {
+                               BOOL musicBuffer, SGPlayerOutputEffects effects, SGPlayerOutputEffects scene) {
     uint64_t genBefore = atomic_load_explicit(&sg_controlGen, memory_order_acquire);
     Format *hardware = &output->hardware;
     UInt32 bytes = atomic_load_explicit(&hardware->bytes, memory_order_relaxed);
@@ -303,7 +303,8 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
     output->balanceRight = rightTo;
     BOOL neutral = from == 1 && settings.gain == 1 && settings.threshold == INFINITY
         && output->outputEnvelope.limiter == 1 && sleepFrom == 1 && sleepTo == 1 && !balancing;
-    if (!neutral || effects) {
+    if (channels != 2) scene = NULL;
+    if (!neutral || effects || scene) {
         UInt32 fraction = (formatFlags & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
         BOOL silent = (*flags & kAudioUnitRenderAction_OutputIsSilence) != 0;
         BOOL loud = !silent;
@@ -312,7 +313,7 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
             BOOL direct = split && isFloat && bytes == 4 && channels >= 2;
             float *left = NULL, *right = NULL;
             BOOL processed = NO;
-            if (effects) {
+            if (effects || scene) {
                 // Only an admitted callback uses the shared scratch lanes. The
                 // in-place pitch stage has finished with them before this stage.
                 left = direct ? (float *)data->mBuffers[0].mData + done : sg_scratch[0];
@@ -323,7 +324,8 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
                     right[j] = channels < 2 ? left[j] : silent ? 0
                         : SGPCMReadSample(data->mBuffers[split ? 1 : 0].mData, split ? done + j : at + 1, bytes, isFloat, fraction);
                 }
-                processed = effects(left, right, count, rate);
+                if (effects) processed = effects(left, right, count, rate);
+                if (scene && !silent) processed |= scene(left, right, count, rate);
             }
             if (neutral && (!processed || (direct && !silent))) {
                 done += count;
@@ -368,7 +370,7 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
         float liveBalance = atomic_load_explicit(&sg_balanceTarget, memory_order_relaxed);
         balanceMatchesLive = isnan(liveBalance) ? bypassBalance : (!bypassBalance && liveBalance == balance);
     }
-    BOOL settledNow = complete && !effects && balanceMatchesLive
+    BOOL settledNow = complete && !effects && !scene && balanceMatchesLive
         && output->outputEnvelope.gain == 1 && output->outputEnvelope.limiter == 1
         && settings.gain == 1 && settings.threshold == INFINITY
         && output->sleepGain == 1 && target == 1
@@ -427,8 +429,10 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
     }
     SGPlayerOutputEffects effects = (admitted && (work & kWorkEffects))
         ? atomic_load_explicit(&sg_outputEffects, memory_order_acquire) : NULL;
-    if (!controlSettled || effects || output->settledMusic != musicBuffer)
-        applyOutputControl(output, flags, frames, data, musicBuffer, effects);
+    SGPlayerOutputEffects scene = (admitted && (work & kWorkEffects))
+        ? atomic_load_explicit(&sg_sceneEffects, memory_order_acquire) : NULL;
+    if (!controlSettled || effects || scene || output->settledMusic != musicBuffer)
+        applyOutputControl(output, flags, frames, data, musicBuffer, effects, scene);
     work = atomic_load_explicit(&sg_workMask, memory_order_acquire);
     BOOL muted = (work & kWorkHoldMute) && atomic_load_explicit(&sg_holdMuted, memory_order_acquire);
     if (work & kWorkDJMute) {

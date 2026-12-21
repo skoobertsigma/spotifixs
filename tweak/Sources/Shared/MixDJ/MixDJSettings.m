@@ -7,6 +7,7 @@
 #import "Settings/SGPlaybackHeader.h"
 #import "Settings/SGPageStyle.h"
 #import "MixDJ.h"
+#import "EchoStage.h"
 #import "MixDJVoice.h"
 #import "MixDJEleven.h"
 #import "MixDJBadge.h"
@@ -293,7 +294,7 @@ UIViewController *SGMixDJSettingsPage(void) {
                          @"goes to ElevenLabs and uses your voice credits.";
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"menu.dj", @"DJ") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, chat, suggestions, review, vibe, learned, bans, onPlayer, sayWhy], how),
-        SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[talk, voice, eleven, credits, dailyLimit, saved], talkNote),
+        SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[SGEchoStageRow(), talk, voice, eleven, credits, dailyLimit, saved], talkNote),
         SGNotedSection(SGL(@"settings.mixdj.brain", @"Brain"), @[brain, key, model, transitions, replan], brainFooter),
         SGNotedSection(nil, @[log], nil),
     ] footer:nil];
