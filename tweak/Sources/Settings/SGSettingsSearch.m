@@ -54,7 +54,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     NSString *_shownQuery;              // the query the table was last scrolled to the top for
     NSArray<SGSettingsHit *> *_hits;
     NSArray<SGSettingsHit *> *_recents;   // the recent places the rows read so far hold
-    UILabel *_none;
+    UIView *_none;
     __weak UIButton *_clear;
     id _defaultsObserver;
     SGSettingsHit *_selection;
@@ -93,7 +93,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     bar.tintColor = accent;
     bar.searchTextField.tintColor = accent;
     _clear.tintColor = accent;
-    _none.textColor = SGGrey();
+    ((UILabel *)_none.subviews.firstObject).textColor = SGGrey();
 }
 
 - (void)handleDefaultsChanged {
@@ -126,10 +126,10 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     // The results show over the page from its top, the field still on it: they start under the field, not under
     // the safe area the page's own rows start under.
     self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-    _none = [UILabel new];
-    _none.text = SGL(@"settings.search.none", @"No Results");
-    _none.textColor = SGGrey();
-    _none.textAlignment = NSTextAlignmentCenter;
+    // Keep the empty message close to the field, clear of the keyboard on small phones.
+    _none = SGNote(SGL(@"settings.search.none", @"No results. Try another word."));
+    UILabel *message = _none.subviews.firstObject;
+    message.textAlignment = NSTextAlignmentCenter;
 }
 
 // The field shows its table for as long as it is up, and UIKit takes the table down with the field, so nothing here
@@ -168,7 +168,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
         table.contentOffset = CGPointMake(0, -top);
     }
     SGInsetForBars(table);
-    _none.font = SGTitleFont();
+    if (table.tableFooterView == _none) SGFitNote(table, _none, 12, 16);
 }
 
 #pragma mark - reading the pages
@@ -226,18 +226,18 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
         nextHits = @[];
         nextRecents = [_index recentHits] ?: @[];
     }
-    // "No Results" only once every page has been read: before that, the rows a later pass brings are still coming.
-    UIView *nextBackground = _query.length && !nextHits.count && !_index.running ? _none : nil;
+    // "No results" only once every page has been read: before that, the rows a later pass brings are still coming.
+    UIView *emptyNote = _query.length && !nextHits.count && !_index.running ? _none : nil;
     if (!newQuery && [_hits isEqualToArray:nextHits] && [_recents isEqualToArray:nextRecents]
-        && self.tableView.backgroundView == nextBackground) {
+        && self.tableView.tableFooterView == emptyNote) {
         return;
     }
     _hits = nextHits;
     _recents = nextRecents;
-    self.tableView.backgroundView = nextBackground;
+    self.tableView.tableFooterView = emptyNote;
     [self.tableView reloadData];
     // A new query reads from its best match down; a pass that adds to the same one leaves the page where it is.
-    if (newQuery && _hits.count) self.tableView.contentOffset = CGPointMake(0, -self.tableView.contentInset.top);
+    if ((newQuery && _hits.count) || emptyNote) self.tableView.contentOffset = CGPointMake(0, -self.tableView.contentInset.top);
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
@@ -262,16 +262,23 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 // The recents' heading, with the way to forget them beside it; the results need none.
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
     if (section != 0 || !_recents.count) return nil;
-    UIView *header = SGSectionHeader(table, SGL(@"settings.search.recent.header", @"Recently Opened"));
+    UIView *header = SGSectionHeader(table, SGL(@"settings.search.recent.header", @"Recently opened"));
     UIButton *clear = [UIButton buttonWithType:UIButtonTypeSystem];
     _clear = clear;
     [clear setTitle:SGL(@"settings.search.recent.clear", @"Clear") forState:UIControlStateNormal];
-    clear.titleLabel.font = SGSubtitleFont();
-    clear.tintColor = SGGreen();
+    clear.titleLabel.font = SGCappedFont(SGStatusFont(), 20);
+    clear.titleLabel.adjustsFontSizeToFitWidth = YES;
+    clear.titleLabel.minimumScaleFactor = 0.75;
+    clear.tintColor = SGAccentText();   // words, so an accent too dark to read on the dark page gives way
     [clear sizeToFit];
-    clear.frame = CGRectMake(header.bounds.size.width - 16 - clear.bounds.size.width, header.bounds.size.height - 7 - clear.bounds.size.height,
-                             clear.bounds.size.width, clear.bounds.size.height);
-    clear.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin;
+    // Reserve the trailing control's space so long translations can never draw beneath it.
+    UILabel *title = header.subviews.firstObject;
+    BOOL rtl = table.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat width = MAX(44, MIN(clear.bounds.size.width, floor(header.bounds.size.width / 3)));
+    CGFloat height = header.bounds.size.height;
+    clear.frame = CGRectMake(rtl ? 16 : header.bounds.size.width - 16 - width, 0, width, height);
+    clear.autoresizingMask = rtl ? UIViewAutoresizingFlexibleRightMargin : UIViewAutoresizingFlexibleLeftMargin;
+    title.frame = CGRectMake(rtl ? 24 + width : 16, 0, MAX(1, header.bounds.size.width - 40 - width), height);
     [clear addTarget:self action:@selector(clearRecents) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:clear];
     return header;
@@ -290,9 +297,9 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     NSString *where = hit.trail.count ? [hit.trail componentsJoinedByString:@" › "] : hit.subtitle;
     SGFillCell(cell, hit.title, where, nil, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-    content.image = hit.symbol ? (hit.tint ? SGTileImageTinted(hit.symbol, hit.tint) : SGTileImage(hit.symbol)) : nil;
+    SGApplyTile(content, hit.symbol, hit.tileGlyph, hit.tint);
     cell.contentConfiguration = content;
-    cell.separatorInset = UIEdgeInsetsMake(0, hit.symbol ? SGTileRowInset : 16, 0, 0);
+    cell.separatorInset = UIEdgeInsetsMake(0, content.image ? SGTileRowInset : 16, 0, 0);
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
@@ -309,9 +316,16 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     [UIView performWithoutAnimation:^{ search.active = NO; }];
 }
 
+// The page's banner (SGModPage.banner) is not part of what is searched: it goes while the field is up, whether or
+// not the results cover it, and VoiceOver does not find it behind them.
 - (void)willPresentSearchController:(UISearchController *)search {
     [self styleSearch:nil];
     _selection = nil;
+    self.owner.banner.hidden = YES;
+}
+
+- (void)willDismissSearchController:(UISearchController *)search {
+    self.owner.banner.hidden = NO;
 }
 
 - (void)didDismissSearchController:(UISearchController *)search {
@@ -327,6 +341,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
         _reloadToken++;
     }
     SGModPage *owner = self.owner;
+    if (!search.active) owner.banner.hidden = NO;
     UINavigationController *nav = owner.navigationController;
     if (!hit || search.active || (nav ? nav.topViewController != owner : !owner.viewIfLoaded.window)) return;
     UIViewController *page = hit.open ? hit.open() : nil;

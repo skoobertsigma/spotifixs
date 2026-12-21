@@ -22,7 +22,7 @@ static void moveVolumeFinger(UITouch *finger, CGPoint to, dispatch_block_t arriv
             field = SGRPlayerField();
             HARNESS_CHECK(field.flows == colors && !field.fluid && !sg_canvasServed);
             pick(SGRPlayerBackgroundBlack);
-            HARNESS_CHECK(SGRPlayerArtworkBackground() == initial);
+            HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundBlack && SGRPlayerArtworkBackground() == initial);
             [video videoSurfaceDidAttachVideo:nil];
             pick(SGRPlayerBackgroundAnimated);
             HARNESS_CHECK(SGRHarnessMotionTickets().count == 0);

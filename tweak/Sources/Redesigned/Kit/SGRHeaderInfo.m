@@ -74,9 +74,60 @@ static UIFont *infoFont(SGRInfoLine line) {
     return SGCategoryCappedFont(infoStyle(line), infoWeight(line), UIContentSizeCategoryExtraLarge);
 }
 
-static UILabel *infoLabel(UIView *parent, UIFont *font, UIColor *color, NSInteger lines, NSTextAlignment alignment) {
-    UILabel *label = [UILabel new];
-    label.font = font;
+// Let UILabel shape, wrap and expose the original name. Only its painted strokes receive the tint.
+@interface SGRHeaderTitleLabel : UILabel
+- (void)useArtistField:(UIColor *)color;
+@end
+
+@implementation SGRHeaderTitleLabel {
+    CGGradientRef _ink;
+}
+
+- (void)dealloc {
+    if (_ink) CGGradientRelease(_ink);
+}
+
+- (void)useArtistField:(UIColor *)color {
+    if (_ink) CGGradientRelease(_ink);
+    _ink = NULL;
+    CGFloat hue, saturation;
+    if ([color getHue:&hue saturation:&saturation brightness:NULL alpha:NULL] && saturation > 0.02) {
+        CGFloat tint = MIN(0.29, saturation * 1.7);
+        UIColor *light = [UIColor colorWithHue:hue saturation:tint * 0.5 brightness:1 alpha:1];
+        UIColor *tip = [UIColor colorWithHue:hue saturation:tint brightness:1 alpha:1];
+        NSArray *colors = @[(id)light.CGColor, (id)UIColor.whiteColor.CGColor, (id)tip.CGColor];
+        CGFloat stops[] = {0, 0.27, 0.83};
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        _ink = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, stops);
+        CGColorSpaceRelease(space);
+    }
+    [self setNeedsDisplay];
+}
+
+- (void)drawTextInRect:(CGRect)rect {
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!_ink || !context || SGRIncreaseContrast() || CGRectIsEmpty(rect)) {
+        [super drawTextInRect:rect];
+        return;
+    }
+    // A slight diagonal carries a white glint across the italic strokes.
+    CGFloat span = CGRectGetHeight(rect) + 0.07 * CGRectGetWidth(rect);
+    CGPoint mid = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
+    CGPoint start = CGPointMake(mid.x + 0.035 * span, mid.y - 0.5 * span);
+    CGPoint end = CGPointMake(mid.x - 0.035 * span, mid.y + 0.5 * span);
+    CGContextSaveGState(context);
+    CGContextBeginTransparencyLayer(context, NULL);
+    [super drawTextInRect:rect];
+    CGContextSetBlendMode(context, kCGBlendModeSourceIn);
+    CGContextDrawLinearGradient(context, _ink, start, end, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    CGContextEndTransparencyLayer(context);
+    CGContextRestoreGState(context);
+}
+@end
+
+static __kindof UILabel *infoLabel(UIView *parent, SGRInfoLine line, UIColor *color, NSInteger lines, NSTextAlignment alignment) {
+    UILabel *label = line == SGRInfoTitle ? [SGRHeaderTitleLabel new] : [UILabel new];
+    label.font = infoFont(line);
     label.textColor = color;
     label.numberOfLines = lines;
     label.textAlignment = alignment;
@@ -292,9 +343,10 @@ static UIView *fullBleedBehind(UIView *info) {
 @end
 
 @implementation SGRHeaderInfo {
-    UILabel *_title, *_creator, *_length, *_about;
+    SGRHeaderTitleLabel *_title;
+    UILabel *_creator, *_length, *_about;
     UIView *_logo, *_titleTarget;
-    UIImageView *_logoPixels;
+    UIImageView *_logoPixels, *_titleMark;
     NSMutableDictionary<NSNumber *, NSNumber *> *_inkAtWidth;
     BOOL _showingLogo;
     CGRect _ink;
@@ -346,11 +398,11 @@ static UIView *fullBleedBehind(UIView *info) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _lines = [NSMutableDictionary dictionary];
-    _title = infoLabel(self, infoFont(SGRInfoTitle), UIColor.whiteColor, 2, NSTextAlignmentCenter);
+    _title = infoLabel(self, SGRInfoTitle, UIColor.whiteColor, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _creator = infoLabel(self, infoFont(SGRInfoCreator), SGRStockSecondary(), 1, NSTextAlignmentCenter);
-    _length = infoLabel(self, infoFont(SGRInfoLength), SGRStockSecondary(), 1, NSTextAlignmentCenter);
-    _about = infoLabel(self, infoFont(SGRInfoAbout), SGRStockSecondary(), 2, NSTextAlignmentNatural);
+    _creator = infoLabel(self, SGRInfoCreator, SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _length = infoLabel(self, SGRInfoLength, SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _about = infoLabel(self, SGRInfoAbout, SGRStockSecondary(), 2, NSTextAlignmentNatural);
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -448,6 +500,8 @@ static UIView *fullBleedBehind(UIView *info) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
+    if (_artistNameColor && previous.accessibilityContrast != self.traitCollection.accessibilityContrast)
+        [_title setNeedsDisplay];
     BOOL scaleChanged = _titleImage && previous.displayScale != self.traitCollection.displayScale;
     if (scaleChanged) {
         [_inkAtWidth removeAllObjects];
@@ -463,10 +517,23 @@ static UIView *fullBleedBehind(UIView *info) {
     if (_besideRefresh && (textSize || previous.horizontalSizeClass != self.traitCollection.horizontalSizeClass)) _besideRefresh();
 }
 
-// The stacked title's: the artist's Large Title (largeTitle) or Title 2, capped with the rest.
+// Artist lettering stays live text under the logo. This also covers offline pages
+// and names that arrive before the artist URI, without a second layout on a miss.
 - (UIFont *)sgr_stackedTitleFont {
-    return _largeTitle ? SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryExtraLarge)
-                       : infoFont(SGRInfoTitle);
+    if (!_largeTitle) return infoFont(SGRInfoTitle);
+    UIFont *base = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
+    if (!_title.text.length) return base;
+    UIFontDescriptor *serif = [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignSerif];
+    if (!serif) return base;
+    UIFontDescriptor *italic = [serif fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic];
+    UIFont *face = [UIFont fontWithDescriptor:italic ?: serif size:base.pointSize] ?: base;
+
+    // Give narrow names more presence. Measure the actual lettering so a few
+    // wide glyphs or a different script don't get the same boost as initials.
+    CGFloat width = [_title.text sizeWithAttributes:@{NSFontAttributeName:face}].width;
+    CGFloat target = 5 * face.pointSize;
+    if (width <= 0 || width >= target) return face;
+    return [face fontWithSize:round(face.pointSize * MIN(1.35, target / width))];
 }
 
 - (void)sgr_besideTypography:(BOOL)beside traits:(UITraitCollection *)traits {
@@ -607,6 +674,20 @@ static UIView *fullBleedBehind(UIView *info) {
     [self showTitleImage:image trimRect:CGRectMake(0,0,1,1) adjustments:(SGArtistLogoAdjustments){NO,1,0,SGArtistLogoTintOriginal}];
 }
 
+- (void)showTitleMark:(UIImage *)mark {
+    [self showTitleImage:nil];
+    if (!mark) return;
+    if (!_titleMark) {
+        _titleMark = [UIImageView new];
+        _titleMark.contentMode = UIViewContentModeScaleAspectFit;
+        _titleMark.accessibilityElementsHidden = YES;
+        _titleMark.userInteractionEnabled = NO;
+        [self addSubview:_titleMark];
+    }
+    _titleMark.image = mark;
+    [self setNeedsLayout];
+}
+
 - (void)setChooseLogo:(dispatch_block_t)choose {
     _chooseLogo = [choose copy];
     if (!_titleTarget && choose) {
@@ -657,6 +738,11 @@ static UIView *fullBleedBehind(UIView *info) {
 }
 
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a {
+    if (_titleMark.image) {
+        _titleMark.image = nil;
+        _titleMark.hidden = YES;
+        [self setNeedsLayout];
+    }
     if (_titleImage == image && (!image || (CGRectEqualToRect(rect, _ink) && a.trim == _adjustments.trim &&
         a.scale == _adjustments.scale && a.offsetY == _adjustments.offsetY && a.tint == _adjustments.tint))) return;
     if (!_logo) {
@@ -762,8 +848,8 @@ static UIView *fullBleedBehind(UIView *info) {
 }
 
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about {
-    BOOL changed = NO;
-    changed |= setText(_title, title);
+    BOOL changed = setText(_title, title);
+    if (changed && _largeTitle && !_besideFonts) _title.font = [self sgr_stackedTitleFont];
     changed |= setText(_creator, creator);
     changed |= setText(_length, length);
     changed |= setText(_about, about);
@@ -1024,6 +1110,12 @@ static UIView *fullBleedBehind(UIView *info) {
     if (_trailing.source) [_trailing feedFrom:_trailing.source];
 }
 
+- (void)setArtistNameColor:(UIColor *)color {
+    if (_artistNameColor == color || [_artistNameColor isEqual:color]) return;
+    _artistNameColor = color;
+    [_title useArtistField:color];
+}
+
 - (void)setLargeTitle:(BOOL)largeTitle {
     if (_largeTitle == largeTitle) return;
     _largeTitle = largeTitle;
@@ -1239,6 +1331,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
     BOOL faces = _faceImages.count && !_creator.hidden;
     _faces.hidden = !faces;
     _titleTarget.frame = CGRectZero;
+    CGRect markFrame = CGRectZero;
 
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
@@ -1269,6 +1362,18 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
             label.frame = CGRectMake(rtl ? x : x + picture, y, named, height);
         }
         CGRect visible = CGRectMake((width - size.width) / 2, y, size.width, height);
+        if (label == _title && _titleMark.image && !_showingLogo) {
+            CGFloat side = ceil(label.font.pointSize), nameWidth = ceil(size.width);
+            CGFloat total = side + kPictureGap + nameWidth;
+            // The text keeps its normal size, even in a narrow column.
+            if (total <= text && height <= ceil(label.font.lineHeight) + 1) {
+                CGFloat x = atLeading ? (rtl ? inset + text - total : inset) : round((width - total) / 2);
+                markFrame = CGRectMake(rtl ? x + nameWidth + kPictureGap : x,
+                    y + round((height - side) / 2), side, side);
+                label.frame = CGRectMake(rtl ? x : x + side + kPictureGap, y, nameWidth, height);
+                visible = CGRectUnion(label.frame, markFrame);
+            }
+        }
         if (label == _title && _showingLogo) {
             CGFloat x = atLeading ? (rtl ? inset + text - size.width : inset) : round((width - size.width) / 2);
             _logo.frame = CGRectMake(x, y, size.width, height);
@@ -1285,6 +1390,10 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
         }
         y += height;
         previous = label;
+    }
+    if (_titleMark) {
+        _titleMark.hidden = CGRectIsEmpty(markFrame);
+        if (!_titleMark.hidden) _titleMark.frame = markFrame;
     }
     if (previous) y += kRowAbove;
 

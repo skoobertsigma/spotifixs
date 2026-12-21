@@ -129,7 +129,7 @@ static NSMutableString *diagnosticMetadata(void) {
     NSMutableString *text = [NSMutableString string];
     struct utsname machine;
     uname(&machine);
-    [text appendFormat:@"Retrine %s, Spotify %@, iOS %@, %s\n", SG_VERSION,
+    [text appendFormat:@"Spotifix %s, Spotify %@, iOS %@, %s\n", SG_VERSION,
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown",
         UIDevice.currentDevice.systemVersion, machine.machine];
     [text appendFormat:@"look %@, hide ads %d, hide upsells %d, spoof premium %d, EeveeSpotify %d\n\n",
@@ -206,7 +206,7 @@ void SGExportDiagnosticsToURL(NSURL *url, void (^completion)(NSError *error)) {
 NSURL *SGWriteDiagnosticsFile(void) {
     __block NSMutableString *text;
     dispatch_sync(dispatch_get_main_queue(), ^{ text = diagnosticMetadata(); });
-    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"retrine-diagnostics.txt"]];
+    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"spotifix-diagnostics.txt"]];
     __block NSError *error;
     dispatch_sync(diagnosticWriter(), ^{ error = writeDiagnostics(text, url); });
     return error ? nil : url;
@@ -225,7 +225,7 @@ void SGShareDiagnostics(UIViewController *presenter) {
     if (exporting || !SGDiagnosticsCanPresentFrom(presenter)) return;
     exporting = YES;
     __weak UIViewController *weakPresenter = presenter;
-    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"retrine-diagnostics.txt"]];
+    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"spotifix-diagnostics.txt"]];
     SGExportDiagnosticsToURL(url, ^(NSError *error) {
         exporting = NO;
         UIViewController *owner = weakPresenter;
@@ -295,9 +295,10 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "motion.lowdata navbar planLabel.backgroundColor planLabel.color planLabel.mode player player.audioQuality playerBackdrop playlistBackdrop redesign redesign.accent redesign.accent.auto redesign.accent.custom redesign.accentPlay "
             "redesign.album.adaptiveCover redesign.album.artistPicture redesign.album.compactMetadata redesign.album.countdown redesign.album.genre "
             "redesign.album.fullCover redesign.album.motion redesign.album.notesPlace redesign.album.playCounts "
+            "optimizeLowPower "
             "redesign.album.playCounts.place redesign.album.playCounts.source redesign.album.trackNumbers redesign.artist.adaptivePhoto redesign.artist.applePhoto "
-            "redesign.artist.cutOutPlay redesign.artist.listenersInAbout redesign.artist.logo redesign.artist.motion redesign.artist.roundPlay redesign.glass.interactive "
-            "redesign.glass.material redesign.glass.tint redesign.hero.scrollVeil redesign.hideExplicit redesign.home.hidePodcasts redesign.home.keepTitle redesign.home.look "
+            "redesign.artist.cutOutPlay redesign.artist.fanartLogos redesign.artist.listenersInAbout redesign.artist.logo redesign.artist.motion redesign.artist.roundPlay redesign.glass.interactive "
+            "redesign.glass.material redesign.glass.tint redesign.hero.scrollVeil redesign.hideExplicit redesign.home.hidePodcasts redesign.home.keepTitle redesign.home.layout redesign.home.look "
             "redesign.home.previews redesign.home.shortcutGlass redesign.home.songSuggestions redesign.home.topPicks redesign.home.topPicksColour redesign.home.topPicksHeading "
             "redesign.inlinePlayer.artist redesign.library.hideChips redesign.lyrics.autoHide redesign.lyrics.autoTranslation redesign.lyrics.breakLabels redesign.lyrics.fullRate "
             "redesign.lyrics.keepAwake redesign.lyrics.landscape redesign.lyrics.rhymes redesign.lyrics.study redesign.lyricsPronunciation redesign.lyricsTranslation redesign.navbar redesign.navbar.fade redesign.navbar.hideLabels "
@@ -305,6 +306,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "nowPlayingBar.hideListeningBanner redesign.navbar.minimize redesign.navbar.symbols redesign.nowPlayingBar.artworkShape redesign.nowPlayingBar.inlineConnect redesign.nowPlayingBar.nextButton "
             "redesign.pageTitleWhenScrolled redesign.pageZoom redesign.pages.coverBeside redesign.pages.flatHeaderButtons redesign.plainCheck redesign.playInPageColour redesign.player.animatedStill "
             "redesign.player.animatedVisualizer redesign.player.holdNoClip redesign.player.noClipBackground redesign.player.background redesign.player.background.artwork redesign.player.followsCover redesign.player.headerGlass "
+            "redesign.player.controlsBlur "
             "redesign.player.hideContext redesign.player.hideRepeat redesign.player.hideShuffle redesign.player.landscape redesign.player.lyricLine redesign.player.movingBackground "
             "redesign.player.landscape.cinema redesign.player.landscape.right redesign.player.landscape.clock redesign.player.landscape.progress "
             "redesign.player.landscape.lyricsFirst redesign.player.landscape.awake redesign.player.landscape.tapOnly "
@@ -651,7 +653,7 @@ static NSDictionary *readSettingsFile(NSURL *url) {
     if (file) {
         NSString *mod = [file[@"mod"] isKindOfClass:NSString.class] ? file[@"mod"] : @"unknown";
         title = SGL(@"settings.mod.backup.import_confirm.alert.title", @"Import settings?");
-        message = [NSString stringWithFormat:SGL(@"settings.mod.backup.import_confirm.alert.message", @"Your settings are replaced by the file's, exported from version %@. Anything it does not have goes back to its default, except audio presets: the file's are added, replacing any of the same name, and yours stay. Spotify restarts."), mod];
+        message = [NSString stringWithFormat:SGL(@"settings.mod.backup.import_confirm.alert.message", @"This replaces your settings with the file's, exported from version %@. Anything the file does not have goes back to its default. Audio presets are the exception: the file's are added, replacing any of the same name, and yours stay. Spotify restarts. This cannot be undone."), mod];
         confirm = [UIAlertAction actionWithTitle:SGL(@"settings.mod.backup.action.import_and_restart", @"Import and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             if (![self.alert.actions containsObject:action]) return;
             [self finish];

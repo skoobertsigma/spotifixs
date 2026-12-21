@@ -144,6 +144,22 @@ int main(void) {
         check(retained > 0 && SGRSpectrumReadWaveform(second) == retained && !memcmp(waveform, second, sizeof waveform),
               @"two consumers and repeated prepare preserve the published waveform");
 
+        // Clover's full-resolution waveform and chroma use the same analysis as the visualizer.
+        float source[4096], bins[128], raw[256], keys[12];
+        for (int i = 0; i < 4096; i++) source[i] = .7 * sin(2 * M_PI * 440 * i / 48000.);
+        SGRSpectrumShaderEnabled(1);
+        SGRSpectrumFeed(source, 4096, 48000);
+        SGRSpectrumShaderRead(bins, raw, keys);
+        int peak = 0;
+        for (int i = 1; i < 128; i++) if (bins[i] > bins[peak]) peak = i;
+        check(!memcmp(raw, source + 3840, sizeof(raw)), @"Clover reads the last 256 signed samples");
+        check(peak >= 47 && peak <= 51 && bins[peak] > .5, @"Clover resolves 440 Hz");
+        check(keys[9] > .5 && keys[9] > keys[3], @"Clover reads A as the dominant pitch class");
+        SGRSpectrumShaderEnabled(0);
+        feed(0, 0, 48000, .2);
+        SGRSpectrumShaderRead(bins, raw, keys);
+        check(!memcmp(raw, source + 3840, sizeof(raw)), @"Clover stops publishing when not in use");
+
         printf("spectrum checks: %d of %d right -- %s\n", right, checks, right == checks ? "PASS" : "FAIL");
         return right == checks ? 0 : 1;
     }

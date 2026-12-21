@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGBrand.h"
 #import "Settings/SGPageStyle.h"
 #import "Onboarding.h"
 #import "App/About/About.h"
@@ -53,7 +54,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 #pragma mark - the sheet
 
 // What this version brought, the way the system's apps say it after an update: a large title, the
-// changes under their kind with a symbol each, and Continue. A page sheet, so a swipe down closes it too.
+// changes under their kind with a symbol each, and Done. A page sheet, so a swipe down closes it too.
 @interface SGWhatsNewController : UIViewController
 @end
 
@@ -69,7 +70,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 
 - (UIView *)rowFor:(SGUpdateChange *)change {
     UIImageView *icon = SGSymbolView(symbolFor(change.kind), 20, UIImageSymbolWeightSemibold, 30);
-    icon.tintColor = SGGreen();
+    icon.tintColor = SGBrandAccentText();
     // Commit titles start in lower case; a sentence on a sheet does not.
     NSString *line = change.text.length ? [[change.text substringToIndex:1].uppercaseString stringByAppendingString:[change.text substringFromIndex:1]] : @"";
     UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, UIColor.whiteColor);
@@ -86,7 +87,9 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     // iOS 26 gives a sheet its own material; before it the sheet takes the mod's page color.
     if (@available(iOS 26.0, *)) {} else self.view.backgroundColor = SGPageBackground();
 
-    UILabel *title = label(SGL(@"settings.whatsnew.title", @"What's New in Retrine"), UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
+    UILabel *title = label(SGL(@"settings.whatsnew.title", @"What's new in Spotifix"), UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
+    // The sheet's title carries the name, so it is set wide (Core/SGBrand.h); it grows with the text size as before.
+    title.font = SGBrandDisplayFont(28, UIFontTextStyleLargeTitle);
     title.textAlignment = NSTextAlignmentCenter;
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     UILabel *version = label([NSString stringWithFormat:SGL(@"settings.whatsnew.version", @"Version %s"), SG_VERSION], UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
@@ -118,7 +121,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     [scroll addSubview:column];
     [self.view addSubview:scroll];
 
-    UIButton *done = SGOnboardingButton(SGL(@"settings.whatsnew.continue", @"Continue"));
+    UIButton *done = SGOnboardingButton(SGL(@"common.done", @"Done"));
     __weak typeof(self) weakSelf = self;
     [done addAction:[UIAction actionWithHandler:^(UIAction *action) {
         [weakSelf dismissViewControllerAnimated:YES completion:nil];
@@ -144,7 +147,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     ]];
 }
 
-// Continue and a swipe down both end here; the signing sheet waits for whatever held the screen.
+// Done and a swipe down both end here; the signing sheet waits for whatever held the screen.
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     if (self.isBeingDismissed) SGShowSigningFixIfPending();

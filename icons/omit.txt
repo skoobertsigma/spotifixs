@@ -1,0 +1,4 @@
+# Built-in PNG filenames to leave out of the gallery, one per line.
+# Uncomment examples below or use * on its own to keep only Default and your custom icons.
+# Chrome.png
+# Disco_Gold.png

@@ -6,7 +6,24 @@ static const NSUInteger kGlyphBytes = 32 * 1024;
 // The Create sheet's rows (PlaylistCreation_SheetPageImpl.BICreatePlaylistSheetViewController).
 static NSString *const kCreateRowIdentifier = @"Components.UI.CreateMenuItemRow";
 
+// A long page menu can have several dozen custom-drawn icons. Read the words
+// immediately, but draw each icon only if its action actually needs an image.
+@interface SGRSheetRow ()
+@property (nonatomic, copy) UIImage *(^readImage)(void);
+@end
+
 @implementation SGRSheetRow
+@synthesize image = _image;
+- (void)discardPendingImage {
+    _readImage = nil;
+}
+- (UIImage *)image {
+    if (_readImage) {
+        _image = _readImage();
+        _readImage = nil;
+    }
+    return _image;
+}
 @end
 
 BOOL SGRContextMenuShows(UIView *view) {
@@ -130,9 +147,24 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path, BOOL s
     row.path = path;
     row.title = labels[0].text;
     if (labels.count > 1) row.subtitle = labels[1].text;
+    if (systemMenu) {
+        // Cells made just for this read have no owner. Never retain a live table
+        // cell through a menu or draw a glyph after the cell has been reused.
+        UITableViewCell *owned = detached ? cell : nil;
+        __weak UITableView *sourceTable = table;
+        __weak UITableViewCell *visible = cell;
+        __weak UILabel *label = labels[0];
+        NSString *title = row.title;
+        row.readImage = ^UIImage *{
+            UITableViewCell *source = owned ?: visible;
+            UILabel *current = label;
+            if (!source || ![current.text isEqualToString:title] || ![current isDescendantOfView:source]) return nil;
+            if (!owned && ![[sourceTable indexPathForCell:source] isEqual:path]) return nil;
+            return SGRContextMenuGlyph(source, title);
+        };
+    }
     row.identifier = identifierIn(cell);
     if (systemMenu) {
-        row.image = SGRContextMenuGlyph(cell, row.title);
         row.enabled = rowEnabled(table, path, cell, labels[0]);
     }
     return row;
@@ -174,6 +206,7 @@ NSArray<SGRSheetRow *> *SGRContextMenuCreateRows(UIView *root) {
     return rows;
 }
 
+// Only archives the image: ContextMenu.x's storeRows calls it off the main thread, so it touches no view.
 NSData *SGRContextMenuGlyphData(UIImage *glyph) {
     NSData *data = glyph ? [NSKeyedArchiver archivedDataWithRootObject:glyph requiringSecureCoding:YES error:nil] : nil;
     return data.length && data.length < kGlyphBytes ? data : nil;

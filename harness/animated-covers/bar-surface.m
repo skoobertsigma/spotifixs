@@ -29,6 +29,8 @@ BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) { return CGRectNull; }
 // The bar styling these serve never runs here: SGRedesignedUI() is NO.
+NSNotificationName const SGAccentWashDidChangeNotification = @"fixture.accent.wash";
+UIColor *SGAccentWash(CGFloat opacity) { HARNESS_FAIL(@"unexpected mini-player wash"); }
 NSHashTable<UIView *> *sgr_nowPlayingPainted;
 @implementation SGLegacyGlassView
 - (void)setSolidFill:(UIColor *)fill { HARNESS_FAIL(@"unexpected Legacy bar glass"); }

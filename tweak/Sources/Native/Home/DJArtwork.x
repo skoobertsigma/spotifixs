@@ -111,6 +111,6 @@ static void SGDJDraw(UIView *holder) {
 %end
 %ctor {
     // DJ artwork is part of the DJ Queue feature, not a global image replacement.
-    if (!SGNativeUI() || !SGEnabled(SGKeyDJQueue)) return;
+    if (!SGNativeUI() || !SGSpotifyDJFeatures()) return;
     %init(SGDJCardImage = objc_getClass("_TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView"));
 }

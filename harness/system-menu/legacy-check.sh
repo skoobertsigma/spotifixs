@@ -28,6 +28,7 @@ for flags, cases in (
     (legacy, ["legacy-create-self-dismiss"]),
     (legacy, ["legacy-replace"]),
     (legacy, ["legacy-reopen-album", "legacy-reopen-late", "legacy-reopen-player", "cover-repeat"]),
+    ([], ["pinned-groups"]),
     ([], ["pinned-icons"]),
 ):
     result = subprocess.run([sys.executable, sys.argv[2], "--timeout", str(45 * len(cases)), sys.argv[1],

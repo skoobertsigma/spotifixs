@@ -47,6 +47,11 @@ static NSString *folderURI(UIView *cell, UIView *host) {
 }
 @end
 
+BOOL SGFolderCoverDisplayed(UIView *cell) {
+    SGLibraryFolderCover *binding = objc_getAssociatedObject(cell, &kFolderKey);
+    return binding.overlay.superview && [binding.overlay isDescendantOfView:cell];
+}
+
 static void clearFolder(UIView *cell) {
     SGLibraryFolderCover *binding = objc_getAssociatedObject(cell, &kFolderKey);
     [binding clear];
@@ -90,6 +95,7 @@ static void folderArtwork(UIView *cell) {
         overlay.clipsToBounds = YES;
         live.overlay = overlay;
         [live display];
+        [owner setNeedsLayout];
     }];
 }
 

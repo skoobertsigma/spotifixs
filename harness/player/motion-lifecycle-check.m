@@ -9,8 +9,7 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
-#import "Shared/ShaderPort/SGShaderPort.h"
-#import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "harness-wait.h"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
@@ -30,9 +29,13 @@ BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
 static BOOL fieldHeld(BOOL withoutClip) { return NO; }
 #include "kinds.inc"
+static BOOL harnessOptimized;
+#define SGOptimizedModeActive() (harnessOptimized)
+static SGRPlayerBackgroundKind backgroundChoice = SGRPlayerBackgroundAnimated;
+static SGRPlayerBackgroundKind SGRPlayerBackground(void) { return backgroundChoice; }
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;
-static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return SGRPlayerBackgroundAnimated; }
+static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return backgroundChoice; }
 static SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void) { return storedNoClip; }
 static BOOL SGRPlayerStillOn(void) { return stillOn; }
 static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
@@ -50,8 +53,8 @@ static BOOL inScreen;   // set once the hierarchy is built: UIKit's own addSubvi
 static int redraws;
 @interface SGRArtworkField : UIView
 @property (nonatomic) BOOL offscreen, motionHeld;
-@property (nonatomic) BOOL artworkMoving, backdropCovered, covered;
-@property (nonatomic) BOOL flows, fluid;
+@property (nonatomic) BOOL artworkMoving, backdropCovered;
+@property (nonatomic) BOOL flows, fluid, showsBackdrop;
 @end
 @implementation SGRArtworkField
 - (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
@@ -74,29 +77,16 @@ static int redraws;
 static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
 
 @interface SGRPlayerMotionView : UIView
-@property (nonatomic) BOOL inCover;
-@property (nonatomic, copy) void (^gaveUp)(NSString *);
 @property (nonatomic, strong) UIImage *stillImage;
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)showStill:(UIImage *)cover;
 - (void)handover;
-- (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
-- (void)stop;
-- (void)appear:(BOOL)animated then:(dispatch_block_t)done;
 @end
-static dispatch_block_t finishIncoming;
-static BOOL holdIncoming;
 @implementation SGRPlayerMotionView
-- (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
+- (UIWindow *)window { return (UIWindow *)screen; }
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {}
 - (void)showStill:(UIImage *)cover { self.stillImage = cover; }
 - (void)handover {}
-- (void)setBlurred:(BOOL)blurred animated:(BOOL)animated {}
-- (void)stop {}
-- (void)appear:(BOOL)animated then:(dispatch_block_t)done {
-    if (animated && holdIncoming) finishIncoming = [done copy];
-    else done();
-}
 @end
 
 // The track Spotify reports playing, and whether the follower walks it on a restart, as SGMotionFollower does.
@@ -138,29 +128,23 @@ static void forget(void) {
     sg_motionPoster = nil;
 }
 
-static void cover(BOOL covering);
-static BOOL coverWanted(void);
-static BOOL sleeveShown, sg_covering;
-static void setCoverShown(BOOL shown, BOOL animated) { sleeveShown = shown; }
 static void clear(BOOL animated) {
     clears++;
     lastClearAnimated = animated;
     forget();
-    cover(NO);
-    setCoverShown(coverWanted(), animated);
 }
 
 static NSString *sg_noClip, *sg_handoverTimedOut;
 static const NSTimeInterval kHandOver = 0.4;
 static int visualiserUpdates;
-static BOOL harnessAnimated = YES, harnessMotionAllowed = YES;
+static BOOL harnessMotionAllowed = YES;
 static BOOL holdPoster;
 static void (^pendingPoster)(UIImage *);
 static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
-static BOOL clipWanted(void) { return harnessAnimated && harnessMotionAllowed; }
-static BOOL stillWanted(void) { return harnessAnimated && stillOn; }
+static __weak UIView *sg_customVideo;
+BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
     if (identity) *identity = harnessArtworkIdentity;
@@ -174,13 +158,12 @@ static void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {
     else done(tallPoster);
 }
 
-static UIView *fixtureSleeve;
-static void attachCoverClip(void) {
-    inScreen = NO;
-    [fixtureSleeve addSubview:sg_coverClip];
-    inScreen = YES;
+static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
+    sg_coverClip = [SGRPlayerMotionView new];
+    sg_shown = track;
+    sg_motionFile = file;
+    sg_motionPoster = poster;
 }
-static void SGRPlayerCoverRolesChanged(void) {}
 
 static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMotionView *motion)) {
     rebuilds++;
@@ -190,21 +173,6 @@ static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMo
     draw(sg_motion);
 }
 
-#define SG_CLOVER 1
-NSNotificationName const SGShaderPortMotionChanged = @"shader.motion";
-static SGShaderPortCoverage shaderCoverageMode;
-SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field) { return shaderCoverageMode; }
-static BOOL lyricsOpen, pageOpen;
-static BOOL SGRPlayerLyricsOpen(void) { return lyricsOpen; }
-static BOOL SGRPlayerPageOpen(void) { return pageOpen; }
-static __weak UIView *sg_replacedCoverList;
-static UIView *SGRPlayerCoverList(void) { return fixtureSleeve; }
-static void SGRPlayerRefreshCoverSpin(void) {}
-static void SGRPlayerBackdropLyricsChanged(void) {}
-@protocol FixtureVideo
-- (void)refresh;
-@end
-static id<FixtureVideo> SGCustomVideos(void) { return nil; }
 #include "motion.inc"
 #include "events.inc"
 
@@ -346,94 +314,6 @@ static SGRPlayerMotionView *seat(void) {
     clears = rebuilds = posterReads = posts = 0;
     sg_follower.restarts = 0;
     return sg_motion;
-}
-
-static void setShader(SGShaderPortCoverage mode) {
-    shaderCoverageMode = mode;
-    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortMotionChanged object:sg_field];
-}
-
-static void shaderCoverage(void) {
-    seat();
-    harnessPlayingURI = kTrack;
-    sg_follower.walks = YES;
-    holdPoster = YES;
-    motion_found(kTrack, fileB);
-    HARNESS_CHECK(pendingPoster);
-    setShader(SGShaderPortFieldAndCover);
-    HARNESS_CHECK(!sg_motion && !sg_coverClip && !sg_follower.lookup && !lastClearAnimated);
-    harnessPlayingURI = @"spotify:track:covered";
-    [sg_follower restart];
-    HARNESS_CHECK(!sg_follower.lookup);
-    setShader(SGShaderPortUncovered);
-    HARNESS_CHECK(sg_follower.lookup && [sg_track isEqual:harnessPlayingURI]);
-    pendingPoster(tallPoster);
-    pendingPoster = nil;
-    holdPoster = NO;
-    HARNESS_CHECK(!sg_motion);
-    motion_found(harnessPlayingURI, fileB);
-    HARNESS_CHECK(sg_motion && [sg_shown isEqual:harnessPlayingURI]);
-    sg_follower.walks = NO;
-    harnessPlayingURI = nil;
-    puts("motion lifecycle: shader coverage cancels lookup, rejects stale posters and restores the latest clip");
-}
-
-static void fieldOnlyShader(void) {
-    stillOn = YES;
-    for (NSNumber *fallback in @[@NO, @YES]) {
-        seat();
-        harnessPlayingURI = kTrack;
-        sg_follower.walks = YES;
-        if (fallback.boolValue) {
-            harnessArtwork = imageOf(320, 320);
-            harnessArtworkURI = kTrack;
-            harnessArtworkIdentity = @"full-still";
-            motion_found(kTrack, nil);
-            HARNESS_CHECK(sg_motion.stillImage == harnessArtwork);
-        }
-        cover(YES);
-        setShader(SGShaderPortFieldOnly);
-        HARNESS_CHECK(!sg_motion && !sg_follower.lookup && sg_field.covered && SGRPlayerCoverHidden() && !sleeveShown);
-        setShader(SGShaderPortUncovered);
-        HARNESS_CHECK(sg_follower.lookup && !sg_field.covered);
-        if (fallback.boolValue) HARNESS_CHECK(sg_motion.stillImage == harnessArtwork);
-        else {
-            motion_found(kTrack, fileA);
-            HARNESS_CHECK(sg_motion && !sg_stillOf);
-        }
-        sg_noClip = nil;
-        forget();
-    }
-    harnessArtwork = nil;
-    harnessArtworkURI = harnessArtworkIdentity = nil;
-    stillOn = NO;
-    seat();
-    setShader(SGShaderPortFieldOnly);
-    HARNESS_CHECK(consumerVisible());
-    fixtureSleeve = [UIView new];
-    pageOpen = lyricsOpen = YES;
-    SGRPlayerMotionLyricsChanged();
-    replaceCoverList(YES);
-    HARNESS_CHECK(!sg_follower.lookup && !sg_motion && sg_field.covered);
-    lyricsOpen = NO;
-    SGRPlayerMotionLyricsChanged();
-    HARNESS_CHECK(!SGRPlayerLyricsOpen() && SGRPlayerPageOpen() && !sg_follower.lookup && fixtureSleeve.alpha == 0);
-    pageOpen = NO;
-    SGRPlayerMotionLyricsChanged();
-    HARNESS_CHECK(!sg_follower.lookup && fixtureSleeve.alpha == 0);
-    replaceCoverList(NO);
-    HARNESS_CHECK(sg_follower.lookup && !SGRPlayerCoverHidden() && sleeveShown && sg_field.covered);
-    // Wide Queue has neither page flag, but the thumbnail still replaces the native sleeve.
-    replaceCoverList(YES);
-    HARNESS_CHECK(!sg_follower.lookup && fixtureSleeve.alpha == 0);
-    replaceCoverList(NO);
-    HARNESS_CHECK(sg_follower.lookup && fixtureSleeve.alpha == 1);
-    fixtureSleeve = nil;
-    setShader(SGShaderPortUncovered);
-    HARNESS_CHECK(!sg_field.covered);
-    sg_follower.walks = NO;
-    harnessPlayingURI = nil;
-    puts("motion lifecycle: field-only shader preserves full-screen slots; Lyrics to Queue and wide Queue resume only on sleeve restoration");
 }
 
 static void owningScene(void) {
@@ -760,33 +640,6 @@ static void inactiveWithoutClip(void) {
     HARNESS_CHECK(sg_follower.restarts == 2);
 }
 
-static void squareClipHandover(void) {
-    seat();
-    forget();
-    fixtureSleeve = [UIView new];
-    UIImage *savedPoster = tallPoster;
-    tallPoster = imageOf(100, 100);
-    stillOn = NO;
-    show(kTrack, fileA);
-    UIView *outgoing = sg_coverClip;
-    holdIncoming = YES;
-    NSString *next = @"spotify:track:next";
-    HARNESS_CHECK(beginTrack(next));
-    show(next, fileB);
-    HARNESS_CHECK(finishIncoming && outgoing != sg_coverClip && fixtureSleeve.subviews.firstObject == outgoing &&
-                  fixtureSleeve.subviews.lastObject == sg_coverClip && outgoing.alpha == 1 && !outgoing.hidden);
-    inScreen = NO;
-    finishIncoming();
-    HARNESS_CHECK(!outgoing.superview && fixtureSleeve.subviews.count == 1 && sg_coverClip.superview == fixtureSleeve);
-    finishIncoming = nil;
-    holdIncoming = NO;
-    fixtureSleeve = nil;
-    inScreen = YES;
-    tallPoster = savedPoster;
-    forget();
-    puts("motion lifecycle: square successor covers the outgoing clip before its removal");
-}
-
 static void squareClipStillPreference(void) {
     seat();
     forget();
@@ -850,6 +703,44 @@ static void motionHeldOffWithStill(void) {
     sg_noClip = nil;
     forget();
     puts("motion lifecycle: motion hold-off preserves or substitutes static stills and blocks clip lookups");
+}
+
+static void optimizedBackground(void) {
+    seat();
+    harnessPlayingURI = harnessArtworkURI = kTrack;
+    harnessArtworkIdentity = @"id-power";
+    harnessArtwork = imageOf(600, 600);
+    stillOn = YES;
+    sg_follower.walks = YES;
+    harnessMotionAllowed = NO;
+    post(NSProcessInfoPowerStateDidChangeNotification);
+    HARNESS_AWAIT(sg_stillOf && sg_motion);
+
+    // Switching optimization during Low Power Mode changes the renderer even though clips stay off.
+    harnessOptimized = YES;
+    post(SGOptimizedModeDidChange);
+    HARNESS_AWAIT(!sg_motion && !sg_field.fluid && !sg_field.flows && !sg_field.showsBackdrop);
+    HARNESS_CHECK(!sg_follower.lookup && stillOn && backgroundChoice == SGRPlayerBackgroundAnimated);
+    for (NSInteger i = SGRPlayerBackgroundStill; i <= SGRPlayerBackgroundPhoto; i++) {
+        backgroundChoice = (SGRPlayerBackgroundKind)i;
+        SGRPlayerHoldField();
+        HARNESS_CHECK(!sg_field.fluid && !sg_field.flows && !sg_field.showsBackdrop);
+        HARNESS_CHECK(SGRPlayerRenderedBackground() == (i <= SGRPlayerBackgroundVisualiser ? SGRPlayerBackgroundStill : i));
+    }
+    backgroundChoice = SGRPlayerBackgroundAnimated;
+    harnessOptimized = NO;
+    post(SGOptimizedModeDidChange);
+    HARNESS_AWAIT(sg_stillOf && sg_motion && sg_field.fluid && sg_field.showsBackdrop);
+    HARNESS_CHECK(!sg_follower.lookup);
+    harnessMotionAllowed = YES;
+    post(NSProcessInfoPowerStateDidChangeNotification);
+    HARNESS_AWAIT(sg_follower.lookup);
+    sg_follower.walks = NO;
+    stillOn = NO;
+    harnessArtwork = nil;
+    harnessPlayingURI = harnessArtworkURI = harnessArtworkIdentity = nil;
+    forget();
+    puts("motion lifecycle: optimized mode suspends artwork effects and restores the selected background");
 }
 
 static void posterFailureFallsBackToStill(void) {
@@ -1042,7 +933,7 @@ static void stillSurvivesBackgroundAndHandover(void) {
     puts("motion lifecycle: static stills survive backgrounding and handover while revoking invalid artwork immediately");
 }
 
-int main(void) { @autoreleasepool { @try {
+int main(void) { @autoreleasepool {
     screen = [[MotionScreen alloc] initWithFrame:CGRectMake(0, 0, 402, 874)];
     screen.traitOverrides.displayScale = 3;
     overlay = [[UIView alloc] initWithFrame:screen.bounds];
@@ -1062,8 +953,6 @@ int main(void) { @autoreleasepool { @try {
 
     coveredInk();
     coveredSkip();
-    shaderCoverage();
-    fieldOnlyShader();
     owningScene();
     dragLetGoBack();
     closeEnds();
@@ -1086,12 +975,12 @@ int main(void) { @autoreleasepool { @try {
     fieldThroughDrag();
     noClipWalkedAgain();
     fieldUnderStandIns();
-    squareClipHandover();
     squareClipStillPreference();
     motionHeldOffWithStill();
+    optimizedBackground();
     posterFailureFallsBackToStill();
     stillSurvivesBackgroundAndHandover();
     transitionProducer();
     puts("motion lifecycle: all checks passed");
     return 0;
-} @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }
+} }

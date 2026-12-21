@@ -90,6 +90,8 @@ UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) {
     return gArtwork;
 }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundVisualiser; }
+static BOOL optimized;
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void) { return optimized ? SGRPlayerBackgroundStill : SGRPlayerBackground(); }
 @interface HarnessInkField : UIView
 @property (nonatomic, copy) void (^backdropChanged)(NSTimeInterval);
 @end
@@ -358,6 +360,10 @@ int main(void) {
         method_setImplementation(class_getClassMethod(UIApplication.class, @selector(sharedApplication)),
             imp_implementationWithBlock(^id(id receiver) { return application; }));
         guardShowCover();
+        optimized = YES;
+        HARNESS_CHECK(!SGRPlayerVisualiserShowing() && SGRPlayerBackground() == SGRPlayerBackgroundVisualiser);
+        optimized = NO;
+        HARNESS_CHECK(SGRPlayerVisualiserShowing());
         gArea = gPlayerLine = CGRectNull;
         [NSUserDefaults.standardUserDefaults setObject:@"builtin:lyrics" forKey:SGRKeyVisualiserStyle];
         gLines = @[ line(@"hold me close", 0, 3000, SGKaraokeTimingLine) ];

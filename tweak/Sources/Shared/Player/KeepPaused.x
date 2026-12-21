@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "DJQueue.h"
 #import "PlayerSettings.h"
+#import "PlaybackLog.h"
 #import "PlayerState.h"
 #import "SpeedPitch.h"
 #import <os/lock.h>
@@ -160,11 +161,13 @@ static BOOL rewound(double position, double from) {
     }
     os_unfair_lock_unlock(&sg_lock);
     if (!current) return;
+    SGPlaybackCause(@"Keep paused on skip");
     [player pause:nil];
     os_unfair_lock_lock(&sg_lock);
     current = sg_generation == token;
     os_unfair_lock_unlock(&sg_lock);
     if (!current) return;
+    SGPlaybackCause(@"Keep paused on skip");
     [player seekTo:0];
     os_unfair_lock_lock(&sg_lock);
     if (sg_generation == token) {

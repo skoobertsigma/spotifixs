@@ -1694,10 +1694,10 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         block.frame = collapsed ? CGRectMake(0, -26.33, W - 16, 136.33) : CGRectMake(0, pulled ? 461 : 327, W - 16, pulled ? 220 : 178.33);
         [layout setNeedsLayout];
         [layout layoutIfNeeded];
-        UIView *hero = wash.subviews.firstObject;
+        UIView *hero = veilFind(header, @"SGRPlaylistHero");
         UIImageView *picture = [hero valueForKey:@"picture"];
         NSLog(@"[harness] state %@: hero %@ in the plane, %@ in the window, picture %@", state,
-              NSStringFromCGRect(hero.frame), NSStringFromCGRect([wash convertRect:hero.frame toView:nil]),
+              NSStringFromCGRect([hero convertRect:hero.bounds toView:wash]), NSStringFromCGRect([hero convertRect:hero.bounds toView:nil]),
               [picture isKindOfClass:UIImageView.class] && picture.image ? @"drawn" : @"EMPTY");
     };
     // `download` plays the download button's states instead of the header's (download-mock.h), with the page
@@ -1736,7 +1736,13 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
     if (veil || edges || detail) {
         if (edges) {
             header.frame = CGRectOffset(header.frame, 0, 220);
-            wash.backgroundColor = UIColor.blueColor;
+            // The native wash ends above an opaque metadata block. The cover should still
+            // dissolve continuously into the blue backing right through the controls.
+            background.backgroundColor = UIColor.blueColor;
+            wash.frame = CGRectMake(0, 0, W, CGRectGetMinY(block.frame));
+            block.backgroundColor = UIColor.darkGrayColor;
+            [layout setNeedsLayout];
+            [layout layoutIfNeeded];
         }
         CGRect rest = header.frame;
         BOOL card = [veil isEqualToString:@"veil-card"];
@@ -1798,6 +1804,19 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                        UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
             }, ^{
                 UIView *hero = veilFind(root, @"SGRPlaylistHero");
+                UIView *info = veilFind(block, @"SGRHeaderInfo");
+                [info layoutIfNeeded];
+                UIView *play = veilFind(info, @"SGRPlayCapsule");
+                UILabel *title = veilTitle(info);
+                HARNESS_CHECK(play && title);
+                CGFloat bottom = CGRectGetMaxY([play convertRect:play.bounds toView:hero]);
+                HARNESS_CHECK(fabs(bottom - CGRectGetHeight(hero.bounds)) < 1);
+                CGRect titleFrame = UIAccessibilityConvertFrameToScreenCoordinates(title.bounds, title);
+                HARNESS_CHECK(fabs(CGRectGetMaxY(hero.accessibilityFrame) - CGRectGetMinY(titleFrame)) < 1);
+                block.backgroundColor = UIColor.darkGrayColor;
+                [block setNeedsLayout];
+                [block layoutIfNeeded];
+                HARNESS_CHECK(!block.layer.backgroundColor || CGColorGetAlpha(block.layer.backgroundColor) == 0);
                 for (NSNumber *d in @[@0, @90, @320]) {
                     place(d.doubleValue);
                     [hero layoutIfNeeded];

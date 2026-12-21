@@ -1,6 +1,7 @@
 #import "../harness-wait.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Redesigned/Artist/ArtistLogoBinding.h"
 #import <ImageIO/ImageIO.h>
 #import <sys/stat.h>
@@ -221,18 +222,26 @@ UIColor *SGRAccent(void) { return UIColor.greenColor; }
 typedef void (^LogoAnswer)(UIImage *, BOOL);
 void SGMotionArtistLogoLookup(NSString *name, CGFloat pixels, LogoAnswer done) { [lookups addObject:[done copy]]; }
 
+NSBundle *SGResourceBundle(void) {
+    HARNESS_CHECK(!NSThread.isMainThread);
+    return [NSBundle bundleWithURL:file(@"Fixture.bundle")];
+}
+
 @interface LogoDisplay : NSObject
 @property (copy) dispatch_block_t chooseLogo;
-@property (strong) UIImage *image;
+@property (strong) UIImage *image, *mark;
 @property SGArtistLogoAdjustments draft;
 @property NSUInteger completions;
 @end
 @implementation LogoDisplay
-- (void)showTitleImage:(UIImage *)image { self.image = image; self.completions++; }
+- (void)showTitleMark:(UIImage *)mark { self.image = nil; self.mark = mark; }
+- (void)showTitleImage:(UIImage *)image { self.mark = nil; self.image = image; self.completions++; }
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a {
-    self.image = image; self.draft = a;
+    self.mark = nil; self.image = image; self.draft = a;
 }
 @end
+
+#import "fanart-check.h"
 
 static void bindings(void) {
     appleOn = YES; lookups = [NSMutableArray array];
@@ -396,11 +405,11 @@ static void lifecycle(void) {
     LogoAnswer old = lookups.lastObject;
     [binding detach]; [binding bindURI:a name:@"Echo"];
     HARNESS_AWAIT(lookups.count == 4);
-    old(nil, YES);
+    old([UIImage imageWithContentsOfFile:file(@"mark.png").path], YES);
     if (display.image != apple) HARNESS_FAIL(@"detached Apple completion painted the reattached artist");
     HARNESS_CHECK(!opener());
     ((LogoAnswer)lookups.lastObject)(nil, YES);
-    HARNESS_CHECK(!display.image);
+    HARNESS_AWAIT(!display.image);
     for (NSNumber *bulk in @[@NO,@YES]) {
         HARNESS_CHECK(!save(begin(a))); HARNESS_AWAIT(display.image && display.image != apple);
         UIImage *customImage = display.image;
@@ -1016,6 +1025,7 @@ int main(int argc, const char **argv) {
         if ([mode isEqual:@"binding"]) bindings();
         else if ([mode isEqual:@"freshness"]) freshness();
         else if ([mode isEqual:@"lifecycle"]) lifecycle();
+        else if ([mode isEqual:@"fanart"]) fanart();
         else if ([mode isEqual:@"menu-order"]) menuOrder();
         else if ([mode isEqual:@"storage"]) storageMessages();
         else if ([mode isEqual:@"race"]) race();

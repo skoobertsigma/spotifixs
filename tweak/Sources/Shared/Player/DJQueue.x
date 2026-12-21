@@ -2,6 +2,7 @@
 #import "DJQueue.h"
 #import "DJPick.h"
 #import "DJQueueHeader.h"
+#import "PlaybackLog.h"
 #import "SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueueNotice.h"
 #import <objc/message.h>
@@ -469,12 +470,19 @@ static void enqueueLocked(SGDJIngressRecord *record,SGDJPhysicalIngress *clock) 
     if (!sInbox) sInbox = [NSMutableArray array];
     [sInbox addObject:record];
 }
+// The latest queue in any context, for the Mix DJ's removal of its own copies (SGDJQueueRemoveCopies).
+static void noteQueueTold(id queue,id player) {
+    if (!queue || !player) return;
+    if (NSThread.isMainThread) { sSeenQueue = queue; sSeenPlayer = player; }
+    else dispatch_async(dispatch_get_main_queue(), ^{ sSeenQueue = queue; sSeenPlayer = player; });
+}
 static void deliverQueue(id reader,id player,id queue,BOOL unsolicited,SGDJEndpoint original) {
     if (envelopeReceipt(queue)) {
         SGDJRegistration *binding;
         @synchronized (SGDJRegistration.class) { binding = [sEndpoints objectForKey:reader]; }
         forwardEnvelope(reader,player,queue,original,binding); return;
     }
+    noteQueueTold(queue,player);
     SGDJPassage *pass = passageOf(queue);
     SGDJIngressRecord *record = [SGDJIngressRecord new];
     SGDJSourceReceipt *s = snapshotOf(player,queue);
@@ -534,6 +542,84 @@ static void deliverQueue(id reader,id player,id queue,BOOL unsolicited,SGDJEndpo
     deliverQueue(self,p,q,YES,^(id r,id player,id queue){ imp(r,@selector(player:queueDidChange:),player,queue); });
 }
 %end
+
+// The songs Spotify queued in `tracks`, up to the delimiter, as uri|uid.
+static NSMutableArray<NSString *> *queuedKeys(NSArray *tracks) {
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (SPTPlayerTrack *t in [tracks isKindOfClass:NSArray.class] ? tracks : @[]) {
+        if (![t isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
+        if ([SGURIString(t.URI) isEqualToString:@"spotify:delimiter"]) break;
+        if (isCoreQueued(t)) [keys addObject:trackKey(t)];
+    }
+    return keys;
+}
+
+NSArray<NSString *> *SGDJQueueRemoveCopies(NSArray<NSDictionary *> *copies) {
+    if (!copies.count) return @[];
+    id queue = sSeenQueue, player = sSeenPlayer ?: SGPlayer();
+    SPTPlayerState *state = SGPlayerState();
+    if (!queue || !state || ![player respondsToSelector:@selector(setQueue:options:loggingParams:)]) {
+        SGLog(@"queue: the Mix DJ's %lu copies cannot be taken out (no queue told of yet); they stay", (unsigned long)copies.count);
+        return @[];
+    }
+    if (SGIsDJSession(state)) {
+        SGLog(@"%@", @"queue: the Mix DJ's copies are left in the AI DJ's session");
+        return @[];
+    }
+    NSArray *next = physicalTracks(queue);
+    if (![next isKindOfClass:NSArray.class]) return @[];
+    // The queue told of must be the one the player reports, playing song and queued songs alike: an older one sent back
+    // would bring back songs already played or one the listener has just taken out.
+    SPTPlayerTrack *toldNow = [queue valueForKey:@"track"], *playing = state.track;
+    BOOL samePlaying = [toldNow isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] && [playing isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]
+        && [SGURIString(toldNow.URI) isEqualToString:SGURIString(playing.URI)]
+        && (!toldNow.UID.length || !playing.UID.length || [toldNow.UID isEqualToString:playing.UID]);
+    NSMutableArray<NSString *> *told = queuedKeys(next), *reported = queuedKeys(state.future);
+    if (!samePlaying || !reported.count || ![told isEqualToArray:reported]) {
+        SGLog(@"%@", @"queue: the queue last told of is not the one the player reports; the Mix DJ's copies stay");
+        return @[];
+    }
+    NSMutableIndexSet *drop = [NSMutableIndexSet indexSet];
+    NSMutableArray<NSString *> *taken = [NSMutableArray array];
+    for (NSDictionary *wanted in copies) {
+        NSString *uri = [wanted[@"uri"] isKindOfClass:NSString.class] ? wanted[@"uri"] : nil;
+        NSString *uid = [wanted[@"uid"] isKindOfClass:NSString.class] ? wanted[@"uid"] : nil;
+        if (!uri.length) continue;
+        // Every copy of the song to come, the context's too: more than one, and only the recorded entry is the DJ's.
+        NSUInteger copiesToCome = 0;
+        for (SPTPlayerTrack *t in state.future)
+            if ([t isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] && [SGURIString(t.URI) isEqualToString:uri]) copiesToCome++;
+        NSInteger byEntry = -1, only = -1;
+        NSUInteger inQueue = 0;
+        for (NSUInteger i = 0; i < next.count; i++) {
+            SPTPlayerTrack *t = next[i];
+            if (![t isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
+            if ([SGURIString(t.URI) isEqualToString:@"spotify:delimiter"]) break;
+            if (![SGURIString(t.URI) isEqualToString:uri]) continue;
+            inQueue++;
+            if (!isCoreQueued(t) || ![reported containsObject:trackKey(t)]) continue;
+            if (uid.length && [t.UID isEqualToString:uid]) byEntry = (NSInteger)i;
+            only = (NSInteger)i;
+        }
+        // Only the single copy of the song still to come, and the recorded entry when there is one: the entry recorded
+        // can be the listener's own copy (Play next on the DJ's song), so with two copies neither is surely the DJ's.
+        NSInteger at = copiesToCome == 1 && inQueue == 1 && only >= 0 && (!uid.length || byEntry == only) ? only : -1;
+        if (at < 0 || [drop containsIndex:(NSUInteger)at]) {
+            SGLog(@"queue: the Mix DJ's copy of %@ is not surely its own (%lu to come); it stays", uri, (unsigned long)copiesToCome);
+            continue;
+        }
+        [drop addIndex:(NSUInteger)at];
+        [taken addObject:uri];
+    }
+    if (!drop.count) return @[];
+    NSMutableArray *left = [next mutableCopy];
+    [left removeObjectsAtIndexes:drop];
+    id edit = physicalEdit(queue, left);
+    if (!edit) return @[];
+    id result = [(id<SGDJPhysicalPlayer>)player setQueue:edit options:nil loggingParams:nil];
+    SGLog(@"queue: the Mix DJ's copies %@ taken out of Spotify's queue; core answered %@", [taken componentsJoinedByString:@", "], result);
+    return taken;
+}
 
 static NSUInteger uniqueRow(NSArray<SPTPlayerTrack *> *rows,NSString *uid) {
     if (!uid.length) return NSNotFound;
@@ -1137,10 +1223,34 @@ static void presentSource(UIViewController *owner) {
 }
 %end
 %end
+
+// Echo observes the unmodified queue to identify its own entries on shutdown.
+// The queued-tracks observer is absent in some Spotify versions.
+%group SGMixDJQueueTold
+%hook _TtC14Queue_ViewImpl22PlayerStateEventSource
+- (void)player:(id)p queueDidChange:(id)q { noteQueueTold(q,p); %orig; }
+%end
+%hook _TtC16Queue_UpNextImpl19UpNextTrackProvider
+- (void)player:(id)p queueDidChange:(id)q { noteQueueTold(q,p); %orig; }
+%end
+%end
+
+%group SGMixDJQueuedTracks
+%hook SGMixDJQueuedTracksObserver
+- (void)player:(id)p queueDidChange:(id)q { noteQueueTold(q,p); %orig; }
+%end
+%end
+
 %ctor {
-    if (!SGEnabled(SGKeyDJQueue)) return;
-    %init;
+    sQueue = @[];
+    sInjected = @[];
     Class observer = NSClassFromString(@"_TtC14Queue_ViewImpl20QueuedTracksObserver");
+    if (!SGSpotifyDJFeatures()) {
+        %init(SGMixDJQueueTold);
+        if (observer) %init(SGMixDJQueuedTracks, SGMixDJQueuedTracksObserver = observer);
+        return;
+    }
+    %init;
     if (observer) %init(SGDJQueuedTracks, SGDJQueuedTracksObserver = observer);
     Class vc = NSClassFromString(@"_TtC14Queue_ViewImpl19QueueViewController");
     if (vc) {

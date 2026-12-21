@@ -88,6 +88,8 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;
+// A compact artist symbol sits beside the readable name when both fit.
+- (void)showTitleMark:(UIImage *)mark;
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a;
 @property (nonatomic, copy) dispatch_block_t chooseLogo;
 @property (nonatomic, copy) dispatch_block_t titleGeometryChanged;
@@ -100,10 +102,11 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // Where the content starts, from the top; 0 keeps it on the bottom edge. Content that would then run past the
 // bottom goes back on the bottom edge.
 @property (nonatomic) CGFloat pinnedTop;
-// The artist's name the Music app's way on iOS 26 (Artist/ArtistHeader.x): Large Title bold (34pt at the default size,
-// capped with the rest at Extra Large), the name, the logo standing for it and the lines under it centered like the
-// album's. NO is the album's and the playlist's centered Title 2.
+// Artist pages and the logo editor use a centered italic serif name under the logo,
+// sized from Large Title with extra room for short names. Albums and playlists use Title 2.
 @property (nonatomic) BOOL largeTitle;
+// The artist field supplies a light tint for the live name. Logo pixels keep their own colors.
+@property (nonatomic, strong) UIColor *artistNameColor;
 // Play a circle 72pt across with its glyph alone, its word only what VoiceOver reads, in a 72pt row, and the buttons
 // either side 48pt across, 20pt off it (the artist's, SGRKeyArtistRoundPlay). NO is the capsule in its 48pt row.
 // Round, Play is cut out while SGRKeyArtistCutOutPlay is on. Set before the first -showShuffle:....

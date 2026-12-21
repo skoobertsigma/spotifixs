@@ -42,6 +42,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Headers/SPTPlayer.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerTheme.h"
 
 static char kOriginalKey, kRoleKey, kWantsHiddenKey, kMarkKey, kSpacingKey, kMarginsKey, kTitleHoldKey, kAddKey;
@@ -171,14 +172,13 @@ static BOOL sg_titleIsDJ;
 static CGRect sg_auxFrame = {{0, 0}, {0, 0}};
 static SGRTitleDJBridge *sg_djBridge;
 static __weak UIView *sg_djFooter, *sg_djHolder;
-static void (^sg_djPlace)(void);
 static BOOL sg_videoActive;
 static void (^sg_floatingObserver)(void);
 static BOOL sg_inDJBind, sg_inVideoSet, sg_inFloatingNotify;
 static BOOL sg_pendingFloatingNotify, sg_pendingPageClosing, sg_floatingFollowUpScheduled;
 static BOOL sg_lastDJActive, sg_lastVideoMounted, sg_lastPageOpen;
 static BOOL sg_videoSlotReady, sg_lastVideoSlotReady;
-static CGRect sg_lastDJWindowRect = {{0, 0}, {0, 0}};
+static CGRect sg_lastDJFooterRect = {{0, 0}, {0, 0}};
 static __weak UIStackView *sg_lastObservedRow;
 
 static BOOL isAuxView(UIView *view) {
@@ -246,7 +246,8 @@ static void placeRow(void);
 static UIFont *shownFont(BOOL title, UIFont *given) {
     BOOL lyrics = SGRPlayerPageOpen() && !SGRPlayerTwoColumns();
     UIFontTextStyle style = lyrics ? (title ? UIFontTextStyleHeadline : UIFontTextStyleSubheadline) : UIFontTextStyleTitle3;
-    UIFontWeight weight = title ? UIFontWeightSemibold : UIFontWeightRegular;
+    if (SGRFocus() && !lyrics && !title) style = UIFontTextStyleSubheadline;
+    UIFontWeight weight = title ? (SGRFocus() && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
     UIFont *system = SGCategoryCappedFont(style, weight, UIContentSizeCategoryExtraExtraExtraLarge);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;
@@ -352,7 +353,7 @@ static void setShownFont(UILabel *self, SEL _cmd, UIFont *font) {
 static const CGFloat kArtistInk = 0.48, kArtistInkLight = 0.9;
 static void setShownColor(UILabel *self, SEL _cmd, UIColor *color) {
     BOOL title = isTitle(self), contrast = UIAccessibilityDarkerSystemColorsEnabled(), plusL = YES;
-    UIColor *ink = title ? color : (contrast ? SGRSecondary() : SGRInkFor(self, kArtistInk, kArtistInkLight, &plusL));
+    UIColor *ink = title ? color : (contrast ? SGRSecondary() : SGRInkFor(self, SGRFocus() ? 0.72 : kArtistInk, kArtistInkLight, &plusL));
     ((void (*)(id, SEL, UIColor *))spotifys(self, _cmd))(self, _cmd, ink);
     if (!title) {
         NSString *filter = contrast || !plusL ? nil : @"plusL";
@@ -604,7 +605,7 @@ static UIView *moreIn(UIStackView *row, UIView *element, BOOL rtl) {
     CGRect own = untransformed(element);
     UIView *more = nil;
     for (UIView *view in row.subviews) {
-        if ([arranged containsObject:view] || isAuxView(view) || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
+        if ([arranged containsObject:view] || isAuxView(view) || [view.accessibilityIdentifier isEqualToString:SGRPlayerHeartIdentifier] || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
         CGRect frame = view.frame;
         if (!(rtl ? CGRectGetMaxX(frame) < CGRectGetMaxX(own) : CGRectGetMinX(frame) > CGRectGetMinX(own))) continue;
         if (!more || (rtl ? CGRectGetMaxX(frame) > CGRectGetMaxX(more.frame) : CGRectGetMinX(frame) < CGRectGetMinX(more.frame))) more = view;
@@ -730,7 +731,13 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     // The add button's slot, where the ⋯ or the star stands: the title reaches it, the ⋯ there counted though put away.
     UIView *more = moreIn(row, element, rtl), *addSlot = more ? addSlotIn(row) : nil;
     // The ⋯ in the row's end takes its own width there.
+    UIView *heart = SGRPlayerHeartIn(row);
     CGFloat moreRoom = more && (!addSlot || SGRStarAddOn()) ? more.bounds.size.width : 0;
+    if (more && heart) {
+        // Use the hidden native slot first. A compact or missing Add slot needs extra room.
+        CGFloat buttons = more.bounds.size.width + (heart.hidden ? 0 : heart.bounds.size.width);
+        moreRoom = MAX(0, buttons - addSlot.bounds.size.width);
+    }
     // What stands after the title placed first: the title's own hold kept only while nothing is arranged after it.
     CGFloat titleHold = next ? 0 : [objc_getAssociatedObject(row, &kTitleHoldKey) doubleValue];
     if (holdTrailing(row, moreRoom + titleHold)) [row layoutIfNeeded];
@@ -992,13 +999,13 @@ static void placeRow(void) {
     sg_placing = NO;
 
     BOOL nowDJActive = (sg_auxKind == SGRTitleAuxDJ && sg_auxValid);
-    CGRect nowDJWindowRect = nowDJActive && sg_auxRow.window ? [sg_auxRow convertRect:sg_auxFrame toView:sg_auxRow.window] : CGRectNull;
+    CGRect nowDJFooterRect = nowDJActive && sg_djFooter.window ? [sg_auxRow convertRect:sg_auxFrame toView:sg_djFooter] : CGRectNull;
     BOOL djChanged = nowDJActive != sg_lastDJActive ||
-        (nowDJActive && (CGRectIsNull(sg_lastDJWindowRect) || !CGRectEqualToRect(nowDJWindowRect, sg_lastDJWindowRect)));
+        (nowDJActive && (CGRectIsNull(sg_lastDJFooterRect) || !CGRectEqualToRect(nowDJFooterRect, sg_lastDJFooterRect)));
     sg_lastDJActive = nowDJActive;
-    sg_lastDJWindowRect = nowDJWindowRect;
+    sg_lastDJFooterRect = nowDJFooterRect;
     // The footer only places its row against the slot (DJPlayer.x), which moves nothing this measured.
-    if (djChanged && !sg_inDJBind && sg_djPlace) sg_djPlace();
+    if (djChanged && !sg_inDJBind && sg_djFooter) SGRPlayerRefreshDJSlots(sg_djFooter);
 
     UIStackView *currentRow = (UIStackView *)arrangedHolder(sg_titleView, nil).superview;
     if (![currentRow isKindOfClass:UIStackView.class]) currentRow = nil;
@@ -1050,10 +1057,9 @@ void SGRPlayerTitleSetFloatingObserver(void (^observer)(void)) {
     sg_floatingObserver = [observer copy];
 }
 
-void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder, void (^place)(void)) {
+void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder) {
     sg_djFooter = footerHost;
     sg_djHolder = djHolder;
-    sg_djPlace = [place copy];
     sg_inDJBind = YES;
     placeRow();
     sg_inDJBind = NO;

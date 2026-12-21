@@ -71,6 +71,9 @@ struct SGLyricsAttributes: ActivityAttributes {
         var progressBar: Bool?
         // Nil means the current title has no explicit badge, including states from older builds.
         var explicitBadge: Bool?
+        var automixNext: String?
+        var automixStart: Date?
+        var automixEnd: Date?
     }
 }
 

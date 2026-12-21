@@ -11,7 +11,9 @@
 @property (nonatomic, strong) NSIndexPath *path;
 @property (nonatomic, weak) UIControl *control;
 @property (nonatomic, copy) NSString *title, *subtitle, *identifier;
+// Table row glyphs are loaded on first access, on the main thread.
 @property (nonatomic, strong) UIImage *image;
+- (void)discardPendingImage;
 @property (nonatomic) BOOL enabled;
 // The quick item this row is, by its row title in ContextMenu.x's quickItems(); nil for none.
 @property (nonatomic, copy) NSString *quick;

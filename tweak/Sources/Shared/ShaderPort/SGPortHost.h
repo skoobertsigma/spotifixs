@@ -4,6 +4,8 @@
 
 // Implemented in the redesigned layer. No player or layout lookup in the Metal renderer.
 void SGRNeedSpectrumReader(BOOL need);
+void SGRShaderDetailReader(BOOL need);
+void SGRSpectrumShaderRead(float spectrum[128], float wave[256], float keys[12]);
 enum { SGPortBands = 24 };
 uint64_t SGRShaderSound(uint64_t previous, float bands[SGPortBands], float spectrum[128], float wave[256]);
 CGRect SGRShaderCover(UIView *host);

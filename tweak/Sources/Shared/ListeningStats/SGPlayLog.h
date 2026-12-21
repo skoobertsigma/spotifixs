@@ -96,6 +96,10 @@ SGHistoryImport *SGReadHistoryURLs(NSArray<NSURL *> *urls);
 
 // A track's identity in every top list and in import deduplication: its title and artist, case-insensitively.
 NSString *SGTrackKey(SGPlay *play);
+
+// Newest qualifying plays by playback time, then latest insertion. Use an
+// immutable snapshot off main. Memory is bounded by the requested limit.
+NSArray<SGPlay *> *SGRecentPlays(NSArray<SGPlay *> *snapshot, NSUInteger limit, BOOL (^include)(SGPlay *play));
 // The order of every top list: most plays, then most listening time, then name.
 NSComparisonResult SGTopOrder(SGStatEntry *a, SGStatEntry *b);
 

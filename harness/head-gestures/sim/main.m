@@ -23,6 +23,8 @@
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
 #import "../../harness-fail.h"
+
+extern NSTimer *HarnessGesturePauseDeadline(void);
 #import "../teaching-fixtures.h"
 
 static int failures;
@@ -561,6 +563,21 @@ static Step waitFor(double seconds) {
             [self rowAt:0 section:1].chosen(SGHeadActionPlayPause);
             [self setPlaying:NO];
             check(sg_active, @"paused, a gesture set to Play or pause: listening");
+            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:UIApplication.sharedApplication];
+            NSTimer *grace = HarnessGesturePauseDeadline();
+            check(sg_active && grace.fireDate.timeIntervalSinceNow > 58, @"short background pause allows resume");
+            [self setPlaying:NO];
+            check(grace == HarnessGesturePauseDeadline(), @"duplicate reports do not extend the deadline");
+            [grace fire];
+            [self setPlaying:NO];
+            check(!sg_active && !HarnessGesturePauseDeadline(), @"a long pause releases headphones until playback or foreground");
+            [self setPlaying:YES];
+            check(sg_active, @"background playback re-arms the gesture");
+            [self setPlaying:NO];
+            grace = HarnessGesturePauseDeadline();
+            [center postNotificationName:UIApplicationDidBecomeActiveNotification object:UIApplication.sharedApplication];
+            check(!grace.valid && sg_active, @"foreground cancels the deadline and permits resume");
             sg_state.positionAsOfTimestamp = 40;
             sg_state.position = 1000;   // a paused state's position runs on; the seek must not read it
             [sg_calls removeAllObjects];
@@ -894,6 +911,8 @@ static Step waitFor(double seconds) {
             check(sg_active, @"ending teaching preserves another feature's motion listener");
             SGHeadMotionListen(@"harness-other", nil);
             check(!sg_active, @"results retain no teaching hold after the other listener leaves");
+            if (!disconnect)
+                [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:UIApplication.sharedApplication];
             self.feeds = nil;
             [self teachButton:@"primaryButton"];
             return YES;

@@ -816,6 +816,7 @@ static void applyHeader(UIView *header, BOOL full) {
     }
     // Play's glyph and word are drawn in the field's color, which lands whenever the photo's has been read.
     UIColor *fieldColor = SGRArtistFieldColor(container);
+    info.artistNameColor = fieldColor;
     full |= ![fieldColor isEqual:info.handedPlayColor];
     // Until the buttons' row is found and watched, every pass looks for it: it can arrive after the last full one.
     full |= !info.rowFound;

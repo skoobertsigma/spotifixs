@@ -1,4 +1,5 @@
 #import "SGMarquee.h"
+#import "Core/SGPowerMode.h"
 
 // Points a second the text moves at, the rest at each end, and the fade over the edge it runs past.
 static const CGFloat kSpeed = 30, kFade = 16;
@@ -88,6 +89,8 @@ static void ensureMarqueeActivityObserver(void) {
     [self applyPauseState];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
+                                               name:SGOptimizedModeDidChange object:nil];
     return self;
 }
 
@@ -169,7 +172,7 @@ static void ensureMarqueeActivityObserver(void) {
     CGSize size = self.bounds.size;
     CGFloat textWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, size.height)].width);
     CGFloat overflow = textWidth - size.width;
-    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
+    BOOL scrolls = overflow > 0.5 && self.window && !UIAccessibilityIsReduceMotionEnabled() && !SGOptimizedModeActive();
     // Right to left the text starts at the right edge and runs on, and moves, toward the left.
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _label.lineBreakMode = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;

@@ -44,9 +44,10 @@
 #import "Redesigned/Home/Home.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Appearance/Studio.h"
 
 NSString *SGRedesignedUIInfoText(void) {
-    return SGL(@"settings.redesign.info", @"Redesigned uses Retrine's Apple Music-inspired interface. Native keeps Spotify's interface. Appearance settings are separate for each look; shared features work in both. Switching requires a restart.");
+    return SGL(@"settings.redesign.info", @"Spotifix's own look: a new player, lyrics, tab bar and pages, in Liquid Glass on iOS 26. Turn it off for Native, which keeps Spotify's own screens and adds Spotifix's features to them. Each look has its own Appearance settings. The change shows after Spotify restarts.");
 }
 
 // Below iOS 26 the redesign also needs SGKeyRedesignUntested (Core/SGUIMode.h): whoever calls this has
@@ -71,7 +72,6 @@ static void offerRestart(BOOL on) {
 // been accepted, which restarts Spotify at once, so the switch never reads on for a look that is not coming.
 static SGModRow *untestedRow(void) {
     SGModRow *row = SGOptionRow(SGL(@"settings.redesign.title", @"Redesigned UI"), [NSString stringWithFormat:SGL(@"settings.redesign.untested.subtitle", @"Untested on iOS %@"), UIDevice.currentDevice.systemVersion], SGKeyRedesignUntested);
-    row.glows = YES;
     row.info = SGRedesignedUIInfo;
     row.changed = ^(BOOL on) {
         if (!on) {
@@ -84,26 +84,27 @@ static SGModRow *untestedRow(void) {
             message:[SGRedesignUntestedWarning() stringByAppendingString:SGL(@"settings.redesign.confirm_restart.alert.message", @"\n\nSpotify restarts to turn it on.")]
             preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.redesign.action.turn_on_and_restart", @"Turn On and Restart") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.redesign.action.turn_on_and_restart", @"Turn on and restart") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             SGSetRedesignedUI(YES);
             SGRestartSpotify();
         }]];
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
-    return SGWithTile(row, @"sparkles", UIColor.systemIndigoColor);
+    return SGWithTile(row, @"sparkles", UIColor.systemBlueColor);
 }
 
 SGModRow *SGRedesignedUIRow(void) {
     if (!SGRedesignAvailable()) return untestedRow();
     SGModRow *redesign = SGOptionRow(SGL(@"settings.redesign.title", @"Redesigned UI"), nil, SGKeyRedesign);
-    redesign.glows = YES;
+    // On iOS 26 the redesign is on until switched off (SGRedesignedUIStored).
+    redesign.defaultOn = YES;
     redesign.info = SGRedesignedUIInfo;
     redesign.changed = ^(BOOL on) {
         SGSetRedesignedUI(on);
         offerRestart(on);
     };
-    return SGWithTile(redesign, @"sparkles", UIColor.systemIndigoColor);
+    return SGWithTile(redesign, @"sparkles", UIColor.systemBlueColor);
 }
 
 // The words the search finds these rows by besides their titles (SGModRow.searchKeywords): what the settings are
@@ -122,8 +123,10 @@ static SGModRow *named(SGModRow *row, NSString *name) {
     return SGSearchIdentified(row, [NSString stringWithFormat:@"page.%@", name]);
 }
 
-// The stored look's own rows, then the font and the app icon, which work under either look on any iOS.
-// Redesigned UI itself leads Mod Settings' main page.
+// Appearance is a studio (Appearance/Studio.m): a live preview, the accent as swatches and the app icons as a
+// gallery, over the stored look's own sections less its accent preset and color rows (the swatches and their custom
+// wheel stand in for them), then the font, which works under either look on any iOS. Redesigned UI itself leads Mod
+// Settings' main page.
 //
 // A row is remembered by the search under its own key (SGModRow.searchIdentifier falls back to it), which is already
 // the look's: the native look's Accent color rows store under SGKeyAccent and SGKeyAmoled, the redesign's under
@@ -131,13 +134,19 @@ static SGModRow *named(SGModRow *row, NSString *name) {
 // either look's list that have no key of their own (the accent preset and color rows, whose keys their blocks hold)
 // carry a searchIdentifier set where they are built.
 UIViewController *SGAppearancePage(void) {
-    NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
-    SGModRow *icon = SGAppIconRow();
-    if (icon) [everywhere addObject:icon];
-    NSMutableArray *sections = [(SGRedesignedUIStored() ? SGRAppearanceSections() : SGNativeAppearanceSections()) mutableCopy];
-    for (SGModSection *section in sections)
-        foundBy(section.rows, SGL(@"settings.search.appearance.look.keywords", @"theme colour color accent typeface amoled black dark"));
-    [sections insertObject:SGSection(nil, @[SGAppBackgroundRow()]) atIndex:0];
+    // The rows the studio's swatches stand in for, by the names the look's builders give them.
+    NSSet<NSString *> *swatched = [NSSet setWithObjects:SGRKeyAccent, @"menu.redesigned.accentPreset",
+                                                        SGKeyAccent, @"menu.native.accentPreset", nil];
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
+    for (SGModSection *section in SGRedesignedUIStored() ? SGRAppearanceSections() : SGNativeAppearanceSections()) {
+        NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+        for (SGModRow *row in section.rows)
+            if (!row.searchIdentifier || ![swatched containsObject:row.searchIdentifier]) [rows addObject:row];
+        if (!rows.count) continue;
+        foundBy(rows, SGL(@"settings.search.appearance.look.keywords", @"theme colour color accent typeface amoled black dark"));
+        section.rows = rows;
+        [sections addObject:section];
+    }
     NSString *menus = SGL(@"menu.section", @"Menus");
     SGModRow *album = SGOptionRow(SGL(@"menu.song_album.title", @"Album in song menus"),
         SGL(@"menu.song_album.subtitle", @"Show the album name next to the artist in a song’s More menu"), SGKeySongMenuAlbum);
@@ -152,30 +161,21 @@ UIViewController *SGAppearancePage(void) {
     NSString *pagesHeader = SGL(@"settings.appearance.pages.header", @"Pages & badges");
     SGModRow *planLabel = SGPlanLabelRow();
     SGModSection *pagesSection = nil;
-    for (SGModSection *section in sections) {
-        if ([section.title isEqualToString:pagesHeader]) {
-            pagesSection = section;
-            break;
-        }
-    }
-    if (pagesSection) {
-        pagesSection.rows = [pagesSection.rows arrayByAddingObject:planLabel];
-    } else {
-        [sections addObject:SGSection(pagesHeader, @[planLabel])];
-    }
-    foundBy(everywhere, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"));
-    [sections addObject:SGSection(SGL(@"settings.appearance.font_icon.header", @"Font & app icon"), everywhere)];
+    [sections insertObject:SGSection(nil, @[SGAppBackgroundRow()]) atIndex:0];
+    for (SGModSection *section in sections)
+        if ([section.title isEqualToString:pagesHeader]) { pagesSection = section; break; }
+    if (planLabel && pagesSection) pagesSection.rows = [pagesSection.rows arrayByAddingObject:planLabel];
+    else if (planLabel) [sections addObject:SGSection(pagesHeader, @[planLabel])];
+    NSArray<SGModRow *> *fonts = SGAppFontRows();
+    foundBy(fonts, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"));
+    [sections addObject:SGSection(SGL(@"settings.appearance.text.header", @"Text"), fonts)];
     SGModRow *studio = named(SGPageRow(SGL(@"studio.title", @"Cover & Logo Studio"), ^UIViewController *{
         return SGRArtworkManager();
     }), @"appearance.artworkStudio");
     studio.value = ^NSString *{ return SGArtworkCount(); };
     SGSearchKeywords(studio, SGL(@"studio.keywords", @"custom album covers artist logos artwork photos design effects focus scale"));
     [sections addObject:SGSection(nil, @[SGWithSymbol(studio, @"photo.stack")])];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
-        intro:SGRedesignedUIStored()
-            ? SGL(@"settings.appearance.intro", @"Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
-            : SGL(@"settings.appearance.native.intro", @"Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.")
-        sections:sections footer:nil];
+    return SGStudioAppearancePage(sections);
 }
 
 UIViewController *SGNavbarPage(void) {
@@ -287,7 +287,7 @@ UIViewController *SGPlaybackSettingsPage(void) {
            @"1x keep Spotify's sound. Applies after you restart Spotify.")),
         SGSection(SGL(@"settings.playback.data", @"Data & prefetch"), @[SGLoadAheadRow(),
             SGOptionRow(SGL(@"settings.player.motion_low_data.title", @"Download in Low Data Mode"),
-                SGL(@"settings.player.motion_low_data.subtitle", @"Up to about 7 MB a song. Applies to animated artwork throughout Retrine."), SGKeyMotionLowData),
+                SGL(@"settings.player.motion_low_data.subtitle", @"Up to about 7 MB a song. Applies to animated artwork throughout Spotifix."), SGKeyMotionLowData),
             SGSearchIdentified(SGMotionSourcesRow(), SGKeyMotionSources)]),
     ] footer:nil];
 }
@@ -314,7 +314,7 @@ static SGModSection *queueToastSection(void) {
 
 UIViewController *SGPlayerSettingsPage(void) {
     BOOL native = !SGRedesignedUIStored();
-    SGModRow *remember = SGSwitchRow(SGL(@"settings.player.remember_speed.title", @"Remember Speed & Pitch"),
+    SGModRow *remember = SGSwitchRow(SGL(@"settings.player.remember_speed.title", @"Remember speed & pitch"),
         SGL(@"settings.player.remember_speed.subtitle", @"Restore your last slider values when Spotify opens again."), SGKeyRememberSpeedPitch);
     remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
     SGSearchKeywords(remember, SGL(@"settings.player.remember_speed.keywords", @"playback rate tempo semitones persist sliders"));
@@ -355,19 +355,4 @@ UIViewController *SGPlayerSettingsPage(void) {
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"settings.player.title", @"Player") intro:SGRestartNote sections:sections footer:nil];
     page.tiles = YES;
     return page;
-}
-
-UIViewController *SGDJSettingsPage(void) {
-    NSString *card = SGL(@"settings.home.hide.dj_card.title", @"DJ card");
-    BOOL redesigned = SGRedesignedUIStored();
-    NSArray *home = redesigned ? @[SGShownRow(card, nil, SGRKeyHomeHideDJ)] : @[
-        SGHideRow(card, nil, SGHideHomeDJ),
-        SGKillRow(SGL(@"settings.home.hide.dj_button.title", @"DJ button"), @"ios-home-evopage-impl.idj_show_dj_button"),
-        SGKillRow(SGL(@"settings.home.hide.dj_beta_badge.title", @"DJ beta badge"), @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
-    ];
-    NSString *heading = redesigned ? SGL(@"settings.home.on_home.header", @"On Home") : SGL(@"settings.home.hide.header", @"Hide on Home");
-    NSMutableArray *sections = [@[SGDJSettingsSection(), SGSection(heading, home)] mutableCopy];
-    SGModSection *labs = SGDJLabsSection();
-    if (labs) [sections addObject:labs];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.dj.section", @"DJ") intro:SGRestartNote sections:sections footer:nil];
 }

@@ -1,12 +1,10 @@
-// Real tile styling, image observation, tint cache, glass and Home preferences (HomeShelves.m); the palette is a test
-// double answering one color per strength, and a theme is the Kit's tokens given a palette as Theme/SGRTheme.x gives
-// them one. Launched as it is, with -spotifyglass.redesign.glass.tint 3 (Accent), with
-// -spotifyglass.redesign.home.shortcutGlass NO, and with -harness.below26 YES (with or without
-// -spotifyglass.redesign.legacyglass YES).
+// Test Home shortcut sizing, cover reuse, the Spotifix tint layer and Showcase posters.
+// The palette returns one color per strength. Run with glass on and off and on both sides of iOS 26.
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Core/SGLegacyGlass.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/HomeArtwork.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -146,21 +144,6 @@ static UIView *surfaceOf(Tile parts) {
     return subviews[fill + 1];
 }
 
-static UIColor *colorIn(UIColor *color, UITraitCollection *traits) {
-    return [color resolvedColorWithTraitCollection:traits];
-}
-
-// Which glass the tile should wear in this launch: none with the shortcuts' glass off or before iOS 26 without Legacy
-// glass, the Legacy pane when it is chosen and can draw, else the system's.
-typedef NS_ENUM(NSInteger, Expected) { ExpectedNone, ExpectedSystem, ExpectedLegacy };
-
-static Expected expectedGlass(void) {
-    if (!SGRHomeShortcutGlass()) return ExpectedNone;
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if (![defaults boolForKey:@"harness.below26"]) return UIAccessibilityIsReduceTransparencyEnabled() ? ExpectedNone : ExpectedSystem;
-    return [defaults boolForKey:SGKeyLegacyGlass] && SGLegacyGlassAvailable() ? ExpectedLegacy : ExpectedNone;
-}
-
 static UIImage *greenCover(void) {
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [UIColor.greenColor setFill];
@@ -203,7 +186,7 @@ static void checkArtworkReuse(void) {
     parts.cover.image = greenCover();
     HARNESS_CHECK(artworkAlpha(square, 6) == 255 && square.clipsToBounds);
     HARNESS_CHECK(CGRectEqualToRect(square.frame, CGRectMake(5, 5, 38, 38)));
-    HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeShortcutGlass() ? 6 : 4)) < 0.01);
+    HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeShortcutGlass() ? SGRHomeTileRadius - 5 : 4)) < 0.01);
     parts.cover.image = portrait;
     HARNESS_CHECK(artworkAlpha(square, 6) == 0);
     SGRHomeUnstyleTile(parts.tile);
@@ -221,98 +204,201 @@ static Tile styledButtonTile(UIView *host) {
     return parts;
 }
 
-// The tile's edge is the glass's own light, never a drawn outline: the surface carries the cover's tint under the
-// listener's glass in the tile's bounds, behind Spotify's row, and the glass leaves with the surface when Spotify
-// reuses the button for a shelf card.
+static void checkShortcutLight(UIView *surface) {
+    HARNESS_CHECK([surface.layer isKindOfClass:CAGradientLayer.class]);
+    HARNESS_CHECK(!surface.userInteractionEnabled && surface.accessibilityElementsHidden && !surface.subviews.count);
+    CAGradientLayer *light = (CAGradientLayer *)surface.layer;
+    HARNESS_CHECK(CGPointEqualToPoint(light.startPoint, CGPointMake(0.5, 0)));
+    HARNESS_CHECK(CGPointEqualToPoint(light.endPoint, CGPointMake(0.5, 1)));
+    HARNESS_CHECK(light.shadowOpacity == 0 && !light.mask);
+    HARNESS_CHECK(surface.backgroundColor);
+    CGFloat alpha = CGColorGetAlpha(surface.backgroundColor.CGColor);
+    if (UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled()) {
+        HARNESS_CHECK(alpha == 1 && !light.colors.count && !light.borderWidth);
+        return;
+    }
+    HARNESS_CHECK(alpha > 0 && alpha <= 0.65);
+    HARNESS_CHECK(light.borderWidth > 0 && light.borderWidth <= 0.5 && light.borderColor && CGColorGetAlpha(light.borderColor) <= 0.08);
+    HARNESS_CHECK(light.colors.count == light.locations.count && light.colors.count >= 4);
+    HARNESS_CHECK(light.locations[1].doubleValue <= 0.06);
+    for (id color in light.colors) HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)color) <= 0.09);
+}
+
+// Check the same tile before and after reuse with both shortcut surface styles.
 static void checkGlass(UIView *host) {
     Tile parts = styledButtonTile(host);
-    UIView *button = parts.tile;
-    SGRHomeStyleTile(button);
     UIView *surface = surfaceOf(parts);
-
-    BOOL glass = SGRHomeShortcutGlass();
-    UIColor *tint = glass ? [strongTint() colorWithAlphaComponent:0.72] : weakTint();
-    HARNESS_CHECK([colorIn(surface.backgroundColor, button.traitCollection) isEqual:tint]);
-    for (CALayer *layer in surface.layer.sublayers) HARNESS_CHECK(layer.borderWidth == 0);
-    HARNESS_CHECK(surface.layer.borderWidth == 0);
-
-    Expected expected = expectedGlass();
-    if (expected == ExpectedNone) {
-        HARNESS_CHECK(surface.subviews.count == 0);
-        NSLog(@"[harness] PASS a tile without glass is its tinted surface, no outline");
+    SGRHomeStyleTile(parts.tile);
+    HARNESS_CHECK(surfaceOf(parts) == surface && CGRectEqualToRect(surface.frame, parts.tile.bounds));
+    if (SGRHomeShortcutGlass()) {
+        checkShortcutLight(surface);
     } else {
-        HARNESS_CHECK(surface.subviews.count == 1);
-        UIView *pane = surface.subviews.firstObject;
-        if (expected == ExpectedLegacy) {
-            HARNESS_CHECK([pane isKindOfClass:SGLegacyGlassView.class]);
-        } else if (@available(iOS 26.0, *)) {
-            HARNESS_CHECK([pane isKindOfClass:UIVisualEffectView.class]);
-            HARNESS_CHECK([((UIVisualEffectView *)pane).effect isKindOfClass:UIGlassEffect.class]);
-        } else {
-            HARNESS_FAIL(@"system glass expected before iOS 26");
-        }
-        HARNESS_CHECK(CGRectEqualToRect([pane convertRect:pane.bounds toView:button], button.bounds));
-        HARNESS_CHECK(!pane.hidden && !pane.userInteractionEnabled);
-        HARNESS_CHECK(pane.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
-
-        // Reused for a shelf card, the button keeps none of it; back as a tile, it has one glass again.
-        button.accessibilityIdentifier = @"Components.UI.HomeCard";
-        SGRHomeUnstyleTile(button);
-        HARNESS_CHECK(!pane.superview && !surface.superview);
-        HARNESS_CHECK(button.subviews.count == 2);
-        button.accessibilityIdentifier = @"Shortcut.Card.Home";
-        SGRHomeStyleTile(button);
-        UIView *again = surfaceOf(parts);
-        HARNESS_CHECK(again.subviews.count == 1 && again.subviews.firstObject != pane);
-        NSLog(@"[harness] PASS a tile wears the %@ glass over its tint, and gives it up on reuse",
-              expected == ExpectedLegacy ? @"Legacy" : @"system");
+        HARNESS_CHECK(![surface.layer isKindOfClass:CAGradientLayer.class]);
+        HARNESS_CHECK([surface.backgroundColor isEqual:weakTint()]);
     }
-    [button removeFromSuperview];
+    SGRHomeUnstyleTile(parts.tile);
+    HARNESS_CHECK(!surface.superview && parts.tile.subviews.count == 2);
+    SGRHomeStyleTile(parts.tile);
+    HARNESS_CHECK(CGRectEqualToRect(surfaceOf(parts).frame, parts.tile.bounds));
+    [parts.tile removeFromSuperview];
 }
 
-static SGRThemePalette *themeWithAccent(UIColor *accent) {
-    SGRThemePalette *palette = [SGRThemePalette new];
-    palette.style = UIUserInterfaceStyleDark;
-    palette.accent = accent;
-    return palette;
+// The simulator harness has no Encore loader or Swift field reader.
+@interface TileImageHolder : UIView
+@property (nonatomic, strong) UIImage *original;
+@end
+@implementation TileImageHolder
+@end
+
+@interface SGStoredField : NSObject <SGRHomeImageFields>
+@end
+@implementation SGStoredField
++ (id)field:(NSString *)name on:(id)object ofClass:(Class)expected {
+    HARNESS_CHECK([name isEqual:@"image"] && expected == UIImage.class);
+    return [object isKindOfClass:TileImageHolder.class] ? ((TileImageHolder *)object).original : nil;
+}
+@end
+
+static UIImage *testCover(CGFloat width, CGFloat height) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(width, height)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.redColor setFill];
+        [context fillRect:CGRectMake(0, 0, width, height)];
+    }];
 }
 
-static void applyTheme(SGRThemePalette *palette) {
-    SGRSetTokenTheme(palette ? @{@"": palette} : nil);
-    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:palette];
-}
+static void checkShowcaseReuse(BOOL measured) {
+    UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, measured ? 181 : 0, 48)];
+    tile.accessibilityIdentifier = @"Shortcut.Card.Home";
+    UIView *fill = [[UIView alloc] initWithFrame:tile.bounds];
+    [tile addSubview:fill];
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 181, 48)];
+    [tile addSubview:row];
+    UIView *square = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+    [row addSubview:square];
+    TileImageHolder *holder = [[TileImageHolder alloc] initWithFrame:square.bounds];
+    holder.accessibilityIdentifier = @"Encore.ImageView";
+    [square addSubview:holder];
+    UIImageView *cover = [[UIImageView alloc] initWithFrame:holder.bounds];
+    [holder addSubview:cover];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(56, 0, 100, 48)];
+    title.accessibilityIdentifier = @"Shortcut.Card.Home.Content.title-internal";
+    title.text = @"Shortcut";
+    [row addSubview:title];
 
-static UIColor *glassTint(Tile parts) API_AVAILABLE(ios(26.0)) {
-    UIVisualEffectView *pane = (UIVisualEffectView *)surfaceOf(parts).subviews.firstObject;
-    HARNESS_CHECK([pane.effect isKindOfClass:UIGlassEffect.class]);
-    return ((UIGlassEffect *)pane.effect).tintColor;
-}
+    // Spotify places the indicator after its own label, possibly nested in its stack.
+    UIView *group = [[UIView alloc] initWithFrame:CGRectMake(56, 0, 117, 48)];
+    [row addSubview:group];
+    UIView *playing = [[UIView alloc] initWithFrame:CGRectMake(70, 12, 12, 12)];
+    playing.accessibilityIdentifier = @"Shortcut.Card.Home.Content.playback";
+    [group addSubview:playing];
 
-static BOOL sameColor(UIColor *a, UIColor *b) {
-    return a == b || [a isEqual:b];
-}
-
-// A tile that stands through a change of theme, off screen in Spotify's reuse pool, wears the glass a tile made after
-// the change does: under the Accent glass tint, the new theme's accent, then the stock one once no theme is on.
-static void checkThemeAccent(UIView *host) {
-    if (expectedGlass() != ExpectedSystem) return;
-    if (@available(iOS 26.0, *)) {
-        BOOL accent = SGRStoredGlassTint() == SGRGlassTintAccent;
-        applyTheme(themeWithAccent(UIColor.orangeColor));
-        Tile kept = styledButtonTile(host);
-        [kept.tile removeFromSuperview];
-        UIColor *before = glassTint(kept);
-        for (id next in @[themeWithAccent(UIColor.purpleColor), NSNull.null]) {
-            applyTheme(next == NSNull.null ? nil : next);
-            Tile made = styledButtonTile(host);
-            UIColor *now = glassTint(made);
-            HARNESS_CHECK(sameColor(glassTint(kept), now));
-            if (accent) HARNESS_CHECK(!sameColor(now, before));
-            before = now;
-            [made.tile removeFromSuperview];
-        }
-        NSLog(@"[harness] PASS a standing tile's glass follows the theme's accent like a new one%@", accent ? @" (Accent tint)" : @"");
+    SGRHomeStyleTile(tile);
+    if (measured) {
+        HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
+        UIView *surface = tile.subviews[1];
+        checkShortcutLight(surface);
+        HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeTileRadius - 5)) < 0.01);
+        UILabel *label = (UILabel *)tile.subviews.lastObject;
+        HARNESS_CHECK([label isKindOfClass:UILabel.class] && !label.userInteractionEnabled);
+        HARNESS_CHECK(CGRectEqualToRect(label.frame, CGRectMake(51, 0, 100, 48)));
+        CGRect indicator = [playing convertRect:playing.bounds toView:tile];
+        HARNESS_CHECK(CGRectEqualToRect(indicator, CGRectMake(159, 18, 12, 12)));
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(CGRectEqualToRect([playing convertRect:playing.bounds toView:tile], indicator));
+        playing.hidden = YES;
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(CGRectGetMaxX(label.frame) == 171);
+        playing.hidden = NO;
+        square.center = CGPointMake(157, 24);
+        group.center = CGPointMake(58.5, 24);
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(tile.subviews[1] == surface);
+        checkShortcutLight(surface);
+        HARNESS_CHECK(CGRectEqualToRect(label.frame, CGRectMake(30, 0, 100, 48)));
+        HARNESS_CHECK(CGRectEqualToRect([playing convertRect:playing.bounds toView:tile], CGRectMake(10, 18, 12, 12)));
+        HARNESS_CHECK(label.textAlignment == NSTextAlignmentRight);
     }
+    tile.accessibilityIdentifier = @"Components.UI.HomeCard";
+    SGRHomeUnstyleTile(tile);
+    tile.bounds = CGRectMake(0, 0, 181, 48);
+    fill.frame = tile.bounds;
+    cover.image = [UIImage systemImageNamed:@"music.note"];
+    HARNESS_CHECK(tile.subviews.count == 2);
+    HARNESS_CHECK(CGAffineTransformIsIdentity(square.transform));
+    HARNESS_CHECK(CGAffineTransformIsIdentity(title.transform));
+    HARNESS_CHECK(CGAffineTransformIsIdentity(playing.transform));
+    HARNESS_CHECK(title.alpha == 1);
+    NSLog(@"[harness] PASS image update leaves %@ reused card unstyled", measured ? @"measured" : @"not-yet-measured");
+
+    tile.accessibilityIdentifier = @"Shortcut.Card.Home";
+    SGRHomeStyleTile(tile);
+    HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
+    UIView *compact = tile.subviews[1];
+    checkShortcutLight(compact);
+    UIColor *tint = compact.backgroundColor;
+    compact.layer.borderWidth = 2;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    HARNESS_CHECK([compact.backgroundColor isEqual:tint]);
+    checkShortcutLight(compact);
+    NSLog(@"[harness] PASS reused card can become a shortcut again");
+
+    tile.bounds = CGRectMake(0, 0, 84, 104);
+    fill.frame = tile.bounds;
+    SGRHomeStyleTile(tile);
+    UIView *surface = tile.subviews[1];
+    UIImageView *art = (UIImageView *)surface.subviews.firstObject;
+    UILabel *caption = (UILabel *)tile.subviews.lastObject;
+    HARNESS_CHECK([art isKindOfClass:UIImageView.class] && art.image == cover.image);
+    if (!UIAccessibilityIsReduceTransparencyEnabled() && !UIAccessibilityDarkerSystemColorsEnabled()) {
+        CAGradientLayer *light = (CAGradientLayer *)surface.layer;
+        HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)light.colors.lastObject) > 0.50);
+    }
+    HARNESS_CHECK(square.alpha == 0 && !art.userInteractionEnabled && !surface.userInteractionEnabled);
+    HARNESS_CHECK(CGRectEqualToRect(art.frame, CGRectMake(4, 4, 76, 76)));
+    HARNESS_CHECK(art.contentMode == UIViewContentModeScaleAspectFit);
+    holder.original = testCover(180, 180);
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == cover.image); // music.note
+    cover.image = testCover(338, 150);
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == holder.original && art.image == holder.original);
+    cover.image = testCover(48, 104);
+    HARNESS_CHECK(art.image == holder.original);
+    cover.accessibilityIdentifier = @"SGR.DJArtwork";
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == cover.image);
+    cover.accessibilityIdentifier = nil;
+    cover.image = nil;
+    HARNESS_CHECK(!art.image);
+    holder.original = testCover(100, 60);
+    cover.image = testCover(60, 60);
+    HARNESS_CHECK(art.image == cover.image);
+    holder.original = nil;
+    cover.image = testCover(48, 104);
+    HARNESS_CHECK(art.image == cover.image);
+    NSLog(@"[harness] PASS Showcase originals, missing sources and poster reuse");
+    HARNESS_CHECK(CGRectGetMaxY(art.frame) <= CGRectGetMinY(caption.frame));
+    HARNESS_CHECK(caption.numberOfLines == 1 && [caption.text isEqual:title.text]);
+    CGRect bars = [playing convertRect:playing.bounds toView:tile];
+    HARNESS_CHECK(CGRectContainsRect(art.frame, bars) && !CGRectIntersectsRect(bars, caption.frame));
+    HARNESS_CHECK(CGRectGetMidX(bars) > CGRectGetMidX(art.frame));
+    SGRHomeStyleTile(tile);
+    HARNESS_CHECK(surface.subviews.count == 1 && CGRectEqualToRect(bars, [playing convertRect:playing.bounds toView:tile]));
+    tile.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    tile.bounds = CGRectMake(0, 0, 68, 112);
+    fill.frame = tile.bounds;
+    SGRHomeStyleTile(tile);
+    bars = [playing convertRect:playing.bounds toView:tile];
+    HARNESS_CHECK(CGRectContainsRect(art.frame, bars) && CGRectGetMidX(bars) < CGRectGetMidX(art.frame));
+    HARNESS_CHECK(caption.numberOfLines == 2 && CGRectGetMaxY(art.frame) <= CGRectGetMinY(caption.frame));
+    tile.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    tile.bounds = CGRectMake(0, 0, 181, 48);
+    fill.frame = tile.bounds;
+    SGRHomeStyleTile(tile);
+    HARNESS_CHECK(square.alpha == 1 && surface.superview == nil);
+    checkShortcutLight(tile.subviews[1]);
+    HARNESS_CHECK(((UILabel *)tile.subviews.lastObject).numberOfLines == 2);
+    SGRHomeUnstyleTile(tile);
+    HARNESS_CHECK(title.alpha == 1 && tile.subviews.count == 2);
+    NSLog(@"[harness] PASS Showcase poster reverts to a standard shortcut");
 }
 
 @interface HomeTilesController : UIViewController
@@ -322,11 +408,20 @@ static void checkThemeAccent(UIView *host) {
     [super viewDidAppear:animated];
     // Launched with the shortcuts' glass set off, the preference's own checks would read that launch argument.
     if (![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyHomeShortcutGlass]) checkShortcutGlassPreference();
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.showcase"]) {
+        setPreference(SGRKeyHomeLayout, @1);
+        HARNESS_CHECK(SGRHomeShowcase());
+        setPreference(SGRKeyHomeLayout, nil);
+        HARNESS_CHECK(SGRHomeShowcase());  // Layout changes wait for the next launch.
+        checkShowcaseReuse(YES);
+        checkShowcaseReuse(NO);
+        puts("PASS Home tiles");
+        exit(0);
+    }
     checkTintStrengths();
     checkReuse(YES);
     checkReuse(NO);
     checkArtworkReuse();
-    checkThemeAccent(self.view);
     checkGlass(self.view);
     puts("PASS Home tiles");
     exit(0);

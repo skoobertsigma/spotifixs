@@ -13,6 +13,10 @@ static float number(NSDictionary *d, NSString *key, float fallback) {
 
 static CTFontRef lineFont(NSDictionary *font, CGFloat em) CF_RETURNS_RETAINED {
     NSString *family = [font[@"family"] isKindOfClass:NSString.class] ? font[@"family"] : nil;
+    if ([font[@"system"] isEqual:@YES]) {
+        // Use the same face and metrics as the host that lays out each word.
+        return (CTFontRef)CFBridgingRetain([UIFont systemFontOfSize:em weight:UIFontWeightBold]);
+    }
     // Match by family rather than assuming a PostScript name. Register only the
     // requested family, once per process.
     static NSMutableSet *registered;
@@ -107,7 +111,10 @@ static id<MTLTexture> upload(id<MTLDevice> device, MTLPixelFormat format, int w,
     CGContextScaleCTM(ctx, scale, scale);
     CGContextSetGrayFillColor(ctx, 1, 1);
     CTFontRef face = lineFont(font, em);
-    NSDictionary *attrs = @{(id)kCTFontAttributeName: (__bridge id)face,
+    BOOL system = [font[@"system"] isEqual:@YES];
+    NSDictionary *attrs = system ? @{(id)kCTFontAttributeName: (__bridge id)face,
+                                     (id)kCTForegroundColorFromContextAttributeName: @YES}
+                                 : @{(id)kCTFontAttributeName: (__bridge id)face,
                             (id)kCTForegroundColorFromContextAttributeName: @YES,
                             (id)kCTKernAttributeName: @(em*number(font, @"tracking", 0))};
     simd_float4 table[4][256] = {};
@@ -147,7 +154,11 @@ static id<MTLTexture> upload(id<MTLDevice> device, MTLPixelFormat format, int w,
         NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:text attributes:attrs];
         CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attributed);
         CGFloat length = CTLineGetTypographicBounds(line,NULL,NULL,NULL);
-        CGContextSetTextMatrix(ctx, CGAffineTransformMakeScale((right-left)/MAX(1,length),1));
+        // Preserve natural kerning and glyph proportions when UIKit rounded the
+        // word's layout box to whole pixels. Only shrink for a real overflow.
+        CGFloat fit = (right-left)/MAX(1,length);
+        if (system && length <= right-left+1) fit = 1;
+        CGContextSetTextMatrix(ctx, CGAffineTransformMakeScale(fit,1));
         CGContextSetTextPosition(ctx, left,-baseline);
         CTLineDraw(line,ctx);
         CFRelease(line);

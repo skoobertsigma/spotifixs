@@ -1,6 +1,8 @@
 // A page of sections of rows, the shape of every feature's settings page.
 #import "SGPage.h"
 
+@class SGModSection;
+
 // A row is a switch when it has a key (or a readSwitch), a link to another page when it has a page and a slider when it has
 // a number. A flag row
 // switches one of Spotify's remote-config flags: on forces it (off for a forceOff row, which is how
@@ -20,6 +22,8 @@
 // ("spotifyglass.redesign.accent") while a setting both looks share does not ("page.vibrations"). A row with
 // neither a key nor this is not remembered.
 @property (nonatomic, copy) NSString *searchIdentifier;
+// The rows behind a category can be indexed without instantiating a view controller.
+@property (nonatomic, strong) SGModSection *categoryContents;
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic) BOOL defaultOn;
 @property (nonatomic) BOOL flag;
@@ -35,7 +39,9 @@
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic, strong) UIImage *tileImage;
 @property (nonatomic, strong) UIColor *tint;   // the square under the symbol, gray when nil (SGWithTile)
-// A switch row that changes the whole app draws SGGlowSwitch instead of a UISwitch.
+// Optional artwork for this tile and its search results. Keep a symbol as the fallback.
+@property (nonatomic, strong) UIImage *tileGlyph;
+// A switch row that changes the whole app draws SGGlowSwitch instead of a UISwitch. No row sets it now (SGGlowSwitch.h).
 @property (nonatomic) BOOL glows;
 // The switch shows the opposite of what is stored under its key (SGShownRow).
 @property (nonatomic) BOOL inverted;
@@ -76,6 +82,8 @@
 @end
 
 @interface SGModSection : NSObject
+// An optional directory entry. The page wraps the final rows after other modules have added theirs.
+@property (nonatomic, strong) SGModRow *category;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSArray<SGModRow *> *rows;
 @property (nonatomic, copy) NSString *footer;
@@ -101,6 +109,14 @@
 // The first row showing with this title is scrolled to the middle and lit for a moment: at once when the page is
 // on screen, else as it appears.
 - (void)revealRowTitled:(NSString *)title;
+// A view of the page's owner over its rows, scrolling with them, under the search field when there is one: Mod
+// Settings' main page heads itself with one. It spans the table at the height its -sizeThatFits: answers for that
+// width, asked again at every layout, so it sets its own side margins; the page's intro, if any, gives way to it,
+// and it is hidden while the search field is up. Set before the page loads.
+@property (nonatomic, strong) UIView *banner;
+// Runs after each -tick, once a second while the page shows: what the page's owner draws beside the rows (its
+// banner) is read again where the rows' values are.
+@property (nonatomic, copy) void (^ticked)(void);
 @end
 
 // The intro of every page whose switches the hooks read at launch. It is a function so localization

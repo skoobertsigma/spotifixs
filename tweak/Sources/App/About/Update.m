@@ -10,7 +10,8 @@
 #import "Core/SGCore.h"
 #import "About.h"
 
-NSString *const SGUpdateURL = @"https://api.github.com/repos/oneulddu/Retrine/releases?per_page=100";
+// Off: Spotifix moves to a newer Retrine by hand, when one is worth it, not with every beta it publishes.
+NSString *const SGUpdateURL = nil;
 NSString *const SGUpdateCheckedNotification = @"spotifyglass.update.checked.notification";
 
 static NSString *const kChecked = @"spotifyglass.update.checked";

@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "SGRLikedArtwork.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -502,7 +503,7 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid) {
 static void style(UIView *cell) {
     UIView *art = artworkIn(cell);
     UIView *thumb = gridArtwork(art) ? nil : art;
-    roundCorners(art, thumb ? SGRRadiusThumb : SGRRadiusCover);
+    roundCorners(art, SGRFocus() ? (thumb ? 5 : 8) : (thumb ? SGRRadiusThumb : SGRRadiusCover));
     UIView *item = itemAround(cell, art);
     BOOL action = actionRow(item.accessibilityIdentifier);
     watchRow(cell, item, art);

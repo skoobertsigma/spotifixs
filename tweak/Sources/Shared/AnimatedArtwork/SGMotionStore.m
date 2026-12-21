@@ -93,7 +93,7 @@ NSURL *SGMotionMadeFile(NSString *key) {
     return localFor([@"made\n" stringByAppendingString:key]);
 }
 
-void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
+static void makeFile(NSURL *file, BOOL warm, BOOL (^write)(void), void (^done)(BOOL)) {
     uint64_t generation = atomic_load(&sg_clearGeneration);
     dispatch_async(SGMotionStoreQueue(), ^{
         if (!file || generation != atomic_load(&sg_clearGeneration)) { done(NO); return; }
@@ -108,10 +108,18 @@ void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
         if (ok) {
             handOff(file, nil);
             trim();
-            if (!existing) warmPoster(file, generation);
+            if (!existing && warm) warmPoster(file, generation);
         }
         done(ok);
     });
+}
+
+void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
+    makeFile(file, YES, write, done);
+}
+
+void SGMotionMakeCardFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL)) {
+    makeFile(file, NO, write, done);
 }
 
 // Decimal MB, shared by every remote clip consumer. Reject advertised oversize

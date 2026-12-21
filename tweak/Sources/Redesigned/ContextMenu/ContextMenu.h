@@ -53,6 +53,10 @@ typedef NSString *(^SGRMenuKind)(void);
 // (SGRPinnedMoreRecentButton).
 UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead, SGRMenuItems items, SGRMenuKind kind);
 
+// A long press on the player heart. YES means the live Add to Playlist request started.
+// Only the same song can finish it. The title row's save button is never fired.
+BOOL SGRPlayerOpenPlaylistPicker(UIButton *more, NSString *trackURI);
+
 // The Library header's + (Spotify's control, id=YourLibraryHeader.plus): the Create sheet a touch on it brings up opens
 // as the system menu from it instead, its rows Spotify's Create rows (Components.UI.CreateMenuItemRow) and a pick
 // fired on the hidden sheet, as a page's ⋯ is; a Create sheet no touch on it brought is Spotify's. Its touches are

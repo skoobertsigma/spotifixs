@@ -13,6 +13,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/SGRTheme.h"
 
 // Below this a card's picture is a glyph or a placeholder, not a cover.
@@ -31,7 +32,7 @@ static void roundCover(UIView *card) {
     if (holder.bounds.size.width < kCoverMinWidth) return;
     for (UIView *sub in holder.subviews) {
         if (![sub isKindOfClass:UIImageView.class]) continue;
-        roundCorners(sub, SGRRadiusCover);
+        roundCorners(sub, SGRFocus() ? 8 : SGRRadiusCover);
         if (!sub.layer.masksToBounds) sub.layer.masksToBounds = YES;
     }
 }
@@ -54,6 +55,77 @@ static void calmDJ(UIView *card) {
 static void settle(UIView *button) {
     if (!SGRHomeLook() && !SGRHomeShortcutGlass()) return;
     for (UIView *sub in button.subviews) [sub layoutIfNeeded];
+}
+
+// Anchor the shortcut layout to the eight actual Spotify cells. Preserve the layout object,
+// its content size, index paths, touch targets and spacing to the sections on either side.
+static char kGridKey, kPendingGridKey, kShortcutKey;
+
+static BOOL eightShortcuts(UICollectionView *list) {
+    return !list.accessibilityIdentifier.length && list.numberOfSections == 1 && [list numberOfItemsInSection:0] == 8;
+}
+
+static CGRect shortcutBand(UICollectionViewLayout *layout) {
+    NSValue *value = objc_getAssociatedObject(layout, &kGridKey);
+    if (!value) return CGRectNull;
+    UICollectionView *list = layout.collectionView;
+    CGRect band = value.CGRectValue;
+    if (!eightShortcuts(list) || fabs(CGRectGetWidth(band) + 2 * band.origin.x - list.bounds.size.width) > 2) {
+        objc_setAssociatedObject(layout, &kGridKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return CGRectNull;
+    }
+    return band;
+}
+
+static void recognizeGrid(UIView *button) {
+    UIView *parent = button.superview;
+    while (parent && ![parent isKindOfClass:UICollectionView.class]) parent = parent.superview;
+    UICollectionView *list = (UICollectionView *)parent;
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    if (![layout isKindOfClass:UICollectionViewCompositionalLayout.class] && ![layout isKindOfClass:UICollectionViewFlowLayout.class]) return;
+    if (objc_getAssociatedObject(layout, &kGridKey) || objc_getAssociatedObject(layout, &kPendingGridKey)) return;
+    objc_setAssociatedObject(layout, &kPendingGridKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // Wait for the nested collection's first pass to finish before inspecting sibling cells.
+    __weak UICollectionView *weakList = list;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        objc_setAssociatedObject(layout, &kPendingGridKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UICollectionView *grid = weakList;
+        if (grid.collectionViewLayout != layout || !eightShortcuts(grid)) return;
+        CGRect band = CGRectNull;
+        for (NSInteger i = 0; i < 8; i++) {
+            NSIndexPath *path = [NSIndexPath indexPathForItem:i inSection:0];
+            UICollectionViewCell *cell = [grid cellForItemAtIndexPath:path];
+            UIView *tile = SGFindIdentifier(cell, @"Shortcut.Card.Home", &kShortcutKey);
+            if (![tile.accessibilityIdentifier isEqualToString:@"Shortcut.Card.Home"]) return;
+            CGRect rect = [layout layoutAttributesForItemAtIndexPath:path].frame;
+            if (rect.size.height < 44 || rect.size.height > 60 || rect.size.width < 120) return;
+            band = CGRectUnion(band, rect);
+        }
+        if (band.size.height < 190 || band.size.height > 280 || band.size.width < 276 ||
+            fabs(band.size.width + 2 * band.origin.x - grid.bounds.size.width) > 2) return;
+        objc_setAssociatedObject(layout, &kGridKey, [NSValue valueWithCGRect:band], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [layout invalidateLayout];
+    });
+}
+
+static UICollectionViewLayoutAttributes *shortcutItem(UICollectionViewLayoutAttributes *item, CGRect band, BOOL rtl) {
+    if (!item || CGRectIsNull(band) || item.representedElementCategory != UICollectionElementCategoryCell) return item;
+    NSInteger index = item.indexPath.item;
+    if (index >= 8 || item.indexPath.section != 0) return item;
+    NSInteger column = rtl ? 3 - index % 4 : index % 4;
+    CGFloat gap = 8, w = (band.size.width - 3 * gap) / 4, h = (band.size.height - gap) / 2;
+    UICollectionViewLayoutAttributes *copy = [item copy];
+    copy.frame = CGRectMake(band.origin.x + column * (w + gap), band.origin.y + (index / 4) * (h + gap), w, h);
+    return copy;
+}
+
+static NSArray *shortcutItems(NSArray *items, CGRect rect, CGRect band, BOOL rtl) {
+    NSMutableArray *result = [NSMutableArray arrayWithCapacity:items.count];
+    for (UICollectionViewLayoutAttributes *item in items) {
+        UICollectionViewLayoutAttributes *moved = shortcutItem(item, band, rtl);
+        if (CGRectIntersectsRect(rect, moved.frame)) [result addObject:moved];
+    }
+    return result;
 }
 
 static BOOL isHomeCardLabel(UIView *label);
@@ -82,6 +154,7 @@ static void style(UIView *button) {
         CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
+        if (SGRHomeShowcase()) recognizeGrid(button);
         SGRHomeStyleTile(button);
         return;
     }
@@ -264,6 +337,40 @@ static void markCardBranch(UIView *view, BOOL inside) {
 
 %end   // SGRHomeLook
 
+%group SGRShowcaseGrid
+
+%hook UICollectionViewCompositionalLayout
+- (NSArray *)layoutAttributesForElementsInRect:(CGRect)rect {
+    CGRect band = shortcutBand(self);
+    if (CGRectIsNull(band)) return %orig;
+    NSArray *items = %orig(CGRectUnion(rect, band));
+    return shortcutItems(items, rect, band, self.collectionView.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
+}
+- (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewLayoutAttributes *item = %orig;
+    CGRect band = shortcutBand(self);
+    if (CGRectIsNull(band)) return item;
+    return shortcutItem(item, band, self.collectionView.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
+}
+%end
+
+%hook UICollectionViewFlowLayout
+- (NSArray *)layoutAttributesForElementsInRect:(CGRect)rect {
+    CGRect band = shortcutBand(self);
+    if (CGRectIsNull(band)) return %orig;
+    NSArray *items = %orig(CGRectUnion(rect, band));
+    return shortcutItems(items, rect, band, self.collectionView.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
+}
+- (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewLayoutAttributes *item = %orig;
+    CGRect band = shortcutBand(self);
+    if (CGRectIsNull(band)) return item;
+    return shortcutItem(item, band, self.collectionView.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
+}
+%end
+
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
@@ -281,5 +388,6 @@ static void markCardBranch(UIView *view, BOOL inside) {
         for (UIView *view in sg_indicators.allObjects) updateIndicator(view);
     }];
     %init(SGRHomeLook);
+    if (SGRHomeShowcase()) %init(SGRShowcaseGrid);
     SGRequireClasses(@[indicator, @"SPTEncoreLabel"]);
 }

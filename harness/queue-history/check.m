@@ -15,6 +15,7 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "../harness-fail.h"
 
+BOOL SGSpotifyDJFeatures(void) { return NO; }
 NSNotificationName const SGDJQueueDidChangeNotification = @"fixture.djQueue";
 SGDJPlayableSnapshot *SGDJQueuePlayableSnapshot(void) { return nil; }
 BOOL SGDJQueueSelectOccurrence(SGDJPlayableSnapshot *snapshot, NSUInteger index) { return NO; }
@@ -145,6 +146,7 @@ NSUInteger SGSleepTimerRevision(void) { return 0; }
 void SGSleepTimerAdd(NSTimeInterval seconds) {}
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 BOOL SGRMixShowsQueue(void) { return NO; }
 BOOL SGRMixTrackIs(SPTPlayerTrack *track, NSString *uri, NSString *uid) { return NO; }
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) { return NO; }

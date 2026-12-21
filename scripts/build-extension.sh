@@ -89,7 +89,7 @@ SAFARI="$ACTION_WORK/$SAFARI_NAME.appex"
 echo "==> building $SAFARI_NAME.appex"
 cp -R "$SAFARI_SRC/Resources" "$SAFARI"
 mkdir "$SAFARI/icons"
-sips -z 128 128 "$ROOT/icons/Retrine.png" --out "$SAFARI/icons/retrine.png" >/dev/null
+sips -z 128 128 "$ROOT/icons/Disco_Violet.png" --out "$SAFARI/icons/retrine.png" >/dev/null
 xcrun --sdk iphoneos clang -target arm64-apple-ios16.1 -fobjc-arc -fapplication-extension -Os \
   -framework Foundation -Xlinker -e -Xlinker _NSExtensionMain -o "$SAFARI/$SAFARI_NAME" "$SAFARI_SRC/RetrineSafariHandler.m"
 extension_plist "$SAFARI_SRC" "$SAFARI"

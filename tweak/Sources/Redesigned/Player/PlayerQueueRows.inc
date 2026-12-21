@@ -109,7 +109,7 @@ static const CGFloat kMusicHistoryGap = 25;
         content.textToSecondaryTextVerticalPadding = [UIFontMetrics.defaultMetrics scaledValueForValue:2 compatibleWithTraitCollection:cell.traitCollection];
         content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kMusicRowPad, SGRPlayerSideMargin, kMusicRowPad, SGRPlayerSideMargin);
         // Its cell's title is Body and the artist under it Footnote, in the secondary label color, both with tight leading.
-        content.textProperties.font = tightFont(UIFontTextStyleBody);
+        content.textProperties.font = tightFont(SGRFocus() ? UIFontTextStyleCallout : UIFontTextStyleBody);
         content.secondaryTextProperties.font = tightFont(UIFontTextStyleFootnote);
         // The grip stands at the player's margin, under the toggles' trailing edge, as the Music app's does, rather
         // than at the table's own margin nearer the edge.

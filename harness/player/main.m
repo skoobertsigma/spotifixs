@@ -95,6 +95,7 @@
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Settings/SGModPage.h"
@@ -4446,6 +4447,9 @@ static void installSettingsWorkProbes(void) {
 // is covered, stopped once it is closed; the Buttons chips; and the card and the chips laid out whole at narrow widths
 // and the largest text.
 - (void)runSettingsChecks {
+    HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundAnimated &&
+                  SGRPlayerArtworkBackground() == SGRPlayerBackgroundAnimated &&
+                  ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerBackground]);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id hideMode = [defaults objectForKey:SGRKeyLyricsAutoHide];
     SGModRow *behindMic = SGRLyricsBehindMicRow();
@@ -4647,12 +4651,33 @@ static void installSettingsWorkProbes(void) {
     when(^BOOL { return SGRPlayerMotionShowing(); }, ^{ open(); });
     when(^BOOL { return settingsPresented && motionOn() != nil && card().window != nil; }, ^{
         playerBefore = playerNow();
+        SGModRow *blur = rowTitled(@"Blur behind controls");
+        HARNESS_CHECK(blur.defaultOn && [blur.key isEqual:SGRKeyPlayerControlsBlur] && SGEnabled(blur.key));
+        UIView *plane = SGRPlayerField().superview;
+        UIVisualEffectView *effect = (id)SGRFindByIdentifier(plane, @"spotifix.player.controlsBlur", NULL);
+        UIView *preview = SGRFindByIdentifier(card(), @"spotifix.player.controlsBlur", NULL);
+        UIView *title = SGRFindByIdentifier(self->_host, @"now-playing-title-label", NULL);
+        HARNESS_CHECK(effect.effect && !effect.userInteractionEnabled && effect.accessibilityElementsHidden && preview);
+        HARNESS_CHECK(effect.superview == plane && plane.subviews.lastObject == effect && motionView().superview == SGRPlayerField());
+        HARNESS_CHECK([effect.maskView.layer isKindOfClass:CAGradientLayer.class] && CGRectEqualToRect(effect.maskView.frame, effect.bounds));
+        HARNESS_CHECK(title && CGRectContainsRect(effect.frame, [title convertRect:title.bounds toView:plane]));
+        UIView *clip = motionView(), *sample = motionOn();
+        SGSetEnabled(blur.key, NO);
+        blur.changed(NO);
+        [card() layoutIfNeeded];
+        HARNESS_CHECK(!effect.superview && !preview.superview && motionView() == clip && motionOn() == sample);
+        SGSetEnabled(blur.key, YES);
+        blur.changed(YES);
+        [card() layoutIfNeeded];
+        HARNESS_CHECK(SGRFindByIdentifier(plane, @"spotifix.player.controlsBlur", NULL) &&
+                      SGRFindByIdentifier(card(), @"spotifix.player.controlsBlur", NULL) && motionView() == clip && motionOn() == sample);
         CGFloat height = card().frame.size.height;
         BOOL inTable = card().window && card().superview.superview == table() && fabs(cardTop() - barFoot() - 8) < 1;
         BOOL under = CGRectGetMinY([segments() convertRect:segments().bounds toView:self.window]) > CGRectGetMaxY([card() convertRect:card().bounds toView:self.window]);
         [self expect:inTable && under && fabs(height - 480) < 1 && segments().numberOfSegments == 5 step:@"the card pinned over the rows, expanded, the backgrounds under it"
               detail:[NSString stringWithFormat:@"%@, height %.0f, segments %@", pinned(), height, NSStringFromCGRect(segments().frame)]];
-        [self expect:motionOn() && !demo() && [[[card() valueForKey:@"_canvas"] accessibilityValue] isEqualToString:@"Animated background"]
+        [self expect:segments().selectedSegmentIndex == SGRPlayerBackgroundAnimated &&
+                     motionOn() && !demo() && [[[card() valueForKey:@"_canvas"] accessibilityValue] isEqualToString:@"Animated background"]
                 step:@"Animated: the player's clip on the card" detail:cardState()];
         [self expect:[[[card() valueForKey:@"_title"] text] isEqualToString:@"Loose Canon"]
                      && [[[card() valueForKey:@"_artist"] text] isEqualToString:@"Retrine harness"]
@@ -9301,6 +9326,7 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
         [NSURLProtocol registerClass:SGRHarnessPictureServer.class];
     }
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerCoverCD];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerControlsBlur];
     if ([scenario() isEqual:@"cd"]) {
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundFluid forKey:SGRKeyPlayerBackground];
@@ -9374,6 +9400,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     }
     // still: Animated with the full-screen cover off, and no Canvas until the scenario names one.
     if ([scenario() isEqualToString:@"still"]) {
+        // Exercise the independent iOS clip guard with the optional visual optimizations off.
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{SGKeyOptimizeLowPower: @NO}];
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:@"spotifyglass.redesign.player.background"];
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerArtworkBackground];
@@ -9404,8 +9432,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyPlayerFollowsCover];
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-        [store setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerArtworkBackground];
-        for (NSString *key in @[SGRKeyPlayerAnimatedStill, SGRKeyPlayerAnimatedVisualiser, SGRKeyPlayerNoClipBackground, SGRKeyPlayerHoldNoClip, SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat,
+        for (NSString *key in @[SGRKeyPlayerBackground, SGRKeyPlayerArtworkBackground, SGRKeyPlayerMotion,
+                                SGRKeyPlayerAnimatedStill, SGRKeyPlayerAnimatedVisualiser, SGRKeyPlayerNoClipBackground, SGRKeyPlayerHoldNoClip, SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat,
                                 SGKeyHideVideoSwitch, SGRKeyPlayerHeaderGlass, SGRKeyPlayerStarAdd, SGRKeyPlayerAddStyle]) [store removeObjectForKey:key];
     }
     [NSUserDefaults.standardUserDefaults setBool:([scenario() hasPrefix:@"lyric-line"] || [scenario() isEqual:@"lyrics-placeholder-line"] ||
@@ -9417,7 +9445,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     }
     if ([scenario() isEqual:@"motion"] || [scenario() isEqual:@"motion-mirror"] || [scenario() isEqual:@"landscape-motion"] || [scenario() isEqualToString:@"settings"] ||
         [scenario() isEqualToString:@"lyric-line-clip"] || [scenario() isEqual:@"lyric-line-chip-clip"] || [scenario() isEqual:@"lyric-line-owner-clip"] || [scenario() isEqualToString:@"lyric-line-switch"]) {
-        [NSUserDefaults.standardUserDefaults setInteger:3 forKey:@"spotifyglass.redesign.player.background"];
+        if (![scenario() isEqual:@"settings"])
+            [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerBackground];
         setenv("HARNESS_CANVAS", "https://canvas.harness/clip.mp4", 1);
         [NSURLProtocol registerClass:SGRHarnessPictureServer.class];
     }

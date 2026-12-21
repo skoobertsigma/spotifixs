@@ -7,6 +7,7 @@
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Playlist.h"
+#import "PlaylistFocus.h"
 #import "Shared/SongStats/SongStats.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 
@@ -53,7 +54,7 @@ static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName,
 
     card.state = ^id<NSObject> {
         return @[@(SGEnabled(SGRKeyPlaylistCoverViewer)), @(SGEnabled(SGRKeyPlaylistHideCuration)), @(SGEnabled(SGRKeyPlaylistMenuSortMix)),
-                 @(SGRPageFullCover(SGRKeyPlaylistFullCover)), @(SGEnabled(SGRKeyPlaylistCreatorLine)),
+                 @(SGRPlaylistFullCover()), @(SGEnabled(SGRKeyPlaylistCreatorLine)),
                  @(SGEnabled(SGRKeyPlaylistCreatorPicture)), @(SGEnabled(SGRKeyPlaylistDescription))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
@@ -80,7 +81,7 @@ UIViewController *SGRPlaylistSettingsPage(void) {
         SGSection(SGL(@"settings.playlist.cover.header", @"Cover"), @[
             SGChoiceRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), nil, SGRKeyPlaylistFullCover,
                 @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
-                SGRPageFullCover(SGRKeyPlaylistFullCover)),
+                SGRPlaylistFullCover()),
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
             SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),

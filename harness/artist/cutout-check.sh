@@ -37,6 +37,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -g -isysroot
     "$SRC/Redesigned/Kit/SGRGlyph.m" "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRDownload.m" \
     "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" "$SRC/Redesigned/Kit/SGRPagePreview.m" \
     "$SRC/Redesigned/Kit/SGRRollingDigits.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
+    "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" -framework Security \
     "$SRC/Redesigned/Artist/ArtistSettings.m" "$SRC/Redesigned/Artist/ArtistHiddenReleases.m" \
     "$SRC/Settings/SGPage.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGSettingsSearch.m" \
     "$SRC/Settings/SGSettingsIndex.m" "$SRC/Settings/SGGlowSwitch.m" "$SRC/Settings/SGSourcesPage.m" \

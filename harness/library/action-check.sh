@@ -7,6 +7,7 @@ trap 'rm -rf "$out"' EXIT
 APP="$out/LibraryAction.app"
 mkdir -p "$APP/Contents/MacOS"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Redesigned/Library/LibraryRows.x" > "$out/LibraryRows.gen.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Shared/FolderPhoto/FolderRows.x" > "$out/FolderRows.gen.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Shared/ArtworkManager/SGFolderRows.x" > "$out/SGFolderRows.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Shared/ContextMenu/SGFolderMenu.x" > "$out/SGFolderMenu.m"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
@@ -19,7 +20,7 @@ xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sd
     -fobjc-arc -I"$src" -include "$here/folder-probe.h" -c "$src/Shared/ArtworkManager/SGFolderCovers.m" -o "$out/folders.o"
 xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
     "$out/fields.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$sdk/usr/lib/swift" \
-    -fobjc-arc -Wno-deprecated-declarations -I"$src" -I"$src/Redesigned/Library" -I"$out" "$here/action-check.m" \
+    -fobjc-arc -Wno-deprecated-declarations -I"$src" -I"$src/Redesigned/Library" -I"$out" "$here/action-check.m" "$out/FolderRows.gen.m" \
     "$src/Core/SGGlass.m" "$src/Core/SGLog.m" "$src/Core/SGViewTree.m" "$src/Redesigned/Kit/SGRGlass.m" "$src/Redesigned/Kit/SGRTokens.m" \
     "$src/Core/SGLegacyGlass.m" "$src/Core/SGGlassTouch.m" "$src/Redesigned/Kit/SGRRestyle.m" \
     "$out/SGFolderMenu.m" -I"$src/Shared/ContextMenu" "$out/folders.o" \

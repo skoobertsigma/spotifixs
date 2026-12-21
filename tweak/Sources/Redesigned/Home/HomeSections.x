@@ -53,6 +53,7 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 };
 
 @interface SGRHomeSectionsState : NSObject
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *shelves;
 @property (nonatomic, weak) UICollectionView *list;
 @property (nonatomic, weak) UICollectionViewLayout *layout;
 @property (nonatomic, weak) id source;
@@ -86,7 +87,9 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @interface __UIDiffableDataSource : NSObject
 @end
 
-static SGRHomeKind kindForEntry(id entry, NSMutableArray<NSString *> *shelves);
+static SGRHomeKind kindForEntry(id entry, NSString **shelfName);
+// Each Home filter may keep its own layout and measured cells while another is on screen.
+static NSHashTable<SGRHomeSectionsState *> *sg_homeStates;
 
 // UIKit's private diffable internals differ between iOS releases; a missing one leaves the model unavailable
 // (cells then classify themselves) instead of an unrecognized selector in every diffable list of the app.
@@ -155,6 +158,8 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
     if (!state) {
         state = [SGRHomeSectionsState new];
         state.list = list;
+        if (!sg_homeStates) sg_homeStates = [NSHashTable weakObjectsHashTable];
+        [sg_homeStates addObject:state];
         objc_setAssociatedObject(list, &kListState, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     BOOL changed = state.source != source || state.receipt != receipt;
@@ -165,6 +170,7 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
             if (![cell isDescendantOfView:list]) [state.refit removeObject:cell];
         state.source = source;
         state.receipt = receipt;
+        state.shelves = [NSMutableDictionary dictionary];
         state.known = [NSMutableIndexSet indexSet];
         state.dropped = [NSMutableIndexSet indexSet];
         state.banner = nil;
@@ -193,7 +199,10 @@ static void classifyModel(SGRHomeSectionsState *state) {
         if ([entry isKindOfClass:NSArray.class] && [entry count] == 3 && [entry[2] isKindOfClass:NSIndexPath.class])
             state.banner = entry[2];
         if ([state.known containsIndex:i]) return;
-        SGRHomeKind kind = kindForEntry(entry, shelves);
+        NSString *name = nil;
+        SGRHomeKind kind = kindForEntry(entry, &name);
+        if (name.length) state.shelves[@(i)] = name;
+        if (name.length) [shelves addObject:name];
         if (kind != SGRHomeKindPending) [classified addIndex:i];
         if (kind == SGRHomeKindDrop) {
             [state.dropped addIndex:i];
@@ -364,6 +373,27 @@ static BOOL isFollowingList(UICollectionView *list) {
     for (UIView *v = list.superview; v; v = v.superview)
         if ([followingLists objectForKey:v] == list) return YES;
     return NO;
+}
+
+BOOL SGRHomeCanEditShelves(UICollectionView *list) {
+    return [list.delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] &&
+        !isFollowingList(list);
+}
+
+void SGRHomeRefreshShelves(UICollectionView *list) {
+    // The renderer can have advanced beyond the committed snapshot. Preserve all
+    // non-shelf classifications, especially previews unsafe to construct on demand.
+    if (!stateForList(list)) [list.collectionViewLayout invalidateLayout];
+    for (SGRHomeSectionsState *state in sg_homeStates.allObjects) {
+        if (stateForList(state.list) != state) continue;
+        for (NSNumber *section in state.shelves) {
+            if (SGRHomeShelfHidden(state.shelves[section])) [state.dropped addIndex:section.unsignedIntegerValue];
+            else [state.dropped removeIndex:section.unsignedIntegerValue];
+        }
+        // A retained list offscreen drains these flags when it returns to its window.
+        state.dirty = state.refitVisible = YES;
+        [state requestDrain];
+    }
 }
 
 static void refitFeed(UICollectionView *list) {
@@ -558,7 +588,7 @@ static BOOL containsDJCard(UIView *root) {
 // Decide before constructing cells where the model names the kind. In particular, a hidden music preview
 // must never be materialized merely because collapsing shelves brought it into the viewport: Spotify's
 // DataElement can ask for its not-yet-ready data while creating the cell, before self-sizing can hide it.
-static SGRHomeKind kindForEntry(id entry, NSMutableArray<NSString *> *shelves) {
+static SGRHomeKind kindForEntry(id entry, NSString **shelfName) {
     if (![entry isKindOfClass:NSArray.class]) return SGRHomeKindPending;
     NSString *kind = entry[0];
     if ([kind isEqual:@"yourDJ"]) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
@@ -572,7 +602,8 @@ static SGRHomeKind kindForEntry(id entry, NSMutableArray<NSString *> *shelves) {
         NSArray *heading = entry[1];
         if (heading.count != 2) return SGRHomeKindPending;
         NSString *identity = SGRHomeShelfIdentityFrom(heading[0], heading[1]);
-        if (identity.length) [shelves addObject:identity];
+        *shelfName = identity;
+        SGRHomeNoteShelf(identity);
         return SGRHomeShelfHidden(identity) ? SGRHomeKindDrop : SGRHomeKindKeep;
     }
     return SGRHomeKindPending;
@@ -587,8 +618,9 @@ static SGRHomeKind stackKind(UIStackView *stack) {
 
 // A shelf stays unless its heading names one that is switched off; one with no heading to read yet stays, and
 // HomeHeadings.x asks the cell to measure again once there is one.
-static SGRHomeKind shelfKind(UIView *shelf) {
+static SGRHomeKind shelfKind(UIView *shelf, NSString **shelfName) {
     NSString *identity = SGRHomeShelfIdentity(shelf);
+    *shelfName = identity;
     if (!identity) return SGRHomeKindKeep;
     SGRHomeNoteShelf(identity);
     return SGRHomeShelfHidden(identity) ? SGRHomeKindDrop : SGRHomeKindKeep;
@@ -630,7 +662,7 @@ static void dropDJHeading(UIView *content) {
     }
 }
 
-static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
+static SGRHomeKind kindOf(UIView *content, NSString **rootName, NSString **shelfName) {
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     if (!root) return SGRHomeKindPending;
     *rootName = root.accessibilityIdentifier ?: @"Home element";
@@ -639,7 +671,7 @@ static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
     if (containsDJCard(root)) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
-    if (shelf && [root isKindOfClass:shelf]) return shelfKind(root);
+    if (shelf && [root isKindOfClass:shelf]) return shelfKind(root, shelfName);
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);
     if ([root isKindOfClass:NSClassFromString(@"_TtC36Home_ContentEvaluationListElementKit38ContentEvaluationListCarouselElementUI")])
@@ -713,9 +745,11 @@ void SGRHomeMeasureAgain(UIView *view) {
         kind = [state.dropped containsIndex:section] ? SGRHomeKindDrop : SGRHomeKindKeep;
         rootName = @"feed section";
     } else {
-        kind = kindOf(content, &rootName);
+        NSString *name = nil;
+        kind = kindOf(content, &rootName, &name);
         if (state && kind != SGRHomeKindPending) {
             if (settled(state)) {
+                state.shelves[@(section)] = name;
                 [state.known addIndex:section];
                 if ([state.dropped containsIndex:section] != (kind == SGRHomeKindDrop)) {
                     if (kind == SGRHomeKindDrop) [state.dropped addIndex:section];

@@ -133,7 +133,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
         SGSection(nil, @[SGWithSymbol(toggle, @"airpods.pro")]),
         SGNotedSection(SGL(@"settings.headgestures.section.gestures", @"Gestures"), @[nodAction, shakeAction, chime],
             SGL(@"settings.headgestures.section.gestures.footer", @"They work while Spotify plays through headphones that track head motion: AirPods Pro, AirPods (3rd "
-            "generation and later), AirPods Max and some Beats. Set to Play or pause, they listen with a song paused too. With the chime on, a "
+            "generation and later), AirPods Max and some Beats. With Play or pause, gestures stay available for one minute while paused in the background. With the chime on, a "
             "tone in the music confirms each, a rising pair when it worked and a low one when it did not, with the "
             "iPhone on silent too. iOS asks once for Motion & Fitness access, which is how Spotify reads the movement.")),
         SGNotedSection(SGL(@"settings.headgestures.section.fit.header", @"Fit to you"), @[teach, sensitivity, tryRow, forgetRow],

@@ -27,10 +27,10 @@ static NSURL *resolve(NSSearchPathDirectory directory) {
     if (!base) return nil;
     // Preserve the migration source path for existing installs.
     NSURL *old = [base URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
-    NSURL *new = [base URLByAppendingPathComponent:@"Retrine" isDirectory:YES];
+    NSURL *new = [base URLByAppendingPathComponent:@"Spotifix" isDirectory:YES];
     // The receipt must survive deleting the active root, including purging Caches.
     NSURL *support = [fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *retired = [support URLByAppendingPathComponent:[NSString stringWithFormat:@".retrine-migration/retired-%lu", (unsigned long)directory] isDirectory:YES];
+    NSURL *retired = [support URLByAppendingPathComponent:[NSString stringWithFormat:@".spotifix-migration/retired-%lu", (unsigned long)directory] isDirectory:YES];
     BOOL raced = NO;
     for (;;) {
         struct stat a, b, marker;

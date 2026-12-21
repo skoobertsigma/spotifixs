@@ -12,6 +12,9 @@ typedef struct {
     BOOL playing, reduceMotion, isTablet;
     NSInteger lineCount, focusLine;
     float sinceLine, nextLineIn;
+    CFTimeInterval displayTarget;
+    float keys[12], lyricHz;
+    BOOL lyricTextOnly;
     float bass, mid, treble;
     float tiltX, tiltY, beat, beatPhase, beatCount, bpm, motion;
     float beatConfidence, tapX, tapY, tapAge, tapStreak, tapCount, newTaps;
@@ -36,7 +39,7 @@ void SGPortCancelPreparation(NSProgress *job);
 @property (nonatomic, readonly) BOOL wantsLyrics;
 @property (nonatomic, readonly) BOOL wantsWordAtlas;
 @property (nonatomic, readonly) BOOL feedback, wantsClip, wantsText;
-@property (nonatomic, readonly) BOOL wantsAudio, wantsSound;
+@property (nonatomic, readonly) BOOL wantsAudio, wantsSound, wantsDetailedAudio;
 @property (nonatomic, copy) NSArray<SGPortLine *> *lines;
 @property (nonatomic, strong) id<MTLTexture> clip;
 // Optional full-screen drawable behind the controls. Lines stay in their own stage.

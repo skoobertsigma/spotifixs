@@ -91,7 +91,8 @@ static NSMutableDictionary<NSString *, NSDictionary<NSString *, NSDate *> *> *se
             NSDictionary *dates = stored[identity];
             if (![identity isKindOfClass:NSString.class] || ![dates isKindOfClass:NSDictionary.class]) continue;
             NSDate *first = dates[@"first"], *last = dates[@"last"];
-            if ([first isKindOfClass:NSDate.class] && [last isKindOfClass:NSDate.class] && [last compare:cutoff] == NSOrderedDescending) table[identity] = dates;
+            if ([first isKindOfClass:NSDate.class] && [last isKindOfClass:NSDate.class] &&
+                ([last compare:cutoff] == NSOrderedDescending || SGRHomeShelfHidden(identity))) table[identity] = dates;
         }
         // A preference outlives the history window and may have been restored without history.
         NSMutableArray *saved = [NSMutableArray array];
@@ -164,6 +165,8 @@ void SGRHomeSelectShelf(NSString *identity) {
 }
 
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {
+    if (!shown && [identity isEqualToString:SGRHomeTopPicksFrom()])
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
     for (NSString *name in identity ? @[identity] : SGRHomeHiddenShelves()) {
         SGRHomeNoteShelf(name);
         SGSetEnabled(SGRHomeShelfHideKey(name), !shown);
@@ -174,6 +177,12 @@ void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {
 BOOL SGRHomeLook(void) {
     static int state = -1;
     if (state < 0) state = SGEnabled(SGRKeyHomeLook) ? 1 : 0;
+    return state == 1;
+}
+
+BOOL SGRHomeShowcase(void) {
+    static int state = -1;
+    if (state < 0) state = SGRHomeLook() && SGInt(SGRKeyHomeLayout, SGRLayoutClassic) == SGRLayoutShowcase;
     return state == 1;
 }
 

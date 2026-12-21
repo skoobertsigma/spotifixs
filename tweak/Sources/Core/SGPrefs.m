@@ -25,7 +25,11 @@ BOOL SGPrivatePreferenceKey(NSString *key) {
     return [SGPrivatePreferenceKeys() containsObject:key];
 }
 
+// Set on the thread inside SGPrefsWriteUnmemoized, whose write changes nothing the memo holds.
+static _Thread_local BOOL writingUnmemoized;
+
 void SGPrefsChanged(void) {
+    if (writingUnmemoized) return;
     os_unfair_lock_lock(&memoLock);
     [memo removeAllObjects];
     memoGeneration++;
@@ -120,6 +124,19 @@ void SGSetEnabled(NSString *key, BOOL on) {
 NSInteger SGInt(NSString *key, NSInteger fallback) {
     id value = stored(key);
     return value ? [value integerValue] : fallback;
+}
+
+NSString *SGString(NSString *key) {
+    id value = stored(key);
+    if ([value isKindOfClass:NSString.class]) return value;
+    return [value isKindOfClass:NSNumber.class] ? [value stringValue] : nil;
+}
+
+void SGPrefsWriteUnmemoized(void (^write)(void)) {
+    BOOL was = writingUnmemoized;
+    writingUnmemoized = YES;
+    write();
+    writingUnmemoized = was;
 }
 
 void SGSetInt(NSString *key, NSInteger value) {

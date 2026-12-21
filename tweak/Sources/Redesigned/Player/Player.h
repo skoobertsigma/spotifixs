@@ -42,7 +42,8 @@
 @class SGRArtworkField;
 
 // What is behind the player, chosen on the Player page (PlayerSettings.m).
-// SGRKeyPlayerMotion is the switch the choice replaced: until a choice is stored, it picks Still or Colors.
+// Animated is the default. A saved Moving background switch still selects Still or Colors
+// until the listener chooses a background in the current picker.
 #define SGRKeyPlayerBackground @"spotifyglass.redesign.player.background"
 #define SGRKeyPlayerMotion @"spotifyglass.redesign.player.movingBackground"
 typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
@@ -55,6 +56,8 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundPhoto,      // a photo of the user's own, darkened for the text over it (PlayerBackdrop.m)
 };
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
+// The player and its preview can temporarily use Still. Menus and preference changes read the choice above.
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void);
 void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *host, dispatch_block_t changed);
 // Whether the kind is drawn from the artwork (Still to Visualizer), not black or a photo.
 static inline BOOL SGRPlayerBackgroundFromArtwork(SGRPlayerBackgroundKind kind) {
@@ -69,6 +72,10 @@ SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void);
 void SGRSetPlayerNoClipBackground(SGRPlayerBackgroundKind kind);
 // The preview can simulate a missing clip independently of the playing track.
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip);
+// A feathered blur between the background and the foreground controls. The preview shares the same treatment.
+#define SGRKeyPlayerControlsBlur @"spotifyglass.redesign.player.controlsBlur"
+void SGRPlayerRefreshControlsBlur(void);
+void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom);
 // Entering or leaving Animated invalidates the current walk and its pending poster.
 void SGRPlayerBackgroundDidChange(void);
 // The names of the artwork's choices, Still to Visualizer, in order: the Player page's segments.
@@ -163,6 +170,8 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 @end
 BOOL SGRCompactMorphSupported(Class compact);
 void SGRPlayerMorphLeavingPage(UIView *player);
+// A full-bleed effect may already own the cover before the player first lays out.
+void SGRPlayerMorphSetCoverProvider(BOOL (^replaced)(void));
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
@@ -213,9 +222,16 @@ void SGRShownTitleSlide(CGFloat slide);
 BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^onTap)(void));
 // PlayerTitle.x: observe title-row layout/visibility/page-open changes so FloatingElementsUnit can reconcile.
 void SGRPlayerTitleSetFloatingObserver(void (^observer)(void));
-// PlayerTitle.x: bind the AI DJ footer holder for title-row relocation. `place` is called whenever the auxiliary slot
-// comes, goes or moves, possibly from inside a layout pass: it may only position the footer's glyphs and the DJ holder.
-void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder, void (^place)(void));
+// Both the title and the footer can move independently as artist text and volume settle.
+// Only reposition the controls here. Running the footer layout again would reflow the title.
+@protocol SGRDJFooterPlacement
+- (void)sgr_placeDJSlotsIn:(UIView *)footer;
+@end
+static inline void SGRPlayerRefreshDJSlots(UIView *footer) {
+    id<SGRDJFooterPlacement> parts = objc_getAssociatedObject(footer, @selector(sgr_placeDJSlotsIn:));
+    [parts sgr_placeDJSlotsIn:footer];
+}
+void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder);
 // PlayerTitle.x: the reserved DJ auxiliary slot converted into `host`'s coordinates (call after SGRPlayerLowerRow).
 // Returns NO and sets *rectOut = CGRectNull when DJ is not currently relocated.
 BOOL SGRPlayerTitleDJSlotRectIn(UIView *host, CGRect *rectOut);
@@ -633,6 +649,14 @@ UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 // button and Spotify's X go (alpha, and out of VoiceOver's reach) and the ⋯ takes the add button's slot, or the row's
 // trailing one where there is none.
 void SGRPlayerMenuInTitleRow(UIView *title);
+
+// The heart, unlike the Spotify Add button, can be present without an arranged slot.
+#define SGRPlayerHeartIdentifier @"spotifix.player.heart"
+static inline UIView *SGRPlayerHeartIn(UIView *row) {
+    for (UIView *view in row.subviews)
+        if ([view.accessibilityIdentifier isEqualToString:SGRPlayerHeartIdentifier]) return view;
+    return nil;
+}
 // Whether the redesigned title-row ⋯ button is currently live and mounted in `window` (PlayerMenu.m).
 BOOL SGRPlayerMenuAvailableIn(UIWindow *window);
 // Register live-control query and selection-time fire callbacks for the hidden podcast Chapters control (PlayerMenu.m).

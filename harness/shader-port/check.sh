@@ -22,12 +22,13 @@ xcrun clang -target "$(uname -m)-apple-ios26.0-macabi" -isysroot "$SDK" \
     "$HERE/store.m" "$ART/SGMotionStore.m" "$ART/SGMotionTicket.m" "$SRC/Core/SGFileHash.m" \
     "$PORT/SGShaderPortSettings.m" "$SRC/Settings/SGSettingsIndex.m" "$SRC/Settings/SGSettingsSearch.m" \
     "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGGlowSwitch.m" \
-    "$SRC/Core/SGPrefs.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGViewTree.m" \
+    "$SRC/Core/SGBrand.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGViewTree.m" \
     "$SRC"/Core/SG*Glass*.m -Wl,-dead_strip \
     -framework UniformTypeIdentifiers "$PORT/SGPortRenderer.m" "$PORT/SGPortLine.m" "$PORT/SGShaderPortClip.m" \
     -o "$OUT/clover-store"
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 TMPDIR="$home" CFFIXED_USER_HOME="$home" __CFPREFERENCES_AVOID_DAEMON=1 \
-    "$OUT/clover-store" "$home" "$HERE/fixtures/lyrics/workshop.json" "$HERE/../../tweak/CloverShaders"
+    "$OUT/clover-store" "$home" "$HERE/fixtures/lyrics/workshop.json" "$HERE/../../tweak/CloverShaders" \
+    "$HERE/../../tweak/layout/Library/Application Support/Retrine.bundle"
 OUT="$OUT/lock" sh "$HERE/../now-playing/build.sh" --clover

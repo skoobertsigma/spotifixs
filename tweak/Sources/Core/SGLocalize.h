@@ -12,7 +12,10 @@
 // (docs/tweaks.md, Localization).
 #import <Foundation/Foundation.h>
 
-// 0 or absent: System; 1: English; 2: Korean; 3: Spanish; 4: Vietnamese; 5: Russian; 6: Simplified Chinese. Read once per launch.
+// Shared lookup for language tables and the Spotifix artwork, both injected and jailbroken.
+NSBundle *SGResourceBundle(void);
+
+// Stored indices follow the menu: System, English, Korean, Spanish, French, Russian, Vietnamese, Simplified Chinese. Read once per launch.
 #define SGKeyLanguage @"spotifyglass.language"
 
 NSBundle *SGResourceBundle(void);

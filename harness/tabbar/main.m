@@ -106,6 +106,7 @@ NSArray<NSString *> *SGHarnessTabArguments(void) {
     return fixtureArguments ?: NSProcessInfo.processInfo.arguments;
 }
 static __weak UIView *sgJamStrip;
+static __weak UIView *sgTrackLine;
 
 // `glyphs`: the tabs' icons are Encore's glyph view, SPTEncoreIconView, made at launch (main) on SGHarnessGlyphView with
 // its `icon` ivar as the Spotify version keeps it, drawing a ring for an outline icon and a solid shape for a filled
@@ -299,7 +300,15 @@ static __weak UIView *sgJamStrip;
     [card addSubview:play];
     UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
     progress.backgroundColor = UIColor.whiteColor;
-    [card addSubview:progress];
+    sgTrackLine = progress;
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"duration"]) {
+        UIView *slot = [[UIView alloc] initWithFrame:card.bounds];
+        slot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        slot.accessibilityIdentifier = @"now-playing-bar-duration";
+        slot.userInteractionEnabled = NO;
+        [card addSubview:slot];
+        [slot addSubview:progress];
+    } else [card addSubview:progress];
 }
 @end
 
@@ -565,6 +574,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
     NSArray<NSString *> *args = SGHarnessTabArguments();
     if ([args containsObject:@"regular"]) self.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
     if ([args containsObject:@"rtl"]) self.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
+    if ([args containsObject:@"a11y"]) self.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityMedium;
 
     self.tabs = [_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl new];
     [self addChildViewController:self.tabs];
@@ -648,6 +658,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
 #pragma mark - what the harness measures
 
 extern CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius);
+extern CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius);
 extern void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
 extern BOOL SGRTabBarMinimized(void);
 extern CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height);
@@ -970,7 +981,19 @@ static void expectEdges(SGHarnessChrome *chrome, NSString *moment) {
         right = CGRectGetMinX(trail) - 8;
     } else {
         left = 21;
-        right = width - 21;
+        if ([args containsObject:@"five"] && !split && ![args containsObject:@"a11y"]) left = MAX(left, floor((width - 320) / 2));
+        right = width - left;
+    }
+    if ([args containsObject:@"five"] && !spotify && !split && !inRow) {
+        CGFloat height = [args containsObject:@"a11y"] ? 56 : 48;
+        CGRect art = SGRNowPlayingArtworkFrameIn(window, NULL);
+        CGRect track = [sgTrackLine convertRect:sgTrackLine.bounds toView:window];
+        HARNESS_CHECK(fabs(card.size.height - height) < 0.5);
+        HARNESS_CHECK(fabs(CGRectGetMinY(lead) - CGRectGetMaxY(card) - 8) < 0.5);
+        HARNESS_CHECK(fabs(CGRectGetMinX(lead) - left) < 0.5 && fabs(CGRectGetMaxX(lead) - right) < 0.5);
+        HARNESS_CHECK(art.size.height == 40 && CGRectContainsRect(card, art));
+        HARNESS_CHECK(CGRectContainsRect(card, track) && CGRectGetMaxY(track) <= CGRectGetMaxY(card) - 0.5);
+        if (height == 48) HARNESS_CHECK(track.size.width >= card.size.width - 104);
     }
     if (docked != inRow || fabs(CGRectGetMinX(card) - left) > 0.5 || fabs(CGRectGetMaxX(card) - right) > 0.5) {
         HARNESS_FAIL(@"%@: card %@ (docked %d), expected x %.1f to %.1f %@; platters %@", moment, NSStringFromCGRect(card), docked, left, right,
@@ -1698,6 +1721,14 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
 #endif
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    NSArray *tabs = @[@"Inicio", @"Buscar", @"Biblioteca", @"Crear"];
+    NSDictionary *routes = @{tabs[0]: @"spotify:home", tabs[1]: @"spotify:find", tabs[2]: @"spotify:collection",
+                              tabs[3]: @"spotify:internal:playlist-creation-container"};
+    HARNESS_CHECK(SGRNavbarHasCreateAction(tabs, routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction(tabs, @{}));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction((@[tabs[0], tabs[1], tabs[2], @3]), routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction((@[tabs[0], tabs[1], tabs[3], tabs[2]]), routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction([tabs arrayByAddingObject:@"More"], routes));
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window.traitOverrides.displayScale = 3;
@@ -1737,6 +1768,37 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     // `away` one there from the start sliding away at 1.5 s, `cycle` in at 1.5 s and out at 4.5 s.
     if ([mode isEqualToString:@"panel"]) {
         after(.5, ^{ samplePanel(chrome, nil, 0); });
+        return;
+    }
+    if ([mode isEqualToString:@"focuscreate"]) {
+        // Use the real grouping logic with translated routes, then the splitcreate
+        // fixture to send a tap through the live glass bar.
+        SGRSetNavbarStockURIs(routes);
+        NSString *suite = NSUUID.UUID.UUIDString;
+        NSUserDefaults *store = [[NSUserDefaults alloc] initWithSuiteName:suite];
+        SGRNavbarGroups *groups = SGRReadNavbarGroups(store, tabs);
+        HARNESS_CHECK(groups[0].count == 3 && groups[1].count == 1 && [groups[1][0][SGRNavbarID] isEqual:tabs[3]]);
+        [store setObject:@[@{SGRNavbarID: tabs[3]}] forKey:@"spotifyglass.redesign.navbar.layout"];
+        groups = SGRReadNavbarGroups(store, tabs);
+        HARNESS_CHECK(groups[0].count == 4 && groups[1].count == 0 && [groups[0][0][SGRNavbarID] isEqual:tabs[3]]);
+        [store removePersistentDomainForName:suite];
+        SGRSetNavbarStockURIs(@{@"Create": @"spotify:create-menu"});
+        after(0.5, ^{
+            UIView *library = stockItem(chrome, @"Your Library");
+            sgHarnessLitTab = library;
+            [chrome.tabs.bar setNeedsLayout];
+            [chrome.tabs.bar layoutIfNeeded];
+            UITabBar *main = barHolding(chrome, @"Your Library"), *action = barHolding(chrome, @"Create");
+            HARNESS_CHECK(library && main && main != action && action.items.count == 1);
+            HARNESS_CHECK([main.selectedItem.accessibilityLabel isEqual:@"Your Library"]);
+            NSUInteger count = navigationTaps;
+            action.selectedItem = action.items.firstObject;
+            [action.delegate tabBar:action didSelectItem:action.selectedItem];
+            HARNESS_CHECK(navigationTaps == count + 1 && !action.selectedItem);
+            HARNESS_CHECK(sgHarnessLitTab == library && [main.selectedItem.accessibilityLabel isEqual:@"Your Library"]);
+            puts("[harness] PASS Focus Create preserves the current destination");
+            exit(0);
+        });
         return;
     }
     if ([mode isEqualToString:@"unsupported-tap"]) {

@@ -15,6 +15,7 @@
 
 // No Spotify audio unit in the UI mock.
 static NSUInteger spectrumReaders;
+BOOL SGSpotifyDJFeatures(void) { return NO; }
 NSNotificationName const SGDJQueueDidChangeNotification = @"fixture.djQueue";
 SGDJPlayableSnapshot *SGDJQueuePlayableSnapshot(void) { return nil; }
 BOOL SGDJQueueSelectOccurrence(SGDJPlayableSnapshot *snapshot, NSUInteger index) { return NO; }
@@ -32,6 +33,7 @@ NSUInteger SGSleepTimerRevision(void) { return 0; }
 void SGSleepTimerAdd(NSTimeInterval seconds) {}
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 
 #pragma mark - LyricsSettings.m's lyrics sources and Pixie lyrics queue
 
@@ -448,7 +450,7 @@ void SGRShownTitleRestyle(void) {
 void SGRShownTitleSlide(CGFloat slide) {}
 BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^onTap)(void)) { return NO; }
 void SGRPlayerTitleSetFloatingObserver(void (^observer)(void)) {}
-void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder, void (^place)(void)) {}
+void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder) {}
 BOOL SGRPlayerTitleDJSlotRectIn(UIView *host, CGRect *rectOut) { if (rectOut) *rectOut = CGRectNull; return NO; }
 
 // Speed and pitch: a number the harness keeps, with no audio behind it.
@@ -617,3 +619,8 @@ void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old) {
     if (old) *old = method_getImplementation(method);
     if (!class_addMethod(_class, message, hook, method_getTypeEncoding(method))) method_setImplementation(method, hook);
 }
+
+// Shared/Player/PlaybackLog.x is not built here: its log is a no-op.
+void SGPlaybackNote(NSString *line) { (void)line; }
+void SGPlaybackCause(NSString *who) { (void)who; }
+NSString *SGPlaybackLog(void) { return @""; }

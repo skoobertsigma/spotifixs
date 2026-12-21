@@ -29,6 +29,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m \
     "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
     "$SRC"/Redesigned/Kit/SGRedesign.m \
+    "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework Metal -framework CoreText -framework IOKit \
     -o "$OUT/LibraryHarness.app/LibraryHarness"
 

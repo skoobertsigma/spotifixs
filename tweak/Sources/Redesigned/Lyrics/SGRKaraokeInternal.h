@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "LyricsLook.h"
 #import "LyricsTools.h"
 
@@ -97,6 +98,7 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic, copy) NSString *sourceText;
 @property (nonatomic) BOOL corrected;
 @property (nonatomic) CGFloat blur;
+- (void)refreshPowerMode;
 // under: the line a backing row hangs under, nil for a line of its own. sweepsEstimates: the words of a
 // line timed only by the line are swept on their estimated times, rather than lit whole.
 - (instancetype)initWithLine:(SGKaraokeLine *)line width:(CGFloat)width style:(SGRKaraokeStyle *)style under:(SGRKaraokeLineView *)under
@@ -164,5 +166,6 @@ static inline NSString *heldLineText(SGKaraokeLine *line) {
 // The rate the page's display link asks for, asked for here too: an animation that settles for less
 // could hold the player's own 120 Hz animations down, as a link asking for 60 once did.
 static inline CAFrameRateRange lyricsFrameRate(void) {
+    if (SGOptimizedModeActive()) return CAFrameRateRangeMake(30, 30, 30);
     return SGEnabled(SGRKeyLyricsFullRate) ? CAFrameRateRangeMake(80, 120, 120) : CAFrameRateRangeMake(30, 60, 60);
 }

@@ -2,6 +2,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "BarBackdrop.h"
 #import "BarTint.h"
 #import "BarGeometry.h"
@@ -248,7 +249,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
 
 // What Navbar.x composes from the same list: with nothing left shown, Spotify's own tabs come back.
 - (void)showGroups:(NSArray<NSArray<NSDictionary *> *> *)groups {
-    BOOL names = !SGHidden(SGRKeyNavbarHideLabels);
+    BOOL names = !SGFlag(SGRKeyNavbarHideLabels, SGRGallery());
     NSArray *main = groups[0], *apart = groups[1];
     if (SGBelowiOS26()) {
         NSMutableArray *row = [main mutableCopy], *split = [apart mutableCopy];
@@ -302,7 +303,10 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     CGFloat range = SGRBackdropValue(SGRKeyNavbarRange);
     _fade.frame = CGRectMake(0, CGRectGetMinY(bars) - range, bounds.size.width, barHeight + range);
     CGRect main, apart;
-    SGRExpandedBarFrames(bars, _apart.hidden ? 0 : _apart.items.count, &main, &apart);
+    NSUInteger apartCount = _apart.hidden ? 0 : _apart.items.count;
+    CGFloat inset = SGBelowiOS26() ? 0 : SGRIconRowInset(bars.size.width, _main.items.count, apartCount,
+                                                        SGFlag(SGRKeyNavbarHideLabels, SGRGallery()), self.traitCollection);
+    SGRExpandedBarFrames(CGRectInset(bars, inset, 0), apartCount, &main, &apart);
     _main.frame = main;
     _apart.frame = apart;
     for (UITabBar *bar in @[_main, _apart]) {
@@ -546,7 +550,7 @@ static BOOL tabSection(NSInteger section) {
     NSArray *visible = SGRVisibleNavbarGroups(SGRReadNavbarGroups(NSUserDefaults.standardUserDefaults, stock), stock, SGEnabled(SGRKeyNavbar), &_fallback);
     [_preview showGroups:visible];
     NSArray *shown = [visible[0] arrayByAddingObjectsFromArray:visible[1]];
-    BOOL names = !SGHidden(SGRKeyNavbarHideLabels);
+    BOOL names = !SGFlag(SGRKeyNavbarHideLabels, SGRGallery());
     for (SGRLabelCard *card in @[_withNames, _iconsOnly]) {
         [card showEntries:shown];
         card.selected = card.names == names;

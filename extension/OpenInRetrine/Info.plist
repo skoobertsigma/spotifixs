@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleDisplayName</key><string>Open in Retrine</string>
+<key>CFBundleDisplayName</key><string>Open in Spotifix</string>
 <key>CFBundleExecutable</key><string>OpenInRetrine</string>
 <key>CFBundleIdentifier</key><string>HOST_BUNDLE_ID.openinretrine</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

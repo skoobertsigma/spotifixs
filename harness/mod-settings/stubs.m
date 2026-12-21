@@ -9,6 +9,7 @@
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Home/Home.h"
 #import "App/About/About.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
@@ -33,6 +34,7 @@ NSNotificationName const SGRFieldColorDidChangeNotification = @"harness.sgr.fiel
 NSNotificationName const SGRLyricsTextDidChangeNotification = @"harness.sgr.lyricsText";
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.sgr.artwork";
 UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) { return nil; }
+UIView *SGRHomePreviewFeed(void) { return nil; }
 BOOL SGRPageFullCover(NSString *key) { return NO; }
 
 extern BOOL SGHarnessWarning;
@@ -42,7 +44,10 @@ static UIViewController *blank(NSString *title) {
 }
 
 #define PAGE(name) UIViewController *name(void) { return blank(@#name); }
-PAGE(SGAdsSettingsPage) PAGE(SGAutoMixSettingsPage)
+PAGE(SGCloverSettingsPage) PAGE(SGAdsSettingsPage) PAGE(SGAutoMixSettingsPage) PAGE(SGMixDJSettingsPage)
+NSNotificationName const SGMixDJChangedNotification = @"fixture.mixDJ";
+BOOL SGMixDJOn(void) { return NO; }
+NSString *SGMixDJSummary(void) { return @"Off"; }
 UIViewController *SGDSPSettingsPage(void) {
     SGPage *page = [SGPage new];
     page.title = @"Audio effects";
@@ -119,8 +124,6 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) {
     return rows;
 }
 SGModSection *SGPlaybackRulesSection(SGModRow *artists, SGModRow *songs) { return SGSection(nil, @[artists, songs]); }
-SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
-SGModSection *SGDJLabsSection(void) { return nil; }
 SGModSection *SGSponsorBlockSettingsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGRPlayerButtonsSection(void) { return SGSection(nil, @[]); }
 void SGMotionCacheBytes(void (^done)(uint64_t bytes)) { done(0); }

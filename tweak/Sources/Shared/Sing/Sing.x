@@ -6,8 +6,8 @@
 // the mixer's pull, so the engine can pull the mixer ahead of what plays. It takes Spotify's sound as Spotify
 // hands it to the music's output, whose format this file reads each time Shared/Player says that output changed,
 // started again or changed format (SGPlayerWatchMusicOutput; voice search's unit or a second chain's is not the
-// music's): Sing needs a supported client rate, float, a buffer per channel, two channels, and otherwise passes
-// it as it is. A new output or a new format drops the sound held ahead, which was in the old one.
+// music's). Accept stereo float at the supported rates, planar or interleaved. Rate conversion for the model
+// is done by the worker. A new output or format drops the sound held ahead in the previous format.
 //
 // The lead is sound Spotify's decoder has handed over and the speaker has not played yet, and Spotify's clock
 // counts what the decoder handed over when the player reports. -[SPTPlayerState position] is [self
@@ -68,6 +68,7 @@
 #import "Core/SGCore.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
@@ -99,7 +100,7 @@ static SGSingSeparator *standIn(void) {
     dispatch_once(&once, ^{
         on = SGFlag(@"spotifyglass.sing.devStandIn", NO);
         if (on) separator = [[SGSingWholeSeparator alloc] initWithModel:nil];
-        if (on) SGLog(@"sing: STAND-IN: every window is all vocals, no model and no heat hold");
+        if (on) SGLog(@"%@", @"sing: STAND-IN: every window is all vocals, no model and no heat hold");
     });
     return separator;
 }
@@ -126,7 +127,8 @@ static const double kCrossfadeMost = 12;
 static const NSTimeInterval kNoOutputFor = 3;
 
 static _Atomic(SGSingEngine *) sg_engine;   // made the first time the mic is on, never freed
-static atomic_bool sg_formatTaken;          // Spotify's output is in a format Sing takes
+static atomic_uint sg_outputRate;           // zero for an unsupported format
+static atomic_bool sg_interleaved;
 static atomic_bool sg_staged;               // the stage has run: Spotify's sound comes through the chain
 static atomic_bool sg_formatRefused;        // the stage was handed buffers it does not take
 static atomic_bool sg_outputStarted;        // Spotify has started or connected the music's output
@@ -151,10 +153,30 @@ static os_unfair_lock sg_commandAdmission = OS_UNFAIR_LOCK_INIT;
 typedef struct {
     SGPlayerPull pull;
     void *context;
+    bool interleaved;
 } ChainPull;
+
+// The shared player serializes this stage. The largest permitted slice is a quarter second,
+// and a pull fills at most twice the slice while building the lead. No allocation in render.
+enum { kSliceLimit = 96000 / 4 };
+static float sg_split[2][kSliceLimit], sg_packed[4 * kSliceLimit];
 
 static OSStatus pullChain(void *context, UInt32 frames, float *left, float *right, UInt32 *sounding) {
     ChainPull *chain = context;
+    if (chain->interleaved) {
+        if (frames > 2 * kSliceLimit) return kAudio_ParamError;
+        AudioBufferList packed = {1, {{2, frames * 2 * sizeof(float), sg_packed}}};
+        OSStatus status = chain->pull(chain->context, frames, &packed, sounding);
+        if (status != noErr) return status;
+        const float *samples = packed.mBuffers[0].mData;
+        UInt32 count = sounding ? MIN(frames, *sounding) : frames;
+        if (!samples || packed.mBuffers[0].mDataByteSize < count * 2 * sizeof(float)) return kAudio_ParamError;
+        for (UInt32 i = 0; i < count; i++) {
+            left[i] = samples[2 * i];
+            right[i] = samples[2 * i + 1];
+        }
+        return noErr;
+    }
     struct { AudioBufferList list; AudioBuffer second; } buffers = {{2, {{1, frames * 4, left}}}, {1, frames * 4, right}};
     return chain->pull(chain->context, frames, &buffers.list, sounding);
 }
@@ -173,20 +195,34 @@ static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, v
     if (gap) SGSingEngineFlush(engine);
     atomic_store_explicit(&sg_staged, true, memory_order_relaxed);
     atomic_store_explicit(&sg_rendered, true, memory_order_relaxed);
-    BOOL takes = atomic_load_explicit(&sg_formatTaken, memory_order_relaxed) && data->mNumberBuffers == 2;
-    for (UInt32 b = 0; takes && b < 2; b++) {
-        takes = data->mBuffers[b].mData && data->mBuffers[b].mNumberChannels == 1 && data->mBuffers[b].mDataByteSize == frames * sizeof(float);
+    unsigned rate = atomic_load_explicit(&sg_outputRate, memory_order_relaxed);
+    BOOL packed = atomic_load_explicit(&sg_interleaved, memory_order_relaxed);
+    if (!frames || frames > kSliceLimit) return pull(context, frames, data, NULL);
+    unsigned channels = packed ? 2 : 1;
+    BOOL takes = rate && data->mNumberBuffers == (packed ? 1 : 2);
+    for (UInt32 b = 0; takes && b < data->mNumberBuffers; b++) {
+        AudioBuffer buffer = data->mBuffers[b];
+        takes = buffer.mData && buffer.mNumberChannels == channels && buffer.mDataByteSize >= frames * channels * sizeof(float);
     }
-    if (!takes) {
-        atomic_store_explicit(&sg_formatRefused, true, memory_order_relaxed);
-        return pull(context, frames, data, NULL);
-    }
+    atomic_store_explicit(&sg_formatRefused, !takes, memory_order_relaxed);
+    if (!takes) return pull(context, frames, data, NULL);
     #if SG_DRIVER
     atomic_store(&sg_anchorStageActive, true);
     #endif
-    ChainPull chain = {pull, context};
+    ChainPull chain = {pull, context, packed};
+    float *left = packed ? sg_split[0] : data->mBuffers[0].mData;
+    float *right = packed ? sg_split[1] : data->mBuffers[1].mData;
     atomic_fetch_add(&sg_engineRenderSequence, 1);
-    OSStatus status = SGSingEngineRender(engine, frames, data->mBuffers[0].mData, data->mBuffers[1].mData, pullChain, &chain);
+    OSStatus status = SGSingEngineRender(engine, frames, left, right, pullChain, &chain);
+    if (status == noErr && packed) {
+        float *samples = data->mBuffers[0].mData;
+        for (UInt32 i = 0; i < frames; i++) {
+            samples[2 * i] = left[i];
+            samples[2 * i + 1] = right[i];
+        }
+    }
+    if (status == noErr)
+        for (UInt32 b = 0; b < data->mNumberBuffers; b++) data->mBuffers[b].mDataByteSize = frames * channels * sizeof(float);
     atomic_fetch_add(&sg_engineRenderSequence, 1);
     return status;
 }
@@ -206,12 +242,17 @@ static void musicOutputChanged(AudioUnit output) {
     AudioStreamBasicDescription format = {0};
     BOOL known = output && SGPlayerStageFormat(&format);
     atomic_store_explicit(&sg_outputStarted, output != NULL, memory_order_relaxed);
-    BOOL takes = known && format.mFormatID == kAudioFormatLinearPCM && SGSingEngineSupportsRate(format.mSampleRate)
-                 && (format.mFormatFlags & kAudioFormatFlagIsBigEndian) == kAudioFormatFlagsNativeEndian
-                 && format.mChannelsPerFrame == 2 && format.mBitsPerChannel == 32 && (format.mFormatFlags & kAudioFormatFlagIsFloat)
-                 && (format.mFormatFlags & kAudioFormatFlagIsNonInterleaved);
+    BOOL packed = !(format.mFormatFlags & kAudioFormatFlagIsNonInterleaved);
+    BOOL takes = known && format.mFormatID == kAudioFormatLinearPCM &&
+        SGSingEngineSupportsRate(format.mSampleRate) &&
+        format.mChannelsPerFrame == 2 && format.mBitsPerChannel == 32 && (format.mFormatFlags & kAudioFormatFlagIsFloat) &&
+        !(format.mFormatFlags & kAudioFormatFlagIsBigEndian) &&
+        (!format.mBytesPerFrame || format.mBytesPerFrame == (packed ? 2 : 1) * sizeof(float));
     BOOL changed = output != last || memcmp(&format, &lastFormat, sizeof format) != 0;
-    BOOL takesChanged = takes != atomic_exchange(&sg_formatTaken, takes);
+    unsigned rate = takes ? (unsigned)format.mSampleRate : 0;
+    atomic_store(&sg_interleaved, packed);
+    BOOL takesChanged = rate != atomic_exchange(&sg_outputRate, rate);
+    if (changed || takesChanged) atomic_store(&sg_formatRefused, false);
     last = output;
     lastFormat = format;
     if (changed || takesChanged) {
@@ -399,7 +440,7 @@ static void prepareAhead(void) {
         reconcileWatch();
     });
     if (started) {
-        SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
+        SGLog(@"%@", @"sing: prepares the Neural Engine copy ahead of the mic, for this install");
         reconcileWatch();
     }
 }
@@ -622,6 +663,8 @@ static void retry(NSString *why, BOOL memory) {
 }
 
 BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
+    // A late display callback after locking must not wake the voice model.
+    if (!sg_active) return NO;
     // A page tracing the lines is on screen: Sing separates for it.
     sg_linesReadAt = CFAbsoluteTimeGetCurrent();
     if (sg_resting) {
@@ -674,7 +717,7 @@ void SGSetSingIgnoresHeat(BOOL ignores) {
 
 NSString *SGSingMissing(void) {
     if (!SGSingOSSupported()) return [NSString stringWithFormat:SGL(@"settings.karaoke.error.os_unsupported", @"Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@."), UIDevice.currentDevice.systemVersion];
-    if (SGSingModelCurrentState() != SGSingModelReady) return [NSString stringWithFormat:SGL(@"settings.karaoke.error.needs_model", @"Karaoke needs its voice model, which is downloaded from Mod Settings > Karaoke (%@)."), SGSingModelSizeText()];
+    if (SGSingModelCurrentState() != SGSingModelReady) return [NSString stringWithFormat:SGL(@"settings.karaoke.error.needs_model", @"Karaoke needs its voice model, which is downloaded in Spotifix settings, under Karaoke (%@)."), SGSingModelSizeText()];
     return nil;
 }
 
@@ -695,7 +738,7 @@ SGSingState SGSingCurrentState(void) {
     if (!separatorNow()) return SGSingStatePreparing;
     // Spotify plays and Speed and pitch never took its output over: the stage, and so Sing, never runs.
     if (!atomic_load(&sg_staged) && atomic_load(&sg_outputStarted) && !SGPlayerSpeedAllowed()) return SGSingStateFailed;
-    if (!sg_outputReachable || (atomic_load(&sg_staged) && atomic_load(&sg_formatRefused) && !atomic_load(&sg_formatTaken))) return SGSingStateFailed;
+    if (!sg_outputReachable || (atomic_load(&sg_staged) && atomic_load(&sg_formatRefused))) return SGSingStateFailed;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (!atomic_load(&sg_staged) || stats.lead < 0.05) return SGSingStateWaiting;
     if (stats.mixing) return SGSingStateSinging;
@@ -781,7 +824,7 @@ NSString *SGSingStatusDetail(void) {
             NSTimeInterval seconds = SGSingLoaderPreparingSeconds();
             if (seconds < 0) return nil;
             return [NSString stringWithFormat:SGL(@"settings.karaoke.note.preparing_background", @"After an update, the iPhone prepares the voice model for the Neural Engine once, which takes about a minute. "
-                                              @"Retrine does it now, in the background, so Karaoke starts at full speed when it is switched on (%.0f s so far)."), seconds];
+                                              @"Spotifix does it now, in the background, so Karaoke starts at full speed when it is switched on (%.0f s so far)."), seconds];
         }
         case SGSingStateWaiting:
             if (sg_resting) {
@@ -1264,12 +1307,27 @@ static void reconcileWatch(void) {
         // A final status observer can itself change demand (for example by reading the lines).
         if (publishStatus()) wanted = watchNeeded();
     }
+    // Resting at the original mix requires occasional route checks only.
+    // Keep the normal cadence until delayed audio and commands have drained.
+    BOOL idle = wanted && !sg_active && sg_resting && !sg_interrupted && !sg_elsewhere &&
+        !SGSingHeldLead() && (!engine || !SGSingEngineReadStats(engine).flushPending) && !SGSingCommandRead().at &&
+        !engineHasBufferedFrames(engine) && SGSingLoaderPreparingSeconds() < 0 &&
+        SGSingLoaderCurrentState() != SGSingLoaderLoading && SGSingLoaderFastState() != SGSingFastLoading;
+    NSTimeInterval interval = idle ? 2 : kWatchEvery;
+    BOOL rescheduling = wanted && sg_watch && sg_watch.timeInterval != interval;
+    if (rescheduling) {
+        [sg_watch invalidate];
+        sg_watch = nil;
+    }
     if (wanted != (sg_watch != nil)) {
-        sg_silentSince = 0;
-        atomic_store(&sg_rendered, false);
+        if (!rescheduling) {
+            sg_silentSince = 0;
+            atomic_store(&sg_rendered, false);
+        }
         if (wanted) {
             updateCap();
-            sg_watch = [NSTimer scheduledTimerWithTimeInterval:kWatchEvery repeats:YES block:^(NSTimer *timer) { tick(); }];
+            sg_watch = [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) { tick(); }];
+            if (idle) sg_watch.tolerance = .25;
         } else {
             [sg_watch invalidate];
             sg_watch = nil;
@@ -1302,7 +1360,7 @@ static void reconcileWatch(void) {
     if (another) sg_seekTarget = -1;
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;
-    double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
+    double slack = kEndSlack + MAX(kWatchEvery, sg_watch.timeInterval + sg_watch.tolerance) + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
     if (another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
         flush(@"another track was played");
     }
@@ -1403,6 +1461,13 @@ static void readHeat(void) {
     return %orig;
 }
 - (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator {
+    if (!SGPlayerSeeksThroughIngested()) {
+        commanded(@"Spotify seeks", relative == 0 ? position : -1);
+        if (relative == 0) seekAnchor(position);
+    }
+    return %orig;
+}
+- (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator ingestedTimestampPositionMs:(double)ingested {
     commanded(@"Spotify seeks", relative == 0 ? position : -1);
     if (relative == 0) seekAnchor(position);
     return %orig;
@@ -1424,7 +1489,7 @@ static void readHeat(void) {
 
 %ctor {
     sg_outputReachable = SGPlayerWatchMusicOutput(musicOutputChanged);
-    if (!sg_outputReachable) SGLog(@"sing: Spotify's output cannot be watched, Sing cannot read its format");
+    if (!sg_outputReachable) SGLog(@"%@", @"sing: Spotify's output cannot be watched, Sing cannot read its format");
     SGPlayerSetLeadReaders(SGSingHeldLead, SGSingLeadOf);
     sg_frontSeconds = SGSingSpatialFront();
     %init;
@@ -1489,13 +1554,15 @@ static void readHeat(void) {
         }];
         [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             sg_active = NO;
+            sg_linesReadAt = 0;
             SGSingLoaderSetForeground(NO);
+            updateRest();
             reconcileWatch();
         }];
         // Low on memory, the model goes at once, before iOS closes Spotify for it.
         void (^memoryWarning)(void) = ^{
             if (SGHidden(SGKeySingIgnoreMemory)) {
-                SGLog(@"sing: iOS warned that memory is low; the model is kept (Ignore memory warnings)");
+                SGLog(@"%@", @"sing: iOS warned that memory is low; the model is kept (Ignore memory warnings)");
                 return;
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");

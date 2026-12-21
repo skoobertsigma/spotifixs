@@ -22,6 +22,7 @@
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRLayout.h"
 
 // The Home look (the first row of the Home page): Top picks and the color behind it, the title's glass pill with the
 // filter menu and the page's color. Off, none of those hooks install and Home has the plain title. On until switched
@@ -29,6 +30,7 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
+BOOL SGRHomeShowcase(void);
 void SGRInstallHomeThemeAppearance(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
@@ -73,6 +75,8 @@ BOOL SGRHomeShortcutGlassStored(void);
 @class SGModRow;
 SGModRow *SGRHomeTopPicksRow(void);
 UIViewController *SGRHomeSettingsPage(void);   // for Mod Settings (App/ModSettings.x)
+// HomeHeader.x's current feed, if loaded. For a synchronous read of the cards already on it.
+UIView *SGRHomePreviewFeed(void);
 
 // HomeShelves.m. A shelf's identity is what its heading says, read off its labels after the shelf is laid out:
 // the small line over the title when there is one ("More like …", for any artist), else the title ("Recents",
@@ -91,7 +95,6 @@ void SGRHomeSetShelfShown(NSString *identity, BOOL shown); // nil restores all
 UICollectionView *SGRHomeShelfList(UIView *shelf);
 id SGRHomeFeedReceipt(UICollectionView *list);
 NSArray *SGRHomeFeedModel(UICollectionView *list);
-BOOL SGRHomeTopPicksActive(void);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
 NSString *SGRHomeTopPicksFrom(void);               // the identity stored under SGRKeyHomeTopPicksFrom, nil for the first shelf
@@ -128,6 +131,15 @@ BOOL SGRHomeInTopPicks(UIView *view);
 // title with it: the header's menu offers it (HomeHeader.x), the heading it sits in being gone. nil while Show Top
 // picks heading keeps the heading.
 UIControl *SGRHomeTopPicksShowAll(NSString **title);
+// The header and shelf menus share the same visibility preferences as Home settings.
+BOOL SGRHomeTopPicksActive(void);
+BOOL SGRHomeCanEditShelves(UICollectionView *list);
+void SGRHomeRefreshShelves(UICollectionView *list);
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
+void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden);
+void SGRHomePinShelf(UICollectionView *list, NSString *identity);
+// The page's color from the first large card's cover (HomeHeader.x draws it behind the title, fading to black);
+// nil for none.
 // One binding per feed and filter. A late cover sample belongs to its original binding.
 @interface SGRHomePageTint : NSObject
 @property (nonatomic, strong) UIColor *color;

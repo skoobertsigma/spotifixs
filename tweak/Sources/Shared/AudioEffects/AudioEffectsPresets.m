@@ -287,7 +287,7 @@ NSDictionary<NSString *, id> *SGDSPReadPresetFile(NSData *data, NSString *fallba
     // Files already shared under the old name are the same v1 format.
     if (![file isKindOfClass:NSDictionary.class] ||
         (![file[@"format"] isEqual:@"retrine.audio-preset"] && ![file[@"format"] isEqual:@"vitrine.audio-preset"])) {
-        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.format", @"This file is not a Retrine audio preset.");
+        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.format", @"This file is not a Spotifix audio preset.");
         return nil;
     }
     id version = file[@"version"];
@@ -298,7 +298,7 @@ NSDictionary<NSString *, id> *SGDSPReadPresetFile(NSData *data, NSString *fallba
         return nil;
     }
     if ([version doubleValue] > 1) {
-        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.newer", @"This preset was made by a newer Retrine. Update Retrine to import it.");
+        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.newer", @"This preset was made by a newer Spotifix. Update Spotifix to import it.");
         return nil;
     }
     if (![file[@"values"] isKindOfClass:NSDictionary.class]) {
@@ -307,7 +307,7 @@ NSDictionary<NSString *, id> *SGDSPReadPresetFile(NSData *data, NSString *fallba
     }
     NSDictionary<NSString *, id> *values = presetFileValues(file[@"values"], YES);
     if (!values.count) {
-        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.empty", @"This preset has no settings this version of Retrine can use.");
+        if (error) *error = SGL(@"settings.audioeffects.presetfile.error.empty", @"This preset has no settings this version of Spotifix can use.");
         return nil;
     }
     NSString *title = [file[@"name"] isKindOfClass:NSString.class] ? file[@"name"] : @"";

@@ -8,8 +8,8 @@
 // The field goes on top of the plane's own subviews, so Spotify's gradients are covered rather than
 // fought over, and nothing depends on a repaint hook.
 //
-// With Moving background on (SGRKeyPlayerMotion, the default) the field is the Kit's moving field of the
-// artwork's colors (SGRFlow.h) rather than the still blurred artwork; a paused song holds it still.
+// Animated is the starting background in every layout. The field behind it also covers songs
+// without a clip, using the listener's fallback or Fluid if none was chosen.
 //
 // The picture comes from the Kit's now playing artwork, keyed on the picture the playing track names
 // (SGRBridges.h, issue #58): the Kit's own fetch of it, the now playing bar's 40pt cover, published by
@@ -19,6 +19,7 @@
 // Spotify already has for the player, from -[NPVBackgroundViewController
 // backgroundViewModel:didChangeColor:playerState:] (objc-methods.txt:57949).
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
@@ -151,8 +152,94 @@ SGRArtworkField *SGRPlayerField(void) {
 %end
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
-    NSInteger kind = SGInt(SGRKeyPlayerBackground, SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
-    return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto ? kind : SGRPlayerBackgroundColours;
+    NSInteger kind = SGInt(SGRKeyPlayerBackground, -1);
+    if (kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto) return kind;
+    // Earlier versions had a switch instead. Only an explicit setting overrides Animated.
+    switch (SGInt(SGRKeyPlayerMotion, -1)) {
+        case 0: return SGRPlayerBackgroundStill;
+        case 1: return SGRPlayerBackgroundColours;
+        default: return SGRPlayerBackgroundAnimated;
+    }
+}
+
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void) {
+    SGRPlayerBackgroundKind choice = SGRPlayerBackground();
+    return SGRPlayerBackgroundFromArtwork(choice) && SGOptimizedModeActive() ? SGRPlayerBackgroundStill : choice;
+}
+
+// Keep the effect above the whole background (including a clip, visualizer or photo) and below
+// the separate player content layer. Neither the cover nor Spotify's video is part of the blur.
+static char kControlsBlur, kControlsStack, kControlsTitle;
+
+@interface SGRPlayerBlurMask : UIView
+@end
+@implementation SGRPlayerBlurMask
++ (Class)layerClass { return CAGradientLayer.class; }
+@end
+
+static BOOL controlsBlurEnabled(void) {
+    return SGEnabled(SGRKeyPlayerControlsBlur) && !SGOptimizedModeActive() && !SGRReduceTransparency()
+        && SGRPlayerBackground() != SGRPlayerBackgroundBlack;
+}
+
+void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom) {
+    UIView *host = background.superview;
+    UIVisualEffectView *blur = objc_getAssociatedObject(background, &kControlsBlur);
+    if (!host || bottom <= titleTop || !controlsBlurEnabled()) {
+        if (blur) {
+            [blur removeFromSuperview];
+            objc_setAssociatedObject(background, &kControlsBlur, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    CGFloat top = MAX(0, floor(titleTop - MIN(84, (bottom - titleTop) / 4)));
+    CGRect frame = CGRectMake(0, top, host.bounds.size.width, ceil(bottom) - top);
+    if (!blur) {
+        blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+        blur.accessibilityIdentifier = @"spotifix.player.controlsBlur";
+        blur.userInteractionEnabled = NO;
+        blur.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(background, &kControlsBlur, blur, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!CGRectEqualToRect(blur.frame, frame)) {
+        blur.frame = frame;
+        // Feather the material itself. Reducing the effect view's alpha breaks UIKit's backdrop sampling.
+        UIView *mask = blur.maskView;
+        if (!mask) {
+            mask = [SGRPlayerBlurMask new];
+            CAGradientLayer *fade = (CAGradientLayer *)mask.layer;
+            id clear = (id)UIColor.clearColor.CGColor, soft = (id)[UIColor colorWithWhite:0 alpha:0.64].CGColor;
+            fade.colors = @[clear, soft, soft, clear];
+            fade.locations = @[@0, @0.2, @0.87, @1];
+        }
+        mask.frame = blur.bounds;
+        blur.maskView = mask;
+    }
+    if (blur.superview != host || host.subviews.lastObject == background)
+        [host insertSubview:blur aboveSubview:background];
+}
+
+void SGRPlayerRefreshControlsBlur(void) {
+    SGRArtworkField *field = sg_field;
+    if (!field) return;
+    UIView *plane = field.superview;
+    if (!field.window || field.offscreen || SGRPlayerPageOpen() || !controlsBlurEnabled()) {
+        SGRPlayerPlaceControlsBlur(field, 0, 0);
+        return;
+    }
+    // The background and the player are siblings in the scrolling NPV. Measure the actual
+    // labels and lowered footer, which move with Dynamic Type and the optional volume row.
+    UIView *list = plane.superview;
+    while (list && ![list isKindOfClass:UIScrollView.class]) list = list.superview;
+    UIView *stack = SGRFindByIdentifier(list, @"npv.bottomStackView", &kControlsStack);
+    UIView *title = SGRFindByIdentifier(stack, @"now-playing-title-label", &kControlsTitle);
+    UIView *footer = [stack isKindOfClass:UIStackView.class] ? ((UIStackView *)stack).arrangedSubviews.lastObject : nil;
+    CGFloat screen = MIN(field.window.bounds.size.height, plane.bounds.size.height);
+    CGFloat top = title ? CGRectGetMinY([title convertRect:title.bounds toView:plane]) : 0;
+    CGFloat end = footer ? CGRectGetMidY([footer convertRect:footer.bounds toView:plane]) : 0;
+    if (top < screen * 0.25 || top > screen * 0.85) top = screen * 0.6;
+    if (end <= top || end > screen) end = screen - field.window.safeAreaInsets.bottom;
+    SGRPlayerPlaceControlsBlur(field, top, end);
 }
 
 static NSUInteger sg_backgroundGeneration;
@@ -165,6 +252,7 @@ static void reconcileField(BOOL motionChanged) {
     SGRPlayerMotionFieldLaidOut();
     SGRPlayerVisualiserUpdate();
     SGRPlayerHoldField();
+    SGRPlayerRefreshControlsBlur();
 }
 
 static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t changed) {
@@ -206,8 +294,8 @@ void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *h
 SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) {
     SGRPlayerBackgroundKind kind = SGRPlayerBackground();
     if (SGRPlayerBackgroundFromArtwork(kind)) return kind;
-    NSInteger last = SGInt(SGRKeyPlayerArtworkBackground, SGRPlayerBackgroundColours);
-    return last >= SGRPlayerBackgroundStill && last <= SGRPlayerBackgroundVisualiser ? last : SGRPlayerBackgroundColours;
+    NSInteger last = SGInt(SGRKeyPlayerArtworkBackground, SGRPlayerBackgroundAnimated);
+    return last >= SGRPlayerBackgroundStill && last <= SGRPlayerBackgroundVisualiser ? last : SGRPlayerBackgroundAnimated;
 }
 
 static SGRPlayerBackgroundKind noClipKind(NSInteger value) {
@@ -231,10 +319,19 @@ static SGRPlayerBackgroundKind noClipFieldKind(void) {
 }
 
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip) {
+    // Skip even the still backdrop's full-size blur. Set the bitmap policy before turning off
+    // the renderers, since the last renderer leaving starts a fresh palette request.
+    if (SGOptimizedModeActive()) {
+        field.showsBackdrop = NO;
+        field.flows = NO;
+        field.fluid = NO;
+        return;
+    }
     SGRPlayerBackgroundKind kind = SGRPlayerArtworkBackground();
     if (kind == SGRPlayerBackgroundAnimated) kind = withoutClip ? noClipFieldKind() : SGRPlayerBackgroundFluid;
     field.flows = kind == SGRPlayerBackgroundColours;
     field.fluid = kind == SGRPlayerBackgroundFluid || kind == SGRPlayerBackgroundVisualiser;
+    field.showsBackdrop = YES;
 }
 
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) {
@@ -459,6 +556,13 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     field = sg_preparedField ?: [[SGRArtworkField alloc] initWithFrame:plane.bounds];
     discardPreparedField();
     field.frame = plane.bounds;
+    field.offscreen = YES;
+    field.backdropCovered = !SGRPlayerBackgroundFromArtwork(SGRPlayerBackground());
+    // Under black or a photo the field is made as the artwork's last choice, so going back to it needs no restart.
+    BOOL withoutClip = SGRPlayerTrackHasNoClip();
+    SGRPlayerConfigureField(field, withoutClip);
+    field.motionHeld = fieldHeld(withoutClip);
+    field.bleed = kBleed;
     objc_setAssociatedObject(plane, &kFieldKey, field, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_field = field;
     prepareField(field);
@@ -514,7 +618,12 @@ static SGRArtworkField *fieldIn(UIView *plane) {
         // its opaque backdrop (or the clip's actual fade state) before it reaches the window.
         if (!field.covered && SGRPlayerMotionShowing()) SGRPlayerMotionFieldLaidOut();
         [plane addSubview:field];
-    } else if (plane.subviews.lastObject != field) [plane bringSubviewToFront:field];
+    } else {
+        NSArray<UIView *> *layers = plane.subviews;
+        BOOL blurOverField = layers.count >= 2 && layers.lastObject == objc_getAssociatedObject(field, &kControlsBlur)
+            && layers[layers.count - 2] == field;
+        if (layers.lastObject != field && !blurOverField) [plane bringSubviewToFront:field];
+    }
     if (!CGRectEqualToRect(field.frame, plane.bounds)) {
         field.frame = plane.bounds;
         SGRBackdropInkFollow(0);
@@ -668,6 +777,13 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     }
     sg_coverWatcher = [SGRPlayerCoverWatcher new];
     SGAddPlayerStateObserver(sg_coverWatcher);
+    for (NSNotificationName name in @[SGOptimizedModeDidChange, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                                      SGRPlayerVisibilityDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (NSThread.isMainThread) SGRPlayerRefreshControlsBlur();
+            else dispatch_async(dispatch_get_main_queue(), ^{ SGRPlayerRefreshControlsBlur(); });
+        }];
+    }
     observeCurrentCover();
     __block BOOL lyricsFollow = SGRLyricsColorModeNow() == SGRLyricsColorCover;
     if (lyricsFollow) refreshLyricsCover();

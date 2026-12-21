@@ -16,7 +16,8 @@ CC=(xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" -ifr
     -c "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" -o "$OUT/media.o"
 "${CC[@]}" -Ddispatch_async=fixtureBindingAsync -DSGArtistLogoRead=fixtureBindingRead -DbeginForArtist=offMainBeginForArtist \
     -c "${3:-$BINDING}" -o "$OUT/binding.o"
-"${CC[@]}" '-DSG_VERSION="fixture"' "$SRC/App/About/AboutSettings.m" "$HERE/storage-fixture.m" "$HERE/check.m" \
+"${CC[@]}" -DephemeralSessionConfiguration=fixtureFanartSession -c "$SRC/Shared/AnimatedArtwork/SGFanart.m" -o "$OUT/fanart.o"
+"${CC[@]}" '-DSG_VERSION="fixture"' "$SRC/App/About/AboutSettings.m" "$HERE/storage-fixture.m" "$HERE/check.m" "$OUT/fanart.o" \
     "$SRC/Shared/ArtworkManager/SGArtworkStudio.m" "$SRC/Shared/ArtworkManager/SGArtworkRender.m" \
     "$OUT/store.o" "$OUT/media.o" "$OUT/binding.o" -Wl,-dead_strip -framework UIKit -framework Foundation -framework CoreGraphics -framework ImageIO -lz \
     -framework Vision -framework CoreImage -framework CoreVideo \

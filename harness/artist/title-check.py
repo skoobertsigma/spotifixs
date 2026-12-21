@@ -16,8 +16,10 @@ SHORT, LONG = "Shawn Mendes", "Wolfgang Amadeus Mozart"
 RTL = ["rtl", "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]
 # name, artist, round Play, extra launch arguments
 CASES = [
+    ("initials", "Pz'", "NO", []),
     ("short", SHORT, "NO", []),
     ("long", LONG, "YES", []),
+    ("accented", "Jhené Aiko", "YES", []),
     ("short-rtl", SHORT, "YES", RTL),
     ("long-rtl", LONG, "NO", RTL),
 ]

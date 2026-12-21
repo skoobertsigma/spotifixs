@@ -4,6 +4,7 @@
 #import "SGLossless.h"
 #import <AVFoundation/AVFoundation.h>
 #import <mach/mach_time.h>
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -63,6 +64,10 @@ static void event(NSString *kind, NSString *evidence) {
 // Shorter seeks and skips forward here, so a single command is counted once.
 %hook SPTEsperantoPlayer
 - (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator {
+    if (!SGPlayerSeeksThroughIngested()) event(@"seek", @"command");
+    return %orig;
+}
+- (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator ingestedTimestampPositionMs:(double)ingested {
     event(@"seek", @"command");
     return %orig;
 }

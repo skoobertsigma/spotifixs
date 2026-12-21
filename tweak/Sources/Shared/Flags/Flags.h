@@ -19,4 +19,3 @@ SGFlagCatalog SGGetFlagCatalog(void);
 UIViewController *SGAllFlagsPage(void);
 UIViewController *SGLabsPage(void);
 @class SGModSection;
-SGModSection *SGDJLabsSection(void);

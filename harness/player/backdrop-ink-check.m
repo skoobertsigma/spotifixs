@@ -18,6 +18,8 @@
 #import "Redesigned/Kit/SGRField.m"
 #undef UIApplicationDidEnterBackgroundNotification
 #undef UIApplicationWillResignActiveNotification
+static BOOL focusLayout;
+static BOOL SGRFocus(void) { return focusLayout; }
 #import "bar-colors.inc"
 #import "../harness-fail.h"
 
@@ -573,6 +575,12 @@ static void runField(UIWindow *window) {
     colorOf(SGRInkPlainColor(offWindow, 0.6, 0.44), rgb, &a);
     check(whiteBefore && rgb[0] == 1 && rgb[1] == 1 && rgb[2] == 1 && fabs(a - 0.6) < 1e-6 && SGRBackdropLightnessBehind(bar) == -1,
           @"no reading: SGRInkFor white of 0.265 (plusL=NO), SGRInkPlainColor white of its floor, no lightness (-1)");
+
+    UIColor *volumeFill = SGRPlayerBarFillOver(offWindow, NO, YES);
+    focusLayout = YES;
+    check([SGRPlayerBarFillOver(offWindow, NO, NO) isEqual:SGRPlayerBarFill(YES)], @"Focus has white playback progress at rest");
+    check([SGRPlayerBarFillOver(offWindow, NO, YES) isEqual:volumeFill], @"Focus preserves volume ink");
+    focusLayout = NO;
 
     __weak UIView *weakBar = bar;
     SGRBackdropInkObserve(bar, ^{

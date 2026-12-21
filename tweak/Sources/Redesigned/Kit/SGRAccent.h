@@ -1,9 +1,8 @@
 // The redesign's accent token (SGRAccent.x), apart from the native look's. The saved pick defaults
-// to #37F200; negative picks Spotify's green. Automatic temporarily uses the page/playing cover.
+// to Spotifix's violet, #8B5CF6; negative picks Spotify's green. Automatic temporarily uses the page/playing cover.
 #import <UIKit/UIKit.h>
 #import "Core/SGPrefs.h"
 
-#define SGRKeyAccent @"spotifyglass.redesign.accent"   // 0xRRGGBB
 // The last color picked, kept while a preset is in place so Custom brings it back.
 #define SGRKeyAccentCustom @"spotifyglass.redesign.accent.custom"
 #define SGRKeyAccentAuto @"spotifyglass.redesign.accent.auto"
@@ -35,8 +34,9 @@ static inline UIImage *SGRExplicitBadgeImage(SGRExplicitBadgeStyle style, CGFloa
     return [symbol imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-// The redesign's own green until another is picked; Spotify's is a pick of its own, stored as -1.
-#define SGRDefaultAccent 0x37F200
+// Burgundy pairs a readable berry highlight with a separately shaded wine surface.
+#define SGRBurgundyAccent 0xF57994
+#define SGRBurgundySurface 0x4A1025
 
 // Follow the cover (Player/PlayerCoverAccent.x), read at launch. It paints only what carries provenance, so a launch
 // with it on installs the provenance hooks even under Spotify's green.

@@ -58,7 +58,7 @@ PLIST
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "${ACCENT_HOOK:-$SRC/Redesigned/Kit/SGRAccent.x}" > "$OUT/SGRAccent.m"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -g -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Kit" \
-    "$HERE/check.m" "${CONTEXT:-$SRC/Redesigned/Kit/SGRAccentContext.m}" "$OUT/SGRAccent.m" "$SRC/Core/SGPrefs.m" \
+    "$HERE/check.m" "${CONTEXT:-$SRC/Redesigned/Kit/SGRAccentContext.m}" "$OUT/SGRAccent.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGAccentWash.m" \
     "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$OUT/Check.app/Contents/MacOS/check"
 codesign -f -s - "$CHECK"

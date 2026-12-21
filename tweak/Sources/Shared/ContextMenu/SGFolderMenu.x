@@ -8,6 +8,7 @@
 
 @interface SGFolderSubject : NSObject
 @property (nonatomic, readonly) NSString *uri, *title;
+- (instancetype)initWithURI:(NSString *)uri title:(NSString *)title;
 + (instancetype)header:(UIViewController *)controller pageURI:(NSString *)uri;
 + (instancetype)sheet:(UIViewController *)sheet;
 @end
@@ -96,6 +97,14 @@ static char pickerKey, rowKey;
     [owner presentViewController:sheet animated:YES completion:nil];
 }
 @end
+
+void SGEditFolderCover(NSString *uri, NSString *title) {
+    SGFolderSubject *subject = [[SGFolderSubject alloc] initWithURI:uri title:title];
+    if (!subject) return;
+    SGFolderPicker *picker = [SGFolderPicker new];
+    picker.subject = subject;
+    [picker show];
+}
 
 @interface SGFolderMenuRow : UIControl
 @property (nonatomic, weak) UIViewController *sheet;

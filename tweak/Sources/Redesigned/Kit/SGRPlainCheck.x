@@ -13,6 +13,7 @@
 //
 // The player's button is the one inside the information unit's view, which answers to the unit as its next
 // responder (PlayerLyrics.x finds the units the same way).
+#import "Redesigned/Kit/SGRAddChoice.h"
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -32,7 +33,7 @@ SGRSavedMark SGRSavedMarkChosen(void) {
 SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) {
     static SGRPlayerAddStyle style;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ style = SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd)); });
+    dispatch_once(&once, ^{ style = SGRPreferredAddStyle(); });
     return style;
 }
 
@@ -115,7 +116,11 @@ static void showState(UIButton *button) {
 
 - (void)setSelected:(BOOL)selected {
     %orig;
-    if ([self.accessibilityIdentifier isEqualToString:@"Components.UI.AddToButton"]) showState(self);
+    if (![self.accessibilityIdentifier isEqualToString:@"Components.UI.AddToButton"]) return;
+    showState(self);
+    SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
+    if (style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerSaveDidChangeNotification object:self];
 }
 
 - (void)setEnabled:(BOOL)enabled {
@@ -223,7 +228,7 @@ static void layoutCurationIcon(UIView *view) {
 
 %ctor {
     SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
-    if (!SGRedesignedUI() || !(SGRSavedMarkChosen() != SGRSavedMarkSpotify || style == SGRPlayerAddStyleStar || style == SGRPlayerAddStyleHeart)) return;
+    if (!SGRedesignedUI() || !(SGRSavedMarkChosen() != SGRSavedMarkSpotify || style == SGRPlayerAddStyleStar || style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart)) return;
     %init;
     if (SGRSavedMarkChosen() == SGRSavedMarkSpotify) return;
     iconViewClass = objc_getClass("SPTEncoreIconView");

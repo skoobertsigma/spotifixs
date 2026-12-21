@@ -1,8 +1,10 @@
 // Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 #import "SGShaderPort.h"
 #import "SGPortPerformance.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
 UIImage *SGCloverTile(void) {
@@ -34,15 +36,6 @@ UIImage *SGCloverTile(void) {
     return tile;
 }
 
-static NSString *spotTitle(SGShaderPortSpot spot) {
-    switch (spot) {
-        case SGShaderPortSpotPlayer: return SGL(@"clover.settings.player", @"Player shader");
-        case SGShaderPortSpotTabBar: return nil;
-        case SGShaderPortSpotLyrics: return SGL(@"clover.settings.lyrics", @"Lyrics shader");
-        case SGShaderPortSpotLockScreen: return SGL(@"clover.settings.lock", @"Lock Screen shader");
-    }
-}
-
 static NSString *spotSubtitle(SGShaderPortSpot spot) {
     switch (spot) {
         case SGShaderPortSpotPlayer: return SGL(@"clover.settings.player_note", @"Draws over the player background");
@@ -53,9 +46,35 @@ static NSString *spotSubtitle(SGShaderPortSpot spot) {
     return nil;
 }
 
-static void fillParameters(SGShaderPortSpot spot, SGModPage *page) {
+static NSString *spotTitle(SGShaderPortSpot spot) {
+    switch (spot) {
+        case SGShaderPortSpotPlayer: return SGL(@"settings.player.title", @"Player");
+        case SGShaderPortSpotLyrics: return SGL(@"settings.clover.full_lyrics", @"Full-screen lyrics");
+        case SGShaderPortSpotLockScreen: return SGL(@"settings.clover.lock_screen", @"Lock Screen");
+        case SGShaderPortSpotTabBar: return SGL(@"settings.clover.tab_bar", @"Tab bar");
+    }
+}
+
+@interface SGSceneParameters : SGModPage
+@end
+
+@implementation SGSceneParameters
+- (void)sceneChanged:(NSNotification *)note { [self refreshVisibility]; }
+@end
+
+static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
+    if (shader.usesSceneVideo) {
+        [rows addObject:SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"),
+            SGL(@"settings.clover.video_hint", @"Loop a silent clip from Files, up to 30 seconds. It stays on this device."),
+            ^{ SGPortChooseSceneVideo(shader); })];
+        SGModRow *remove = SGActionRow(SGL(@"settings.clover.video_remove", @"Remove scene video"), nil, ^{
+            SGPortRemoveSceneVideo(shader);
+        });
+        remove.visible = ^BOOL { return SGPortSceneVideoURL(shader) != nil; };
+        [rows addObject:remove];
+    }
     for (SGPortShaderParam *p in shader.params) {
         void (^change)(double) = ^(double value) {
             if (p.value == (float)value) return;
@@ -70,7 +89,7 @@ static void fillParameters(SGShaderPortSpot spot, SGModPage *page) {
             });
             row.swatch = ^{ return SGColorRGB(p.value); };
         } else if (p.toggle || p.options.count) {
-            NSArray *choices = p.toggle ? @[SGL(@"common.off", @"Off"), SGL(@"common.on", @"On")] : p.options;
+            NSArray *choices = p.toggle ? @[SGL(@"common.off", @"Off"),SGL(@"common.on", @"On")] : p.options;
             row = SGMenuRow(p.label,choices,^{
                 return choices[MIN((NSUInteger)MAX(0,p.value),choices.count-1)];
             },^(NSInteger index) { change(index); });
@@ -80,8 +99,12 @@ static void fillParameters(SGShaderPortSpot spot, SGModPage *page) {
         }
         if (row) [rows addObject:row];
     }
+    if (spot == SGShaderPortSpotLyrics && [shader.identifier hasPrefix:@"workshop:spotifix.lyrics."]) {
+        // Reuse the Lyrics preference so both screens always agree on estimates.
+        [rows addObject:SGLyricsWordTimingRow()];
+    }
     if (rows.count) {
-        [rows addObject:SGActionRow(SGL(@"clover.settings.reset", @"Reset to defaults"),nil,^{
+        [rows addObject:SGActionRow(SGL(@"settings.clover.reset", @"Reset to defaults"),nil,^{
             for (SGPortShaderParam *p in shader.params) {
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:p.preference];
                 p.value = p.initial;
@@ -89,33 +112,105 @@ static void fillParameters(SGShaderPortSpot spot, SGModPage *page) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
         })];
     }
-    page.title = shader.name ?: spotTitle(spot);
-    NSString *intro = rows.count ? nil : SGL(@"clover.settings.no_params", @"Select a shader with adjustable parameters first.");
+    NSString *title = shader.name ?: spotTitle(spot);
+    NSString *intro = rows.count ? nil : SGL(@"settings.clover.adjust_hint", @"Select a shader with adjustable parameters first.");
     NSArray *sections = rows.count ? @[SGSection(nil,rows)] : @[];
+    page.title = title;
     [page updateIntro:intro sections:sections];
+    if (shader.usesSceneVideo)
+        [NSNotificationCenter.defaultCenter addObserver:page selector:@selector(sceneChanged:) name:SGPortSceneVideoChanged object:shader];
 }
 
 static UIViewController *parameters(SGShaderPortSpot spot) {
-    SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:nil];
-    __weak SGModPage *pending = page;
+    SGSceneParameters *page = [[SGSceneParameters alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:nil];
+    __weak SGSceneParameters *pending = page;
     SGShaderPortWhenReady(^{
-        SGModPage *current = pending;
+        SGSceneParameters *current = pending;
         if (current) fillParameters(spot, current);
     });
     return page;
 }
 
-// The spot's picker: Off, then the imported shaders of that kind with a checkmark against the one
-// in use. A file the store marked broken shows grayed out with the reason, whatever its kind, so
-// an import that did not take says why without leaving the app.
-static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *choices) {
+static NSString *failureHint(SGPortShader *shader) {
+    if (!shader.canRetry) return shader.problem;
+    NSString *reason = [shader.problem componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject;
+    return [NSString stringWithFormat:@"%@\n%@", reason, SGL(@"settings.clover.retry", @"Tap to retry.")];
+}
+
+// Preparation can finish after the table has drawn the checkmark.
+@interface SGCloverPicker : SGModPage
+@property (nonatomic, strong) NSMapTable<SGPortShader *, SGModRow *> *effectRows;
+@end
+@implementation SGCloverPicker
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [self loadPosters];
+}
+
+- (void)loadPosters {
+    // Only an open picker needs thumbnails. Decode away from playback and
+    // update the table once, keeping the same tile size while loading.
+    NSMutableDictionary<NSURL *, SGModRow *> *posters = [NSMutableDictionary dictionary];
+    for (SGPortShader *shader in self.effectRows.keyEnumerator)
+        if (shader.cinemaPoster) posters[shader.cinemaPoster] = [self.effectRows objectForKey:shader];
+    if (!posters.count) return;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSMutableDictionary *tiles = [NSMutableDictionary dictionary];
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+        format.scale = 3;
+        CGFloat side = SGTileSide;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format];
+        for (NSURL *url in posters) @autoreleasepool {
+            if (!weakSelf) return;
+            UIImage *photo = [UIImage imageWithContentsOfFile:url.path];
+            if (!photo) continue;
+            tiles[url] = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                CGRect rect = CGRectMake(side/8, 0, side*.75, side);
+                [[UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:4] addClip];
+                [photo drawInRect:rect];
+            }];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!weakSelf) return;
+            for (NSURL *url in tiles) posters[url].tileImage = tiles[url];
+            [weakSelf.tableView reloadData];
+        });
+    });
+}
+
+- (void)videoChanged:(NSNotification *)note {
+    if (self.viewIfLoaded.window) [self refreshVisibility];
+}
+
+- (void)powerChanged:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.viewIfLoaded.window) [self refreshVisibility];
+    });
+}
+
+- (void)renderFailed:(NSNotification *)note {
+    SGModRow *row = [self.effectRows objectForKey:note.object];
+    if (!row) return;
+    row.subtitle = failureHint(note.object);
+    if (!self.viewIfLoaded.window) return;
+    [self refreshVisibility];
+    [self.tableView reloadData];
+}
+@end
+
+static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
     // SGModPage's readValues updates value labels, not checked accessories.
     __weak SGModPage *picker = page;
     void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
         SGShaderPortSetPick(spot, shader.identifier);
-        [UIView performWithoutAnimation:^{ [picker.tableView reloadData]; }];
+        [UIView performWithoutAnimation:^{ [picker refreshVisibility]; [picker.tableView reloadData]; }];
     };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    SGModRow *paused = SGActionRow(SGL(@"settings.clover.paused", @"Clover is paused"),
+        SGL(@"settings.clover.resume", @"Effects resume when Low Power Mode is off and your device is cool."), nil);
+    paused.visible = ^BOOL { return SGCloverPaused(); };
+    [rows addObject:paused];
     SGModRow *off = SGActionRow(SGL(@"common.off", @"Off"), nil, ^{
         select(nil);
     });
@@ -123,42 +218,135 @@ static void fillPicker(SGShaderPortSpot spot, SGModPage *page, SGModSection *cho
         return [SGShaderPortPickIdentifier(spot) isEqualToString:@"off"];
     };
     [rows addObject:off];
+    NSMapTable *effectRows = [NSMapTable strongToStrongObjectsMapTable];
+    NSMutableDictionary<NSString *, NSMutableArray *> *groups = [NSMutableDictionary dictionary];
+    NSMutableArray *imports = [NSMutableArray array];
     for (SGPortShader *shader in SGShaderPortLibrary()) {
-        BOOL broken = shader.problem.length > 0;
         if (shader.spot != spot) continue;
-        SGModRow *row = SGActionRow(shader.name, broken ? shader.problem : shader.lockStyle ? SGL(@"clover.settings.card", @"Synced Lock Screen card") : nil, ^{
-            if (broken) return;
+        BOOL builtin = [shader.identifier hasPrefix:@"builtin:"];
+        NSString *subtitle = [shader.name isEqual:shader.film] ? nil : shader.film;
+        if ([shader.identifier isEqual:@"builtin:match"])
+            subtitle = SGL(@"settings.clover.match_note", @"Follow your Player scene or use its collection’s lyric card.");
+        else if ([shader.identifier isEqual:@"album:Sleeve"])
+            subtitle = SGL(@"settings.clover.sleeve_detail", @"A film strip drawn from the album cover.");
+        else if ([shader.identifier hasPrefix:@"album:"] || (shader.lockStyle[@"album"] && !shader.film)) subtitle = nil;
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
+            subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.levels"])
+            subtitle = SGL(@"settings.clover.levels_note", @"A segmented meter for each frequency band.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.iris"])
+            subtitle = SGL(@"settings.clover.iris_note", @"A ring of frequencies that opens with the bass.");
+        else if (builtin) subtitle = SGL(@"settings.clover.included", @"Included with Clover");
+        else if (shader.lockStyle && !shader.film) subtitle = SGL(@"settings.clover.card", @"Synced lyrics card");
+        SGModRow *row = SGActionRow(shader.name, shader.problem ? failureHint(shader) : subtitle, nil);
+        if (shader.cinemaPoster) row.symbol = @"film";
+        __weak SGModRow *weakRow = row;
+        row.action = ^{
+            if (shader.canRetry) {
+                shader.problem = nil;
+                shader.canRetry = NO;
+                weakRow.subtitle = subtitle;
+            }
             select(shader);
-        });
-        row.checked = ^{
-            return [SGShaderPortPickIdentifier(spot) isEqualToString:shader.identifier];
         };
-        if (broken) row.color = UIColor.secondarySystemFillColor;
-        [rows addObject:row];
+        row.checked = ^BOOL {
+            return !shader.problem && [SGShaderPortPickIdentifier(spot) isEqualToString:shader.identifier];
+        };
+        if (shader.problem && !shader.canRetry) { row.color = UIColor.secondaryLabelColor; row.action = nil; }
+        [effectRows setObject:row forKey:shader];
+        NSMutableArray *section = rows;
+        if (!builtin) {
+            section = imports;
+            if (shader.collection.length) {
+                if (!groups[shader.collection]) groups[shader.collection] = [NSMutableArray array];
+                section = groups[shader.collection];
+            }
+        }
+        [section addObject:row];
+        if (shader.usesSceneVideo && !shader.problem) {
+            // Show setup beside the checkmark, even far down a long list.
+            NSString *hint = [shader.manifest[@"danceRig"] isEqual:@YES]
+                ? SGL(@"settings.clover.dance", @"The dancers move with the music. Add a video only if you want to replace the animation.")
+                : SGL(@"settings.clover.still", @"This scene uses a still until you add a clip from Files. Choose up to 30 seconds.");
+            SGModRow *choose = SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"), hint,
+                ^{ SGPortChooseSceneVideo(shader); });
+            choose.visible = ^BOOL { return SGShaderPortPick(spot) == shader && !SGPortSceneVideoURL(shader); };
+            SGModRow *clip = SGPageRow(SGL(@"settings.clover.attached", @"Scene video added"), ^{ return parameters(spot); });
+            clip.subtitle = SGL(@"settings.clover.clip_note", @"Loops silently during playback. Reduce Motion keeps the still.");
+            clip.visible = ^BOOL { return SGShaderPortPick(spot) == shader && SGPortSceneVideoURL(shader) != nil; };
+            [section addObjectsFromArray:@[choose, clip]];
+        }
     }
-    choices.rows = rows;
-}
-
-static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
-    if (spot != SGShaderPortSpotLockScreen)
-        [sections addObject:SGSection(nil,@[SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"),^{ return parameters(spot); })])];
-    else {
+    if (spot == SGShaderPortSpotLockScreen) {
         SGModRow *dim = SGOptionRow(SGL(@"settings.lockscreen.dim_artwork.title", @"Dim the whole artwork"),
             SGL(@"settings.lockscreen.dim_artwork.subtitle", @"Blurs and darkens the whole artwork, moving artwork included, and floats the lyrics over it instead of shading only around them."), SGKeyLockScreenDimArtwork);
         dim.changed = ^(BOOL on) { SGShaderPortChanged(); };
         [sections addObject:SGSection(nil, @[dim])];
+        dim.visible = ^BOOL { return !SGShaderPortLockPick().cinemaCard && !SGPortUsesWebLayout(SGShaderPortLockPick()); };
+        SGModRow *motion = SGBlockSwitchRow(SGL(@"settings.clover.card_motion", @"Animate cards"),
+            SGL(@"settings.clover.card_motion_detail", @"Play a silent loop on the Lock Screen. Turn off for still artwork."),
+            ^BOOL { return SGEnabled(SGKeyShaderPortCardMotion); }, ^(BOOL on) {
+                SGSetEnabled(SGKeyShaderPortCardMotion, on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+            });
+        motion.visible = ^BOOL {
+            return (SGShaderPortLockPick().cinemaCard || SGPortUsesWebLayout(SGShaderPortLockPick()));
+        };
+        SGModRow *trace = SGBlockSwitchRow(SGL(@"settings.clover.card_trace", @"Trace lyrics (experimental)"),
+            SGL(@"settings.clover.card_trace_detail", @"Highlight timed words on animated cards. iOS may start the lyrics late."),
+            ^BOOL { return SGFlag(SGKeyShaderPortCardTrace, NO); }, ^(BOOL on) {
+                SGSetEnabled(SGKeyShaderPortCardTrace, on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+            });
+        trace.visible = ^BOOL {
+            return (SGShaderPortLockPick().cinemaCard || SGPortUsesWebLayout(SGShaderPortLockPick())) && SGEnabled(SGKeyShaderPortCardMotion);
+        };
+        [sections addObject:SGSection(nil, @[motion, trace])];
+        SGModRow *web = SGBlockSwitchRow(SGL(@"settings.clover.web_layout", @"Use original design"), nil, ^BOOL{
+            return SGPortUsesWebLayout(SGShaderPortPick(spot));
+        }, ^(BOOL on) {
+            NSString *key = SGShaderPortPick(spot).webLayoutPreference;
+            if (!key.length) return;
+            SGSetEnabled(key, on);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+        });
+        web.visible = ^BOOL { return SGShaderPortPick(spot).webLayoutPreference.length > 0; };
+        [sections addObject:SGNotedSection(nil, @[web], SGL(@"settings.clover.web_layout_note",
+            @"Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery."))];
+    } else {
+        SGModRow *adjust = SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"), ^{ return parameters(spot); });
+        adjust.value = ^{ return SGShaderPortPickName(spot); };
+        [sections addObject:SGSection(nil, @[adjust])];
     }
-    SGModSection *choices = SGSection(nil, @[]);
-    [sections addObject:choices];
-    SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:nil];
-    __weak SGModPage *picker = page;
-    SGShaderPortWhenReady(^{
-        SGModPage *current = picker;
-        if (!current) return;
-        fillPicker(spot, current, choices);
-        if (current.isViewLoaded) [current tick];
-    });
+    [sections addObject:SGSection(nil, rows)];
+    for (NSString *folder in [groups.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)])
+        [sections addObject:SGSection(SGShaderPortCollectionTitle(folder), groups[folder])];
+    if (imports.count) [sections addObject:SGSection(SGL(@"settings.clover.imported", @"Imported"), imports)];
+    page.effectRows = effectRows;
+    [page updateIntro:nil sections:sections];
+    if (page.isViewLoaded) [page loadPosters];
+}
+
+static UIViewController *pickPage(SGShaderPortSpot spot) {
+    NSString *footer = spot == SGShaderPortSpotLockScreen
+        ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.")
+        : SGL(@"settings.clover.background", @"Choose Off to use your usual background.");
+    SGCloverPicker *page = [[SGCloverPicker alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:footer];
+    fillPicker(spot, page);
+    if (SGShaderPortLibraryLoading()) {
+        __weak SGCloverPicker *pending = page;
+        SGShaderPortWhenReady(^{
+            SGCloverPicker *current = pending;
+            if (current) fillPicker(spot, current);
+        });
+    }
+    page.tiles = YES;
+    if (spot == SGShaderPortSpotPlayer)
+        [NSNotificationCenter.defaultCenter addObserver:page selector:@selector(videoChanged:) name:SGPortSceneVideoChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:page selector:@selector(renderFailed:) name:SGShaderPortRenderFailedNotification object:nil];
+    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:page selector:@selector(powerChanged:) name:name object:nil];
     return page;
 }
 
@@ -170,7 +358,7 @@ static SGModRow *pickRow(SGShaderPortSpot spot, NSString *symbol, UIColor *tint)
     row.tint = tint;
     row.value = ^NSString *{
         if (spot == SGShaderPortSpotLockScreen && SGShaderPortOn()) {
-            NSString *status = SGShaderPortPick(spot).clipStatus;
+            NSString *status = SGShaderPortLockPick().clipStatus;
             if (status) return status;
         }
         return SGShaderPortPickName(spot);

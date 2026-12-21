@@ -14,6 +14,8 @@ BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
 }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"fixture.visibility";
 static AVPlayerItem *motionItem;
+NSNotificationName const SGPortSceneVideoChanged = @"SGPortSceneVideoChanged";
+NSURL *SGPortSceneVideoURL(SGPortShader *shader) { return nil; }
 AVPlayerItem *SGRShaderMotionItem(void) { return motionItem; }
 void SGPortOwnField(UIView *shader, UIView *field) {}
 void SGPortCoverChanged(UIView *field) {}
@@ -196,6 +198,7 @@ static uint8_t maskAlpha(CALayer *mask, CGFloat y) {
 }
 
 enum { SGRLyricsPlacePlayer = 1 };
+static CAFrameRateRange lyricsFrameRate(void) { return CAFrameRateRangeMake(30, 60, 60); }
 static UIView *SGRPlayerField(void) { return nil; }
 @interface TestPage : UIView <SGPortLyricsHost, UIScrollViewDelegate>
 @property NSInteger sizePlace;
@@ -208,6 +211,7 @@ static UIView *SGRPlayerField(void) { return nil; }
     NSDictionary *_shown;
     NSArray<SGKaraokeLine *> *_lines;
     NSInteger _focus, _openBreak;
+    double _clock, _clockTime, _stillSince, _seekAt;
     CGFloat _fontSize, _margin;
     BOOL _browsing, _sweepsEstimates, _plain;
     CAGradientLayer *_fade;

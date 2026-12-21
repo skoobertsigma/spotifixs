@@ -28,6 +28,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC/Redesigned/Kit/SGRSurface.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
+    "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
     -o "$APP/Contents/MacOS/home-header-check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -53,3 +54,4 @@ cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle" "$APP/Contents
 codesign -f -s - "$APP" >/dev/null 2>&1
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS shelf headings Title3, AX1–AX5, stacked/inline, info, Show all, RTL and reuse'
 sh "$HERE/../launch-catalyst.sh" "$APP" '\[harness\] PASS Korean Home filter' --args -harness.below26 YES -AppleLanguages '(ko)'
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Focus Home greeting and heading reuse' --args -harness.focusHeading YES -spotifyglass.redesign.home.layout 2 -AppleLanguages '(en)'

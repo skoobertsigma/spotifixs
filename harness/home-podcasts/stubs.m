@@ -16,7 +16,9 @@ BOOL SGRedesignAvailable(void) { return YES; }
 SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
 BOOL SGRHomeLook(void) { return NO; }
 id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath **shelf, NSIndexPath **playlist) { return nil; }
-UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) { return [UIFont systemFontOfSize:17 weight:weight]; }
+UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
+    return [UIFont systemFontOfSize:[style isEqual:UIFontTextStyleFootnote] ? 13 : 17 weight:weight];
+}
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) { return nil; }
 void SGRShowGlass(UIView *shape, BOOL shown) {}
 void SGRGlassBacks(UIView *shape, UIControl *control) {}
@@ -27,6 +29,7 @@ void SGRGlassGroupMenuClosed(UIView *source) {}
 void SGRGlassGroupSetAlpha(UIView *control, CGFloat alpha) { control.alpha = alpha; }
 void SGRHardTopEdge(UIScrollView *scrollView) {}
 UIControl *SGRHomeTopPicksShowAll(NSString **title) { return nil; }
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list) { return nil; }
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }

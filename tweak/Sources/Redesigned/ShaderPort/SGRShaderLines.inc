@@ -1,4 +1,6 @@
 // Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+#import "Shared/ShaderPort/SGPortLyricMotion.h"
+
 static CGRect presentedLine(UIView *row, CALayer *scroll) {
     CALayer *layer = row.layer.presentationLayer ?: row.layer;
     return CGRectOffset(layer.frame, -scroll.bounds.origin.x, -scroll.bounds.origin.y);
@@ -67,7 +69,14 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
     frame->margin = _margin;
     frame->anchor = [self restingAnchor];
     frame->timing = _plain ? 0 : _lines.firstObject.timing == SGKaraokeTimingWords ? 2 : 1;
-    if (!_plain && ms >= 0) frame->position = (ms - SGKaraokeDelayMs()) * .001;
+    BOOL live = shader.bundledLyricVisualiser && !frame->reduceMotion;
+    BOOL gliding = _scroll.dragging || _scroll.decelerating, sweeping = NO;
+    if (!_plain && ms >= 0) {
+        double position = ms - SGKaraokeDelayMs();
+        if (live) position = SGPortLyricPosition(position, _clock, _clockTime, frame->displayTarget,
+                                                frame->rate, _stillSince != 0, _seekAt != 0);
+        frame->position = position * .001;
+    }
     NSMutableArray<SGPortLine *> *result = [NSMutableArray array];
     CALayer *scrollLayer = _scroll.layer.presentationLayer ?: _scroll.layer;
     CGFloat height = self.bounds.size.height;
@@ -130,9 +139,16 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
         record.side = line.align;
         record.lineTiming = line.timing == SGKaraokeTimingWords ? 2 : _plain ? 0 : 1;
         record.seed = ((line.start * 2654435761u + index) & 0xffff) / 65536.f;
+        if (live && !_plain) {
+            double age = frame->position - record.start;
+            gliding |= age >= -.42 && age < .72;
+            sweeping |= SGPortLyricMoving(age, record.end - record.start,
+                line.timing == SGKaraokeTimingWords || (line.timing == SGKaraokeTimingLine && _sweepsEstimates));
+        }
         atlas.record = record;
         [atlas updateAt:_plain ? 0 : frame->position];
         [result addObject:atlas];
     }
+    if (live && (gliding || sweeping)) frame->lyricHz = MIN(60.f, lyricsFrameRate().preferred);
     return result;
 }

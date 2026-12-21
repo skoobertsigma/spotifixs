@@ -17,7 +17,6 @@ import sys
 
 field = pathlib.Path(sys.argv[1]).read_text()
 motion = pathlib.Path(sys.argv[2]).read_text()
-lyrics = pathlib.Path(sys.argv[2]).with_name("PlayerLyrics.x").read_text()
 events = pathlib.Path(sys.argv[3]).read_text()
 out = pathlib.Path(sys.argv[4])
 STATE = "UIApplication.sharedApplication.applicationState"
@@ -61,27 +60,25 @@ configure = one(r"^static SGRPlayerBackgroundKind noClipFieldKind\(void\) \{\n.*
                 field, "noClipFieldKind and SGRPlayerConfigureField")
 header = pathlib.Path(sys.argv[1]).with_name("Player.h").read_text()
 kinds = one(r"^typedef NS_ENUM\(NSInteger, SGRPlayerBackgroundKind\) \{\n.*?^\};\n", header, "SGRPlayerBackgroundKind")
+kinds += one(r"^static inline BOOL SGRPlayerBackgroundFromArtwork\(.*?^\}\n", header, "SGRPlayerBackgroundFromArtwork")
 (out / "kinds.inc").write_text(kinds)
+configure += one(r"^SGRPlayerBackgroundKind SGRPlayerRenderedBackground\(void\) \{\n.*?^\}\n", field, "SGRPlayerRenderedBackground")
 hold = one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHoldField")
 (out / "field.inc").write_text((region + "\n" + "\n".join(hooks) + "\n" + configure + hold).replace(STATE, "harnessAppState"))
 
 parts = []
-parts.append(one(r"^static BOOL sg_overlayOwnsCover;.*?^void SGRPlayerMotionCoverReplaced\(BOOL replaced\) \{\n.*?^\}\n",
-                 motion, "motion sleeve handoff"))
-parts.append(one(r"^static void replaceCoverList\(BOOL replaced\) \{\n.*?^\}\n", lyrics, "overlay sleeve handoff"))
 parts.append(one(r"^static BOOL sg_stageTakesCover;.*?^BOOL SGRPlayerCoverHidden\(void\) \{\n.*?^\}\n",
                  motion, "cover visibility policy"))
 for pattern, what in (
-        (r"^static void updateFieldCoverage\(void\) \{\n.*?^\}\n", "updateFieldCoverage"),
-        (r"^static void cover\(BOOL covering\) \{\n.*?^\}\n", "cover"),
-        (r"^void SGRPlayerMotionLyricsChanged\(void\) \{\n.*?^\}\n", "SGRPlayerMotionLyricsChanged"),
+        (r"^static BOOL animatedBackground\(void\) \{\n.*?^\}\n", "animatedBackground"),
+        (r"^static BOOL clipWanted\(void\) \{\n.*?^\}\n", "clipWanted"),
+        (r"^static BOOL stillWanted\(void\) \{\n.*?^\}\n", "stillWanted"),
         (r"^static BOOL seen\(UIView \*view\) \{\n.*?^\}\n", "seen"),
         (r"^static BOOL consumerVisible\(void\) \{\n.*?^\}\n", "consumerVisible"),
         (r"^static BOOL brieflyUnseen\(void\) \{\n.*?^\}\n", "brieflyUnseen"),
         (r"^static BOOL alreadyShowing\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "alreadyShowing"),
         (r"^static BOOL showStill\(void\) \{\n.*?^\}\n", "showStill"),
         (r"^static void clipFailed\(NSString \*track\) \{\n.*?^\}\n", "clipFailed"),
-        (r"^static void showInCover\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "showInCover"),
         (r"^static void show\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "show"),
         (r"^static void lifecycleChanged\(NSNotificationName name\) \{\n.*?^\}\n", "lifecycleChanged"),
         (r"^BOOL SGRPlayerTrackHasNoClip\(void\) \{\n.*?^\}\n", "SGRPlayerTrackHasNoClip"),
@@ -95,7 +92,8 @@ for name in ("UIApplicationWillResignActiveNotification", "UIApplicationDidBecom
              "UIApplicationDidEnterBackgroundNotification", "SGRPlayerVisibilityDidChangeNotification", "lifecycleChanged(note.name)"):
     if name not in loop:
         raise SystemExit(f"PlayerMotion.x: the lifecycle observers lack {name}")
-parts.append("static void motion_observe(void) {\n" + loop + "}\n")
+power = one(r"^    __block BOOL allowed = motionAllowed\(\).*?^    \}\n", motion, "motion eligibility observers")
+parts.append("static void motion_observe(void) {\n" + loop + power + "}\n")
 (out / "motion.inc").write_text("\n".join(parts).replace(STATE, "harnessAppState")
                                .replace("SGURIString(SGPlayerState().track.URI)", "harnessPlayingURI"))
 

@@ -446,7 +446,7 @@ static UIDocumentPickerViewController *SGHarnessPicker;
             [self after:2 do:^{
                 NSString *tmp = NSTemporaryDirectory();
                 for (NSString *path in [NSFileManager.defaultManager subpathsAtPath:tmp]) {
-                    if (![path.lastPathComponent hasPrefix:@"Retrine-Recap-"]) continue;
+                    if (![path.lastPathComponent hasPrefix:@"Spotifix-Recap-"]) continue;
                     UIImage *image = [UIImage imageWithContentsOfFile:[tmp stringByAppendingPathComponent:path]];
                     NSLog(@"[harness] shared %@: %.0f x %.0f px under %@", path.lastPathComponent, image.size.width * image.scale, image.size.height * image.scale,
                           story.presentedViewController.class);

@@ -1,4 +1,5 @@
 // The saved composition of the redesign's bar, as NSUserDefaults property lists, apart from the native look's.
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Navbar.h"
 #import "Shared/Navigation/Links.h"
 
@@ -33,6 +34,17 @@ static NSDictionary *stockEntry(id ident) {
     return [ident isKindOfClass:NSString.class] ? @{SGRNavbarID:ident, SGRNavbarTitle:ident} : @{SGRNavbarID:ident};
 }
 
+// Identify destinations by route, so translated titles work and unfamiliar rows stay intact.
+BOOL SGRNavbarHasCreateAction(NSArray *stock, NSDictionary<NSString *, NSString *> *uris) {
+    NSArray *pages = @[@"spotify:home", @"spotify:search", @"spotify:collection", @"spotify:create-menu"];
+    if (stock.count != pages.count) return NO;
+    for (NSUInteger i = 0; i < stock.count; i++) {
+        id name = stock[i];
+        if (![name isKindOfClass:NSString.class] || !SGRNavbarSamePage(uris[name], pages[i])) return NO;
+    }
+    return YES;
+}
+
 SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
     NSMutableArray *main = [NSMutableArray array], *apart = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet set];
@@ -53,6 +65,11 @@ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
         [legacy removeObject:ident];
         [(moved ? apart : main) addObject:entry];
     }
+    // Focus treats Create as an action beside the three destinations. Resolve the default
+    // here so the editor and the live bar agree, without writing over a user's layout.
+    if (!seen.count && !legacy.count && SGRFocus() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
+        SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs()))
+        [legacy addObject:stock.lastObject];
     for (id ident in stock) {
         if ([seen containsObject:ident]) continue;
         [seen addObject:ident];

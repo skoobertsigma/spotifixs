@@ -14,6 +14,7 @@
 // turn while the window is up. Spotify's own windows never turn.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
@@ -27,6 +28,7 @@
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerCoverCD.h"
 
 static const CGFloat kSide = 32, kCoverGap = 16, kControlSide = 44, kColumnShare = 0.38;
@@ -122,6 +124,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self.view setNeedsLayout];
 }
 
+- (void)refreshFieldMode:(NSNotification *)note {
+    _field.fluid = !SGOptimizedModeActive();
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
@@ -129,15 +135,15 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // The player's own field behind the screen, so the colors carry over from the portrait player.
     _field = [[SGRArtworkField alloc] initWithFrame:self.view.bounds];
     _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _field.showsBackdrop = YES;
-    _field.fluid = YES;
+    [self refreshFieldMode:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFieldMode:) name:SGOptimizedModeDidChange object:nil];
     [self.view addSubview:_field];
 
     _cover = [UIImageView new];
     SGAlbumCoverMarkOwnedImageView(_cover);
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = SGRRadiusArtwork;
+    _cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     [self.view addSubview:_cover];
     _scrim = [UIView new];
@@ -159,10 +165,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _close = controlButton(@"arrow.down.right.and.arrow.up.left", 17, @"Exit full screen", @selector(turnBack), self);
     [self.view addSubview:_close];
 
-    _play = controlButton(@"pause.fill", 30, @"Pause", @selector(togglePlay), self);
+    _play = controlButton(SGRTransportPlaySymbol(NO), SGRFocus() ? 34 : 30, @"Pause", @selector(togglePlay), self);
     _controls = [[UIStackView alloc] initWithArrangedSubviews:@[
-        controlButton(@"backward.fill", 24, @"Previous track", @selector(previous), self), _play,
-        controlButton(@"forward.fill", 24, @"Next track", @selector(next), self),
+        controlButton(SGRTransportSkipSymbol(NO), 24, @"Previous track", @selector(previous), self), _play,
+        controlButton(SGRTransportSkipSymbol(YES), 24, @"Next track", @selector(next), self),
     ]];
     _controls.distribution = UIStackViewDistributionEqualSpacing;
     _controls.alignment = UIStackViewAlignmentCenter;
@@ -458,8 +464,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     if (!state) return;
     [self updateBare:NO];
     [self updateTitleForState:state];
-    [_play setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill" withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(state.isPaused) withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:SGRFocus() ? 34 : 30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     _play.accessibilityLabel = state.isPaused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
     _field.motionHeld = state.isPaused;
     // A pause brings the controls back and keeps them; playing again, from here or anywhere, starts the

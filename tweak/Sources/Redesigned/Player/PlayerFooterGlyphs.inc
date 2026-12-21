@@ -42,6 +42,8 @@ static void paintEncore(SGRGlyphButton *button) {
 static void markQueueGlyphInk(BOOL animated, BOOL inkOnly);
 static void markActive(SGRGlyphButton *button, UIView *drawn, BOOL on, BOOL animated, BOOL inkOnly);
 static void tintFooterGlyph(SGRGlyphButton *button, BOOL on, BOOL animated);
+// Spotifix: the DJ's glyph (PlayerFooterDJ.inc).
+static void markDJ(void);
 
 // The rest color again on every glyph that wears it: Lyrics while it is off, Queue while it is not shown, the stand-ins.
 static void refreshFooterInk(void) {
@@ -52,6 +54,8 @@ static void refreshFooterInk(void) {
         markActive(lyrics, SGRPlayerFooterGlyph(lyrics, lyricsEncore(open)), open, NO, YES);
     }
     markQueueGlyphInk(NO, YES);
+    // The DJ's headset at rest takes the new reading too.
+    markDJ();
     for (SGRGlyphView *glyph in sg_standIns.allObjects) {
         UIColor *ink = footerRest(glyph);
         if (![glyph.tintColor isEqual:ink]) glyph.tintColor = ink;

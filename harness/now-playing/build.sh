@@ -22,11 +22,14 @@ mode=${1:-}
 if [ "$mode" = --clover ]; then
     sed -n -e '/^static BOOL sg_overlayOwnsCover;/,/^}/p' -e '/^static BOOL consumerVisible(void) {/,/^}/p' \
         "$SRC/Redesigned/Player/PlayerMotion.x" > "$OUT/gen/player-motion-visible.inc"
+    PORT="$SRC/Shared/ShaderPort"
     set -- -DSG_CLOVER=1 -framework QuartzCore "$SRC/Shared/ShaderPort/SGPortLockOverride.m" \
         -framework Metal -framework CoreMotion -framework CoreVideo -framework AVFoundation -framework CoreMedia \
         -framework CoreText -framework ImageIO "$(dirname "$0")/../shader-port/lock-driver.m" \
         "$(dirname "$0")/../shader-port/live.m" "$SRC/Shared/ShaderPort/SGShaderPortStore.m" \
         "$SRC/Shared/ShaderPort/SGPortCardDrawing.m" "$SRC/Shared/ShaderPort/SGPortNativeCard.m" \
+        "$PORT/SGPortCinemaCard.m" "$PORT/SGPortCardArt.m" "$PORT/SGPortEditions.m" "$PORT/SGPortTrace.m" \
+        "$PORT/SGPortCardMotion.m" "$PORT/SGPortAnalogMotion.m" "$PORT/SGPortNightMotion.m" "$PORT/SGPortWorldMotion.m" \
         "$SRC/Shared/ShaderPort/SGPortRenderer.m" "$SRC/Shared/ShaderPort/SGPortLine.m" \
         "$SRC/Redesigned/ShaderPort/SGRShaderSound.m" "$SRC/Redesigned/Player/SGRSpectrum.m"
 fi

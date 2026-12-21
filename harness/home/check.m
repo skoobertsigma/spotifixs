@@ -1,9 +1,14 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Home.h"
+#import "HomeSizing.h"
 #import "harness-fail.h"
 #import "Settings/SGModPage.h"
 #include "rows.inc"
+
+UIViewController *SGTopController(void) { return nil; }
+UIViewController *SGRHomeSettingsPage(void) { return nil; }
+void SGShowPage(UIViewController *owner, UIViewController *page) {}
 
 static NSArray *feed;
 
@@ -123,6 +128,19 @@ static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
 }
 
 static void check(UIWindow *window) {
+    // The resized Recents cell may start with an old estimate, then report
+    // either its resolved height or the taller horizontal viewport.
+    HARNESS_CHECK(SGRHomeCoverWidth(393, 0) == 141 && SGRHomeCoverHeight(393, 0) == 195);
+    HARNESS_CHECK(SGRHomeCoverWidth(393, 1) == 259 && SGRHomeCoverHeight(393, 1) == 323);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 290, 235, 0) == 290);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 351, 235, 289.5) == 290);
+    // The old header's shorter frame can survive until the first layout pass.
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 244, 290, 244) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 351, 290, 290) == 290);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 0, 235, 0) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 180, 235, 180) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(290, 310, 235, 310) == 310);
+    HARNESS_CHECK(SGRHomeShelfHeight(290, 262, 0, 262) == 290);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeShelvesSeen];
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
     _TtC19Home_FunkisPageImpl20FunkisViewController *home = [_TtC19Home_FunkisPageImpl20FunkisViewController new];

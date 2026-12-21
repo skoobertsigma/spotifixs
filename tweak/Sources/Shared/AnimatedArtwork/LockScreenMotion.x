@@ -15,6 +15,7 @@
 // lock screen widget's star (LockScreenStar.x) can swap the two without a restart. Moving artwork with
 // lyrics looks the track up too and hands its clip to LyricsArtwork.x, which draws the lines over it.
 #import <MediaPlayer/MediaPlayer.h>
+#import "Core/SGPowerMode.h"
 #import <objc/runtime.h>
 #import <os/lock.h>
 #import <stdatomic.h>
@@ -130,8 +131,12 @@ API_AVAILABLE(ios(26.0))
 static void showCover(NSString *picture);
 
 // Moving artwork with lyrics walks the sources too, and hands the clip to LyricsArtwork.x.
-static BOOL motionOn(SGLockArtwork choice) {
+static BOOL motionConfigured(SGLockArtwork choice) {
     return choice == SGLockArtworkMotion || choice == SGLockArtworkEverySong || choice == SGLockArtworkMotionLyrics;
+}
+
+static BOOL motionOn(SGLockArtwork choice) {
+    return motionConfigured(choice) && !SGOptimizedModeActive();
 }
 
 void SGLockMotionNoteDemand(void) {
@@ -236,7 +241,8 @@ static void loadStill(SGShownTrack *track) {
         if (!image || (track != sg_nextCover && track != sg_currentCover)) return;
         MPMediaItemArtwork *still = attachStill(track, image);
         // A paused skip may have had its only setter while the download was still in flight.
-        if (SGLockMotionStillForInfo(MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo) == still)
+        NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+        if (!info[MPMediaItemPropertyArtwork] && SGLockMotionStillForInfo(info) == still)
             SGNowPlayingResend(nil, nil);
     });
 }
@@ -367,7 +373,7 @@ static BOOL sg_plain, sg_plainShown;
 void SGLockMotionShowPlain(BOOL plain) {
     if (@available(iOS 26.0, *)) {
         sg_plain = plain;
-        BOOL want = plain && sg_choice == SGLockArtworkMotionLyrics && sg_lyricsFile;
+        BOOL want = plain && sg_choice == SGLockArtworkMotionLyrics && sg_lyricsFile && motionOn(sg_choice);
         BOOL retireRetained = !plain && sg_choice == SGLockArtworkMotionLyrics && (sg_offered || sg_publishedExtras.count);
         if (want == sg_plainShown && !retireRetained) return;
         if (want) {
@@ -599,7 +605,7 @@ API_AVAILABLE(ios(26.0))
 static void retryPresentation(void) {
     // No polling and no decoding while unsupported. Repeated native updates only check capability.
     // A queued notification from before a setting change must not revive the old presentation.
-    if (sg_settingsPending || SGLockScreenArtwork() != sg_choice) return;
+    if (sg_settingsPending || SGLockScreenArtwork() != sg_choice || !motionOn(sg_choice)) return;
     if (sg_fallbackPicture) {
         if (![SGURIString(SGPlayerState().track.URI) isEqual:sg_trackURI]) return;
         refreshCover();
@@ -696,6 +702,7 @@ static void startLockMotion(void) {
             if (!motionOn(sg_choice)) atomic_store(&sg_demandAt, 0);
             return motionOn(sg_choice);
         } found:^(NSString *uri, NSURL *file) {
+            if (!motionOn(sg_choice)) return;
             // Under the lyrics instead, and never as this file's extra too: both would fill the same 3:4 key.
             if (sg_choice == SGLockArtworkMotionLyrics) {
                 if (file || sg_follower.foundChosenCover) SGLyricsArtworkSetMotion(uri, file);
@@ -722,6 +729,21 @@ static void startLockMotion(void) {
             @synchronized (SGLockCoverOffer.class) { sg_nextCover = track; }
             if (track) loadStill(track);
         };
+        // Restart invalidates outstanding lookups and replays the current track even
+        // if power mode changed without a new playback event.
+        [NSNotificationCenter.defaultCenter addObserverForName:SGOptimizedModeDidChange object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) {
+            if (!motionConfigured(sg_choice) && !motionConfigured(SGLockScreenArtwork())) return;
+            if (SGOptimizedModeActive()) {
+                sg_lyricsFile = nil;
+                sg_plainShown = NO;
+                if (sg_choice == SGLockArtworkMotionLyrics) SGLyricsArtworkSetMotion(nil, nil);
+                atomic_store(&sg_demandAt, 0);
+                cancelPresentation(NO);
+                SGNowPlayingSetExtras(@"motion", nil, nil);
+            }
+            [sg_follower restart];
+        }];
         // Observer registration does not replay a track that was already playing.
         [sg_follower restart];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:nil
@@ -791,6 +813,6 @@ static void startLockMotion(void) {
 
 %ctor {
     if (@available(iOS 26.0, *)) {
-        SGLockArtworkStartWhen(^BOOL { return motionOn(SGLockScreenArtwork()); }, ^(BOOL replay) { startLockMotion(); });
+        SGLockArtworkStartWhen(^BOOL { return motionConfigured(SGLockScreenArtwork()); }, ^(BOOL replay) { startLockMotion(); });
     }
 }

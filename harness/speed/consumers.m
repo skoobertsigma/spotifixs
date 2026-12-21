@@ -405,13 +405,13 @@ int main(void) {
         }
         HARNESS_CHECK(SGSingHeldLead() == 0);
         // Format refusal must NOT falsely certify drain!
-        atomic_store(&sg_formatTaken, false);
+        atomic_store(&sg_outputRate, 0);
         for (int t = 0; t < 3; ++t) {
             renderBlock(512);
             tick();
         }
         HARNESS_CHECK(sg_installedStage == stage);
-        atomic_store(&sg_formatTaken, true);
+        atomic_store(&sg_outputRate, kSGSingRate);
         // Once drained to 0, rendered engine passes let tick observe quiet pass-through and clear stage.
         for (int t = 0; t < 4 && sg_installedStage != NULL; ++t) {
             renderBlock(512);

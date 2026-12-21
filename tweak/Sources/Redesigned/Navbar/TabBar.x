@@ -11,6 +11,7 @@
 //
 // Tree (trees/home.txt): NavigationUI_TabBarImpl.TabBarView > TabBarCompactView > UIStackView of
 //   ElementContentView<TabBarItemElement>, each with an SPTEncoreIconView and an SPTEncoreLabel.
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "BarBackdrop.h"
@@ -365,7 +366,7 @@ static NSString *stockSymbol(NSString *title) {
 // measure, every other its SF Symbol. Only Apple symbols draws that house; a tab of the mod's own given the house
 // symbol keeps the symbol.
 static UIImage *stockGlyph(NSString *symbol, BOOL active) {
-    if ([symbol isEqualToString:SGRNavbarPageSymbols()[@"spotify:home"]]) return musicHomeGlyph();
+    if (!SGRFocus() && [symbol isEqualToString:SGRNavbarPageSymbols()[@"spotify:home"]]) return musicHomeGlyph();
     return symbolGlyph(symbol, active);
 }
 
@@ -656,9 +657,20 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
         SGRSetTabBarMinimized(NO, YES);
         return;
     }
-    // One of Spotify's own takes the light back from a tab of the mod's own.
     UIView *source = self.sources[index];
+    // A detached Create opens a sheet over the current destination. Keep that
+    // destination selected while the sheet is up, including a user-defined tab.
+    if (SGRFocus() && !isOwnTab(source) && self.sources.count == 1 && SGRTabIsApart(source)) {
+        NSString *title = sourceStockID(source, SGRTabViewsFor(source, nil).label);
+        if (title && SGRNavbarSamePage(SGRNavbarStockURIs()[title], @"spotify:create-menu")) {
+            self.selectedItem = self.shown = nil;
+            [self.legacy placeLens:NO];
+            if (!routeTap(source, YES)) syncBar(self.stockBar, nil);
+            return;
+        }
+    }
     BOOL switching = !again && !destinationActive(source);
+    // One of Spotify's own destinations takes the light back from a tab of the mod's own.
     if (!isOwnTab(source)) SGRNavbarForgetTab();
     if (!routeTap(source, YES)) {
         syncBar(self.stockBar, nil);
@@ -696,7 +708,9 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 }
 
 - (BOOL)isHomeAt:(CGPoint)point {
-    NSUInteger index = [self.items indexOfObject:[self itemAt:point]];
+    UITabBarItem *item = [self itemAt:point];
+    if (!item.enabled) return NO;
+    NSUInteger index = [self.items indexOfObject:item];
     return index < self.sources.count && isHome(self.sources[index], self.stockBar);
 }
 
@@ -735,6 +749,8 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 // with a home button it went under the platter as well, squeezing it to 49 pt. So this view hands the
 // bar the safe area without the room.
 @interface SGRTabBarHost : UIView
+// Keep the expanded row's edges available to the card while the tabs become circles.
+@property (nonatomic) CGFloat expandedInset;
 @end
 
 @implementation SGRTabBarHost
@@ -1185,7 +1201,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         [host addSubview:bar];
         objc_setAssociatedObject(stockBar, &kHostKey, host, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
+    SGRTabBarHost *host = objc_getAssociatedObject(stockBar, &kHostKey);
 
     for (UIView *sub in stockBar.subviews) {
         if (sub == host || [sub isKindOfClass:SGRBarFade.class] || [stockGradients containsObject:sub]) continue;
@@ -1212,7 +1228,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         return;
     }
     // An item with no title is drawn by UIKit as its glyph alone, centered, on a bar of the same height.
-    BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels);
+    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, SGRGallery());
     SGRSystemTabBar *apartBar = objc_getAssociatedObject(stockBar, &kApartBarKey);
     UIView *active = SGRNavbarLitTab();
     if (bar.pendingSelection && isOwnTab(bar.pendingSelection) && active != bar.pendingSelection)
@@ -1235,6 +1251,8 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         [apart removeAllObjects];
     }
     sg_rowApartCount = apart.count;
+    host.expandedInset = bar.legacy ? 0 : SGRIconRowInset(stockBar.bounds.size.width, main.count, apart.count,
+                                                        hideLabels, stockBar.traitCollection);
     // Minimized, the bar keeps two tabs, glyph only, each on a circle: at the trailing end trailingTab's, on the second
     // bar, and at the leading end the tab it is on, or when that is the trailing one the first other tab of the main
     // bar. With no trailing tab the now playing card has the rest of the row.
@@ -1272,7 +1290,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         mainFrame.size.width = side;
         if (apart.count) apartFrame = CGRectMake(width - side, 0, side, height);
     } else {
-        SGRExpandedBarFrames(host.bounds, apart.count, &mainFrame, &apartFrame);
+        SGRExpandedBarFrames(CGRectInset(host.bounds, host.expandedInset, 0), apart.count, &mainFrame, &apartFrame);
     }
     if (!CGRectEqualToRect(bar.frame, mainFrame)) bar.frame = mainFrame;
     if (apart.count && !CGRectEqualToRect(apartBar.frame, apartFrame)) apartBar.frame = apartFrame;
@@ -1849,9 +1867,9 @@ static void playerTransition(NSNotification *note) {
 
 CGRect SGRTabBarGlassRow(UIView *view) {
     UIView *stockBar = sg_stockBar;
-    UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
+    SGRTabBarHost *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
     if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
-    CGRect row = CGRectInset(host.bounds, SGRBarPlatterInsetPt, 0);
+    CGRect row = CGRectInset(host.bounds, SGRBarPlatterInsetPt + host.expandedInset, 0);
     if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
     return [host convertRect:row toView:view];
 }

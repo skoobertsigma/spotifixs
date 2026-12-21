@@ -29,12 +29,13 @@ SGRSavedMark SGRSavedMarkFrom(NSInteger stored, BOOL plainCheckOn) {
 }
 
 SGRPlayerAddStyle SGRPlayerAddStyleFrom(NSInteger stored, BOOL starAddOn) {
-    if (stored == SGRPlayerAddStyleOff || stored == SGRPlayerAddStyleStar || stored == SGRPlayerAddStyleSpotify || stored == SGRPlayerAddStyleHeart) return stored;
+    if (stored == SGRPlayerAddStyleOff || stored == SGRPlayerAddStyleStar || stored == SGRPlayerAddStyleSpotify || stored == SGRPlayerAddStyleHeart || stored == SGRPlayerAddStyleEchoHeart) return stored;
     return starAddOn ? SGRPlayerAddStyleStar : SGRPlayerAddStyleOff;
 }
 
 SGRAddGlyph SGRAddGlyphFor(BOOL saved, BOOL enabled, BOOL inPlayer, SGRPlayerAddStyle style, SGRSavedMark savedMark) {
-    if (inPlayer && style != SGRPlayerAddStyleOff) {
+    // Echo owns a separate control. Leave the underlying native button alone.
+    if (inPlayer && style != SGRPlayerAddStyleOff && style != SGRPlayerAddStyleEchoHeart) {
         if (style == SGRPlayerAddStyleSpotify || !enabled) return SGRAddGlyphSpotify;
         if (style == SGRPlayerAddStyleHeart) return saved ? SGRAddGlyphHeartFilled : SGRAddGlyphHeartOutline;
         return saved ? SGRAddGlyphStarFilled : SGRAddGlyphStarOutline;

@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import "harness-fail.h"
 #import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #define SGUseLegacyGlass() SGBelowiOS26()
@@ -362,6 +363,9 @@ static NSString *rowError(HarnessHomePage *page) {
     CGRect filter = inPage(buttons.filter, page), avatar = inPage(page.avatar, page), pill = inPage(glass, page), text = inPage(title, page);
     CGFloat gap = CGRectGetMinX(avatar) - CGRectGetMaxX(filter);
     CGFloat inset = CGRectGetWidth(page.view.bounds) - CGRectGetMaxX(pill);
+    if (fabs(CGRectGetMinX(untransformed(title)) - SGRSideMargin) > 0.5) {
+        return [NSString stringWithFormat:@"Home title should start at the page margin, got %@", NSStringFromCGRect(text)];
+    }
     CGFloat titleGap = CGRectGetMinX(pill) - CGRectGetMaxX(text);
     if (fabs(gap - kExpectedGap) > 0.5 || fabs(inset - kExpectedTrailingInset) > 0.5 || fabs(CGRectGetMidY(pill) - CGRectGetMidY(avatar)) > 0.5 ||
         fabs(titleGap - kExpectedTitleGap) > 0.5) {
@@ -431,6 +435,56 @@ static void checkPage(HarnessHomePage *page, NSString *when) {
 // The reporter's iPad (11-inch, 2nd generation) turned both ways and back again, and windows of Stage Manager's sizes.
 static const CGSize kPortrait = {834, 1194}, kLandscape = {1194, 834};
 static const CGSize kWindows[] = {{694, 834}, {1194, 834}, {507, 834}, {980, 700}, {834, 1194}};
+
+static void checkPageWash(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id previous = [defaults objectForKey:SGRKeyAccent];
+    NSInteger plum = 0x8B5CF6, wine = 0xAC334C;
+    BOOL plumOn = SGAccentWashEnabled(plum), wineOn = SGAccentWashEnabled(wine);
+    [defaults setInteger:plum forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(plum, NO);
+    HarnessHomePage *page = openPage(kPortrait, NO);
+    [page arriveFeedWithItems:@[]];
+    waitForSize(page, kPortrait);
+    UICollectionView *list = page.feedList;
+    HARNESS_CHECK(list && !list.backgroundView);
+    SGSetAccentWashEnabled(plum, YES);
+    UIView *wash = list.backgroundView;
+    HARNESS_CHECK(wash && !wash.userInteractionEnabled && wash.accessibilityElementsHidden);
+    CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)layer.colors.firstObject, SGAccentWash(0.14).CGColor));
+    HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)layer.colors.lastObject) == 0);
+    // A header can shrink without changing the collection bounds. Both sizes
+    // must reach clear before the first opaque row, also after scrolling.
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 156)];
+    [list.superview addSubview:header];
+    header.frame = [list convertRect:(CGRect){list.bounds.origin, header.bounds.size} toView:list.superview];
+    SGApplyPageWash(list, header);
+    HARNESS_CHECK(fabs(layer.endPoint.y * wash.bounds.size.height - 156 * 0.96) < 0.5);
+    CGPoint start = list.contentOffset;
+    list.contentOffset = CGPointMake(start.x, start.y + 27);
+    header.frame = CGRectMake(header.frame.origin.x, header.frame.origin.y, 390, 102);
+    SGApplyPageWash(list, header);
+    HARNESS_CHECK(fabs(layer.endPoint.y * wash.bounds.size.height - 102 * 0.96) < 0.5);
+    list.contentOffset = start;
+    [header removeFromSuperview];
+    SGApplyPageWash(list, nil);
+    HARNESS_CHECK(list.backgroundView == wash);
+    [defaults setInteger:wine forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(wine, NO);
+    HARNESS_CHECK(!list.backgroundView);
+    SGSetAccentWashEnabled(wine, YES);
+    HARNESS_CHECK(list.backgroundView);
+    UIView *native = [UIView new];
+    list.backgroundView = native;
+    SGSetAccentWashEnabled(wine, NO);
+    SGSetAccentWashEnabled(wine, YES);
+    HARNESS_CHECK(list.backgroundView == native);
+    closePage(page);
+    [defaults setObject:previous forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(plum, plumOn);
+    SGSetAccentWashEnabled(wine, wineOn);
+}
 
 static void checkTurns(CGSize launch, CGSize turned) {
     HarnessHomePage *page = openPage(launch, YES);
@@ -527,9 +581,11 @@ extern NSMutableArray<dispatch_block_t> *harnessHeldTints;
 
 // The device's calendar answers the weekday a check asks for (Sunday 1); 0 leaves it the calendar's own.
 static NSInteger sg_weekday;
+static NSInteger sg_hour = -1;
 static IMP sg_component;
 static NSInteger answerComponent(NSCalendar *self, SEL _cmd, NSCalendarUnit unit, NSDate *date) {
     if (unit == NSCalendarUnitWeekday && sg_weekday) return sg_weekday;
+    if (unit == NSCalendarUnitHour && sg_hour >= 0) return sg_hour;
     return ((NSInteger (*)(NSCalendar *, SEL, NSCalendarUnit, NSDate *))sg_component)(self, _cmd, unit, date);
 }
 
@@ -587,17 +643,86 @@ static UIView *coverHolder(UIImageView *cover) {
 }
 
 // A shelf heading as Spotify's cell holds it: the heading's button, labelled with it, over Spotify's label with its text.
-static void addHeading(UIView *content, NSString *heading) {
+static UIButton *addHeading(UIView *content, NSString *heading) {
     UIView *headingView = [[UIView alloc] initWithFrame:CGRectMake(16, 0, 370, 23)];
     headingView.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
     UIButton *title = [[_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton alloc]
                        initWithFrame:headingView.bounds];
     title.accessibilityLabel = heading;
     UILabel *label = [[UILabel alloc] initWithFrame:title.bounds];
+    label.accessibilityIdentifier = @"Encore.Label-internal";
     label.text = heading;
     [title addSubview:label];
     [headingView addSubview:title];
     [content addSubview:headingView];
+    return title;
+}
+
+// The button can lay out before the shelf becomes Top picks, then serve another shelf at the same size.
+static void checkFocusHeading(void) {
+    extern NSString *harnessShelfIdentity;
+    HARNESS_CHECK(SGRFocus());
+    answerWeekday(2);
+    harnessShelfIdentity = @"Jump back in";
+    UIView *top = harnessTopPicksShelf(CGRectMake(0, 0, kFeedCellWidth, kFeedCellHeight));
+    [host().view addSubview:top];
+    UICollectionView *shelf = [[UICollectionView alloc] initWithFrame:top.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [host().view addSubview:shelf];
+    UIButton *button = addHeading(shelf, harnessShelfIdentity);
+    UILabel *original = (id)SGRFindByIdentifier(button, @"Encore.Label-internal", NULL);
+    void (^layout)(void) = ^{
+        [button setNeedsLayout];
+        [button layoutIfNeeded];
+        [shelf layoutIfNeeded];
+    };
+    layout();
+    UILabel *title = (id)SGFirstView(button.superview, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && v != original && v.accessibilityElementsHidden;
+    });
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && !title.adjustsFontSizeToFitWidth);
+    CGFloat ordinary = title.font.pointSize;
+    [top addSubview:shelf];
+    NSArray *hours = @[@4, @5, @11, @12, @16, @17, @21, @22];
+    NSArray *expected = @[@"Welcome back", @"Good morning", @"Good morning", @"Good afternoon",
+                          @"Good afternoon", @"Good evening", @"Good evening", @"Welcome back"];
+    for (NSUInteger i = 0; i < hours.count; i++) {
+        sg_hour = [hours[i] integerValue];
+        layout();
+        HARNESS_CHECK([title.text isEqual:expected[i]] && title.font.pointSize == 32);
+        HARNESS_CHECK([original.text isEqual:harnessShelfIdentity] && [button.accessibilityLabel isEqual:harnessShelfIdentity]);
+    }
+    UIView *menu = SGFirstView(button.superview, ^BOOL(UIView *v) {
+        return [v.accessibilityLabel isEqual:@"Options for Jump back in"];
+    });
+    HARNESS_CHECK(menu && !menu.hidden && title.adjustsFontSizeToFitWidth);
+    UIButton *showAll = [UIButton new];
+    showAll.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+    showAll.accessibilityLabel = @"Show all";
+    [button.superview addSubview:showAll];
+    harnessShelfIdentity = @"Jump back in with the artists you listen to most";
+    button.accessibilityLabel = original.text = harnessShelfIdentity;
+    layout();
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && title.font.pointSize == 28);
+    UIView *glyph = SGFirstView(menu.superview, ^BOOL(UIView *v) {
+        return v.superview == menu.superview && [v isKindOfClass:UIImageView.class];
+    });
+    HARNESS_CHECK(glyph && !glyph.hidden && glyph.bounds.size.width + 0.5 >= glyph.intrinsicContentSize.width);
+    CGRect frame = [title convertRect:title.bounds toView:menu.superview];
+    HARNESS_CHECK(frame.size.width > 0 && CGRectGetMaxX(frame) < CGRectGetMinX(glyph.frame));
+    HARNESS_CHECK(CGRectGetMaxX(glyph.frame) <= CGRectGetMinX(menu.frame) + 0.5);
+    HARNESS_CHECK(fabs(CGRectGetMidY(frame) - CGRectGetMidY(menu.frame)) <= 1);
+    [showAll removeFromSuperview];
+    harnessShelfIdentity = @"For fans of …";
+    button.accessibilityLabel = original.text = @"Artist";
+    layout();
+    HARNESS_CHECK([title.text isEqual:@"Artist"] && title.font.pointSize == ordinary);
+    harnessShelfIdentity = @"Jump back in";
+    button.accessibilityLabel = original.text = harnessShelfIdentity;
+    layout();
+    HARNESS_CHECK([title.text isEqual:@"Welcome back"]);
+    [host().view addSubview:shelf];
+    layout();
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && title.font.pointSize == ordinary && !title.adjustsFontSizeToFitWidth);
 }
 
 @interface HeadingTouch : NSObject
@@ -1317,7 +1442,7 @@ static void checkFieldSwitch(void) {
     UIView *card = art.superview.superview;
     HARNESS_CHECK(card && SGRHomeStyleLargeCard(card));
     CAGradientLayer *field = (id)((UIView *)objc_getAssociatedObject(page.feed.view, &kTintKey)).layer;
-    waitFor(@"the initial black field", ^BOOL { return ((CAGradientLayer *)field.presentationLayer).colors.count == 2; });
+    waitFor(@"the initial black field", ^BOOL { return ((CAGradientLayer *)field.presentationLayer).colors.count == 4; });
     SGRHomePageTint *all = SGRHomeTintForList(page.feedList);
     all.color = UIColor.redColor;
     NSArray *visible = ((CAGradientLayer *)field.presentationLayer).colors;
@@ -1469,8 +1594,17 @@ static void checkFridayListLate(void) {
     arrive(page, @[shelf(kFridayHeading, kKoreanNMFCard, picture(UIColor.blueColor))]);
     expectRing(page, kBlueHue, @"the page before the filter's");
     UICollectionView *oldList = page.feedList;
+    HARNESS_CHECK(feedHasContent(page.view));
     [page overlayFeedWithItems:nil];
     drainMainQueue();
+    HARNESS_CHECK(!feedHasContent(page.view));
+    beginFeedChange(page.view, nil);
+    UIActivityIndicatorView *first = objc_getAssociatedObject(page.view, &kLoadingKey);
+    HARNESS_CHECK(first && !first.superview);
+    beginFeedChange(page.view, nil);
+    UIActivityIndicatorView *loading = objc_getAssociatedObject(page.view, &kLoadingKey);
+    waitFor(@"the filter's activity indicator", ^BOOL { return loading.isAnimating; });
+    HARNESS_CHECK(!first.superview && !loading.userInteractionEnabled && loading.accessibilityElementsHidden);
     UILabel *title = objc_getAssociatedObject(page.element.header, &kTitleKey);
     oldList.contentOffset = CGPointMake(0, title.bounds.size.height * 0.5 - oldList.adjustedContentInset.top);
     [oldList layoutIfNeeded];
@@ -1478,6 +1612,9 @@ static void checkFridayListLate(void) {
     expectRingFaded(page, 1, @"the old page's list scrolled half the title's height, the filter's page there with no list yet");
     [page replaceListWithItems:@[shelf(kFridayHeading, kKoreanNMFCard, picture(UIColor.greenColor))]];
     expectRing(page, kGreenHue, @"the filter's page given its list");
+    HARNESS_CHECK(feedHasContent(page.view));
+    reconcileHome(page.view);
+    HARNESS_CHECK(!loading.superview && !objc_getAssociatedObject(page.view, &kLoadingKey));
     scrollTitle(page, 0.5);
     expectRingFaded(page, 0.5, @"the filter's list scrolled half the title's height");
     scrollTitle(page, 0);
@@ -1635,6 +1772,11 @@ static void checkFridayListReplaced(void) {
 @end
 
 static void run(void) {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.focusHeading"]) {
+        checkFocusHeading();
+        puts("[harness] PASS Focus Home greeting and heading reuse");
+        exit(0);
+    }
     if (SGBelowiOS26()) {
         UIEdgeInsets saved = host().additionalSafeAreaInsets;
         host().additionalSafeAreaInsets = UIEdgeInsetsMake(44, saved.left, saved.bottom, saved.right);
@@ -1839,6 +1981,7 @@ static void run(void) {
         puts("[harness] PASS Korean Home filter");
         exit(0);
     }
+    withPage(^{ checkPageWash(); });
     extern void CheckPageAmbient(UIView *, void (*)(NSString *, BOOL (^)(void)));
     CheckPageAmbient(host().view, waitFor);
     for (NSNumber *height in @[@20.7, @23]) {

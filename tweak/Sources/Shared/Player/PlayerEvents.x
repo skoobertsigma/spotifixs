@@ -3,6 +3,7 @@
 // coordinator says when it is over, a canceled swipe included. Spotify 9.1.78 presents the player
 // through SPTBarInteractivePresentationController, never through NowPlaying_ViewPageImpl's
 // Show/CloseFullscreenAnimatedTransitioning animators, whose hooks never once fired.
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "PlayerEvents.h"
 
@@ -17,6 +18,19 @@ static __weak id<UIViewControllerTransitionCoordinator> sg_coordinator;
 static void postTransition(NSString *name) {
     [NSNotificationCenter.defaultCenter postNotificationName:name object:nil
         userInfo:@{@"generation": @(sg_transitionGeneration), @"open": @(sg_playerOpen)}];
+}
+
+static BOOL sg_seeksThroughIngested;
+
+// Before every %ctor (they run at the default priority), so no hook has added the selector yet.
+__attribute__((constructor(101))) static void readSeek(void) {
+    Class player = objc_getClass("SPTEsperantoPlayer");
+    SEL ingested = sel_registerName("seekTo:relative:options:creatorTimestampPositionMs:ingestedTimestampPositionMs:");
+    sg_seeksThroughIngested = player && class_getInstanceMethod(player, ingested) != NULL;
+}
+
+BOOL SGPlayerSeeksThroughIngested(void) {
+    return sg_seeksThroughIngested;
 }
 
 CFTimeInterval SGPlayerTransitionEnds(void) {

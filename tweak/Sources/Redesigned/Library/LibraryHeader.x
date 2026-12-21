@@ -65,10 +65,12 @@
 // travel with it, but the frame-placed title and optional menu need placing on the header's pass.
 
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -230,7 +232,7 @@ static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFlo
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
     CGFloat height = ceil(font.lineHeight);
@@ -707,14 +709,15 @@ static void layoutRoot(UIView *page) {
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
     // controls are placed against the header's width.
     [(header.superview == page ? header : header.superview) layoutIfNeeded];
-    if (SGBelowiOS26() || SGRLibraryCompact()) SGRLibraryClearScrim(header);
+    SGRLibraryClearScrim(header);
+    UIScrollView *list = SGRLibraryListIn(page);
+    SGApplyPageWash(list, header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
 
     UIView *filters = filterRow(header);
     if (SGRLibraryCompact() && filters) {
-        UIScrollView *list = SGRLibraryListIn(page);
         if (SGRLibraryMenuStandsIn(page, filters)) foldChips(header, controlRow(header, trailing), filters, list);
         else unfoldChips(header, filters, list);
     }
@@ -740,6 +743,7 @@ static void layoutFolder(UIView *page) {
     if (SGRThemeStyle) SGRLibraryThemeFilters(filterRow(header));
     [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
+    SGApplyPageWash(SGRLibraryListIn(page), header);
     if (SGBelowiOS26()) raiseList(page, header);
 
     NSArray<UIView *> *placed = placeFolder(header);

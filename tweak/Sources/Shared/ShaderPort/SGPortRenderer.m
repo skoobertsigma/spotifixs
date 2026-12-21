@@ -368,7 +368,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     _textures = _program->_textures;
     _samplers = _program->_samplers;
     _wantsSound = _program->_wantsSound;
-    _wantsAudio = _program->_wantsAudio;
+    _wantsDetailedAudio = _wantsSound || [_program->_structure memberByName:@"key"] != nil;
+    _wantsAudio = _program->_wantsAudio || _wantsDetailedAudio;
     _wantsLyrics = _program->_wantsLyrics;
     _wantsWordAtlas = _program->_wantsWordAtlas;
     _wantsClip = _program->_wantsClip;
@@ -682,7 +683,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("bpm",f.bpm);
     PUT("heard",level > .001);
     PUT("safeArea",f.safeArea.x,f.safeArea.y,f.safeArea.z,f.safeArea.w);
-    CGRect stage = _backdrop && f.scale > 0 && !CGRectIsEmpty(_stagePixels)
+    CGRect stage = (_backdrop || f.lyricTextOnly) && f.scale > 0 && !CGRectIsEmpty(_stagePixels)
         ? CGRectApplyAffineTransform(_stagePixels, CGAffineTransformMakeScale(1/f.scale, 1/f.scale))
         : CGRectMake(0, 0, width, height);
     PUT("column",stage.origin.x+f.margin,stage.origin.y,MAX(0,stage.size.width-2*f.margin),stage.size.height);
@@ -694,6 +695,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("glow",1);
     PUT("fade",1);
     PUT("backgroundScale",_backgroundScale);
+    [self array:@"key" values:f.keys count:12];
     PUT("isTablet", f.isTablet);
     if (_linePass) {
         simd_float4 rects[16] = {}, lines[16] = {};
@@ -787,7 +789,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
 }
 
-- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target backdrop:(id<MTLTexture>)backdrop {
+- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target backdrop:(id<MTLTexture>)backdrop textOnly:(BOOL)textOnly {
     id<MTLTexture> canvas = backdrop ?: target;
     NSUInteger w = canvas.width, h = canvas.height;
     if (_program->_mapPass) {
@@ -798,7 +800,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [self drawLines:map map:YES];
         [map endEncoding];
     }
-    if (_program->_backPass) {
+    if (_program->_backPass && !textOnly) {
         _background = [self reuse:_background width:ceil(w*_backgroundScale) height:ceil(h*_backgroundScale) format:target.pixelFormat];
         if (!_background) return NO;
         id<MTLRenderCommandEncoder> back = beginPass(cmd,_background,NO);
@@ -810,7 +812,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
     id<MTLRenderCommandEncoder> encoder = beginPass(cmd,canvas,NO);
     if (!encoder) return NO;
-    if (_program->_backPass) {
+    if (_program->_backPass && !textOnly) {
         simd_float2 size = {w,h};
         [encoder setRenderPipelineState:_program->_upscale];
         [encoder setFragmentBytes:&size length:sizeof(size) atIndex:0];
@@ -821,6 +823,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
+    }
+    if (backdrop || textOnly) {
         // Fragment [[position]] must stay in the same full-screen coordinates
         // as the line map. Clip the words without shifting their viewport.
         CGRect clip = CGRectIntersection(CGRectIntegral(_stagePixels),CGRectMake(0,0,target.width,target.height));
@@ -965,7 +969,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         _state = _nextState;
         _nextState = old;
     }
-    if (_linePass ? ![self encodeLines:command target:target backdrop:backdrop] : ![self encodePlayer:command target:target opaque:opaque pipeline:_program->_pipeline]) return nil;
+    if (_linePass ? ![self encodeLines:command target:target backdrop:backdrop textOnly:frame.lyricTextOnly] : ![self encodePlayer:command target:target opaque:opaque pipeline:_program->_pipeline]) return nil;
     // All reads precede this copy on the same queue, including when several frames are in flight.
     if (_feedback) {
         id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];

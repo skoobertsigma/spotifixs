@@ -176,6 +176,22 @@ static SGPlay *play(int64_t end, int64_t ms, NSString *title, NSString *artist, 
     return p;
 }
 
+static void recentChecks(void) {
+    SGPlay *first = play(800, 30000, @"First", @"Artist", @"");
+    SGPlay *second = play(800, 30000, @"Second", @"Artist", @"");
+    SGPlay *older = play(75, 30000, @"Old import", @"Artist", @"");
+    SGPlay *missing = play(900, 30000, @"No ID", @"Artist", @"");
+    first.uri = @"one"; second.uri = @"two"; older.uri = @"old";
+    NSMutableArray *snapshot = [@[first, second, older] mutableCopy];
+    for (int i=0; i<1500; i++) [snapshot addObject:missing];
+    BOOL (^usable)(SGPlay *) = ^BOOL(SGPlay *row) { return row.uri.length != 0; };
+    NSArray *recent = SGRecentPlays(snapshot, 2, usable);
+    CHECK(recent.count == 2 && recent[0] == second && recent[1] == first, "older and URI-less imports leave recent native plays visible");
+    CHECK(!SGRecentPlays(snapshot, 0, usable).count, "zero limit collects no songs");
+    first.end = 990;
+    CHECK(SGRecentPlays(snapshot, 1, usable).firstObject == first, "playback time outranks insertion order");
+}
+
 static void snapshotChecks(NSString *dir) {
     NSString *path = [dir stringByAppendingPathComponent:@"private.tsv"];
     NSString *odd = @"1\t2\turi\t\u0301bad\tartist\talbum";
@@ -984,6 +1000,7 @@ int main(int argc, const char **argv) {
         }
 
         // A fixed "now" on a whole minute, so the basic export's minute stamps land exactly.
+        recentChecks();
         snapshotChecks(dir);
         int64_t now = 1790000000 - 1790000000 % 60, day = 86400;
 

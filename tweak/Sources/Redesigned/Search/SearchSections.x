@@ -25,6 +25,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 NSString *const SGRSearchListIdentifier = @"BrowsePage.ContentScrollView";
 
@@ -211,7 +212,8 @@ static void measureSoon(void) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    sg_hideWatchFeeds = SGEnabled(SGRKeySearchHideWatchFeeds);
+    // Focus lets Spotify supply discovery carousels when available. Keep an explicit Hide choice.
+    sg_hideWatchFeeds = SGFlag(SGRKeySearchHideWatchFeeds, !SGRFocus());
     sg_hideOther = SGEnabled(SGRKeySearchHideOther);
     // Both off, every cell is Spotify's to size.
     if (!sg_hideWatchFeeds && !sg_hideOther) return;

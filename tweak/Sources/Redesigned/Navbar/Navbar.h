@@ -62,6 +62,7 @@ void SGRSetNavbarStockURIs(NSDictionary<NSString *, NSString *> *urisByTitle);
 NSDictionary<NSString *, NSString *> *SGRNavbarPageSymbols(void);
 // Whether two spotify: URIs open the same page: the same URI, or two names SGRNavbarPageSymbols gives one page.
 BOOL SGRNavbarSamePage(NSString *uri, NSString *other);
+BOOL SGRNavbarHasCreateAction(NSArray *stock, NSDictionary<NSString *, NSString *> *uris);
 // What a tab of the mod's own opens: its URI as typed or pasted, share links made spotify: URIs, and
 // the URIs of presets that never opened (spotify:collection:playlists, up to 0.20) moved to the ones
 // that replaced them, so a tab saved back then works without being added again.

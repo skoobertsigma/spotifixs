@@ -27,6 +27,8 @@ static DJHarnessApp *djApp;
 
 static BOOL requestMode, redesigned;
 static NSUInteger notices, muteToken, activeMute;
+// The queue constructor runs before main. Only the upstream projection scenarios opt in.
+BOOL SGSpotifyDJFeatures(void) { return getenv("FIXTURE_UPSTREAM_DJ") != NULL; }
 BOOL SGEnabled(NSString *key) { return YES; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return requestMode ? 1 : fallback; }
 BOOL SGRedesignedUI(void) { return redesigned; }
@@ -2457,6 +2459,33 @@ static void reviewGesture(NSString *name) {
         HARNESS_CHECK(([[reader.rows valueForKey:@"UID"] isEqual:@[@"b",@"a",@"c"]]) && !source.writes && !ds.nativeMoves);
     }
 }
+
+// This target receives the actual queue hook. DJReader drives the upstream projection directly.
+@interface _TtC14Queue_ViewImpl22PlayerStateEventSource : NSObject <SGQueueReader>
+@property id received;
+@end
+@implementation _TtC14Queue_ViewImpl22PlayerStateEventSource
+- (void)player:(id)p queueDidChange:(id)q { self.received = q; }
+@end
+
+static void spotifixQueue(void) {
+    HARNESS_CHECK(!SGSpotifyDJFeatures());
+    SPTPlayerState *dj = snapshot(SGDJContextURI);
+    send(dj); drain();
+    HARNESS_CHECK(platform.shown == dj && !SGDJQueuePlayableSnapshot());
+    SPTPlayerState *state = snapshot(@"spotify:playlist:ordinary");
+    queue.track = state.track;
+    queue.nextTracks = @[song(@"q1",@"spotify:track:mix"), song(@"q2",@"spotify:track:manual")];
+    [state setValue:queue.nextTracks forKey:@"future"];
+    send(state); drain();
+    _TtC14Queue_ViewImpl22PlayerStateEventSource *endpoint = [_TtC14Queue_ViewImpl22PlayerStateEventSource new];
+    [endpoint player:source queueDidChange:queue];
+    HARNESS_CHECK(endpoint.received == queue && !source.writes);
+    NSArray *removed = SGDJQueueRemoveCopies(@[@{@"uri":@"spotify:track:mix", @"uid":@"q1"}]);
+    HARNESS_CHECK([removed isEqual:@[@"spotify:track:mix"]] && source.writes == 1);
+    HARNESS_CHECK([[(DJQueueSnapshot *)source.physicalQueue nextTracks] isEqual:@[queue.nextTracks.lastObject]]);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         countObjCAppends();
@@ -2464,7 +2493,8 @@ int main(int argc, char **argv) {
         source = [DJSource new]; queue = [DJQueueSnapshot new]; queue.nextTracks = @[]; reader = [DJReader new];
         NSString *scenario = @(argv[1]);
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyDJQueueSession];
-        if ([scenario hasPrefix:@"diffable-"]) diffableChecks(scenario);
+        if ([scenario isEqual:@"spotifix"]) spotifixQueue();
+        else if ([scenario hasPrefix:@"diffable-"]) diffableChecks(scenario);
         else if ([scenario isEqual:@"previous-episode"]) previousEpisode();
         else if ([scenario hasPrefix:@"previous-relaunch-"]) previousRelaunch([scenario hasSuffix:@"restore"]);
         else if ([scenario hasPrefix:@"previous-protected-"]) previousProtected(scenario);
@@ -2531,3 +2561,8 @@ int main(int argc, char **argv) {
         printf("PASS DJ %s\n",argv[1]); return 0;
     }
 }
+
+// Shared/Player/PlaybackLog.x is not built here: its log is a no-op.
+void SGPlaybackNote(NSString *line) { (void)line; }
+void SGPlaybackCause(NSString *who) { (void)who; }
+NSString *SGPlaybackLog(void) { return @""; }

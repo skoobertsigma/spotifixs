@@ -238,7 +238,7 @@ static SGModRow *sourceRow(BOOL artist) {
     NSArray *(^read)(void) = ^NSArray *{ return artist ? SGArtistSourceOrder() : SGMotionSourceOrder(); };
     SGModRow *row = SGPageRow(title, ^UIViewController *{
         NSString *note = artist ? SGL(@"settings.artwork.artist.note", @"Photos are tried in order. Spotify’s photo stays in place if no replacement is available. Animated artist artwork is controlled separately in Artists.") :
-            SGL(@"settings.artwork.sources.intro", @"Sources are tried in order until one has a clip. For a new Apple Music lookup, Retrine checks the album barcode, then the track’s recording code. If neither matches, it searches by name. Apple Music never sees your account.");
+            SGL(@"settings.artwork.sources.intro", @"Sources are tried in order until one has a clip. For a new Apple Music lookup, Spotifix checks the album barcode, then the track’s recording code. If neither matches, it searches by name. Apple Music never sees your account.");
         return SGSourcesPageMake(title, note, allSources(artist), read, ^(NSArray *keys) {
             NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
             if (!artist && ![store arrayForKey:SGKeyArtistPhotoSources])

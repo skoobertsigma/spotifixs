@@ -18,6 +18,9 @@
 #define SGKeyShaderPortTabBar @"spotifyglass.shaderport.tabbar"
 #define SGKeyShaderPortLyrics @"spotifyglass.shaderport.lyrics"
 #define SGKeyShaderPortLockScreen @"spotifyglass.shaderport.lockscreen"
+#define SGKeyShaderPortCardMotion @"spotifyglass.shaderport.cardMotion"
+#define SGKeyShaderPortCardTrace @"spotifyglass.shaderport.cardTrace"
+
 #define SGKeyShaderPortHDR @"spotifyglass.shaderport.hdr"
 #define SGKeyShaderPortAmbience @"spotifyglass.shaderport.ambience"
 
@@ -49,6 +52,11 @@ void SGShaderPortChanged(void);
 
 // One imported shader file, as the library holds it.
 @interface SGPortShader : NSObject
+@property (nonatomic, copy) NSString *collection, *film;
+@property (nonatomic, copy) NSURL *cinemaPoster;
+@property (nonatomic, copy) NSString *webLayoutPreference;
+@property (nonatomic, readonly) BOOL usesSceneVideo;
+@property (nonatomic) BOOL bundledLyricVisualiser, cinemaCard, canRetry;
 @property (nonatomic, copy) NSString *identifier;   // package id, or standalone file stem
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
 @property (nonatomic) SGShaderPortSpot spot;
@@ -80,6 +88,14 @@ void SGShaderPortChanged(void);
 - (SGShaderPortFeed *)movieSnapshotForURI:(NSString *)uri labels:(NSArray<NSString *> *)labels
                                 replacing:(SGShaderPortFeed *)previous;
 @end
+
+extern NSNotificationName const SGShaderPortRenderFailedNotification;
+NSString *SGShaderPortCollectionTitle(NSString *folder);
+BOOL SGPortUsesWebLayout(SGPortShader *pick);
+NSURL *SGPortSceneVideoURL(SGPortShader *shader);
+void SGPortChooseSceneVideo(SGPortShader *shader);
+void SGPortRemoveSceneVideo(SGPortShader *shader);
+extern NSNotificationName const SGPortSceneVideoChanged;
 
 BOOL SGShaderPortOn(void);
 SGPortShader *SGShaderPortTabAmbience(void);

@@ -359,6 +359,26 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:first].size.height == 0 &&
             [list.collectionViewLayout layoutAttributesForItemAtIndexPath:next].frame.origin.y == 24;
     }, @"the missing-selector source to collapse its whole section");
+
+    // No model exists to re-read. A filter retained offscreen must remember the
+    // measured shelf even after its cell has collapsed out of the visible set.
+    UIView *host = list.superview;
+    [list removeFromSuperview];
+    NSString *key = SGRHomeShelfHideKey(@"Hidden shelf");
+    SGSetEnabled(key, NO);
+    SGRHomeRefreshShelves(nil);
+    HARNESS_CHECK(stateForList(list).dirty && ![stateForList(list).dropped containsIndex:0]);
+    [host addSubview:list];
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:first].size.height == 200;
+    }, @"a measured shelf to return on the retained filter");
+    SGSetEnabled(key, YES);
+    SGRHomeRefreshShelves(list);
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:next].frame.origin.y == 24;
+    }, @"a restored shelf to hide again");
     [self checkDrainAt:next acrossStore:NO];
 }
 - (void)checkDrainAt:(NSIndexPath *)path acrossStore:(BOOL)store {
@@ -559,8 +579,27 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
             return;
         }
         NSLog(@"[harness] PASS next generation replaces unavailable and previous classifications");
-        self.phase++;
-        [self applyPhase];
+        // Exercise both directions on one committed snapshot, outside its completion.
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+            NSString *key = SGRHomeShelfHideKey(@"Visible shelf");
+            NSIndexSet *classified = stateForList(self.list).modelSections;
+            for (NSNumber *hide in @[@YES, @NO]) {
+                SGSetEnabled(key, hide.boolValue);
+                SGRHomeRefreshShelves(self.list);
+                waitUntil(^BOOL{
+                    [self.list layoutIfNeeded];
+                    // The first three sections are banners, not shelves.
+                    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:6];
+                    UICollectionViewLayoutAttributes *item = [self.list.collectionViewLayout layoutAttributesForItemAtIndexPath:path];
+                    return item && item.size.height == (hide.boolValue ? 0 : 200);
+                }, @"live shelf visibility");
+                HARNESS_CHECK(stateForList(self.list).modelSections == classified);
+            }
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+            NSLog(@"[harness] PASS hide and restore without another snapshot");
+            self.phase++;
+            [self applyPhase];
+        });
         return;
     }
     HARNESS_CHECK(self.list.collectionViewLayout.collectionViewContentSize.height == 0);

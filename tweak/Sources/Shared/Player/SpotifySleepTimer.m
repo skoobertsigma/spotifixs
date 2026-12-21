@@ -33,7 +33,9 @@ static const NSTimeInterval kUpWithin = 2;
 static const NSTimeInterval kRestoreAfter = 1;
 static const NSTimeInterval kPauseWait = 5;
 
-static NSTimer *sg_check;
+// A strict one-shot GCD timer (armCheck): the main run loop's timers are throttled while the screen is off
+// (Shared/LockScreenLyrics), where a sleep timer is mostly up.
+static dispatch_source_t sg_check;
 static NSDate *sg_grid, *sg_due;
 extern NSDate *SGSleepTimerNextSample(NSDate *__strong *grid, NSTimeInterval beforeBoundary);
 extern void SGSleepTimerWatchOutput(void);
@@ -57,6 +59,10 @@ static BOOL sg_lowered;
 // Set once it went off: the gain stays down until Spotify pauses, or until then.
 static NSDate *sg_holdUntil;
 static BOOL sg_stoodAside;
+
+BOOL SGSleepTimerHoldsGain(void) {
+    return SGSleepTimerCurrentMode() != SGSleepTimerOff || sg_lowered || sg_holdUntil != nil;
+}
 
 static void restoreGain(BOOL now) {
     sg_lowered = NO;
@@ -119,9 +125,13 @@ static void follow(SPTPlayerState *state, SGSpotifyTimer timer, NSDate *at) {
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
     if (type == kEndOfTrack && duration > 0) fade = MIN(fade, duration);
     float gain = left >= 0 ? SGSleepTimerGain(left, fade) : 1;
-    if (gain < 1 && !sg_lowered) SGLog(@"sleep timer: Spotify's, fading over %.0f s, %.1f s left", fade, left);
+    BOOL beginning = gain < 1 && !sg_lowered;
     if (gain < 1 || sg_lowered) SGPlayerSetGain(gain);
     sg_lowered = gain < 1;
+    if (beginning) {
+        SGLog(@"sleep timer: Spotify's, fading over %.0f s, %.1f s left", fade, left);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerFadeBeganNotification object:nil];
+    }
 }
 
 static void check(void);
@@ -139,20 +149,37 @@ static SGSpotifyTimer timerIn(SPTPlayerState *state, NSDate **at) {
     return (SGSpotifyTimer){type, type == kAtTime ? llround(end.timeIntervalSince1970 * 1000) : 0};
 }
 
+static void check(void);
+
+static void disarmCheck(void) {
+    if (sg_check) dispatch_source_cancel(sg_check);
+    sg_check = nil;
+}
+
+static void armCheck(NSTimeInterval seconds) {
+    disarmCheck();
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
+    if (!timer) return;
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(0, seconds) * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER,
+                              10 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(timer, ^{ check(); });
+    sg_check = timer;
+    dispatch_resume(timer);
+}
+
 // Runs the check while Spotify has a timer not yet gone off, or one of its needs it.
 static void schedule(SPTPlayerState *state, BOOL sampled) {
     NSDate *at;
     SGSpotifyTimer timer = timerIn(state, &at);
     BOOL stopped = timer.type == kEndOfTrack && (!state.isPlaying || state.isPaused) && !sg_holdUntil;
     if ((!sampled && stopped) || (sg_due && sg_due.timeIntervalSinceNow <= 0)) {
-        [sg_check invalidate];
+        disarmCheck();
         sample(state);
         return;
     }
     BOOL needed = (timer.type && !sameTimer(timer, sg_wentOff)) || sg_following.type || sg_holdUntil || sg_lowered;
     if (!needed) {
-        [sg_check invalidate];
-        sg_check = nil;
+        disarmCheck();
         sg_grid = nil;
         sg_due = nil;
         return;
@@ -160,16 +187,14 @@ static void schedule(SPTPlayerState *state, BOOL sampled) {
     if (!sg_grid) sg_grid = [NSDate dateWithTimeIntervalSinceNow:0];
     if (timer.type == kEndOfTrack) SGSleepTimerWatchOutput();
     if (stopped) {
-        [sg_check invalidate];
-        sg_check = nil;
+        disarmCheck();
         sg_due = nil;
         return;
     }
     BOOL ownTimerHasGain = SGSleepTimerCurrentMode() != SGSleepTimerOff;
     if (timer.type && !sg_holdUntil && !sg_lowered &&
         (ownTimerHasGain || (sameTimer(timer, sg_following) && sg_stoodAside && [SGForcedFlagValue(kSpotifyFadeFlag) boolValue]))) {
-        [sg_check invalidate];
-        sg_check = nil;
+        disarmCheck();
         sg_due = nil; // The other owner holds gain; handback, reports and flag edits reconcile it.
         return;
     }
@@ -184,9 +209,7 @@ static void schedule(SPTPlayerState *state, BOOL sampled) {
     }
     // Re-arm from the remaining wall time even when the target date is unchanged.
     sg_due = SGSleepTimerNextSample(&sg_grid, wait);
-    [sg_check invalidate];
-    sg_check = [NSTimer timerWithTimeInterval:MAX(0, sg_due.timeIntervalSinceNow) repeats:NO block:^(NSTimer *timer) { check(); }];
-    [NSRunLoop.mainRunLoop addTimer:sg_check forMode:NSRunLoopCommonModes];
+    armCheck(sg_due.timeIntervalSinceNow);
 }
 
 static void check(void) {
@@ -198,8 +221,7 @@ static void sample(SPTPlayerState *state) {
     if (!state) {
         // A report armed this watch, but the player instance is temporarily unreachable.
         sg_due = SGSleepTimerNextSample(&sg_grid, 0);
-        sg_check = [NSTimer timerWithTimeInterval:sg_due.timeIntervalSinceNow repeats:NO block:^(NSTimer *timer) { check(); }];
-        [NSRunLoop.mainRunLoop addTimer:sg_check forMode:NSRunLoopCommonModes];
+        armCheck(sg_due.timeIntervalSinceNow);
         return;
     }
     NSDate *at;
@@ -235,7 +257,7 @@ void SGSpotifySleepOutputChanged(void) {
 void SGSpotifySleepGainReleased(void) {
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
     if (!state) return;
-    [sg_check invalidate];
+    disarmCheck();
     sample(state);
 }
 
@@ -245,7 +267,8 @@ void SGSpotifySleepGainReleased(void) {
 @implementation SGSpotifySleepTimerWatch
 - (void)playerStateDidChange:(SPTPlayerState *)state {
 }
-// A timer set or canceled changes none of what playerStateDidChange: is told about.
+// A timer set or canceled changes none of what playerStateDidChange: is told about. A seek, a skip or a new speed
+// moves the end, so each state is checked at once while the check is needed, and the check arms itself again.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     schedule(state, NO);
 }

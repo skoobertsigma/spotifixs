@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "SGRPalette.h"
 #import "SGRTokens.h"
+#import "SGRAccent.h"
 
 static const size_t kSample = 64;      // the artwork shrunk to this square before its colors are read
 static const size_t kEdgeRows = 10;    // the bottom rows of it averaged into the edge color
@@ -76,6 +77,18 @@ static CGFloat toEncoded(CGFloat c) {
     return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055;
 }
 
+// Blend only the finished field and card tints. Keep the source artwork, video, and automatic
+// accent sampling intact. Mixing after the luminance cap keeps the deep wine legible under white text.
+static UIColor *surfaceRGB(CGFloat r, CGFloat g, CGFloat b) {
+    if (SGInt(SGRKeyAccent, SGRDefaultAccent) == SGRBurgundyAccent && !SGFlag(SGRKeyAccentAuto, NO)) {
+        const CGFloat wine = 0.72;
+        r += (((SGRBurgundySurface >> 16) & 255) / 255.0 - r) * wine;
+        g += (((SGRBurgundySurface >> 8) & 255) / 255.0 - g) * wine;
+        b += ((SGRBurgundySurface & 255) / 255.0 - b) * wine;
+    }
+    return [UIColor colorWithRed:r green:g blue:b alpha:1];
+}
+
 static UIColor *fieldColorFor(UIColor *color, CGFloat ceiling) {
     CGFloat r = 0, g = 0, b = 0, a = 1, h = 0, s = 0, v = 0;
     if (![color getRed:&r green:&g blue:&b alpha:&a]) {
@@ -92,7 +105,7 @@ static UIColor *fieldColorFor(UIColor *color, CGFloat ceiling) {
         CGFloat k = ceiling / luminance;
         lr *= k, lg *= k, lb *= k;
     }
-    return [UIColor colorWithRed:toEncoded(lr) green:toEncoded(lg) blue:toEncoded(lb) alpha:1];
+    return surfaceRGB(toEncoded(lr), toEncoded(lg), toEncoded(lb));
 }
 
 UIColor *SGRFieldColorFor(UIColor *color) {
@@ -290,7 +303,7 @@ static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
         for (int k = 0; k < 3; k++) mixed[k] = toEncoded(MIN(1, lit[k] * want / have));
     }
 
-    return [UIColor colorWithRed:mixed[0] green:mixed[1] blue:mixed[2] alpha:1];
+    return surfaceRGB(mixed[0], mixed[1], mixed[2]);
 }
 
 @implementation SGRPalette

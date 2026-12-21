@@ -31,7 +31,17 @@ NSInteger SGSleepTimerFadeChoice(void);
 // The fade picked, in seconds; 0 for Off, which pauses at full volume.
 NSTimeInterval SGSleepTimerFade(void);
 
+// Main thread, on set, extension, cancellation and expiry. Never sent for fade samples.
+#define SGSleepTimerChangedNotification @"spotifyglass.sleepTimer.changed"
 SGSleepTimerMode SGSleepTimerCurrentMode(void);
+
+// Echo has a separate audio output. Let it drop speech once per fade, and
+// check again before speaking in case a line arrived late.
+#define SGSleepTimerFadeBeganNotification @"spotifyglass.sleepTimer.fadeBegan"
+BOOL SGSleepTimerIsFading(void);
+// Whether a sleep timer has the gain now: the mod's own is set, or Spotify's is fading the sound or holding it down
+// for its pause (SpotifySleepTimer.m). The DJ's voice leaves the gain alone while it does.
+BOOL SGSleepTimerHoldsGain(void);
 // Changes on every set, extension, cancellation or expiry.
 NSUInteger SGSleepTimerRevision(void);
 // The end of an SGSleepTimerAtTime timer, nil for the others.

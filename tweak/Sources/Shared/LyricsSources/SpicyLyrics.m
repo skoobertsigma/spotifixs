@@ -24,7 +24,12 @@ static NSString *const kDashboard = @"https://developers.spicylyrics.org/dashboa
 #ifndef SG_VERSION
 #define SG_VERSION "dev"
 #endif
-static NSString *const kAgent = @"Retrine/" SG_VERSION " (Spotify for iOS lyrics, by track id)";
+// Retrine at the release this fork is built on (tweak/Makefile's SG_BASE_VERSION), as before Spotifix had a
+// version of its own: SG_VERSION is Spotifix's now.
+#ifndef SG_BASE_VERSION
+#define SG_BASE_VERSION SG_VERSION
+#endif
+static NSString *const kAgent = @"Retrine/" SG_BASE_VERSION " (Spotify for iOS lyrics, by track id)";
 // A reply for this many tracks is kept; a rate limit is waited out for at most an hour, 60 s when the
 // reply does not say; a refused key is tried again after ten minutes.
 static const NSUInteger kKeptTracks = 100;

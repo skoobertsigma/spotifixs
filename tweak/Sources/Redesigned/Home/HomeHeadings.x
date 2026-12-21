@@ -23,8 +23,10 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Home.h"
+#import "HomeCaptions.inc"
+#import "Redesigned/Kit/SGRFocus.h"
 
-static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kSubtitleKey;
+static char kShelfMenuKey, kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kSubtitleKey;
 
 // How often a heading with no title yet is looked at again.
 static const NSUInteger kTries = 3;
@@ -61,7 +63,8 @@ static UIImageView *chevronIn(UIView *heading, UIFont *font) {
 @implementation SGRHeadingTapTarget
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
     UIView *info = SGRFindByIdentifier(gesture.view, @"Encore.Button.Tertiary", &kInfoKey);
-    return !info || ![touch.view isDescendantOfView:info];
+    UIView *menu = objc_getAssociatedObject(gesture.view, &kShelfMenuKey);
+    return (!info || ![touch.view isDescendantOfView:info]) && (!menu || ![touch.view isDescendantOfView:menu]);
 }
 + (void)showAllTapped:(UITapGestureRecognizer *)tap {
     UIView *heading = tap.view;
@@ -89,7 +92,7 @@ static UITapGestureRecognizer *headingTap(UIView *heading) {
 @property (nonatomic, weak) UIView *info;
 @property (nonatomic) CGFloat shift;
 @property (nonatomic) BOOL beside, before, rtl;
-@property (nonatomic, weak) UIView *limit;
+@property (nonatomic, weak) UIView *limit, *menu;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *constraints;
 @end
 
@@ -299,6 +302,86 @@ static NSLayoutConstraint *endLine(UIView *line, UIView *heading, UIView *info, 
                : [line.rightAnchor constraintLessThanOrEqualToAnchor:info ? info.leftAnchor : heading.rightAnchor constant:inset];
 }
 
+static UIButton *focusMenu(UIView *heading, UIView *shelf, NSString *identity) {
+    UIButton *menu = objc_getAssociatedObject(heading, &kShelfMenuKey);
+    UICollectionView *list = SGRHomeShelfList(shelf);
+    if (!identity.length || !list || !SGRHomeCanEditShelves(list)) {
+        menu.hidden = YES;
+        return nil;
+    }
+    if (!menu) {
+        menu = [UIButton buttonWithType:UIButtonTypeSystem];
+        menu.translatesAutoresizingMaskIntoConstraints = NO;
+        menu.showsMenuAsPrimaryAction = YES;
+        [menu setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
+        menu.tintColor = SGRSecondary();
+        [heading addSubview:menu];
+        [NSLayoutConstraint activateConstraints:@[
+            [menu.trailingAnchor constraintEqualToAnchor:heading.trailingAnchor],
+            [menu.centerYAnchor constraintEqualToAnchor:heading.centerYAnchor],
+            [menu.widthAnchor constraintEqualToConstant:44],
+            [menu.heightAnchor constraintEqualToConstant:44],
+        ]];
+        __weak UIView *weakHeading = heading;
+        menu.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+            UIView *owner = weakHeading;
+            UIView *current = owner.superview;
+            while (current && ![current isKindOfClass:UICollectionView.class]) current = current.superview;
+            UIView *feed = current.superview;
+            while (feed && ![feed isKindOfClass:UICollectionView.class]) feed = feed.superview;
+            NSString *name = SGRHomeShelfIdentity(current);
+            if (!name.length || !SGRHomeCanEditShelves((UICollectionView *)feed)) { completion(@[]); return; }
+            __weak UICollectionView *weakList = (UICollectionView *)feed;
+            __weak UIView *weakShelf = current;
+            BOOL pinned = [name isEqualToString:SGRHomeTopPicksFrom()];
+            NSString *title = pinned ? SGL(@"settings.home.layout.unpin", @"Use Spotify’s order") : SGL(@"settings.home.layout.pin", @"Keep at the top");
+            UIAction *pin = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:pinned ? @"pin.slash" : @"pin"]
+                identifier:nil handler:^(UIAction *a) {
+                    if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
+                        SGRHomePinShelf(weakList, pinned ? nil : name);
+                }];
+            if (!pinned) {
+                NSString *previous = SGRHomeTopPicksFrom();
+                pin.subtitle = previous.length
+                    ? [NSString stringWithFormat:SGL(@"settings.home.layout.replace", @"Replaces %@ at the top"), previous]
+                    : SGL(@"settings.home.layout.one_first", @"One shelf stays first. The rest keep their order.");
+            }
+            UIAction *hide = [UIAction actionWithTitle:SGL(@"settings.home.layout.hide", @"Hide shelf")
+                image:[UIImage systemImageNamed:@"eye.slash"] identifier:nil handler:^(UIAction *a) {
+                    if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
+                        SGRHomeSetShelfHidden(weakList, name, YES);
+                }];
+            hide.subtitle = SGL(@"settings.home.layout.restore_hint", @"Restore it from the sliders beside your profile.");
+            NSMutableArray *actions = [NSMutableArray array];
+            if (SGRHomeTopPicksActive()) [actions addObject:pin];
+            [actions addObject:hide];
+            UIView *all = SGRFindByIdentifier(owner, @"Components.UI.NavigationButtonHome", &kShowAllKey);
+            if (!all || !SGShownUnder(all, owner)) { completion(actions); return; }
+            __weak UIView *weakAll = all;
+            NSString *show = all.accessibilityLabel.length ? all.accessibilityLabel : SGL(@"settings.home.show_all", @"Show all");
+            UIAction *open = [UIAction actionWithTitle:show image:[UIImage systemImageNamed:@"square.grid.2x2"]
+                identifier:nil handler:^(UIAction *a) {
+                    if (weakHeading && [weakAll isDescendantOfView:weakHeading] &&
+                        [name isEqualToString:SGRHomeShelfIdentity(weakShelf)]) SGRActivate(weakAll);
+                }];
+            [actions insertObject:open atIndex:0];
+            completion(actions);
+        }]]];
+        objc_setAssociatedObject(heading, &kShelfMenuKey, menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    menu.hidden = NO;
+    menu.accessibilityLabel = [NSString stringWithFormat:SGL(@"settings.home.layout.shelf_menu", @"Options for %@"), identity];
+    return menu;
+}
+
+// The shelf's identity stays Spotify's, including for pins, hiding and Show all.
+// Only the introductory title changes, using local time without a running timer.
+static NSString *welcomeTitle(NSString *title) {
+    NSString *name = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([name caseInsensitiveCompare:@"Jump back in"] != NSOrderedSame) return title;
+    return SGRHomeGreeting();
+}
+
 static char kPendingGeometryKey;
 static void restyle(UIView *button);
 
@@ -392,6 +475,7 @@ static void restyle(UIView *button) {
     if (!theirs) {
         // A heading between two shelves: nothing to hold the title on until its label has text again.
         mine.hidden = YES;
+        ((UIView *)objc_getAssociatedObject(heading, &kShelfMenuKey)).hidden = YES;
         ((UIView *)objc_getAssociatedObject(heading, &kChevronKey)).hidden = YES;
         ((UIGestureRecognizer *)objc_getAssociatedObject(heading, &kTapKey)).enabled = NO;
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
@@ -403,8 +487,18 @@ static void restyle(UIView *button) {
     BOOL rtl = heading.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     BOOL beside = subtitle && CGRectGetMinY(sub) < CGRectGetMaxY(main) && CGRectGetMaxY(sub) > CGRectGetMinY(main);
     BOOL before = beside ? (CGRectGetMidX(sub) < CGRectGetMidX(main)) != rtl : CGRectGetMidY(sub) < CGRectGetMidY(main);
+    BOOL headline = SGRFocus() && SGRHomeInTopPicks(heading) && !subtitle && ![identity hasSuffix:@" …"];
     UIFont *font = headingFont(heading, subtitle, beside);
+    NSString *title = headline ? welcomeTitle(theirs.text) : theirs.text;
+    if (SGRFocus() && !subtitle) {
+        font = SGCategoryCappedFont(headline ? UIFontTextStyleTitle1 : UIFontTextStyleHeadline,
+                                    UIFontWeightBold, UIContentSizeCategoryLarge);
+        if (headline && ![title isEqual:theirs.text]) font = [font fontWithSize:font.pointSize + 4];
+    }
     mine = headingLine(button, &kTitleKey, theirs, font, theirs.textColor);
+    if (![mine.text isEqual:title]) mine.text = title;
+    mine.adjustsFontSizeToFitWidth = headline;
+    mine.minimumScaleFactor = headline ? .78 : 1;
     if (subtitle) secondary = headingLine(button, &kSubtitleKey, subtitle, subtitle.font, SGRStockSecondary());
 
     // Whether "Show all" is offered is read off the hidden flags, not off its width: it has none to go by until
@@ -412,28 +506,36 @@ static void restyle(UIView *button) {
     // what it opens by firing it (showAllTapped), so the destination stays Spotify's own.
     UIView *showAll = SGRFindByIdentifier(heading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
     BOOL offered = showAll && SGShownUnder(showAll, heading);
-    UIImageView *chevron = chevronIn(heading, font);
+    UIButton *menu = SGRFocus() ? focusMenu(heading, shelf, identity) : nil;
+    BOOL pinned = menu && SGRHomeTopPicksActive() && [identity isEqual:SGRHomeTopPicksFrom()];
+    BOOL showGlyph = offered || pinned;
+    UIImageView *chevron = chevronIn(heading, headline ? [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold] : font);
+    if (SGRFocus()) {
+        UIImage *image = [UIImage systemImageNamed:pinned ? @"pin.fill" : @"chevron.forward"];
+        if (![chevron.image isEqual:image]) chevron.image = image;
+        chevron.tintColor = pinned ? SGRAccent() : SGRSecondary();
+    }
     if (SGRThemeStyle && button.window) {
         SGRThemePalette *palette = SGRThemeForPage(@"home");
         SGRThemeStyle(mine, palette.primary, nil);
         if (subtitle) SGRThemeStyle(secondary, palette.secondary, nil);
         SGRThemeStyle(chevron, palette.secondary, nil);
     }
-    chevron.hidden = !offered;
+    chevron.hidden = !showGlyph;
     if (offered) SGRSuppress(showAll);
     headingTap(heading).enabled = offered;
     // VoiceOver keeps "Show all" as an action of the heading, under Spotify's own name for it.
     NSString *showAllName = offered ? showAll.accessibilityLabel : nil;
     updateShortcuts(button, heading, showAllName);
 
-    UIView *limit = offered ? chevron : mine;
+    UIView *limit = showGlyph ? chevron : mine;
     // With several intrinsic widths sharing the row, UIKit rounds origin and width separately.
-    CGFloat inset = offered || subtitle ? 1 / MAX(1, heading.traitCollection.displayScale) : 0;
+    CGFloat inset = showGlyph || subtitle ? 1 / MAX(1, heading.traitCollection.displayScale) : 0;
     CGFloat width = mine.intrinsicContentSize.width + inset;
-    if (offered) width += kChevronGap + chevron.intrinsicContentSize.width;
+    if (showGlyph) width += kChevronGap + chevron.intrinsicContentSize.width;
     if (beside) width += kChevronGap + secondary.intrinsicContentSize.width;
     CGFloat shift = alignInfo(heading, info, beside && before ? subtitle : theirs, width, rtl);
-    if (added || held.label != theirs || held.limit != limit || held.info != info || held.shift != shift ||
+    if (added || held.menu != menu || held.label != theirs || held.limit != limit || held.info != info || held.shift != shift ||
         held.subtitle != subtitle || held.beside != beside || held.before != before || held.rtl != rtl) {
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
         NSLayoutConstraint *center = [mine.centerYAnchor constraintEqualToAnchor:theirs.centerYAnchor];
@@ -442,7 +544,11 @@ static void restyle(UIView *button) {
             endLine(limit, heading, info, shift, rtl),
         ]];
         if (!beside || !before) [constraints addObject:startLine(mine, theirs, rtl, inset)];
-        if (offered) [constraints addObjectsFromArray:@[
+        if (menu) {
+            [constraints addObject:endLine(limit, heading, menu, 0, rtl)];
+            if (subtitle) [constraints addObject:endLine(secondary, heading, menu, 0, rtl)];
+        }
+        if (showGlyph) [constraints addObjectsFromArray:@[
             afterLine(chevron, mine, rtl),
             [chevron.centerYAnchor constraintEqualToAnchor:mine.centerYAnchor],
         ]];
@@ -476,6 +582,7 @@ static void restyle(UIView *button) {
         held = [SGRHeadingHold new];
         held.label = theirs;
         held.limit = limit;
+        held.menu = menu;
         held.info = info;
         held.shift = shift;
         held.subtitle = subtitle;

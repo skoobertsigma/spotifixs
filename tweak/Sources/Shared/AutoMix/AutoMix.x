@@ -1,7 +1,5 @@
-// AutoMix's side of Spotify: its settings, through the preferences object Shared/SpotifyPrefs captures, its product
-// state, captured as Spotify makes it, and the probe.
+// AutoMix's side of Spotify: its settings, through the preferences object Shared/SpotifyPrefs captures, and the probe.
 #import "Core/SGCore.h"
-#import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "Shared/WireGuard/SGWGABI.h"
@@ -9,21 +7,7 @@
 #import "SGTransitionFactsInternal.h"
 #import "SGTransitionActivity.h"
 
-@interface SPTCoreProductState : NSObject
-- (NSString *)stringForKey:(NSString *)key;
-@end
-
-static __weak SPTCoreProductState *sg_productState;
 static BOOL sg_transitionAPI;
-
-// Made once per session, as the account is known. Its argument is the core's C++ object, not an Objective-C one.
-%hook SPTCoreProductState
-- (id)initWithCoreProductState:(void *)state {
-    id made = %orig;
-    sg_productState = made;
-    return made;
-}
-%end
 
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
     SPTPreferences *preferences = SGSpotifyPreferences();
@@ -35,7 +19,7 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
 BOOL SGTransitionSettingsWrite(SGTransitionSettings settings) {
     SPTPreferences *preferences = SGSpotifyPreferences();
     if (!sg_transitionAPI || !preferences) return NO;
-    // The time first: under Spoof Premium Crossfade.x turns crossfade on or off with it.
+    // The time first: under Spoof Premium Crossfade.x turns crossfade on or off with it, and the switch after wins.
     preferences.audioCrossfadeTime = settings.milliseconds;
     preferences.audioCrossfade = settings.crossfade;
     preferences.audioAutomix = settings.automix;
@@ -48,18 +32,6 @@ static NSString *describe(SGTransitionSettings s) {
 
 #pragma mark - the switch
 
-// Spotify's own default. A stored time of 0 would blend nothing; Spotify's slider never stores one (at 0 it turns
-// crossfade off and keeps the time), but another client or an older version might.
-static const NSInteger kDefaultMilliseconds = 5000;
-
-// Both styles keep crossfade on: Beat-matched falls back to the blend length on a song with no computed transition.
-// Called only once the settings have been read, so the write cannot fail.
-static void applyStyle(SGAutoMixStyle style, NSInteger milliseconds) {
-    SGTransitionSettings s = {style == SGAutoMixBeatMatched, YES, milliseconds > 0 ? milliseconds : kDefaultMilliseconds};
-    SGTransitionSettingsWrite(s);
-    SGLog(@"automix: Spotify set to %@", describe(s));
-}
-
 static void startProbe(void);
 
 void SGAutoMixApply(BOOL on) {
@@ -67,6 +39,7 @@ void SGAutoMixApply(BOOL on) {
     SGTransitionSettings now;
     if (!SGTransitionSettingsRead(&now)) {
         SGLog(@"automix: Spotify's settings not read yet, applied once they are");
+        SGAutoMixEngineSettingsChanged();
         return;
     }
     NSArray<NSNumber *> *saved = [defaults arrayForKey:SGKeyAutoMixSaved];
@@ -75,7 +48,10 @@ void SGAutoMixApply(BOOL on) {
             [defaults setObject:@[@(now.automix), @(now.crossfade), @(now.milliseconds)] forKey:SGKeyAutoMixSaved];
             SGLog(@"automix: on, Spotify was %@", describe(now));
         }
-        applyStyle(SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched), now.milliseconds);
+        // Spotify plays the songs one after the other; the time is kept for when the switch goes off.
+        SGTransitionSettings off = {NO, NO, now.milliseconds};
+        SGTransitionSettingsWrite(off);
+        SGLog(@"automix: Spotify set to %@, the engine blends", describe(off));
         startProbe();
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
@@ -83,58 +59,21 @@ void SGAutoMixApply(BOOL on) {
         [defaults removeObjectForKey:SGKeyAutoMixSaved];
         SGLog(@"automix: off, Spotify back to %@", describe(before));
     }
+    SGAutoMixEngineSettingsChanged();
 }
 
 // The saved array is there exactly while the switch has taken effect, so a mismatch is a switch flipped before
-// Spotify's settings were read. Reapplying an applied switch would undo a change made since in Settings > Playback.
+// Spotify's settings were read.
 void SGAutoMixReconcile(void) {
     BOOL on = SGFlag(SGKeyAutoMix, NO);
     if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved].count == 3)) SGAutoMixApply(on);
     SGAutoMixRefreshTransition();
 }
 
-SGAutoMixStyle SGAutoMixCurrentStyle(void) {
-    SGTransitionSettings s;
-    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) return s.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
-    return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched);
-}
-
-void SGAutoMixSetStyle(SGAutoMixStyle style) {
-    SGSetInt(SGKeyAutoMixStyle, style);
-    SGTransitionSettings s;
-    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) applyStyle(style, s.milliseconds);
-}
-
-void SGAutoMixSetSeconds(NSInteger seconds) {
-    SGTransitionSettings s;
-    if (!SGTransitionSettingsRead(&s)) {
-        SGLog(@"automix: Spotify's settings not read yet, %ld s not written", (long)seconds);
-        return;
-    }
-    s.milliseconds = seconds * 1000;
-    if (SGFlag(SGKeyAutoMix, NO)) s.crossfade = YES;
-    SGTransitionSettingsWrite(s);
-}
-
-static NSString *productString(NSString *key, BOOL *compatible) {
-    SPTCoreProductState *state = sg_productState;
-    // An absent state (not loaded yet) or an absent key was always allowed. A changed API is not.
-    BOOL valid = !state || SGWGMethodMatches(class_getInstanceMethod(object_getClass(state), @selector(stringForKey:)), "@", @[@"@"]);
-    id value = valid ? [state stringForKey:key] : nil;
-    valid = valid && (!value || [value isKindOfClass:NSString.class]);
-    if (compatible) *compatible = valid;
-    if (!valid) {
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{ SGLog(@"automix: product state string API unavailable"); });
-    }
-    return valid ? value : nil;
-}
-
+// The redesigned queue page's mix toggle asks this (Redesigned/Player/PlayerQueue.m). The engine runs on this iPhone with
+// nothing from Spotify's Automix, so every account may use it.
 BOOL SGAutoMixAccountAllows(void) {
-    if (SGHidden(SGKeyFakePremium)) return YES;
-    BOOL compatible;
-    NSString *type = productString(@"type", &compatible);
-    return compatible && (!type || [type isEqualToString:@"premium"]);
+    return YES;
 }
 
 NSString *SGAutoMixSummary(void) {
@@ -254,7 +193,7 @@ static void settingsChanged(void) {
 
 #if SG_DRIVER
 #import "Diagnostics/Diagnostics.h"
-// automix: Spotify's three settings and the product state; --automix, --crossfade and --ms write Spotify's.
+// automix: Spotify's three settings; --automix, --crossfade and --ms write Spotify's.
 NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
     __block NSDictionary *result;
     dispatch_sync(dispatch_get_main_queue(), ^{
@@ -287,11 +226,8 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
                 @"inStart": @(facts.inStart), @"inEnd": @(facts.inEnd),
             } : (id)NSNull.null,
             @"automix" : @(s.automix), @"crossfade" : @(s.crossfade), @"ms" : @(s.milliseconds),
-            @"type" : productString(@"type", NULL) ?: @"unknown",
-            @"catalogue" : productString(@"catalogue", NULL) ?: @"unknown",
-            @"switch" : @(SGFlag(SGKeyAutoMix, NO)), @"style" : @(SGAutoMixCurrentStyle()),
+            @"switch" : @(SGFlag(SGKeyAutoMix, NO)),
             @"saved" : [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved] ?: @[],
-            @"allows" : @(SGAutoMixAccountAllows()),
             // Every metadata key of the playing track and the next, to look for what a transition carries.
             @"now" : SGPlayerState().track.metadata ?: @{},
             @"next" : ([next isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] ? ((SPTPlayerTrack *)next).metadata : nil) ?: @{},
@@ -303,7 +239,6 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
 #endif
 
 %ctor {
-    %init;
     Class cls = NSClassFromString(@"_TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation");
     sg_transitionAPI =
         SGWGMethodMatches(class_getInstanceMethod(cls, @selector(audioAutomix)), @encode(BOOL), @[]) &&
@@ -315,9 +250,8 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
     if (sg_transitionAPI) {
         %init(SGTransitionPreferenceHooks);
     } else {
-        SGLog(@"automix: transition preference API unavailable");
+        SGLog(@"automix: transition preference API unavailable; Spotify's Automix and Crossfade cannot be turned off for the engine");
     }
-    SGRequireClasses(@[@"SPTCoreProductState"]);
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
     dispatch_async(dispatch_get_main_queue(), ^{
         SGAutoMixStartTransitionObserver();

@@ -51,6 +51,8 @@ static char kQueueShade;
     [self update];
     if (!_link) {
         _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(update)];
+        // The film follows the sheet's 120 Hz drag and settle; a link left at its default holds them at 60.
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
         [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
 }

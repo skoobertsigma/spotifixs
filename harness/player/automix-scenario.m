@@ -981,7 +981,7 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
     stepOnFrame(^{
         SGRHarnessSetTransition(facts(@"spotify:track:mixA", @"spotify:track:mixB", SGTransitionKindSpotifyAutomix, NO, 0, 0, 0, 0));
         [queue.view layoutIfNeeded];
-        check(Q, @"Spotify AutoMix updates Up Next annotation", [blendText() isEqualToString:@"Spotify AutoMix"] && [blendLine().accessibilityLabel isEqualToString:@"Spotify AutoMix"],
+        check(Q, @"Spotify's Automix updates Up Next annotation", [blendText() isEqualToString:@"Spotify's Automix"] && [blendLine().accessibilityLabel isEqualToString:@"Spotify's Automix"],
               [NSString stringWithFormat:@"line \"%@\"", blendText()]);
         SGRHarnessSetTransition(facts(@"spotify:track:mixA", @"spotify:track:mixC", SGTransitionKindCrossfade, YES, 176.609, 182.609, 0, 6));
         check(Q, @"facts for another pair", blendLine() == nil, [NSString stringWithFormat:@"facts into the second row: line %@", blendText() ?: @"none"]);

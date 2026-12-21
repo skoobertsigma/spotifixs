@@ -15,12 +15,23 @@ UIColor *SGGrey(void);   // the secondary label's gray
 UIColor *SGGreen(void);
 UIColor *SGOnAccent(void); // black or white text on the accent
 UIColor *SGAccentMark(void); // a visible accent mark on a dark card
+// Text in the accent on a dark card (a button-like row, a link, a value): the look's accent where it reads at 4.5:1
+// on the card, else Spotifix's lilac (Core/SGBrand.h), which steps to white under Increase Contrast. Marks, switches
+// and sliders keep SGGreen and SGAccentMark.
+UIColor *SGAccentText(void);
+// Quiet words on black or on a card: a header's sentence, a section header, a caption. White at 72% (10.5:1 on
+// black, 9.3 on the card).
+UIColor *SGQuietText(void);
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
-UIFont *SGTitleFont(void);      // a row's title and value, 13pt
-UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
-// Both grow through the accessibility sizes with no cap. A control beside a row's title, or text inside a
+UIFont *SGTitleFont(void);      // values and row detail, 13pt
+UIFont *SGSubtitleFont(void);   // compact captions, 11pt
+// The section header uses the title face in semibold at 14pt.
+UIFont *SGSectionHeaderFont(void);
+// Row titles and header status text, 15pt at default size.
+UIFont *SGStatusFont(void);
+// A control beside a row's title, or text inside a
 // drawing of fixed size, caps its copy so the title keeps its room.
 UIFont *SGCappedFont(UIFont *font, CGFloat largest);
 // System type at the current Dynamic Type category, capped by category rather than point size.
@@ -32,6 +43,7 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
+CGFloat SGSliderTextHeightWithFonts(NSString *title, NSString *subtitle, CGFloat width, UIFont *titleFont, UIFont *detailFont);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
 // Takes the 13pt title font off Spotify's own settings list, once, for the Mod Settings row the mod adds to it
 // (App/ModSettings.x), which reads as one of Spotify's rows; SGSpotifyListFont hands it out.
@@ -42,10 +54,14 @@ UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weig
 // A white symbol on a rounded square of `color`, the leading icon of a row; SGTileImage's square is gray.
 UIImage *SGTileImageTinted(NSString *symbol, UIColor *color);
 UIImage *SGTileImage(NSString *symbol);
+// The same tile with a custom glyph, for example the DJ headphones or AutoMix rings.
+UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *color);
+// Use the same icon slot in setting rows and their search results.
+void SGApplyTile(UIListContentConfiguration *content, NSString *symbol, UIImage *glyph, UIColor *tint);
 // The chevron of a row that opens a page, in the tertiary label's gray.
 UIImageView *SGChevronView(void);
 // The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
-extern const CGFloat SGTileRowInset;
+extern const CGFloat SGTileSide, SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
@@ -54,7 +70,9 @@ void SGInsetForBars(UITableView *table);
 // Keep a preview above the scrolling rows, preserving an offset already at the top.
 void SGPositionPinnedPreview(UITableView *table, UIView *header, CGFloat height);
 
-CGFloat SGSectionHeaderHeight(void);   // grows with the header's text
+// A header's words as written, in sentence case, on one line 7pt over the card: SGSectionHeaderFont in white at
+// 72%. The height grows with that font, and is the same for every header.
+CGFloat SGSectionHeaderHeight(void);
 extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
 UIView *SGSectionHeader(UITableView *table, NSString *title);

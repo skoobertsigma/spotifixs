@@ -268,7 +268,13 @@ private struct FamilyView: View {
                 }
                 ContentView(state: state, upNext: 3)
             }
-            ProgressBar(state: state)
+            // The control menu fills the card to its clip, so it keeps the bar.
+            if state.view != .panel, !state.paused, let next = state.automixNext, let start = state.automixStart,
+               let end = state.automixEnd, end > start {
+                AutoMixBar(next: next, start: start, end: end)
+            } else {
+                ProgressBar(state: state)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, state.view == .panel ? 12 : 16)
@@ -350,6 +356,40 @@ private struct ProgressBar: View {
             .tint(.white)
             .frame(height: 4)
         }
+    }
+}
+
+// AutoMix blending into the next song, in place of the track's bar: its mark, the song it goes into and the blend's own
+// bar, which runs by itself from the blend's start to its end.
+private struct AutoMixBar: View {
+    let next: String
+    let start: Date
+    let end: Date
+    @Environment(\.accent) private var accent
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 3) {
+                Image(systemName: "infinity")
+                    .font(.caption2.weight(.heavy))
+                Text("AutoMix")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(accent)
+            .fixedSize()
+            Text(next)
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .layoutPriority(-1)
+            ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                .progressViewStyle(.linear)
+                .tint(accent)
+                .frame(minWidth: 60, maxWidth: 110)
+        }
+        .frame(height: 14)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("AutoMix into \(next)")
     }
 }
 

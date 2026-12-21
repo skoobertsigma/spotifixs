@@ -91,6 +91,8 @@ static int compareVoiceEvents(const void *a, const void *b) {
 // Smooth lyrics asks for 80–120 Hz by default; switching it off asks for 30–60 Hz, preferring 60.
 - (void)startLink {
     if (_renderingSuspended || _link || !SGViewForegroundActive(self)) return;
+    // A power-mode change while suspended is picked up on the first visible frame.
+    for (SGRKaraokeLineView *row in _shown.allValues) [row refreshPowerMode];
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayTick:)];
     _link.preferredFrameRateRange = lyricsFrameRate();
     _stirredAt = CACurrentMediaTime();

@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
 #import "SGRMotionBudget.h"
@@ -112,7 +113,7 @@ SGRMotionMode SGRCurrentMotion(void) {
 }
 
 BOOL SGRReduceMotion(void) {
-    return SGRCurrentMotion() == SGRMotionReduced;
+    return SGOptimizedModeActive() || SGRCurrentMotion() == SGRMotionReduced;
 }
 
 BOOL SGRReduceTransparency(void) {

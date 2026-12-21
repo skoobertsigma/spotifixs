@@ -55,7 +55,7 @@ NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *cate
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url.URL
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:kRequestTimeoutSeconds];
     request.HTTPShouldHandleCookies = NO;
-    [request setValue:@"Retrine-SponsorBlock/1" forHTTPHeaderField:@"X-CLIENT-NAME"];
+    [request setValue:@"Spotifix-SponsorBlock/1" forHTTPHeaderField:@"X-CLIENT-NAME"];
     return request;
 }
 

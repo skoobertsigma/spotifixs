@@ -1,0 +1,81 @@
+# Spotifix changelog
+
+Spotifix's own versions, newest first. The section for the version in `spotifix-version.txt` is what About > What's new
+shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <version>` heading, then `### Features`,
+`### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
+row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
+
+## 1.5.0 (2026-12-16)
+
+### Features
+
+* Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
+* In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
+* Choose Match Player in Clover → Lock Screen to follow your scene. Animated cards show artwork by default. Turn on Trace lyrics (experimental) for word highlights. iOS may start them late.
+* Try Trace, Levels or Iris in Clover → Full-screen lyrics. Synced words light up with a hint of colour from the album cover.
+* Choose Gallery for large square covers on Home. Swipe through the previews to compare all four layouts.
+* Choose OpenAI (ChatGPT) in DJ → Brain and add your own API key for DJ picks, sets and Ask Echo.
+* In Ask Echo, choose Listening history to build a playlist without an API key. Uncheck songs to leave them out when you save or share.
+
+### Fixes
+
+* Echo refreshes its picks after a skip and waits for playback to resume before starting a new automatic pick.
+* Translations and backing vocals stay visible with lyric effects on.
+* The sleep timer waits for track details to load before deciding a song or album has ended.
+* Showcase keeps album covers square and shows more of each playlist thumbnail.
+* Karaoke now works with 48 kHz stereo output.
+
+### Performance
+
+* Optimized mode follows Low Power Mode by default. You can change this in Look & navigation. Music and synced lyrics keep playing.
+* Clover skips audio analysis for static lyric backgrounds and releases unused effects when Spotify goes into the background.
+
+## 1.0.0 (2026-12-14)
+
+### Features
+
+* Open DJ → Ask Echo to draft a playlist from an artist, mood or activity. Tap a suggestion to edit the prompt before sending it. Echo uses your accent colour.
+* Ask for changes, match songs on Spotify and choose which tracks to save in a private playlist.
+* Preview Classic, Showcase and Focus the first time you open the redesigned Home. In Focus, use the sliders to choose your first shelf or bring a hidden one back.
+* Find DJ and AutoMix at the top of Spotifix settings. Related settings are grouped together, including Pixie’s download controls when installed.
+* Edit the app icon list in Appearance to hide designs or bring them back.
+
+### Fixes
+
+* Ask Echo suggestions fit their labels, so short prompts like “Late-night R&B” take up less space.
+* Album download arrows and progress indicators stay clear of track titles.
+* Ask Echo resumes matching after you sign in to Spotify.
+
+## 0.1.0-beta.1 (2026-12-13)
+
+### Features
+
+* Focus brings back glass navigation and the glass mini-player. On the standard four-tab iPhone layout, Create has its own + beside Home, Search and Your Library.
+* Use the sliders beside your avatar for more filters, hidden shelves and Home settings.
+* Tap the heart in Now Playing to add a song to Liked Songs. Hold it to choose a playlist. Choose Heart for Echo picks under Player → Add button to show it only for recommendations from Spotifix’s DJ.
+* Focus uses plain white playback controls with double triangles for previous and next.
+* Try Garnet, Orbit, Relay and Tide under Appearance → App icon.
+* Turn on Tint backgrounds in Appearance for a soft fade on Home, Search and Library. Spotifix remembers your choice for each accent.
+* The settings header gives the playback status more room. The small mixer symbol stays in the drawer.
+* Hold the Focus mini-player for Queue, Lyrics and Next track. The player has brighter controls and groups song options into shorter menus.
+* Focus fits Home filters to the available space, shows discovery rows in Search and uses smaller playlist covers by default.
+* The folder photo pencil recognises more Library layouts.
+* Choose Focus in App layout for quick Home filters, compact shelves, a dark player and an inline queue. Restart Spotify to apply.
+* In Focus, tap the three dots beside a Home shelf to pin, unpin or hide it.
+* Choose Showcase under App layout for wide record sleeves and four shortcuts per row. Classic remains the default.
+* Home has smaller Top Picks, softer shortcuts and a clearer mini-player.
+* Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
+* Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.
+* The Disco Violet globe is the Home Screen default.
+* Try Suggestions only in DJ. Tap Play next to add a pick or let your playlist continue.
+* Choose Spanish, French or Russian from Language in the main menu.
+* Open DJ and AutoMix directly from the top of settings. Look for the headphones and the two overlapping records.
+
+### Fixes
+
+* The Spotify green swatch keeps its original colour when you choose another accent.
+
+* Scroll over a waveform without moving a transition marker.
+* Scroll through mixes without picking one by accident.
+* The DJ menu now contains only Spotifix’s DJ controls.
+* AutoMix respects Reduce Motion and keeps late artwork from replacing the current cover.

@@ -405,7 +405,7 @@ static UIFont *timeFont(void) {
 static UIColor *timeInk(UILabel *label) {
     if (SGRThemeEnabled()) return SGRThemeForPage(@"player").secondary;
     if (UIAccessibilityDarkerSystemColorsEnabled()) return [UIColor colorWithWhite:1 alpha:kTimeInkContrastAlpha];
-    return SGRInkFor(label, kTimeInkAlpha, kTimeInkLightAlpha, NULL);
+    return SGRInkFor(label, [objc_getAssociatedObject(label, &kTimeStyleKey) boolValue] ? 0.64 : kTimeInkAlpha, kTimeInkLightAlpha, NULL);
 }
 
 static BOOL sameFont(UIFont *a, UIFont *b) {
@@ -540,9 +540,9 @@ void SGRMonospacedDigits(UILabel *label) {
     keepMonospaced(label, original);
 }
 
-void SGRTimeLabelStyle(UILabel *label) {
+void SGRTimeLabelStyle(UILabel *label, BOOL brighter) {
     if (![label isKindOfClass:UILabel.class]) return;
-    objc_setAssociatedObject(label, &kTimeStyleKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(label, &kTimeStyleKey, @(brighter), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The override is in place or goes in now, and the label is given the style once at once.
     SGRMonospacedDigits(label);
     // The ink follows how light the backdrop is (SGRBackdropInk.h): taken again at each new reading.

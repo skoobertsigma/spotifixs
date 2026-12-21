@@ -17,12 +17,14 @@
 // The cover has two holders besides Spotify: the morph hides it for the cover it flies (SGRPlayerSetCoverHidden), and
 // AutoMix leases the cover slot above the pager during a mix. Native art shows once neither owner hides it.
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Gestures/GestureHold.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverCD.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
@@ -752,6 +754,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 }
 
 CGFloat SGRPlayerCoverScale(void) {
+    if (SGRFocus()) return 1;
     SPTPlayerState *state = SGPlayerState();
     if (!state.isPaused) return 1;
     return SGRReduceMotion() ? 1 : kPausedScale;
@@ -1529,7 +1532,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     SGRPlayerMotionCoverLaidOut(); // The square clip reads the final cover bounds.
 
-    cover.layer.cornerRadius = SGRRadiusArtwork;
+    cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
     cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
@@ -1561,7 +1564,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     SGRPlayerMixCoverLaidOut();
 
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtwork, SGRPlayerCoverScale()); });
+    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), (SGRFocus() ? 8.0 : SGRRadiusArtwork), SGRPlayerCoverScale()); });
 }
 %end
 
@@ -1769,6 +1772,16 @@ static void checkSlotSelection(UIView *parent) {
 
 @implementation SGRPlayerArtworkWatcher {
     NSString *_track;
+}
+
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged:) name:SGOptimizedModeDidChange object:nil];
+    return self;
+}
+
+- (void)motionChanged:(NSNotification *)note {
+    if (coverActive()) scaleEveryCover(NO);
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {

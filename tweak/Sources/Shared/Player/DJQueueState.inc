@@ -19,7 +19,7 @@ NSUInteger SGDJSessionGeneration(void) { return sQueueSessionGeneration; }
 
 // The DJ's tracks to come as last made up (what the player said, then what was kept after it), what the queue is
 // as it is put to the readers, and which of its tracks are the ones put in.
-static NSArray<SPTPlayerTrack *> *sQueue = @[], *sInjected = @[];
+static NSArray<SPTPlayerTrack *> *sQueue, *sInjected;
 static id sAheadContext;
 // The uids of the DJ's tracks the page removed or that were queued by hand (hidden from its rows), and the tracks
 // (uri and uid) the player was already skipped past, once each.
@@ -30,6 +30,10 @@ static NSMutableSet<NSString *> *sHidden;
 static id queuePlayer(void) {
     return sessionPlayer;
 }
+
+// The last queue the observers were told of in any context, and its player: the Mix DJ's copies are taken out of it
+// (SGDJQueueRemoveCopies). Main thread. Never read by the AI DJ's session, which keeps its own.
+static id sSeenPlayer, sSeenQueue;
 
 // The queue button offers either a physical segment skip or a single neutral
 // DJ request. Neither mode changes Spotify's native Let DJ pick behavior.
@@ -510,7 +514,7 @@ static void restoreSession(SPTPlayerState *state) {
     if (!validSession(saved) || !context.length || ![saved[@"context"] isEqual:context] || age < 0 || age > kSessionRestoreWindow ||
         ![saved[@"currentUID"] isEqual:state.track.UID] ||
         ![saved[@"currentURI"] isEqual:SGURIString(state.track.URI)]) {
-        SGLog(@"queue: saved DJ session discarded: old context, expired or different playback item");
+        SGLog(@"%@", @"queue: saved DJ session discarded: old context, expired or different playback item");
         clearSavedSession();
         return;
     }

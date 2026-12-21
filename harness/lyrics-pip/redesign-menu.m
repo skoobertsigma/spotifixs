@@ -32,6 +32,16 @@ NSString *SGRFireControl(UIControl *control) { return @"not fired"; }
 void SGRShowLyricsSync(NSString *track) {}
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return nil; }
 UIColor *SGRPrimary(void) { return UIColor.labelColor; }
+NSNotificationName const SGMixDJChangedNotification = @"MixDJChanged";
+BOOL SGMixDJOn(void) { return NO; }
+UIImage *SGMixDJBadge(BOOL on, CGFloat height) { return nil; }
+void SGMixDJShowSheet(void) {}
+NSString *SGMixDJMenuSubtitle(void) { return nil; }
+BOOL SGMixDJPlayingPick(void) { return NO; }
+BOOL SGLikePlayingTrack(void) { return NO; }
+SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) { return SGRPlayerAddStyleOff; }
+UIColor *SGRAccent(void) { return UIColor.systemPurpleColor; }
+BOOL SGRPlayerOpenPlaylistPicker(UIButton *more, NSString *uri) { return NO; }
 BOOL SGRStarAddOn(void) { return NO; }
 UIAction *SGRLyricsSearchAction(NSString *track) {
     return [UIAction actionWithTitle:@"Search Lyrics" image:nil identifier:nil handler:^(UIAction *action) {}];

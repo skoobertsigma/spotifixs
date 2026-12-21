@@ -1234,7 +1234,7 @@ static SGRVisualiserView *sg_view;
 BOOL SGRPlayerVisualiserMoving(void) { return [sg_view inkMoving]; }
 
 BOOL SGRPlayerVisualiserShowing(void) {
-    return SGRPlayerBackground() == SGRPlayerBackgroundVisualiser
+    return SGRPlayerRenderedBackground() == SGRPlayerBackgroundVisualiser
         || (SGRPlayerVisualiserFallbackWanted() && !SGRVisualiserStandsDownFor(NSProcessInfo.processInfo.thermalState));
 }
 

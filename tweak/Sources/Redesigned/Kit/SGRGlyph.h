@@ -29,4 +29,7 @@
 @property (nonatomic) CGFloat pressedAlpha;
 // Called as such a press comes and goes, for a drawing that stands in for the glyph (PlayerFooter.x's Encore glyph).
 @property (nonatomic, copy) void (^onPress)(BOOL pressed);
+// Set, a touch held on the button opens this menu, asked for each time it opens (the system's context menu, the
+// control's own interaction); a tap still calls onTap. Nil, the default, holds nothing.
+@property (nonatomic, copy) UIMenu *(^menuProvider)(void);
 @end

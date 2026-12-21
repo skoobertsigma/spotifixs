@@ -207,12 +207,18 @@ int main(void) {
         sg_player = [MockPlayer new];
         sg_player.state = state(a, @[b, c], @[], NO);
         sg_positionMs = 10000;
+        __block NSUInteger fades = 0;
+        id fadeObserver = [NSNotificationCenter.defaultCenter addObserverForName:SGSleepTimerFadeBeganNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if (SGSleepTimerIsFading()) fades++;
+            }];
         SGSetSleepTimer(SGSleepTimerAtTime, 2);
         NSUInteger revision = SGSleepTimerRevision();
         CHECK(SGSleepTimerCurrentMode() == SGSleepTimerAtTime && SGSleepTimerEnd() != nil, "a 2 s timer is set");
         CHECK(sg_gain < SGSleepTimerGainAt(2.1) && sg_gain > SGSleepTimerGainAt(1.9), "a timer inside the last minute starts faded");
         runFor(1);
         CHECK(sg_player.pauses == 0 && sg_gain < 0.002f, "a second on, still playing, quieter");
+        CHECK(fades == 1 && SGSleepTimerIsFading(), "Echo gets one quiet signal across multiple fade samples");
         runFor(1.4);
         CHECK(sg_player.pauses == 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff && !SGSleepTimerEnd(), "at its end it paused and is off");
         CHECK(SGSleepTimerRevision() != revision, "expiry invalidates menu choices");
@@ -245,6 +251,7 @@ int main(void) {
         CHECK(SGSleepTimerRevision() != revision, "replacement with identical deadline invalidates menu choices");
         CHECK(near(sg_gain, SGSleepTimerGainAt(30)), "30 s to go: 30 dB down");
         SGSleepTimerAdd(15 * 60);
+        CHECK(!SGSleepTimerIsFading(), "extending the timer lets Echo talk again");
         CHECK(fabs(SGSleepTimerEnd().timeIntervalSinceNow - 930) < 1 && sg_gain == 1, "15 minutes more: the end moves on and the gain is back");
         SGSetSleepTimer(SGSleepTimerOff, 0);
         CHECK(SGSleepTimerCurrentMode() == SGSleepTimerOff && sg_gain == 1, "canceled");
@@ -276,6 +283,18 @@ int main(void) {
         sg_positionMs = 40500;
         HarnessClockAdvance(.5);
         CHECK(near(sg_gain, SGSleepTimerGainAt(59.5)), "speed edit advances the deadline without another player report");
+        SPTPlayerState *beforeReload = sg_player.state;
+        sg_player.state = nil;
+        HarnessClockAdvance(.5); // The outstanding fade sample sees an empty snapshot.
+        CHECK(sg_player.pauses == 2 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack,
+              "an empty output snapshot does not expire an active track timer");
+        sg_player.state = state(a, @[b, c], @[], NO);
+        sg_player.state.track = nil;
+        runFor(0.4);
+        sg_player.state = beforeReload;
+        runFor(0.4);
+        CHECK(sg_player.pauses == 2 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack,
+              "end of track survives a temporarily missing URI");
         sg_player.state = state(b, @[c], @[a], NO);
         runFor(0.4);
         CHECK(sg_player.pauses == 3, "end of track, the next track already on: paused at once");
@@ -307,6 +326,12 @@ int main(void) {
         CHECK(sg_player.pauses == 5, "end of album, autoplay playing already: paused at once");
         sg_player.state = state(a, @[b, c], @[], NO);
         SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        sg_player.state.contextURI = nil;
+        runFor(0.4);
+        sg_player.state = state(a, @[b, c], @[], NO);
+        runFor(0.4);
+        CHECK(sg_player.pauses == 5 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfAlbum,
+              "end of album survives a temporarily missing context");
         sg_player.state = state(b, @[c], @[a], NO);
         sg_player.state.contextURI = @"spotify:playlist:other";
         runFor(0.4);
@@ -449,12 +474,15 @@ int main(void) {
         asks = sg_playerAsks;
         HarnessClockAdvance(60);
         CHECK(asks == sg_playerAsks, "Spotify's distant fade has no quarter-second wakes");
+        NSUInteger beforeSpotifyFade = fades;
         sg_player.state.sleepTimer = spotifyTimer(1, 15);
         runFor(0.4);
         CHECK(sg_gain < 0.1f, "Spotify's 15 s on: 30 dB down or so");
+        CHECK(fades == beforeSpotifyFade + 1 && SGSleepTimerIsFading(), "a Spotify timer fade quiets Echo too");
+        [NSNotificationCenter.defaultCenter removeObserver:fadeObserver];
         sg_player.state.sleepTimer = nil;
         runFor(0.4);
-        CHECK(sg_gain == 1, "Spotify's canceled mid fade: the gain is back at once");
+        CHECK(sg_gain == 1 && !SGSleepTimerIsFading(), "Spotify's canceled mid fade: gain and speech are back at once");
 
         sg_player.state.sleepTimer = spotifyTimer(1, 1.5);
         runFor(0.4);
@@ -701,3 +729,8 @@ int main(void) {
     printf("%s\n", sg_failures ? "FAILED" : "all held");
     return sg_failures ? 1 : 0;
 }
+
+// Shared/Player/PlaybackLog.x is not built here: its log is a no-op.
+void SGPlaybackNote(NSString *line) { (void)line; }
+void SGPlaybackCause(NSString *who) { (void)who; }
+NSString *SGPlaybackLog(void) { return @""; }

@@ -1,9 +1,7 @@
 #!/bin/sh
 # Home's shortcut tiles (Redesigned/Home/HomeTiles.m) styled, tinted, reused and glazed with the listener's glass, as a
-# Mac Catalyst app; no simulator. Runs with the shortcuts' glass (untinted and in the accent, through theme changes),
-# without it, and as before iOS 26 with and without
-# Legacy glass. The build goes to a
-# temporary folder (or OUT) and is removed on exit unless OUT is given. SRC points at another copy of tweak/Sources.
+# Mac Catalyst app. Check plain and tinted shortcuts, pre-iOS 26 compatibility and Showcase.
+# The build goes to a temporary folder (or OUT) and is removed on exit unless OUT is given. SRC points at another copy of tweak/Sources.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
@@ -17,7 +15,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$HERE/../catalyst-start.c" "$HERE/main.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Home/HomeTiles.m" "$SRC/Redesigned/Home/HomeShelves.m" "$SRC/Redesigned/Kit/SGRGlass.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
-    "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGLocalize.m" \
+    "$SRC/Core/SGBrand.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGGlass.m" \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation \
@@ -49,3 +47,4 @@ check -spotifyglass.redesign.glass.tint 3
 check -spotifyglass.redesign.home.shortcutGlass NO
 check -harness.below26 YES
 check -harness.below26 YES -spotifyglass.redesign.legacyglass YES
+check -harness.showcase YES

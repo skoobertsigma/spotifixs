@@ -340,17 +340,31 @@ static void resetDetector(void) {
     }];
 }
 
-// The gestures want the motion while the page listens or holds it, or while the switch is on and Spotify
-// plays (or has a track paused, for Play or pause); the manager runs then and while another feature listens.
-// It sends nothing until headphones that track motion are in, so starting it with none costs nothing.
+// A Play or pause gesture can resume a short break. A long pause with
+// Spotify in the background must not keep the motion handler running.
+static NSTimer *pauseDeadline;
+static BOOL pauseExpired, inBackground;
 static void updateListening(void) {
-    // isPlaying stays on while a track is loaded and paused; isPaused is what tells.
     SPTPlayerState *state = SGPlayerState();
     SGHeadAction nod = SGHeadGestureAction(SGHeadGestureDoubleNod), shake = SGHeadGestureAction(SGHeadGestureShake);
     BOOL assigned = nod != SGHeadActionNothing || shake != SGHeadActionNothing;
     BOOL resumes = nod == SGHeadActionPlayPause || shake == SGHeadActionPlayPause;
-    BOOL wanted = assigned && state.isPlaying && (!state.isPaused || resumes);
-    BOOL detect = sg_recording || sg_trying || sg_held || (SGFlag(SGKeyHeadGestures, NO) && wanted);
+    BOOL enabled = assigned && SGFlag(SGKeyHeadGestures, NO) && state.isPlaying;
+    BOOL pausedAway = inBackground && enabled && resumes && state.isPaused;
+    if (!pausedAway) {
+        [pauseDeadline invalidate];
+        pauseDeadline = nil;
+        pauseExpired = NO;
+    } else if (!pauseDeadline && !pauseExpired) {
+        pauseDeadline = [NSTimer scheduledTimerWithTimeInterval:60 repeats:NO block:^(NSTimer *timer) {
+            if (pauseDeadline != timer) return;
+            pauseDeadline = nil;
+            pauseExpired = YES;
+            updateListening();
+        }];
+    }
+    BOOL wanted = enabled && (!state.isPaused || (resumes && !pauseExpired));
+    BOOL detect = wanted || (!inBackground && (sg_recording || sg_trying || sg_held));
     if (detect != sg_detecting) {
         sg_detecting = detect;
         manager();
@@ -417,7 +431,7 @@ void SGHeadGesturesStopListening(void) {
     sg_tryDone = nil;
     sg_ticket++;
     [sg_queue addOperationWithBlock:^{ sg_recorded = nil; }];
-    SGLog(@"head gestures: the page's listening stopped");
+    SGLog(@"%@", @"head gestures: the page's listening stopped");
     SGHeadGesturesSettingsChanged();
 }
 
@@ -571,4 +585,10 @@ SGHeadTeachingResults SGHeadGesturesFinishTeaching(NSArray<NSData *> *nods, NSAr
     static SGHeadGesturesObserver *observer;
     observer = [SGHeadGesturesObserver new];
     SGAddPlayerStateObserver(observer);
+    for (NSString *name in @[UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            inBackground = [note.name isEqualToString:UIApplicationDidEnterBackgroundNotification];
+            updateListening();
+        }];
+    }
 }

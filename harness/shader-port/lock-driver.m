@@ -16,4 +16,11 @@ static void armCue(dispatch_source_t source, dispatch_time_t at, uint64_t repeat
 #define dispatch_source_set_timer armCue
 #import "Shared/ShaderPort/SGPortLockScreen.m"
 #undef dispatch_time
+
+// Exercise MediaPlayer and the native card publisher without a web view or an encoder.
+void SGPortCardsReset(void) {}
+UIImage *SGPortCardFor(SGPortShader *pick, UIImage *cover, void (^refresh)(void)) { return nil; }
+void SGMotionMakeCardFile(NSURL *url, BOOL (^write)(void), void (^done)(BOOL)) { SGMotionMakeFile(url, write, done); }
+BOOL SGLyricsClipWriteCardLoop(NSURL *url, CGImageRef card, SGLyricsCardOverlay draw, BOOL (^current)(void)) { return NO; }
+BOOL SGLyricsClipWriteTimedCard(NSURL *url, CGImageRef card, int32_t seconds, SGLyricsCardOverlay draw, BOOL (^current)(void)) { return NO; }
 #undef dispatch_source_set_timer

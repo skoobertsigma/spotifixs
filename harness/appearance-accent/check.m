@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "Core/SGAccentWash.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGTopController.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -101,6 +102,42 @@ static NSInteger colorRGB(UIColor *color) {
     CGFloat r, g, b, a;
     [color getRed:&r green:&g blue:&b alpha:&a];
     return (lround(r*255)<<16) | (lround(g*255)<<8) | lround(b*255);
+}
+
+// Run while Automatic's live icon colour is yellow and the saved pick is #123456.
+static void checkAccentWash(void) {
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    NSArray *keys = @[@"spotifyglass.accent.wash.123456", @"spotifyglass.accent.wash.1ED760"];
+    for (NSString *key in keys) [store removeObjectForKey:key];
+    SGPrefsChanged();
+    SGRefreshAccentWash();
+    expect(!SGAccentWash(0.14), @"Background tint defaults off");
+    __block NSUInteger changes = 0;
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:SGAccentWashDidChangeNotification
+        object:nil queue:nil usingBlock:^(NSNotification *note) { changes++; }];
+    SGSetAccentWashEnabled(0x123456, YES);
+    UIColor *wash = SGAccentWash(1);
+    expect(wash && colorRGB(wash) == 0x123456, @"Backgrounds keep the saved accent during Automatic");
+    CGFloat cap = UIAccessibilityDarkerSystemColorsEnabled() || UIAccessibilityIsReduceTransparencyEnabled() ? 0.06 : 0.16;
+    expect(fabs(CGColorGetAlpha(wash.CGColor) - cap) < 0.001 && !SGAccentWash(0), @"Opacity respects the accessibility cap and zero");
+    [store setVolatileDomain:@{SGRKeyAccent:@(-1)} forName:NSArgumentDomain];
+    SGPrefsChanged();
+    SGRefreshAccentWash();
+    expect(!SGAccentWash(0.14), @"Spotify green has its own switch");
+    SGSetAccentWashEnabled(SGSpotifyGreen, YES);
+    UIColor *green = SGAccentWash(0.04);
+    expect(green && colorRGB(green) == SGSpotifyGreen && fabs(CGColorGetAlpha(green.CGColor) - 0.04) < 0.001,
+           @"Green stays literal even while icon substitutions are active");
+    SGSetAccentWashEnabled(SGSpotifyGreen, NO);
+    settings(YES);
+    SGRefreshAccentWash();
+    SGRefreshAccentWash();
+    expect(SGAccentWash(0.14) && !SGAccentWashEnabled(SGSpotifyGreen), @"Switching back restores the custom pick's setting");
+    expect(changes == 5, @"Only actual tint changes notify mounted surfaces");
+    [NSNotificationCenter.defaultCenter removeObserver:token];
+    for (NSString *key in keys) [store removeObjectForKey:key];
+    SGPrefsChanged();
+    SGRefreshAccentWash();
 }
 
 // Count KVC metadata writes at the CAAnimation boundary, not allocations inside Apple's setters.
@@ -243,6 +280,7 @@ int main(void) {
         rgb(0x123456, @"page publication cannot change Picked");
         settings(YES);
         rgb(0xFFFF00, @"A owns foreground");
+        checkAccentWash();
 
         UILabel *label = [UILabel new];
         label.textColor = [UIColor colorWithRed:30/255.0 green:215/255.0 blue:96/255.0 alpha:1];

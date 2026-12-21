@@ -23,17 +23,23 @@ static void paint(UIView *header) {
         wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         wash.userInteractionEnabled = NO;
         wash.accessibilityElementsHidden = YES;
+        CAGradientLayer *back = (CAGradientLayer *)wash.layer;
+        back.locations = @[@0, @0.34, @0.68, @0.96];
+        wash.opaque = NO;
+        wash.accessibilityElementsHidden = YES;
         [header insertSubview:wash atIndex:0];
         objc_setAssociatedObject(header, &washKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
-    if (layer.colors) {
+    if (layer.colors && !SGRReduceMotion()) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
-        fade.fromValue = layer.colors;
+        fade.fromValue = ((CAGradientLayer *)layer.presentationLayer).colors ?: layer.colors;
         fade.duration = SGRCrossfade;
         [layer addAnimation:fade forKey:@"colors"];
     }
-    layer.colors = @[(id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
+    CGFloat alpha = CGColorGetAlpha(color.CGColor);
+    layer.colors = @[(id)color.CGColor, (id)[color colorWithAlphaComponent:alpha * 0.78].CGColor,
+                     (id)[color colorWithAlphaComponent:alpha * 0.22].CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
 }
 
 %hook _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView

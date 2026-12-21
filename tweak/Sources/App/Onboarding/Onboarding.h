@@ -1,19 +1,23 @@
-// Onboarding: a welcome page over Home the first time this build runs, in glass: Retrine's logo landing,
-// then a pick between the redesign (offered first on iOS 26) and Spotify's own look, a No ads switch that
-// turns Hide ads, Hide upsells and Spoof Premium on together (off leaves them alone), a separate SponsorBlock opt-in, pointers to what people
-// miss in Mod Settings (tab placement, Lyrics, AirPods gestures and the Live Activity), and a line on holding
-// Home for Mod Settings. The look and those switches are read at launch, so a changed pick ends the
-// welcome in a restart. After an update instead, a What's new sheet lists what the version brought. The Mod page
-// offers both again.
+// A fresh install offers App layout when Home first appears after login.
+// The full welcome tour and What's new remain available from Mod Settings.
 #import <UIKit/UIKit.h>
 
 #define SGKeyOnboardingSeen @"spotifyglass.onboarding.seen"
-// The version whose What's new was last shown, or skipped because the tour came first.
 #define SGKeyWhatsNewSeen @"spotifyglass.whatsnew.seen"
+
+// Install-local like the tour marker. Keep it across launches until the chooser reaches the screen.
+#define SGKeyLayoutChoicePending @"spotifyglass.onboarding.layoutPending"
+BOOL SGShowLayoutChoice(UIViewController *home);
+// Both entry points share the layout order and preview. Only first launch may restart.
+NSArray<NSString *> *SGLayoutChoiceNames(void);
+UIViewController *SGLayoutChoicePage(BOOL firstLaunch);
+static inline void SGFinishLayoutChoice(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLayoutChoicePending];
+}
 
 // Presents the tour over the top of the app; does nothing while it is already up.
 void SGShowOnboarding(void);
-// The tour or What's new holds the screen; other sheets wait for it (App/About).
+// Other sheets wait while the layout chooser, tour or What's new holds the screen.
 BOOL SGOnboardingShowing(void);
 
 // WhatsNew.m: this build's section of CHANGELOG.md, read through App/About/Update.m's parser; empty for a

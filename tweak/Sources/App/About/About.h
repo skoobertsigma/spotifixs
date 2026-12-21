@@ -88,7 +88,8 @@ NSURL *SGWriteDiagnosticsFile(void);
 // nil completion logs a write failure without presenting anything.
 void SGExportDiagnosticsToURL(NSURL *url, void (^completion)(NSError *error));
 
-UIViewController *SGAboutPage(void);   // the Mod page
+UIViewController *SGAboutPage(void);    // Mod Settings > About
+UIViewController *SGBackupPage(void);   // Mod Settings > Backup & Reset
 SGModPage *SGStoragePage(void);
 
 // Report.m: "Report a problem". A report is kept in Application Support/Retrine/Reports/<uuid>/ —

@@ -84,6 +84,91 @@ static CGRect litBounds(CGImageRef image, CGImageRef backdrop) {
     return minX > maxX ? CGRectNull : CGRectMake(minX, minY, maxX - minX + 1, maxY - minY + 1);
 }
 
+#if __has_include("Shared/ShaderPort/SGPortCardMotion.h")
+#import "Shared/ShaderPort/SGPortCardMotion.h"
+
+static void verifyCardMotion(NSString *here, CGImageRef backdrop) {
+    // Exercise the real overlays independently of UIKit and the poster files.
+    const char *themes[] = {
+        "aquarium", "tunnel", "freeway", "jukebox", "rain", "session", "cage", "pumpkin", "rail", "lagoon",
+        "impact", "bonfire", "overlook", "tempo", "dashboard", "projection", "sietch", "fold", "orbit", "code",
+        "Sleeve", "Listening Room", "Atmospheres", "Typography", "Visualizers",
+        "Messages", "Duotone", "Newspaper"
+    };
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(NULL, 480, 640, 8, 480 * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    check(ctx != NULL, @"created card motion canvas");
+    if (!ctx) return;
+    CGContextTranslateCTM(ctx, 0, 640);
+    CGContextScaleCTM(ctx, 1, -1);
+    const size_t bytes = 480 * 640 * 4;
+    NSMutableData *first = [NSMutableData dataWithLength:bytes];
+    for (size_t i = 0; i < sizeof(themes) / sizeof(*themes); ++i) {
+        const char *theme = themes[i];
+        size_t edge = !strcmp(theme, "Typography") ? 220 : 402;
+        BOOL changed = NO, clear = YES;
+        for (int j = 0; j < 4; ++j) {
+            CGContextClearRect(ctx, CGRectMake(0, 0, 480, 640));
+            SGPortDrawCardMotion(ctx, theme, j / 4.);
+            CGContextFlush(ctx);
+            const uint8_t *pixels = CGBitmapContextGetData(ctx);
+            if (!j) memcpy(first.mutableBytes, pixels, bytes);
+            else if (memcmp(first.bytes, pixels, bytes)) changed = YES;
+            for (size_t pos = edge * 480 * 4 + 3; pos < bytes; pos += 4)
+                if (pixels[pos]) { clear = NO; break; }
+        }
+        check(changed && clear, [NSString stringWithFormat:@"%s moves above the words", theme]);
+    }
+    CGContextRelease(ctx);
+
+    NSURL *file = [NSURL fileURLWithPath:[here stringByAppendingPathComponent:@"card-loop.mp4"]];
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    __block NSInteger frames = 0;
+    __block BOOL phases = YES;
+    SGLyricsCardOverlay draw = ^(CGContextRef c, CGFloat phase) {
+        if (fabs(phase - frames / 48.) > 1e-6) phases = NO;
+        CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+        CGContextFillRect(c, CGRectMake(10 + 50 * phase, 8, 28, 24));
+        ++frames;
+    };
+    BOOL wrote = SGLyricsClipWriteCardLoop(file, backdrop, draw, ^BOOL { return frames < 3; });
+    check(!wrote && frames == 3 && ![NSFileManager.defaultManager fileExistsAtPath:file.path],
+          @"a stale card stops mid-loop without publishing");
+    frames = 0;
+    wrote = SGLyricsClipWriteCardLoop(file, backdrop, draw, ^BOOL { return YES; });
+    check(wrote && frames == 48 && phases, @"48 distinct phases without duplicating the loop endpoint");
+    if (!wrote) return;
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:file options:nil];
+    check([asset tracksWithMediaType:AVMediaTypeAudio].count == 0 && fabs(CMTimeGetSeconds(asset.duration) - 4) < .05,
+          @"silent four-second card loop");
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
+    generator.requestedTimeToleranceBefore = generator.requestedTimeToleranceAfter = kCMTimeZero;
+    for (int i = 0; i < 2; ++i) {
+        CGImageRef image = [generator copyCGImageAtTime:CMTimeMake(i * 2, 1) actualTime:NULL error:nil];
+        CGRect b = image ? litBounds(image, backdrop) : CGRectZero;
+        check(fabs(b.origin.y - 8) < 3 && fabs(b.origin.x - (10 + i * 25)) < 3 && CGRectGetMaxY(b) < 36,
+              @"decoded overlay tracks its preview in top-left coordinates");
+        if (image) CGImageRelease(image);
+    }
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    frames = 0;
+    SGLyricsCardOverlay trace = ^(CGContextRef c, CGFloat phase) {
+        if (fabs(phase - frames / 54.) > 1e-6) phases = NO;
+        CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+        CGContextFillRect(c, CGRectMake(0, 0, phase * 200, 30));
+        ++frames;
+    };
+    check(!SGLyricsClipWriteTimedCard(file, backdrop, 9, trace, nil) && !frames, @"reject unbounded lyric clips");
+    wrote = SGLyricsClipWriteTimedCard(file, backdrop, 3, trace, ^BOOL { return YES; });
+    check(wrote && frames == 54 && phases, @"trace follows its own duration at 18 fps");
+    asset = [AVURLAsset URLAssetWithURL:file options:nil];
+    check([asset tracksWithMediaType:AVMediaTypeAudio].count == 0 && fabs(CMTimeGetSeconds(asset.duration) - 3) < .05,
+          @"silent three-second lyric trace");
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+}
+#endif
+
 static void verify(NSURL *url, CGImageRef backdrop, CGSize size, SGLyricsClipStyle style, BOOL hasWords) {
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:@{AVURLAssetPreferPreciseDurationAndTimingKey: @YES}];
     AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
@@ -337,6 +422,9 @@ int main(int argc, char **argv) {
             NSURL *file = [NSURL fileURLWithPath:[here stringByAppendingPathComponent:@"cancel.mp4"]];
             CGSize small = SGLyricsClipSize(192);
             CGImageRef backdrop = SGLyricsClipBackdrop(NULL, small);
+#if __has_include("Shared/ShaderPort/SGPortCardMotion.h")
+            verifyCardMotion(here, backdrop);
+#endif
             __block NSUInteger admitted = 0;
             BOOL wrote = SGLyricsClipWriteWithLayout(file, backdrop, NULL, nil, @"Old line", nil, nil,
                 small, SGLyricsClipAnimated, SGLyricsClipLeft, ^BOOL { return ++admitted < 3; });

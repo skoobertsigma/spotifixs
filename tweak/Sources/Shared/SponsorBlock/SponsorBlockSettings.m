@@ -39,7 +39,7 @@ static UIViewController *categoriesPage(void) {
 }
 
 static NSString *privacyText(void) {
-    return [NSString stringWithFormat:SGL(@"settings.sponsorblock.footer", @"Requests to %@ include the first five hex digits of the episode ID’s SHA-256 hash, selected categories, service (Spotify) and the Retrine client name. The server sees your IP address, not your full episode ID or Spotify account."), SGSponsorBlockServer()];
+    return [NSString stringWithFormat:SGL(@"settings.sponsorblock.footer", @"Requests to %@ include the first five hex digits of the episode ID’s SHA-256 hash, selected categories, service (Spotify) and the Spotifix client name. The server sees your IP address, not your full episode ID or Spotify account."), SGSponsorBlockServer()];
 }
 
 static void editServer(SGModSection *section) {

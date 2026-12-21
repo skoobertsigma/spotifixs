@@ -1,9 +1,12 @@
 #import "Core/SGCore.h"
+#import "Core/SGBrand.h"
 #import "Settings/SGPageStyle.h"
 #import "Onboarding.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Shared/MixDJ/MixDJBadge.h"
+#import "Shared/AutoMix/AutoMixMark.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 
 static const CGFloat kMargin = 24;
@@ -31,20 +34,6 @@ static char kPaneKey;
     SGShapeGlass(pane, kCardRadius, NO);
 }
 @end
-
-UIButton *SGOnboardingButton(NSString *title) {
-    UIButtonConfiguration *config;
-    if (@available(iOS 26.0, *)) config = [UIButtonConfiguration prominentGlassButtonConfiguration];
-    else config = [UIButtonConfiguration filledButtonConfiguration];
-    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    config.baseBackgroundColor = SGGreen();
-    config.baseForegroundColor = SGOnAccent();
-    config.contentInsets = NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
-    UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
-    button.translatesAutoresizingMaskIntoConstraints = NO;
-    return button;
-}
 
 #pragma mark - the choice
 
@@ -75,6 +64,7 @@ UIButton *SGOnboardingButton(NSString *title) {
 // A card's row: a symbol on a dim square, a name over a line of small gray text, and an accessory at the end.
 static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitle, UIView *accessory) {
     UIImageView *icon = SGSymbolView(symbol, 17, UIImageSymbolWeightSemibold, 36);
+    icon.clipsToBounds = YES;
     icon.tintColor = UIColor.whiteColor;
     icon.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
     icon.layer.cornerRadius = 10;
@@ -190,153 +180,57 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 @end
 
-#pragma mark - the logo
+#pragma mark - Spotifix
 
-// Retrine's icon in live glass: reeds of glass over a warm glow, the shop window of icons/Retrine.png.
-// The tour opens on it, each reed flying in and landing beside the last, before the page comes in
-// under it. Glass shows and hides by its effect, never by an alpha (Redesigned/Kit/SGRGlass.h).
+// The globe settles into place beside the name before the settings appear.
 @interface SGTourLogo : UIView
-// The state before the landing: the frame alone, no glass, no glow, the reeds out of place.
 - (void)prepare;
-// Plays the landing, then runs `landed` as the last reed starts to settle; under Reduce Motion the reeds
-// and the glow fade in where they are.
 - (void)landThen:(void (^)(void))landed;
 @end
 
+static const CGFloat kLogoSide = 68;
+
 @implementation SGTourLogo {
-    CAGradientLayer *_glow;
-    UIView *_pane;
-    NSArray<UIVisualEffectView *> *_reeds;
-    NSArray<CAGradientLayer *> *_flutes;
+    UIImageView *_mark;
 }
-
-static const NSUInteger kReeds = 5;
-
-// Clear glass, the style for what sits over something bright, so the glow keeps its light through it.
-static UIVisualEffect *reedEffect(void) {
-    Class glass = NSClassFromString(@"UIGlassEffect");
-    if ([glass respondsToSelector:@selector(effectWithStyle:)]) return [glass effectWithStyle:1];
-    return SGGlassEffect();
-}
-static const CGFloat kLogoRadius = 22;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Retrine";
+    self.accessibilityLabel = @"Spotifix";
     self.accessibilityTraits = UIAccessibilityTraitImage;
 
-    _pane = [UIView new];
-    _pane.clipsToBounds = YES;
-    _pane.layer.cornerRadius = kLogoRadius;
-    _pane.layer.cornerCurve = kCACornerCurveContinuous;
-    _pane.layer.borderWidth = 1;
-    _pane.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.28].CGColor;
-    [self addSubview:_pane];
-
-    // The icon's palette: a light core going to Apple Music red, then violet, then the dark around it.
-    _glow = [CAGradientLayer layer];
-    _glow.type = kCAGradientLayerRadial;
-    _glow.colors = @[(id)[UIColor colorWithRed:1 green:0.93 blue:0.9 alpha:1].CGColor,
-                     (id)[UIColor colorWithRed:0.98 green:0.18 blue:0.28 alpha:1].CGColor,
-                     (id)[UIColor colorWithRed:0.55 green:0.2 blue:0.85 alpha:1].CGColor,
-                     (id)[UIColor colorWithRed:0.08 green:0.04 blue:0.1 alpha:1].CGColor];
-    _glow.locations = @[@0, @0.35, @0.7, @1];
-    _glow.startPoint = CGPointMake(0.45, 0.5);
-    _glow.endPoint = CGPointMake(1.05, 1.1);
-    [_pane.layer addSublayer:_glow];
-
-    // Each reed is a flute: shade where its curve turns away on the right, a line of light on the left.
-    NSMutableArray<UIVisualEffectView *> *reeds = [NSMutableArray array];
-    NSMutableArray<CAGradientLayer *> *flutes = [NSMutableArray array];
-    for (NSUInteger i = 0; i < kReeds; i++) {
-        UIVisualEffectView *reed = [[UIVisualEffectView alloc] initWithEffect:reedEffect()];
-        reed.userInteractionEnabled = NO;
-        reed.clipsToBounds = YES;
-        CAGradientLayer *flute = [CAGradientLayer layer];
-        flute.startPoint = CGPointMake(0, 0.5);
-        flute.endPoint = CGPointMake(1, 0.5);
-        flute.colors = @[(id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.45].CGColor,
-                         (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0].CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.35].CGColor];
-        flute.locations = @[@0.08, @0.16, @0.3, @0.6, @1];
-        [reed.contentView.layer addSublayer:flute];
-        [flutes addObject:flute];
-        [_pane addSubview:reed];
-        [reeds addObject:reed];
-    }
-    _reeds = reeds;
-    _flutes = flutes;
+    _mark = [[UIImageView alloc] initWithImage:SGBrandLogo(kLogoSide)];
+    [_mark sizeToFit];
+    [self addSubview:_mark];
     return self;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _pane.frame = self.bounds;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _glow.frame = _pane.bounds;
-    CGFloat width = self.bounds.size.width / kReeds, height = self.bounds.size.height;
-    for (NSUInteger i = 0; i < kReeds; i++) {
-        UIVisualEffectView *reed = _reeds[i];
-        // Frames are laid out under the identity transform the landing ends on.
-        CGAffineTransform transform = reed.transform;
-        reed.transform = CGAffineTransformIdentity;
-        reed.frame = CGRectMake(i * width, 0, width, height);
-        reed.transform = transform;
-        _flutes[i].frame = reed.bounds;
-    }
-    [CATransaction commit];
+    // The center, not a frame, so the landing's scale stays on the mark.
+    _mark.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
 }
 
 - (void)prepare {
-    BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-    _glow.opacity = 0;
-    for (NSUInteger i = 0; i < kReeds; i++) {
-        _reeds[i].effect = nil;
-        _reeds[i].contentView.alpha = 0;
-        // Alternate reeds come from above and below, the middle one from furthest, so the pane closes
-        // on itself rather than sliding in from one side.
-        CGFloat from = (i % 2 ? -1 : 1) * (28 + 10 * (CGFloat)(2 - labs((long)i - 2)));
-        if (!reduce) _reeds[i].transform = CGAffineTransformScale(CGAffineTransformMakeTranslation(0, from), 0.94, 0.94);
-    }
+    _mark.alpha = 0;
+    if (!UIAccessibilityIsReduceMotionEnabled()) _mark.transform = CGAffineTransformMakeScale(0.86, 0.86);
 }
 
 - (void)landThen:(void (^)(void))landed {
-    BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-
-    CABasicAnimation *glow = [CABasicAnimation animationWithKeyPath:@"opacity"];
-    glow.fromValue = @0;
-    glow.toValue = @1;
-    glow.duration = 0.5;
-    glow.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.23 :1 :0.32 :1];
-    _glow.opacity = 1;
-    [_glow addAnimation:glow forKey:@"in"];
-
-    if (reduce) {
-        [UIView animateWithDuration:0.3 animations:^{
-            for (UIVisualEffectView *reed in self->_reeds) {
-                reed.effect = reedEffect();
-                reed.contentView.alpha = 1;
-            }
-        }];
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [UIView animateWithDuration:0.3 animations:^{ self->_mark.alpha = 1; }];
         if (landed) landed();
         return;
     }
-    // A landing has a little give: damping 0.8, the reeds 50 ms apart.
-    const NSTimeInterval stagger = 0.05, flight = 0.55;
-    for (NSUInteger i = 0; i < kReeds; i++) {
-        UIVisualEffectView *reed = _reeds[i];
-        UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:flight dampingRatio:0.8 animations:^{
-            reed.transform = CGAffineTransformIdentity;
-            reed.effect = reedEffect();
-            reed.contentView.alpha = 1;
-        }];
-        [animator startAnimationAfterDelay:0.1 + i * stagger];
-    }
+    const NSTimeInterval delay = 0.1, flight = 0.6;
+    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:flight dampingRatio:0.88 animations:^{
+        self->_mark.transform = CGAffineTransformIdentity;
+        self->_mark.alpha = 1;
+    }];
+    [animator startAnimationAfterDelay:delay];
     if (landed) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((0.1 + (kReeds - 1) * stagger + flight * 0.5) * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), landed);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((delay + flight * 0.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), landed);
     }
 }
 
@@ -344,7 +238,7 @@ static const CGFloat kLogoRadius = 22;
 
 #pragma mark - the tour
 
-// One page, the two choices worth making now under Retrine's logo: the redesign or Spotify's own look, and
+// One page, the two choices worth making now under Spotifix's mark and name: the redesign or Spotify's own look, and
 // Spotify without its ads. Everything else waits in Mod Settings; a card of pointers names what people miss there.
 @interface SGOnboardingController : UIViewController
 @end
@@ -374,7 +268,7 @@ static BOOL adFree(void) {
 
 @implementation SGOnboardingController {
     SGTourLogo *_logo;
-    SGLookCard *_redesigned, *_legacy, *_adsCard, *_sponsorCard;
+    SGLookCard *_redesigned, *_native, *_adsCard, *_sponsorCard;
     UISwitch *_ads, *_sponsor;
     UIStackView *_column;
     UIView *_splitTip;   // the redesign's; the lyrics tip's line changes with the look too
@@ -385,7 +279,7 @@ static BOOL adFree(void) {
     UIButton *_report;
     UIButton *_primary;
     UILabel *_footer;
-    NSArray<UIView *> *_page;   // what comes in under the logo, in order
+    NSArray<UIView *> *_page;   // what comes in after the mark, in order
     BOOL _landed;
 }
 
@@ -406,7 +300,7 @@ static BOOL adFree(void) {
 
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.contentInsets = NSDirectionalEdgeInsetsMake(4, 32, 4, 0);
-    config.baseForegroundColor = SGGreen();
+    config.baseForegroundColor = SGBrandAccentText();
     config.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"settings.onboarding.report_bug", @"Report a bug") attributes:@{NSFontAttributeName: tourFont(UIFontTextStyleFootnote, 13, UIFontWeightSemibold)}];
     _report =[UIButton buttonWithConfiguration:config primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
         SGOpenURL([SGRepoURL stringByAppendingString:@"/issues"]);
@@ -422,7 +316,7 @@ static BOOL adFree(void) {
     return note;
 }
 
-// The redesign is the look Retrine is built around, so picking it needs no note on iOS 26. Legacy is
+// The redesign is the look Spotifix is built around, so picking it needs no note on iOS 26. Native is
 // told what it goes without; below 26 the redesign is told it is untested, with the way to report it.
 - (void)updateNote {
     BOOL untested = _redesigned.selected && !SGRedesignAvailable();
@@ -433,12 +327,12 @@ static BOOL adFree(void) {
     } else {
         _noteIcon.image = [UIImage systemImageNamed:@"info.circle.fill"];
         _noteIcon.tintColor = SGGrey();
-        _noteText.text = SGL(@"settings.onboarding.look.redesigned_only", @"Apple Music style lyrics, the redesigned player and the glass tab bar come with the redesign only.");
+        _noteText.text = SGL(@"settings.onboarding.look.redesigned_only", @"The new lyrics view, the redesigned player and the glass tab bar come with Redesigned only.");
     }
     _report.hidden = !untested || !SGRepoURL;
     _note.hidden = _redesigned.selected && !untested;
     // The ads card stands apart from the look's cards and its note, whichever of those comes last.
-    [_column setCustomSpacing:_note.hidden ? 32 : 12 afterView:_legacy];
+    [_column setCustomSpacing:_note.hidden ? 32 : 12 afterView:_native];
     // The tab organizer and lyrics preview belong to the redesign.
     _splitTip.hidden = !_redesigned.selected;
     _lyricsTip.text = _redesigned.selected
@@ -459,11 +353,20 @@ static BOOL adFree(void) {
     UIStackView *airPods = cardRow(@"airpods.pro",
                                    liveActivity ? SGL(@"settings.onboarding.tips.airpods.title_live", @"AirPods gestures, Live Activity")
                                                 : SGL(@"settings.onboarding.tips.airpods.title", @"AirPods gestures"),
-                                   liveActivity ? SGL(@"settings.onboarding.tips.airpods.text_live", @"Nod twice or shake your head to control the music, with a chime; and the track on the "
-                                                                                                       @"lock screen. Either look.\nOutside Spotify & devices › AirPods gestures, Live Activity")
-                                                : SGL(@"settings.onboarding.tips.airpods.text", @"Nod twice or shake your head to control the music, with a chime. Either look."
+                                   liveActivity ? SGL(@"settings.onboarding.tips.airpods.text_live", @"Nod twice or shake your head to control the music, with a chime, and see the song on the "
+                                                                                                       @"lock screen. Works in either look.\nOutside Spotify & devices › AirPods gestures, Live Activity")
+                                                : SGL(@"settings.onboarding.tips.airpods.text", @"Nod twice or shake your head to control the music, with a chime. Works in either look."
                                                                                                   @"\nOutside Spotify & devices › AirPods gestures"), nil);
-    return tipsCard(@[split, lyrics, airPods]);
+    UIStackView *dj = cardRow(@"music.note.list", SGL(@"settings.main.dj.title", @"DJ"),
+        SGL(@"settings.onboarding.tips.dj", @"Want to keep your playlist in order? Turn on Suggestions only in DJ, then tap Play next when you like a pick."), nil);
+    UIStackView *mix = cardRow(@"waveform", SGL(@"settings.main.automix.title", @"AutoMix"),
+        SGL(@"settings.onboarding.tips.blend", @"Turn on AutoMix to blend songs. Open the player’s ⋯ menu to set the transition for a pair of songs."), nil);
+    for (UIStackView *row in @[dj, mix]) {
+        UIImageView *icon = (UIImageView *)row.arrangedSubviews.firstObject;
+        icon.image = row == dj ? SGMixDJBadge(YES, 20) : SGAutoMixMark(14);
+        icon.backgroundColor = row == dj ? SGBrandUltraviolet() : UIColor.systemIndigoColor;
+    }
+    return tipsCard(@[dj, mix, split, lyrics, airPods]);
 }
 
 - (void)viewDidLoad {
@@ -471,29 +374,41 @@ static BOOL adFree(void) {
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.85];
 
     _logo = [SGTourLogo new];
-    _logo.translatesAutoresizingMaskIntoConstraints = NO;
-    // The column stretches its children to its width; the logo keeps its square inside a strip.
-    UIView *strip = [UIView new];
-    [strip addSubview:_logo];
+    // The name, set wide, beside the mark. The ball says the same word to VoiceOver, so the name stays out of its way.
+    UILabel *wordmark = [UILabel new];
+    wordmark.text = @"Spotifix";
+    wordmark.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
+    wordmark.adjustsFontForContentSizeCategory = YES;
+    wordmark.adjustsFontSizeToFitWidth = YES;
+    wordmark.minimumScaleFactor = 0.6;
+    wordmark.textColor = UIColor.whiteColor;
+    wordmark.isAccessibilityElement = NO;
+    [wordmark setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    [wordmark setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    // The column stretches its children to its width; the mark keeps its size at the strip's leading end.
+    UIStackView *strip = [[UIStackView alloc] initWithArrangedSubviews:@[_logo, wordmark]];
+    strip.alignment = UIStackViewAlignmentCenter;
+    strip.spacing = 10;
 
     BOOL glass = SGRedesignAvailable();
     UILabel *heading = [UILabel new];
     heading.text = SGL(@"settings.onboarding.look.heading", @"Pick your look.");
-    heading.font = tourFont(UIFontTextStyleTitle1, 30, UIFontWeightBold);
+    // Under the name, which is the page's one large line.
+    heading.font = tourFont(UIFontTextStyleTitle2, 22, UIFontWeightBold);
     heading.adjustsFontForContentSizeCategory = YES;
     heading.textColor = UIColor.whiteColor;
     heading.numberOfLines = 0;
 
-    NSString *redesign = glass ? SGL(@"settings.onboarding.look.redesigned.subtitle", @"Looks like Apple Music. Better lyrics, Live Activity.")
-                               : [NSString stringWithFormat:SGL(@"settings.onboarding.look.redesigned.untested", @"Looks like Apple Music. Untested on iOS %@."), UIDevice.currentDevice.systemVersion];
+    NSString *redesign = glass ? SGL(@"settings.onboarding.look.redesigned.subtitle", @"Spotifix's own look: a glass tab bar, a new player and a new lyrics view.")
+                               : [NSString stringWithFormat:SGL(@"settings.onboarding.look.redesigned.untested", @"Spotifix's own look. Untested on iOS %@."), UIDevice.currentDevice.systemVersion];
     _redesigned = [[SGLookCard alloc] initWithSymbol:@"sparkles" title:SGL(@"settings.onboarding.look.redesigned", @"Redesigned") subtitle:redesign];
-    _legacy = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:SGL(@"settings.onboarding.look.native", @"Native") subtitle:SGL(@"settings.onboarding.look.native.subtitle", @"More options, still looks like Spotify.")];
-    for (SGLookCard *card in @[_redesigned, _legacy]) [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
+    _native = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:SGL(@"settings.onboarding.look.native", @"Native") subtitle:SGL(@"settings.onboarding.look.native.subtitle", @"Keeps Spotify's look and adds Spotifix's features to it.")];
+    for (SGLookCard *card in @[_redesigned, _native]) [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
     // The first launch offers the redesign where it is at home; below iOS 26 it waits to be asked for.
     // The tour again from the Mod page shows the stored look.
     BOOL redesigned = SGFlag(SGKeyOnboardingSeen, NO) ? SGRedesignedUIStored() : glass;
     _redesigned.selected = redesigned;
-    _legacy.selected = !redesigned;
+    _native.selected = !redesigned;
     _note = [self noteView];
 
     // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
@@ -544,12 +459,12 @@ static BOOL adFree(void) {
     tipsHeading.numberOfLines = 0;
     UIView *tips = [self tipsView];
 
-    _column = [[UIStackView alloc] initWithArrangedSubviews:@[strip, heading, _redesigned, _legacy, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips]];
+    _column = [[UIStackView alloc] initWithArrangedSubviews:@[strip, heading, _redesigned, _native, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips]];
     UIStackView *column = _column;
     column.axis = UILayoutConstraintAxisVertical;
     column.spacing = 12;
     [column setCustomSpacing:28 afterView:strip];
-    [column setCustomSpacing:24 afterView:heading];
+    [column setCustomSpacing:16 afterView:heading];
     [column setCustomSpacing:32 afterView:_note];
     [column setCustomSpacing:32 afterView:adsNote];
     [column setCustomSpacing:32 afterView:sponsorNote];
@@ -567,7 +482,7 @@ static BOOL adFree(void) {
     [_primary addTarget:self action:@selector(finish) forControlEvents:UIControlEventTouchUpInside];
     UILabel *footer = [UILabel new];
     _footer = footer;
-    footer.text = SGL(@"settings.onboarding.settings_hint", @"Hold Home to open settings.");
+    footer.text = SGL(@"settings.onboarding.settings_hint", @"Hold Home to open Spotifix settings.");
     footer.textColor = SGGrey();
     footer.numberOfLines = 0;
     footer.textAlignment = NSTextAlignmentCenter;
@@ -588,11 +503,8 @@ static BOOL adFree(void) {
         [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kMargin],
         [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kMargin],
         [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin],
-        [_logo.leadingAnchor constraintEqualToAnchor:strip.leadingAnchor],
-        [_logo.topAnchor constraintEqualToAnchor:strip.topAnchor],
-        [_logo.bottomAnchor constraintEqualToAnchor:strip.bottomAnchor],
-        [_logo.widthAnchor constraintEqualToConstant:88],
-        [_logo.heightAnchor constraintEqualToConstant:88],
+        [_logo.widthAnchor constraintEqualToConstant:kLogoSide],
+        [_logo.heightAnchor constraintEqualToConstant:kLogoSide],
         [_primary.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:kMargin],
         [_primary.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kMargin],
         [_primary.bottomAnchor constraintEqualToAnchor:footer.topAnchor constant:-12],
@@ -602,8 +514,8 @@ static BOOL adFree(void) {
     ]];
     [self refresh];
 
-    // The tour opens on the logo alone; the page waits under it until the reeds land.
-    _page = @[heading, _redesigned, _legacy, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips, _primary, footer];
+    // The tour opens on the mark alone; the name and the page wait until it lands.
+    _page = @[wordmark, heading, _redesigned, _native, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips, _primary, footer];
     [_logo prepare];
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
     for (UIView *view in _page) {
@@ -632,7 +544,7 @@ static BOOL adFree(void) {
 
 - (void)picked:(SGLookCard *)card {
     _redesigned.selected = card == _redesigned;
-    _legacy.selected = card == _legacy;
+    _native.selected = card == _native;
     [UIView animateWithDuration:0.25 animations:^{
         [self updateNote];
         self->_note.alpha = self->_note.hidden ? 0 : 1;
@@ -693,9 +605,21 @@ static BOOL adFree(void) {
 #pragma mark - entry
 
 static __weak SGOnboardingController *sg_tour;
+static __weak UIViewController *sg_layoutChoice;
+
+BOOL SGShowLayoutChoice(UIViewController *home) {
+    if (!home.viewIfLoaded.window || home.presentedViewController || SGOnboardingShowing()) return NO;
+    UIViewController *picker = SGLayoutChoicePage(YES);
+    picker.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    picker.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    SGPresentDark(picker);
+    sg_layoutChoice = picker;
+    [home presentViewController:picker animated:YES completion:nil];
+    return picker.presentingViewController != nil;
+}
 
 BOOL SGOnboardingShowing(void) {
-    return sg_tour != nil || SGWhatsNewShowing();
+    return sg_layoutChoice != nil || sg_tour != nil || SGWhatsNewShowing();
 }
 
 void SGShowOnboarding(void) {

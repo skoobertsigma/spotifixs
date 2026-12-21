@@ -18,9 +18,13 @@ static void finishSegment(SGDJSegmentSkip *skip, BOOL restore) {
     if (skip.mute) SGPlayerEndDJMute(skip.mute);
     SGDJQueueFinishPick(skip.generation);
     if (restore && skip.wasPaused && !SGPlayerState().isPaused) {
+        SGPlaybackCause(@"the AI DJ queue (back to paused after a DJ set change)");
         sInternalDJPause = YES;
         @try { [(id<SPTPlayer>)sessionPlayer pause:nil]; } @finally { sInternalDJPause = NO; }
-    } else if (restore && !skip.remote && !skip.wasPaused && SGPlayerState().isPaused) [(id<SPTPlayer>)sessionPlayer resume:nil];
+    } else if (restore && !skip.remote && !skip.wasPaused && SGPlayerState().isPaused) {
+        SGPlaybackCause(@"the AI DJ queue (playing again after a DJ set change)");
+        [(id<SPTPlayer>)sessionPlayer resume:nil];
+    }
 }
 static void cancelDJTransition(void) {
     abandonIntent(NO);
@@ -94,6 +98,7 @@ static void skipToNextDJSegment(void) {
     }];
     [NSRunLoop.mainRunLoop addTimer:skip.timer forMode:NSRunLoopCommonModes];
     if (!remote && !state.isPaused) {
+        SGPlaybackCause(@"the AI DJ queue (paused while the next DJ set loads)");
         sInternalDJPause = YES;
         @try { [(id<SPTPlayer>)sessionPlayer pause:nil]; } @finally { sInternalDJPause = NO; }
     }

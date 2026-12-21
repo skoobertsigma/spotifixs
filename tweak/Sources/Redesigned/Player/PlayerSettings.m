@@ -38,7 +38,9 @@
 // then the sections either look shares, the Buttons chips among them (SGRPlayerButtonsSection).
 //
 // Threading: main thread only.
+#import "Redesigned/Kit/SGRAddChoice.h"
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -53,6 +55,7 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerElements.h"
 #import "PlayerCoverCD.h"
 #import "PlayerBackgroundSheet.h"
@@ -79,6 +82,7 @@ static const CGFloat kMoreGlyph = 18, kMoreSlot = 30;
 // The card's add button by SGRPlayerAddStyle; Off draws none.
 static NSString *const kAddGlyph[] = {
     [SGRPlayerAddStyleStar] = @"star", [SGRPlayerAddStyleSpotify] = @"plus.circle", [SGRPlayerAddStyleHeart] = @"heart",
+    [SGRPlayerAddStyleEchoHeart] = @"heart",
 };
 static const CGFloat kTransportRow = 44, kSkipGlyph = 22, kPlayGlyph = 30, kSideGlyph = 17;
 static const CGFloat kProgressLine = 4;
@@ -266,7 +270,6 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _background = [UIView new];
     [_canvas addSubview:_background];
     _field = [[SGRArtworkField alloc] initWithFrame:frame];
-    _field.showsBackdrop = YES;
     [_background addSubview:_field];
 
     _still = [UIImageView new];
@@ -333,9 +336,9 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     [_canvas addSubview:_remaining];
 
     _shuffle = glyphView(@"shuffle", kSideGlyph, UIImageSymbolWeightSemibold);
-    _previous = glyphView(@"backward.fill", kSkipGlyph, UIImageSymbolWeightRegular);
-    _play = glyphView(@"play.fill", kPlayGlyph, UIImageSymbolWeightRegular);
-    _next = glyphView(@"forward.fill", kSkipGlyph, UIImageSymbolWeightRegular);
+    _previous = glyphView(SGRTransportSkipSymbol(NO), kSkipGlyph, UIImageSymbolWeightRegular);
+    _play = glyphView(SGRTransportPlaySymbol(YES), SGRFocus() ? 34 : kPlayGlyph, UIImageSymbolWeightRegular);
+    _next = glyphView(SGRTransportSkipSymbol(YES), kSkipGlyph, UIImageSymbolWeightRegular);
     _repeat = glyphView(@"repeat", kSideGlyph, UIImageSymbolWeightSemibold);
     for (UIView *glyph in @[_shuffle, _previous, _play, _next, _repeat]) [_canvas addSubview:glyph];
 
@@ -366,6 +369,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     for (id observer in _observers) [center removeObserver:observer];
     _observers = nil;
     if (!active) {
+        SGRPlayerPlaceControlsBlur(_still, 0, 0);
         SGRPlayerMotionPreviewStop();
         SGRPlayerVisualiserPreviewStop();
         [_motion removeFromSuperview];
@@ -376,9 +380,17 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         return;
     }
     __weak SGRPlayerPreview *weakSelf = self;
+    __block BOOL optimized = SGOptimizedModeActive(), moving = noClipMotionAllowed();
     void (^background)(NSNotification *) = ^(NSNotification *note) {
         // Power and thermal changes can be posted off the main thread, which must not wait for main (AGENTS.md).
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf reloadBackgroundAnimated:YES]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // A single iOS power change may also post the optimization notification.
+            BOOL nowOptimized = SGOptimizedModeActive(), nowMoving = noClipMotionAllowed();
+            if (nowOptimized == optimized && nowMoving == moving) return;
+            optimized = nowOptimized;
+            moving = nowMoving;
+            [weakSelf reloadBackgroundAnimated:!optimized];
+        });
     };
     _observers = @[
         [center addObserverForName:SGAlbumCoverChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -396,6 +408,9 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         [center addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { [weakSelf artworkChanged]; }],
         [center addObserverForName:SGRVisualiserStyleDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { [weakSelf updateAccessibilityValue]; }],
         [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil usingBlock:background],
+        [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:background],
+        [center addObserverForName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil queue:nil
+                       usingBlock:^(NSNotification *note) { dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setNeedsLayout]; }); }],
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:background],
         [center addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil usingBlock:background],
     ];
@@ -457,7 +472,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     UITraitCollection *traits = self.traitCollection;
     if ([_fontsFor isEqualToString:traits.preferredContentSizeCategory]) return;
     _fontsFor = traits.preferredContentSizeCategory;
-    _title.font = cardFont(UIFontTextStyleHeadline, 17, UIFontWeightSemibold, 22, traits);
+    _title.font = cardFont(UIFontTextStyleHeadline, 17, SGRFocus() ? UIFontWeightBold : UIFontWeightSemibold, 22, traits);
     _artist.font = cardFont(UIFontTextStyleSubheadline, 15, UIFontWeightRegular, 19, traits);
     _context.font = cardFont(UIFontTextStyleCaption1, 12, UIFontWeightSemibold, 15, traits);
     _chipLabel.font = cardFont(UIFontTextStyleCaption2, 11, UIFontWeightSemibold, 14, traits);
@@ -480,15 +495,15 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 }
 
 - (void)reloadLook {
-    _context.alpha = SGEnabled(SGRKeyPlayerHideContext) ? 0 : 1;
-    _context.accessibilityElementsHidden = SGEnabled(SGRKeyPlayerHideContext);
+    _context.alpha = SGFlag(SGRKeyPlayerHideContext, !SGRFocus()) ? 0 : 1;
+    _context.accessibilityElementsHidden = SGFlag(SGRKeyPlayerHideContext, !SGRFocus());
     _hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
     _hideRepeat = SGHidden(SGRKeyPlayerHideRepeat);
     _hideVideo = SGVideoSwitchHiddenForLook(YES);
     _shuffle.alpha = _hideShuffle ? 0 : 1;
     _repeat.alpha = _hideRepeat ? 0 : 1;
     _chip.hidden = _hideVideo;
-    _starAdd = SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd));
+    _starAdd = SGRPreferredAddStyle();
     _star.hidden = _starAdd == SGRPlayerAddStyleOff;
     if (_starAdd != SGRPlayerAddStyleOff) setGlyph(_star, kAddGlyph[_starAdd]);
     [self setNeedsLayout];
@@ -513,7 +528,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _elapsed.text = timeText(timed ? state.position : 0);
     _remaining.text = timed ? [@"-" stringByAppendingString:timeText(state.duration - state.position)] : @"-:--";
     _paused = !shown.current || state.isPaused;
-    setGlyph(_play, _paused ? @"play.fill" : @"pause.fill");
+    setGlyph(_play, SGRTransportPlaySymbol(_paused));
     [self holdField];
     if (shown.current) {
         // The playing track's cover once the Kit has it; until then the last one stays, as in the player.
@@ -562,6 +577,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // SGRPlayerConfigureField draws for a song without a clip: Fluid under the full-screen cover or the Visualizer, whatever
 // Still or Colors was stored before them.
 - (SGRNoClip)demoShows {
+    if (SGOptimizedModeActive()) return SGRNoClipStill;
     if (noClipMotionAllowed()) return noClipStored();
     return SGRPlayerStillOn() || SGRPlayerAnimatedVisualiserOn() ? SGRNoClipFluid : (SGRNoClip)SGRPlayerNoClipBackground();
 }
@@ -608,9 +624,10 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // is on screen, and one that comes for a track no longer shown, or after the card went off screen, is dropped.
 - (void)reloadBackgroundAnimated:(BOOL)animated {
     if (!_active) return;
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     if (!self.demoAvailable) _demo = NO;   // another background ends the demo
     if (kind != SGRPlayerBackgroundAnimated || _demo) SGRPlayerMotionPreviewStop();
+    if (SGOptimizedModeActive()) SGRPlayerVisualiserPreviewStop();
     SGRNoClip shows = _demo ? [self demoShows] : SGRNoClipStill;
     NSString *track = _track;
     NSUInteger generation = _generation;
@@ -660,7 +677,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 
 - (void)updateAccessibilityValue {
     // Describe what the card actually contains, even while the player's background change is pending.
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     NSString *name = SGRPlayerBackgroundFromArtwork(kind) ? SGRPlayerBackgroundNames()[(NSUInteger)kind]
                    : behindNames()[kind == SGRPlayerBackgroundBlack ? 1 : 2];
     NSString *value = kind == SGRPlayerBackgroundVisualiser
@@ -755,7 +772,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     if (t >= kCoverParkedAbove) {
         CGFloat shrink = (t - kCoverParkedAbove) / (1 - kCoverParkedAbove);
         _cover.frame = mixRect(parked, bigCover, shrink);
-        _cover.layer.cornerRadius = mix(SGRRadiusThumb, SGRRadiusArtwork, shrink);
+        _cover.layer.cornerRadius = mix(SGRRadiusThumb, (SGRFocus() ? 8.0 : SGRRadiusArtwork), shrink);
         words = 1;
     } else {
         _cover.frame = t >= kCoverParkedBelow ? parked : mixRect(smallCover, parked, t / kCoverParkedBelow);
@@ -782,6 +799,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _chipLabel.frame = CGRectMake(labelX, 0, MAX(0, _chip.bounds.size.width - labelX - 8), chipHeight);
     _title.frame = mixRect(smallTitle, bigTitle, words);
     _artist.frame = mixRect(smallArtist, bigArtist, words);
+    if (_active) SGRPlayerPlaceControlsBlur(_still, CGRectGetMinY(_title.frame), h);
     _more.center = CGPointMake(w - p - kMoreSlot / 2, round((CGRectGetMinY(_title.frame) + CGRectGetMaxY(_artist.frame)) / 2));
     _star.center = CGPointMake(_more.center.x - kMoreSlot, _more.center.y);
 }
@@ -1354,6 +1372,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     backgrounds.selectedSegmentIndex = segmentOf(SGRPlayerBackground());
     backgrounds.accessibilityLabel = SGL(@"settings.player.background.a11y", @"Background");
     backgrounds.apportionsSegmentWidthsByContent = YES;
+    SGModRow *controlsBlur = SGSwitchRow(SGL(@"settings.player.controls_blur.title", @"Blur behind controls"),
+        SGL(@"settings.player.controls_blur.subtitle", @"Soften the background behind the song title and playback controls to make them easier to read."),
+        SGRKeyPlayerControlsBlur);
+    controlsBlur.changed = ^(BOOL on) {
+        SGRPlayerRefreshControlsBlur();
+        [weakPlayerPage.preview setNeedsLayout];
+    };
     // The header's glass and the footer's glyphs, followed by the open player at once.
     SGModRow *headerGlass = SGWithNew(SGSwitchRow(SGL(@"settings.player.header_glass.title", @"Header glass"),
                                                   SGL(@"settings.player.header_glass.subtitle", @"Glass circles behind the close and ⋯ buttons at the top of the AI DJ's player. The player itself has only a grabber there."),
@@ -1377,14 +1402,14 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                  SGL(@"settings.player.queue_style.subtitle", @"Choose how the queue opens after restart. The two-column iPad player always shows it in the side column."),
                                                  SGRKeyPlayerQueueStyle,
                                                  @[SGL(@"settings.player.queue_style.spotify", @"Spotify"), SGL(@"settings.player.queue_style.music", @"Apple Music")],
-                                                 SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
+                                                 SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
                                SGL(@"settings.player.queue_style.music_note", @"The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.")];
-    // On until switched off, as the Music app's header has only the grabber over the cover.
+    // Focus keeps the original source title by default.
     SGModRow *hideContext = SGShownRow(SGL(@"settings.player.hide_context.title", @"Where it plays from"),
                                       SGL(@"settings.player.hide_context.subtitle", @"The artist, album or playlist name at the top of the player."),
                                       SGRKeyPlayerHideContext);
-    hideContext.defaultOn = YES; // the stored *hide* switch defaults on
+    hideContext.defaultOn = !SGRFocus();
     SGModRow *hideDislike = SGHideRow(SGL(@"settings.player.hide_dislike.title", @"Hide the Dislike button"), nil, SGRKeyPlayerHideDislike);
     SGModRow *hideChat = SGHideRow(SGL(@"settings.player.hide_ai_chat.title", @"Hide the AI Chat button"), nil, SGRKeyPlayerHideAIChat);
     SGSearchKeywords(hideDislike, SGL(@"settings.player.hide_dislike.keywords", @"X minus hide song don't play"));
@@ -1403,15 +1428,16 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     };
     // Add button stores only its own key; nothing stored keeps Star add button's switch (SGRPlayerAddStyleFrom).
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
-                                       SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart")];
+                                       SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart"),
+                                       SGL(@"settings.player.add_button.echo", @"Heart for Echo picks")];
     SGModRow *addButton = SGWithNew(SGMenuRow(SGL(@"settings.player.add_button.title", @"Add button"), addStyles,
-        ^NSString *{ return addStyles[(NSUInteger)SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd))]; },
+        ^NSString *{ return addStyles[(NSUInteger)SGRPreferredAddStyle()]; },
         ^(NSInteger i) {
             SGSetInt(SGRKeyPlayerAddStyle, i);
             [weakPlayerPage.preview reloadLook];
         }), @"playerAddButton");
     SGSearchIdentified(addButton, SGRKeyPlayerAddStyle);
-    addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"The player's add button beside the song title, next to the ⋯, as a star, Spotify's checkmark or a heart. The ⋯ menu then leaves out its add item. Applies after you restart Spotify.");
+    addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"Tap the heart to add the song to Liked Songs. Hold it to choose a playlist. Changes apply after you restart Spotify.");
     SGModRow *coverCD = SGOptionRow(SGL(@"settings.player.cover_cd.title", @"With CD"),
                                    SGL(@"settings.player.cover_cd.subtitle", @"Spinning CD beside the album cover"), SGRKeyPlayerCoverCD);
     coverCD.changed = ^(BOOL on) {
@@ -1429,7 +1455,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
     [sections addObjectsFromArray:@[
-        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
+        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
                                       SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover),
                                       SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),

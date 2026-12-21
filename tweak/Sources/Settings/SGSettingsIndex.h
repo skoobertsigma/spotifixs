@@ -46,6 +46,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 @property (nonatomic, readonly, copy) NSArray<NSString *> *place;
 @property (nonatomic, readonly, copy) NSString *symbol;             // the tile of the searched page's row the trail starts from
 @property (nonatomic, readonly, strong) UIColor *tint;
+@property (nonatomic, readonly, strong) UIImage *tileGlyph;
 // What picking it opens: the page the row sits on (nil for a row of the searched page itself), or the row's own
 // page when `opens`.
 @property (nonatomic, readonly, copy) UIViewController *(^open)(void);

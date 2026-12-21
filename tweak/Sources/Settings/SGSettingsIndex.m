@@ -170,6 +170,7 @@ void SGSearchForgetRecents(void) {
 @property (nonatomic, copy) NSArray<NSString *> *trail, *place;
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic, strong) UIColor *tint;
+@property (nonatomic, strong) UIImage *tileGlyph;
 @property (nonatomic, copy) UIViewController *(^open)(void);
 @property (nonatomic) BOOL opens;
 // The whole text a word may be found in, and the title on its own, folded; and the same with each syllable as its
@@ -197,6 +198,7 @@ static SGSettingsHit *hitFor(SGModRow *row, SGModRow *lead, NSArray<NSString *> 
     hit.place = name && names ? [names arrayByAddingObject:name] : nil;
     hit.symbol = lead.symbol;
     hit.tint = lead.tint;
+    hit.tileGlyph = lead.tileGlyph;
     // A row that opens a page is found as that page, whatever kind it is; a choice row's list is not one, and the
     // row itself is what is found.
     hit.opens = row.page && !row.choice;
@@ -324,7 +326,12 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
             SGModRow *lead = top ?: row;
             NSString *name = nameOf(row);
             [_all addObject:hitFor(row, lead, trail, names, opener)];
-            if (row.page && !row.choice && depth < kDepth) {
+            if (row.categoryContents) {
+                // Categories are a visual grouping. Keep direct results available on the
+                // first pass, with the same icons, search depth and saved places as before.
+                [self read:@[row.categoryContents] trail:[trail arrayByAddingObject:row.title]
+                     names:names opener:row.page top:nil depth:depth];
+            } else if (row.page && !row.choice && depth < kDepth) {
                 SGSettingsPending *pending = [SGSettingsPending new];
                 pending.factory = row.page;
                 pending.trail = [trail arrayByAddingObject:row.title];

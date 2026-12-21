@@ -22,6 +22,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -31,6 +32,8 @@
 #import "Shared/Gestures/Gestures.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
+#import "App/Onboarding/Onboarding.h"
+#import "Redesigned/Kit/SGRLayout.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "../harness-fail.h"
 
@@ -163,6 +166,93 @@ static NSUInteger searchControllerChecks(void) {
     return failures;
 }
 
+// Previewing another look keeps the stored value and any pending first-launch choice until Save.
+static void checkLayoutSettings(SGModRow *layout) {
+    HARNESS_CHECK(layout.choice && layout.page && layout.value);
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id old = [prefs objectForKey:SGRKeyHomeLayout];
+    id pending = [prefs objectForKey:SGKeyLayoutChoicePending];
+    [prefs setObject:@"fixture" forKey:SGKeyLayoutChoicePending];
+    for (NSNumber *stored in @[@(-1), @4, @0, @1, @3, @2]) {
+        SGSetInt(SGRKeyHomeLayout, stored.integerValue);
+        UIViewController *picker = layout.page();
+        [picker loadViewIfNeeded];
+        NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+        NSInteger current = (NSUInteger)stored.integerValue < 4 ? stored.integerValue : SGRLayoutClassic;
+        HARNESS_CHECK(cards.count == 4 && cards[current].selected);
+        HARNESS_CHECK([cards[current].accessibilityLabel isEqual:layout.value()]);
+        UIControl *other = cards[(current + 1) % 4];
+        [other sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(other.selected && !cards[current].selected);
+        HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == stored.integerValue);
+        HARNESS_CHECK([prefs objectForKey:SGKeyLayoutChoicePending]);
+        UIButton *save = [picker valueForKey:@"confirm"];
+        HARNESS_CHECK([save.configuration.attributedTitle.string isEqual:SGL(@"common.save", @"Save")]);
+        if (current != SGRLayoutFocus) continue; // Abandon the unsaved preview.
+        [save sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == SGRLayoutGallery && !SGRestartPending());
+        HARNESS_CHECK([layout.value() isEqual:other.accessibilityLabel]);
+        HARNESS_CHECK(![prefs objectForKey:SGKeyLayoutChoicePending]);
+        break;
+    }
+    [prefs setObject:old forKey:SGRKeyHomeLayout];
+    [prefs setObject:pending forKey:SGKeyLayoutChoicePending];
+    SGPrefsChanged();
+}
+
+// Rebuild the real switch between taps. The simulator normally never enters
+// Low Power Mode, which would hide a mismatch between the row and renderer.
+static void checkOptimizedMode(SGModRow *power) {
+    HARNESS_CHECK(power.defaultOn && !power.inverted && power.changed);
+    if (!power.changed) return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id old = [defaults objectForKey:power.key], stock = [defaults objectForKey:SGKeyStock];
+    [defaults removeObjectForKey:power.key];
+    [defaults removeObjectForKey:SGKeyStock];
+    SGPrefsChanged();
+
+    Method method = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(isLowPowerModeEnabled));
+    __block BOOL lowPower = NO;
+    IMP fake = imp_implementationWithBlock(^BOOL(id process) { return lowPower; });
+    IMP original = method_setImplementation(method, fake);
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    UISwitch *(^openSwitch)(void) = ^UISwitch *{
+        SGModPage *page = [[SGModPage alloc] initWithTitle:power.title intro:nil
+                                                  sections:@[SGSection(nil, @[power])] footer:nil];
+        window.rootViewController = page;
+        window.hidden = NO;
+        [page.tableView layoutIfNeeded];
+        NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
+        return (UISwitch *)[page.tableView cellForRowAtIndexPath:path].accessoryView;
+    };
+    UISwitch *toggle = openSwitch();
+    HARNESS_CHECK(toggle.isOn && !SGOptimizedModeActive() && ![defaults objectForKey:power.key]);
+    lowPower = YES;
+    HARNESS_CHECK(SGOptimizedModeActive());
+    for (NSNumber *enabled in @[@NO, @YES, @NO]) {
+        toggle.on = enabled.boolValue;
+        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK([[defaults objectForKey:power.key] isEqual:enabled]);
+        lowPower = NO;
+        HARNESS_CHECK(!SGOptimizedModeActive());
+        SGPrefsChanged();
+        toggle = openSwitch();
+        HARNESS_CHECK(toggle && toggle.isOn == enabled.boolValue);
+        lowPower = YES;
+        HARNESS_CHECK(SGOptimizedModeActive() == enabled.boolValue);
+    }
+    [defaults removeObjectForKey:power.key];
+    SGSetEnabled(SGKeyStock, YES);
+    HARNESS_CHECK(!openSwitch().isOn && !SGOptimizedModeActive());
+    window.hidden = YES;
+    method_setImplementation(method, original);
+    imp_removeBlock(fake);
+    [defaults setObject:stock forKey:SGKeyStock];
+    [defaults setObject:old forKey:power.key];
+    SGPrefsChanged();
+    power.changed(SGEnabled(power.key));
+}
+
 // A real search over the page Mod Settings makes: the places its rows are stored as are the rows' own names (their
 // searchIdentifier, else their key), never their titles, so a place survives a language switch and a look switch.
 static NSUInteger searchPlacesChecks(void) {
@@ -188,14 +278,35 @@ static NSUInteger searchPlacesChecks(void) {
         SGL(@"settings.main.audio.header", @"Audio & playback"), SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
         SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), SGL(@"settings.main.advanced.header", @"Advanced & about")];
     NSMutableArray *namedSections = [NSMutableArray array];
-    for (SGModSection *section in page.sections) if (section.title.length) [namedSections addObject:section.title];
-    check([namedSections isEqual:headings], @"six root headings in navigation order");
+    NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
+    check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
+          [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
+    SGModRow *power = nil, *layout = nil;
+    for (SGModRow *link in page.sections.lastObject.rows) {
+        check([link.searchIdentifier hasPrefix:@"category."] && link.subtitle.length, @"categories preview their settings");
+        SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
+        check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&
+              child.sections.firstObject.rows.count && child.tiles, @"each category opens a named page with its settings");
+        if ([link.title isEqual:headings.firstObject]) {
+            for (SGModRow *row in child.sections.firstObject.rows) {
+                if ([row.key isEqual:SGKeyOptimizeLowPower]) power = row;
+                if ([row.searchIdentifier isEqual:SGRKeyHomeLayout]) layout = row;
+            }
+        }
+        [namedSections addObject:link.title];
+    }
+    check([namedSections isEqual:headings], @"six categories in navigation order");
+    checkLayoutSettings(layout);
+    checkOptimizedMode(power);
     // Search the visible language, but keep the stored place independent of it. Reindex the same open
     // page after a look switch, as live search does when settings change.
     BOOL savedLook = SGRedesignedUIStored();
     for (NSNumber *look in @[@NO, @YES]) {
         SGSetEnabled(SGKeyRedesign, look.boolValue);
         [index startWithRoot:page];
+        SGSettingsHit *audio = [index hitsForQuery:SGL(@"settings.main.audio_effects.title", @"Audio effects")].firstObject;
+        check([audio.place isEqual:@[@"page.audioeffects"]] && [audio.trail isEqual:@[headings[2]]],
+              @"category settings are searchable immediately and retain their original places");
         while (index.running) [index step];
         NSArray<SGSettingsHit *> *hits = [index hitsForQuery:SGL(@"settings.main.appearance.title", @"Appearance")];
         check(hits.count > 0 && hits.firstObject.place != nil, @"the main page's rows have places");
@@ -390,7 +501,7 @@ static void refactorChecks(void) {
     UIViewController *home = [UIViewController new];
     UINavigationController *root = [[UINavigationController alloc] initWithRootViewController:home];
     SGOpenModSettings(home.view);
-    HARNESS_CHECK([root.topViewController.title isEqualToString:@"Retrine"]);
+    HARNESS_CHECK([root.topViewController.title isEqualToString:@"Spotifix"]);
 
     // A deeper stack in the first child's subtree wins over a shallower later sibling.
     UIViewController *container = [UIViewController new], *wrapper = [UIViewController new];
@@ -403,7 +514,7 @@ static void refactorChecks(void) {
     [container addChildViewController:later];
     [later didMoveToParentViewController:container];
     SGOpenModSettings(container.view);
-    HARNESS_CHECK([first.topViewController.title isEqualToString:@"Retrine"]);
+    HARNESS_CHECK([first.topViewController.title isEqualToString:@"Spotifix"]);
     NSLog(@"[harness] refactor checks PASS");
 }
 
@@ -486,7 +597,7 @@ static void pageStyleChecks(void) {
     HARNESS_CHECK(tile && tile == SGTileImageTinted(@"star", UIColor.redColor));
     HARNESS_CHECK(tile != SGTileImageTinted(@"heart", dynamic));
     HARNESS_CHECK(tile != SGTileImageTinted(@"star", UIColor.blueColor));
-    HARNESS_CHECK(tile.renderingMode == UIImageRenderingModeAlwaysOriginal && CGSizeEqualToSize(tile.size, CGSizeMake(29, 29)));
+    HARNESS_CHECK(tile.renderingMode == UIImageRenderingModeAlwaysOriginal && CGSizeEqualToSize(tile.size, CGSizeMake(32, 32)));
     HARNESS_CHECK(!SGTileImageTinted(nil, dynamic) && !SGTileImageTinted(@"star", nil));
     SGInformationPresenter *presenter = [SGInformationPresenter new];
     SGPresentInformation(presenter, @"Information", @"Details");

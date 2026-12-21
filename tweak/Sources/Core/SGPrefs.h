@@ -27,11 +27,18 @@ void SGSetEnabled(NSString *key, BOOL on);
 // A setting picked from a list, stored as the index into it; the choice rows of
 // Settings/SGModPage.h write these.
 NSInteger SGInt(NSString *key, NSInteger fallback);
+// What -stringForKey: answers (a string as it is, a number as its stringValue, else nil), kept like the switches.
+// A writer of such a key calls SGPrefsChanged() after its write, as SGSetInt does.
+NSString *SGString(NSString *key);
 void SGSetInt(NSString *key, NSInteger value);
 
 // The accessors keep what they read until the defaults change. An observer of NSUserDefaultsDidChangeNotification
 // that reads them calls this first, as observers are not called in a set order.
 void SGPrefsChanged(void);
+// Runs `write`, whose defaults writes go to keys the accessors never read (a counter, the last track), without
+// dropping what they keep: the change notification such a write posts, on this thread before it returns, is
+// passed over, as is any SGPrefsChanged() made inside. Nothing in `write` may change a key the accessors read.
+void SGPrefsWriteUnmemoized(void (^write)(void));
 
 // Overrides of Spotify's remote-config flags, stored under SGFlagOverridePrefix + flag key;
 // nil keeps Spotify's value. Shared/Flags reads them, the All flags page and flag rows write them.
@@ -59,3 +66,7 @@ BOOL SGRestartPending(void);
 #define SGAppleMusicRed 0xFA2D48
 // Spotify's own green, the token either look's accent replaces.
 #define SGSpotifyGreen 0x1ED760
+// The fixed picks also drive the optional background tint. Negative keeps Spotify green.
+#define SGKeyAccent @"spotifyglass.accent"
+#define SGRKeyAccent @"spotifyglass.redesign.accent"
+#define SGRDefaultAccent 0x8B5CF6

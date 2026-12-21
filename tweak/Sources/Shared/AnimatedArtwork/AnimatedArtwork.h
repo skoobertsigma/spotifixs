@@ -174,6 +174,8 @@ NSURL *SGMotionMadeFile(NSString *key);
 // Both blocks run off main on that queue. done reports whether the file is ready.
 // The supplied URL pins a ready file until its last consumer releases that URL.
 void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL));
+// Cards already supply a preview. Skip extracting a second poster from the movie.
+void SGMotionMakeCardFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL));
 
 // Clips and companion posters: their bytes (`done` on main), and removal of all but retained clips. Removal
 // is main queue; it cancels the downloads in flight, whose consumers get nil, and `done(complete)` on main is NO

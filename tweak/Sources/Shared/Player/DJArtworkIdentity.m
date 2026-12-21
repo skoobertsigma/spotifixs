@@ -138,7 +138,7 @@ UIView *SGDJArtworkEnclosingCard(UIView *holder) {
 @end
 static char kMissingArtStateKey;
 
-static BOOL sgIsVitrineOverlay(UIView *view) {
+static BOOL sgIsSpotifixOverlay(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
     return [identifier hasPrefix:@"SG.DJArtwork"] ||
            [identifier hasPrefix:@"SGR.DJArtwork"];
@@ -156,7 +156,7 @@ static BOOL sgNativeRasterLayer(CALayer *layer, NSUInteger depth) {
     id delegate = layer.delegate;
     if ([delegate isKindOfClass:UIView.class]) {
         UIView *view = (UIView *)delegate;
-        if (sgIsVitrineOverlay(view) || sgIsPlaceholder(view)) return NO;
+        if (sgIsSpotifixOverlay(view) || sgIsPlaceholder(view)) return NO;
     }
     if (layer.contents) return YES;
     for (CALayer *child in layer.sublayers)
@@ -164,7 +164,7 @@ static BOOL sgNativeRasterLayer(CALayer *layer, NSUInteger depth) {
     return NO;
 }
 static BOOL sgNativeUIImage(UIView *view, NSUInteger depth) {
-    if (!view || depth > 8 || sgIsVitrineOverlay(view) || sgIsPlaceholder(view)) return NO;
+    if (!view || depth > 8 || sgIsSpotifixOverlay(view) || sgIsPlaceholder(view)) return NO;
     if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image &&
         !view.hidden && view.alpha > 0.01) return YES;
     for (UIView *child in view.subviews)
@@ -193,7 +193,7 @@ BOOL SGDJArtworkNeedsPlaceholder(UIView *card, UIView *holder, CFAbsoluteTime no
     }
     if (sgNativeUIImage(holder, 0) || sgNativeRasterLayer(holder.layer, 0)) {
         // Native art is authoritative even if a stale PlaceholderView remains.
-        // The caller removes any previously attached Vitrine overlay.
+        // The caller removes any previously attached Spotifix overlay.
         state.firstMissing = 0;
         return NO;
     }

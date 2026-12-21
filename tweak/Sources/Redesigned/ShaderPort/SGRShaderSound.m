@@ -13,3 +13,11 @@ uint64_t SGRShaderSound(uint64_t previous, float bands[SGPortBands], float spect
     }
     return generation;
 }
+
+// Share the detailed FFT and waveform across concurrent live surfaces.
+void SGRShaderDetailReader(BOOL need) {
+    static NSUInteger readers;
+    if (need) {
+        if (readers++ == 0) SGRSpectrumShaderEnabled(1);
+    } else if (readers && --readers == 0) SGRSpectrumShaderEnabled(0);
+}

@@ -39,7 +39,7 @@ static unsigned ticks;
 @end
 @implementation NSTimer (BatteryDelivery)
 + (NSTimer *)batteryTimerWithTimeInterval:(NSTimeInterval)interval repeats:(BOOL)repeats block:(void (^)(NSTimer *))block {
-    HARNESS_CHECK(interval == 0.5 && repeats);
+    HARNESS_CHECK((interval == 0.5 || interval == 2) && repeats);
     return [NSTimer scheduledTimerWithTimeInterval:interval repeats:repeats block:^(NSTimer *timer) {
         ++ticks;
         block(timer);
@@ -151,6 +151,32 @@ static double stallRate(void) {
     return (atomic_load(&timedReturns) - before) / (CACurrentMediaTime() - start);
 }
 
+static void checkRateSwitch(void) {
+    SGSingEngine *e = SGSingEngineCreate();
+    SGSingEngineSetPlaybackPaused(e, true);
+    SGSingEngineSetSeparator(e, [[HalfVocal alloc] initWithModel:nil]);
+    SGSingEngineSetOn(e, true);
+    SGSingEngineSetLevel(e, 0);
+    float l[1024], r[1024];
+    SGSingEngineChangeOutput(e, 48000);
+    for (int i = 0; i < 120; i++)
+        SGSingEngineRender(e, 1024, l, r, tone, NULL);
+    HARNESS_CHECK(fabs(SGSingEngineLead(e) - 2.56) < 1e-6);
+    SGSingEngineSetPlaybackPaused(e, false);
+    until(^BOOL { return SGSingEngineReadStats(e).ready > 1; }, 2, @"48 kHz voice window");
+    for (int i = 0; i < 8; i++) SGSingEngineRender(e, 1024, l, r, tone, NULL);
+    HARNESS_CHECK(mixed(l, r));
+    double held = SGSingEngineLead(e);
+    float silence = 0;
+    SGSingEngineChangeOutput(e, 44100);
+    SGSingEngineRender(e, 441, l, r, tone, &silence);
+    for (int i = 0; i < 441; i++) HARNESS_CHECK(l[i] == 0 && r[i] == 0);
+    HARNESS_CHECK(fabs(SGSingEngineReadStats(e).dropped - held) < 1e-6);
+    HARNESS_CHECK(fabs(SGSingEngineLead(e) - 0.01) < 1e-6);
+    SGSingEngineDestroy(e);
+    puts("PASS 48 kHz vocal separation and native-rate clock across a return to 44.1 kHz");
+}
+
 static void checkWorker(void) {
     SGSingEngine *e = SGSingEngineCreate();
     entered = dispatch_semaphore_create(0);
@@ -159,7 +185,7 @@ static void checkWorker(void) {
     atWait(indefinite, ^{ SGSingEngineSetSeparator(e, half); });
     atWait(timed, ^{ SGSingEngineSetOn(e, true); });
     double far = stallRate();
-    HARNESS_CHECK(far > 6 && far < 10);
+    HARNESS_CHECK(far > 1 && far < 4);
     unsigned signals = timedSignals;
     atWait(indefinite, ^{ SGSingEngineSetPlaybackPaused(e, true); });
     HARNESS_CHECK(timedSignals == signals + 1);
@@ -411,13 +437,17 @@ static void checkPausedReconnect(void) {
     localRender();
     until(^BOOL { return published == SGSingStateFailed; }, 2, @"published refused format");
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
-        clientFormat.mSampleRate = kSGSingRate;
+        clientFormat.mSampleRate = 48000;
         deliverBeforeReturn = YES;
         musicOutputChanged(output);
         deliverBeforeReturn = NO;
     });
     until(^BOOL { return published == SGSingStateWaiting; }, 2, @"paused supported-format publication");
     HARNESS_CHECK(ticks == before);
+    localRender();
+    HARNESS_CHECK(atomic_load(&sg_outputRate) == 48000 && !atomic_load(&sg_formatRefused));
+    clientFormat.mSampleRate = kSGSingRate;
+    musicOutputChanged(output);
     [NSNotificationCenter.defaultCenter removeObserver:observer];
     puts("PASS paused format reconnect publishes Ready without a watch tick");
 }
@@ -438,6 +468,7 @@ static void checkModelReselection(void) {
     SGSetSingSpatial(NO);
     SGSetSingOn(YES);
     engine = atomic_load(&sg_engine);
+    atomic_store(&sg_outputRate, kSGSingRate);
     until(^BOOL { return sg_refused == kElsewhere && !SGSingEngineOn(engine); }, 5, @"remote before model selection");
     HARNESS_CHECK(SGSingHeldLead() == 0);
     SGSetSingChosenModel(SGSingModelFull);
@@ -466,6 +497,7 @@ static void checkWatch(NSSet *listeners) {
     SGSetSingLevel(0);
     SGSetSingOn(YES);
     engine = atomic_load(&sg_engine);
+    atomic_store(&sg_outputRate, kSGSingRate);
     NSSet *both = [NSSet setWithArray:@[@"gestures", @"sing"]], *gestures = [NSSet setWithObject:@"gestures"];
     HARNESS_CHECK([listeners isEqual:gestures]);
     musicOutputChanged((AudioUnit)&clientFormat);
@@ -515,6 +547,17 @@ static void checkWatch(NSSet *listeners) {
     HARNESS_CHECK([publishedText isEqualToString:SGL(@"settings.karaoke.status.as_sung", @"As sung")]);
     noTicks();
     float v, a;
+    // The simulated app resigned before the worker cases. A queued read
+    // cannot start separation, but the visible level meter still can.
+    HARNESS_CHECK(!sg_active && sg_resting && !SGSingReadLevels(&v, &a, 1));
+    noTicks();
+    sg_active = YES;
+    SGSingReadLevels(&v, &a, 1);
+    nextTick();
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(sg_resting && !SGSingReadLevels(&v, &a, 1) && sg_linesReadAt == 0);
+    noTicks();
+    sg_active = YES;
     SGSingReadLevels(&v, &a, 1);
     nextTick();
     until(^BOOL { return sg_resting; }, 2, @"lines viewer expiry");
@@ -534,6 +577,12 @@ static void checkWatch(NSSet *listeners) {
     noTicks();
     noTicks();
     report(NO, 0);
+    HARNESS_CHECK(sg_watch.timeInterval == kWatchEvery);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(sg_watch.timeInterval == 2 && sg_watch.tolerance > 0);
+    sg_active = YES;
+    reconcileWatch();
+    HARNESS_CHECK(sg_watch.timeInterval == kWatchEvery);
     advance(2.6);
     HARNESS_CHECK(!sg_elsewhere && sg_resting && SGSingHeldLead() == 0);
     until(^BOOL { return sg_refused == kElsewhere; }, 2, @"remote output");
@@ -548,6 +597,8 @@ static void checkWatch(NSSet *listeners) {
     SGSetSingLevel(0);
     SGSetSingOn(YES);
     HARNESS_CHECK(announced != SGSingStateFailed && SGSingEngineSeparating(engine));
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(!sg_resting && sg_watch.timeInterval == kWatchEvery);
     puts("PASS local playback while parked separates immediately on re-arm");
     SGSetSingLevel(1);
     report(YES, 0);
@@ -682,6 +733,7 @@ void HarnessSingBattery(NSSet *listeners) {
                 checkModelReselection();
                 [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
                 checkWorker();
+                checkRateSwitch();
                 checkWatch(listeners);
                 checkHandback();
                 checkLandings();

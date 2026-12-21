@@ -12,8 +12,6 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGSettingsIndex.h"
 #import "Settings/SGSettingsSearch.h"
-#import "Shared/Player/PlayerSettings.h"
-#import "Shared/Player/DJQueue.h"
 
 static NSUInteger checks, failures;
 
@@ -79,7 +77,7 @@ static UIViewController *appearancePage(void) {
 
 static SGModPage *rootPage(void) {
     SGModRow *gate = SGOptionRow(@"Show the hidden rows", nil, kGate);
-    SGModRow *hidden = row(@"Concealed setting", nil);
+    SGModRow *hidden = SGSearchKeywords(row(@"Concealed setting", nil), @"advanced controls");
     hidden.visible = ^BOOL { return SGFlag(kGate, NO); };
     return [[SGModPage alloc] initWithTitle:@"Retrine" intro:nil
                                    sections:@[
@@ -121,22 +119,6 @@ static void checkEveryHitIsUnique(NSArray<SGSettingsHit *> *hits, NSString *labe
 }
 
 static void runChecks(void) {
-    for (NSNumber *on in @[@YES, @NO]) {
-        SGSetEnabled(SGKeyDJQueue,on.boolValue);
-        SGSettingsIndex *queueIndex = [SGSettingsIndex new];
-        [queueIndex startWithRoot:[[SGModPage alloc] initWithTitle:@"Player" intro:nil sections:@[SGDJSettingsSection()] footer:nil]];
-        check([titles([queueIndex hitsForQuery:@"Next DJ Set button"]) containsObject:@"Next DJ Set button"] == on.boolValue,
-              @"DJ button search follows the queue switch");
-        SGSetEnabled(SGKeyDJQueue,YES);
-        SGSetEnabled(SGKeyDJQueuePickButton, on.boolValue);
-        SGSettingsIndex *dj = [SGSettingsIndex new];
-        [dj startWithRoot:[[SGModPage alloc] initWithTitle:@"Player" intro:nil sections:@[SGDJSettingsSection()] footer:nil]];
-        check([[titles([dj hitsForQuery:@"Let DJ pick"]) filteredArrayUsingPredicate:
-               [NSPredicate predicateWithFormat:@"SELF == %@", @"Next DJ Set action"]] count] == on.unsignedIntegerValue,
-              @"searching for Let DJ pick finds the visible action setting");
-    }
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyDJQueuePickButton];
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyDJQueue];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySearchRecents];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
 
@@ -204,10 +186,12 @@ static void runChecks(void) {
     SGSettingsIndex *gated = started();
     while (gated.running) pass(gated);
     check([gated hitsForQuery:@"concealed"].count == 0, @"a row that would not show is not found");
+    check([gated hitsForQuery:@"advanced controls"].count == 0, @"keywords never reveal a hidden setting");
     SGSetEnabled(kGate, YES);
     SGSettingsIndex *shown = started();
     while (shown.running) pass(shown);
     check([titles([shown hitsForQuery:@"concealed"]) isEqual:@[@"Concealed setting"]], @"a row the switch brings in is found");
+    check([titles([shown hitsForQuery:@"advanced controls"]) isEqual:@[@"Concealed setting"]], @"a revealed setting is found by its keywords");
     SGSetEnabled(kGate, NO);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
 

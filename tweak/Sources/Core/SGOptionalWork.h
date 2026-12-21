@@ -24,4 +24,12 @@ SGOptionalWorkReason SGOptionalWorkReasonForInputs(BOOL lowPower, NSProcessInfoT
 BOOL SGOptionalWorkMayRun(BOOL allowsExpensive);
 // Any queue. YES only after the path monitor has reported an unsatisfied path.
 BOOL SGOptionalWorkPathKnownUnsatisfied(void);
+// Posted on the monitor's own queue when the path changes.
 extern NSNotificationName const SGOptionalWorkPathChanged;
+
+// Any queue but the render thread. The path last reported, read in one atomic load; starts the monitor on the first
+// ask (all fields NO until it has reported). `constrained` is Low Data Mode; `expensive` is cellular or a hotspot.
+typedef struct {
+    BOOL known, satisfied, constrained, expensive;
+} SGNetworkPath;
+SGNetworkPath SGOptionalWorkPath(void);

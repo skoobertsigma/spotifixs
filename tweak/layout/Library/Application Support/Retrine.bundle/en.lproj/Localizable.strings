@@ -4,24 +4,16 @@
 "album.countdown.time" = "%ldd · %02ldh · %02ldm · %02lds";
 
 "album.queue.add_failed" = "Spotify could not add the album to the queue.";
-
 "album.queue.busy" = "An album is already being added to the queue.";
-
 "album.queue.incomplete" = "Spotify did not return a complete album.";
-
 "album.queue.invalid" = "This is not a Spotify album.";
-
 "album.queue.load_failed" = "Spotify could not load the album. Try again.";
-
 "album.queue.no_result" = "Spotify did not return a queue result.";
-
 "album.queue.not_ready" = "Spotify's queue is not ready.";
-
 "album.queue.prepare_failed" = "Spotify could not prepare the album.";
-
 "album.queue.timeout" = "Spotify took too long to load the album. Try again.";
-
 "album.queue.unconfirmed" = "Spotify did not confirm the album was queued. Check the queue before trying again.";
+
 "album.search" = "Track title or artist";
 "album.search.like" = "Add to Liked Songs";
 "album.search.menu_failed" = "Can’t open track options. Try ⋯ next to the track on the album.";
@@ -80,7 +72,6 @@
 "clover.card.play" = "▶ PLAY";
 "clover.card.post" = "←   Post";
 "clover.card.rest" = "REST";
-
 
 "clover.draft.compile" = "WGSL compilation failed.";
 "clover.draft.export" = "This draft needs a Workshop export with generated Metal. Check libraries, images and labels.";
@@ -159,7 +150,6 @@
 "clover.performance.title" = "Performance";
 
 "clover.settings.adjust" = "Adjust selected shader";
-"clover.settings.card" = "Synced Lock Screen card";
 "clover.settings.count" = "Imported: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Enable Clover";
@@ -174,13 +164,11 @@
 "clover.settings.lock_note" = "Replaces Lock Screen artwork and lyrics until turned off";
 "clover.settings.lyrics" = "Lyrics shader";
 "clover.settings.lyrics_note" = "Styles lyrics or their background in the player, full screen and landscape";
-"clover.settings.no_params" = "Select a shader with adjustable parameters first.";
 "clover.settings.player" = "Player shader";
 "clover.settings.player_note" = "Draws over the player background";
 "clover.settings.power" = "Effects pause in Low Power Mode or when the device gets too hot.";
 "clover.settings.redesign" = "Enable Redesigned UI and restart Spotify for in-app shaders";
 "clover.settings.rescan" = "Rescan library";
-"clover.settings.reset" = "Reset to defaults";
 "clover.settings.search" = "shaders Metal WGSL player lyrics lock screen";
 "clover.settings.select" = "Select a shader for each surface below";
 "clover.settings.telegram" = "Telegram";
@@ -189,6 +177,8 @@
 "common.add" = "Add";
 
 "common.cancel" = "Cancel";
+
+"common.close" = "Close";
 
 "common.delete" = "Delete";
 
@@ -235,6 +225,29 @@
 "folder.cover.edit" = "Edit folder cover";
 "folder.cover.error" = "Couldn’t update the folder cover. Check the photo and available storage.";
 
+"folderphoto.cancel" = "Cancel";
+
+"folderphoto.choose" = "Choose photo";
+
+"folderphoto.error" = "Couldn’t update the folder photo. Please try again.";
+
+"folderphoto.local" = "Only on this device. Folder photos don’t sync with Spotify.";
+
+"folderphoto.named" = "Photos stay on this device and don’t sync with Spotify. This folder is matched by name and parent. Renaming it can hide the photo, and matching folders can share it.";
+
+"folderphoto.ok" = "OK";
+
+"folderphoto.remove" = "Remove photo";
+
+"folderphoto.replace" = "Replace photo";
+
+"folderphoto.title" = "Folder photo";
+
+"home.welcome.afternoon" = "Good afternoon";
+"home.welcome.back" = "Welcome back";
+"home.welcome.evening" = "Good evening";
+"home.welcome.morning" = "Good morning";
+
 "liked.all" = "Select All";
 
 "liked.color" = "Multi-select color";
@@ -268,11 +281,15 @@
 
 "menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";
 
+"menu.automix_transition" = "AutoMix transition";
+
 "menu.chapters" = "Chapters";
 
 "menu.custom" = "Custom";
 
 "menu.default" = "Default";
+
+"menu.dj" = "DJ";
 
 "menu.dropdown.back" = "Back";
 "menu.dropdown.title" = "Menu";
@@ -295,6 +312,8 @@
 
 "menu.main" = "Main menu";
 
+"menu.manage" = "Manage";
+
 "menu.more" = "More";
 
 "menu.more_count" = "%lu in More";
@@ -314,6 +333,8 @@
 "menu.song_album.keywords" = "track context menu subtitle playlist player";
 "menu.song_album.subtitle" = "Show the album name next to the artist in a song’s More menu";
 "menu.song_album.title" = "Album in song menus";
+
+"menu.song_options" = "Song options";
 
 "menu.spotify" = "Spotify options";
 
@@ -361,12 +382,15 @@
 "player.audio_quality.tier.very_high" = "Very high";
 "player.audio_quality.title" = "Audio Quality";
 "player.audio_quality.yes" = "Yes";
+
 "player.automix.crossfading" = "Crossfading";
 "player.automix.crossfading.accessibility" = "Crossfading into the next song";
 "player.automix.mixing" = "Mixing";
 "player.automix.mixing.accessibility" = "Mixing into the next song";
 
 "player.grabber.close" = "Close Player";
+
+"player.heart.like" = "Add to Liked Songs";
 
 "player.menu.add.save" = "Save to Your Library";
 "player.menu.add.saved" = "Change Where It's Saved";
@@ -410,12 +434,19 @@
 "player.volume" = "Volume";
 
 "podcast.back" = "Back 15 seconds";
+
 "podcast.forward" = "Forward 15 seconds";
+
 "podcast.native" = "Open Spotify transcript";
+
 "podcast.no_matches" = "No matches.";
+
 "podcast.played" = "Played";
+
 "podcast.remaining" = "%@ left";
+
 "podcast.speed" = "Playback speed";
+
 "podcast.unavailable" = "No transcript is available for this episode.";
 
 "settings.addtab.action.use_link" = "Use Link";
@@ -556,17 +587,18 @@
 "settings.appearance.accent_picker.title" = "Accent color";
 "settings.appearance.accent_preset.choice.custom" = "Custom";
 "settings.appearance.accent_preset.title" = "Accent color preset";
+"settings.appearance.accent_preview" = "Preview of the accent color";
 "settings.appearance.accent_recent.header" = "Recent colors";
 "settings.appearance.amoled_background.title" = "AMOLED background";
 "settings.appearance.animated_covers.subtitle" = "Plays one available cover at a time. Doesn’t download videos.";
 "settings.appearance.animated_covers.title" = "Animate covers in the bar and lists";
+"settings.appearance.custom_color" = "Custom color";
 "settings.appearance.explicit_badge.19" = "19";
 "settings.appearance.explicit_badge.e" = "E";
 "settings.appearance.explicit_badge.hidden" = "Hidden";
 "settings.appearance.explicit_badge.spotify" = "Spotify's";
 "settings.appearance.explicit_badge.subtitle" = "How explicit marks appear in Redesign, without changing content restrictions or VoiceOver";
 "settings.appearance.explicit_badge.title" = "Explicit badge";
-"settings.appearance.font_icon.header" = "Font & app icon";
 "settings.appearance.glass.header" = "Glass";
 "settings.appearance.glass_material.clear" = "Clear";
 "settings.appearance.glass_material.regular" = "Regular";
@@ -588,7 +620,6 @@
 "settings.appearance.header_buttons.title" = "Header action buttons";
 "settings.appearance.hide_explicit.subtitle" = "Hide the E mark, without changing content restrictions or VoiceOver";
 "settings.appearance.hide_explicit.title" = "Hide explicit badge";
-"settings.appearance.intro" = "Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.";
 "settings.appearance.legacy_glass.pending" = "Restart in Redesigned UI to check device support.";
 "settings.appearance.legacy_glass.restart" = "Restart Spotify to apply the glass setting.";
 "settings.appearance.legacy_glass.subtitle" = "Approximate Liquid Glass on this version of iOS. Off uses a dark blur.";
@@ -600,7 +631,6 @@
 "settings.appearance.motion.standard" = "Standard";
 "settings.appearance.motion.subtitle" = "Reduce Motion and Low Power Mode always limit animations.";
 "settings.appearance.motion.title" = "Motion";
-"settings.appearance.native.intro" = "Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.";
 "settings.appearance.page_zoom.subtitle" = "Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply";
 "settings.appearance.page_zoom.title" = "Open pages from their artwork";
 "settings.appearance.pages.header" = "Pages & badges";
@@ -610,6 +640,7 @@
 "settings.appearance.playing_bars.title" = "Playing bars in lists";
 "settings.appearance.playing_track_page_color.subtitle" = "The playing song's title and indicator in albums and playlists take the page's color. Off, they take the accent color";
 "settings.appearance.playing_track_page_color.title" = "Playing track in the page's color";
+"settings.appearance.preview_note" = "Changes show here as you make them.";
 "settings.appearance.round_artist_play.subtitle" = "On artist pages, Play is a round button with its symbol alone";
 "settings.appearance.round_artist_play.title" = "Round artist Play";
 "settings.appearance.saved_mark.dot" = "Dot";
@@ -622,12 +653,29 @@
 "settings.appearance.scroll_veil.title" = "Blur covers on scroll";
 "settings.appearance.scrolled_title.subtitle" = "Show the small title between Back and More on playlists, albums, artists and profiles";
 "settings.appearance.scrolled_title.title" = "Page title when scrolled";
+"settings.appearance.text.header" = "Text";
 "settings.appearance.theme.header" = "Theme";
-"settings.appearance.title" = "Appearance";
+"settings.appearance.tint.detail" = "Add a soft tint to Spotify. Each colour remembers its own setting.";
+"settings.appearance.tint.title" = "Tint backgrounds";
 
 "settings.appicon.choice.default" = "Default";
+"settings.appicon.edit" = "Edit";
 "settings.appicon.error.alert.title" = "The icon did not change";
+"settings.appicon.find" = "Search icons";
+"settings.appicon.group.anniversary" = "20th Anniversary";
+"settings.appicon.group.art" = "Illustrations";
+"settings.appicon.group.characters" = "Characters";
+"settings.appicon.group.colours" = "Colours";
+"settings.appicon.group.custom" = "Custom";
+"settings.appicon.group.daylight" = "Day & night";
+"settings.appicon.group.finishes" = "Glass & metal";
+"settings.appicon.group.minimal" = "Minimal";
+"settings.appicon.group.other" = "Other";
+"settings.appicon.group.records" = "Records";
+"settings.appicon.group.remixes" = "Remixes";
+"settings.appicon.no_results" = "No matching icons";
 "settings.appicon.title" = "App icon";
+"settings.appicon.visible" = "Choose visible icons";
 
 "settings.artist.accent_play.title" = "Accent Play button";
 "settings.artist.adaptive_photo.subtitle" = "Picks the page colour from the photo, leaving faces out";
@@ -638,6 +686,15 @@
 "settings.artist.artist_facts.title" = "Artist facts";
 "settings.artist.cut_out_play.footer" = "The triangle is cut out of the button.";
 "settings.artist.cut_out_play.title" = "Cut-out Play";
+"settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
+"settings.artist.fanart.get" = "Get a personal key";
+"settings.artist.fanart.lookup" = "Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv.";
+"settings.artist.fanart.message" = "Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.";
+"settings.artist.fanart.optional" = "Optional";
+"settings.artist.fanart.placeholder" = "Personal API key";
+"settings.artist.fanart.project_message" = "Spotifix includes a project key. You can add your own personal key here. Remove it to go back to the project key.";
+"settings.artist.fanart.subtitle" = "Find a logo when there’s no custom or Apple Music logo.";
+"settings.artist.fanart.title" = "Fanart.tv logos";
 "settings.artist.follow_heart.title" = "Heart icon for Follow";
 "settings.artist.header.header" = "Header";
 "settings.artist.hidden_releases.empty" = "No hidden releases";
@@ -747,7 +804,7 @@
 "settings.artwork.source.canvas.detail" = "The track's own looping video";
 "settings.artwork.source.canvas.name" = "Spotify Canvas";
 "settings.artwork.sources.first.canvas" = "Canvas";
-"settings.artwork.sources.intro" = "Sources are tried in order until one has a clip. For a new Apple Music lookup, Retrine checks the album barcode, then the track’s recording code. If neither matches, it searches by name. Apple Music never sees your account.";
+"settings.artwork.sources.intro" = "Sources are tried in order until one has a clip. For a new Apple Music lookup, Spotifix checks the album barcode, then the track’s recording code. If neither matches, it searches by name. Apple Music never sees your account.";
 "settings.artwork.sources.row.title" = "Artwork sources";
 "settings.artwork.sources.summary.format" = "%@ +%lu";
 "settings.artwork.sources.title" = "Artwork sources";
@@ -901,9 +958,9 @@
 "settings.audioeffects.preset.warm_analog.subtitle" = "Tube warmth, a warm equalizer";
 "settings.audioeffects.preset.wide_stereo" = "Wide stereo";
 "settings.audioeffects.preset.wide_stereo.subtitle" = "Stereo widening";
-"settings.audioeffects.presetfile.error.empty" = "This preset has no settings this version of Retrine can use.";
-"settings.audioeffects.presetfile.error.format" = "This file is not a Retrine audio preset.";
-"settings.audioeffects.presetfile.error.newer" = "This preset was made by a newer Retrine. Update Retrine to import it.";
+"settings.audioeffects.presetfile.error.empty" = "This preset has no settings this version of Spotifix can use.";
+"settings.audioeffects.presetfile.error.format" = "This file is not a Spotifix audio preset.";
+"settings.audioeffects.presetfile.error.newer" = "This preset was made by a newer Spotifix. Update Spotifix to import it.";
 "settings.audioeffects.presetfile.error.toolarge" = "This preset file is too large.";
 "settings.audioeffects.presetfile.error.values" = "This preset file has invalid settings.";
 "settings.audioeffects.presetfile.error.version" = "This preset file has an invalid version.";
@@ -964,12 +1021,45 @@
 "settings.audioeffects.viperddc.title" = "ViPER DDC";
 "settings.audioeffects.width.title" = "Width";
 
+"settings.automix.again" = "Play again";
+"settings.automix.aligning" = "Lining up…";
+"settings.automix.analysis_failed" = "Spotify's analysis of these songs didn't come. Close this and try again in a moment.";
+"settings.automix.apply" = "Use this";
 "settings.automix.artwork.title" = "Artwork moves with the mix";
-"settings.automix.blendlength.format" = "%ld s";
-"settings.automix.blendlength.title" = "Blend length";
-"settings.automix.footer.note" = "AutoMix needs Premium, or Spoof Premium under Premium, ads & privacy.";
-"settings.automix.footer.style" = "Beat-matched works only on some playlists Spotify made. For your own playlists, also turn on Mix in Spotify's queue or the playlist's ⋯ menu.";
+"settings.automix.back" = "Back to %@…";
+"settings.automix.bar_earlier" = "A bar earlier";
+"settings.automix.bar_later" = "A bar later";
+"settings.automix.blend_note" = "Use 1× speed and queue another song. AutoMix turns off Spotify’s Crossfade and Automix. If the beats don’t match, you’ll hear a five-second fade. On a mobile connection, hotspot or Low Data Mode, songs play separately if the next one hasn’t loaded enough.";
+"settings.automix.blending" = "Blending…";
+"settings.automix.duration" = "Transition length";
+"settings.automix.duration_hint" = "How much of the next song plays under the last one, at most.";
+"settings.automix.edit_hint" = "Drag where one song hands over to the next and pick how it sounds. AutoMix uses it every time these two play in this order, in any playlist.";
+"settings.automix.effect" = "Effect";
+"settings.automix.failed_back" = "Couldn’t go back to %@. Play it to hear the transition.";
+"settings.automix.finished" = "That’s it. Make a change or play it again.";
+"settings.automix.forget_all" = "Forget all";
+"settings.automix.forget_message" = "AutoMix will choose the transition again for each saved pair.";
+"settings.automix.forget_title" = "Forget your transitions?";
+"settings.automix.full" = "In full at";
+"settings.automix.hold" = "Hold to save";
+"settings.automix.holding" = "Keep holding";
+"settings.automix.into" = "Into";
+"settings.automix.intro" = "Each song blends into the next, on the beat when the two tempos can be matched.";
+"settings.automix.leaves" = "Leaves at";
+"settings.automix.log" = "Copy AutoMix log";
+"settings.automix.log_hint" = "What AutoMix decided for each song this session, to paste into a report.";
+"settings.automix.missed" = "No blend this time. Try again or move the markers.";
+"settings.automix.none" = "None";
+"settings.automix.not_next" = "%@ is no longer up next.";
+"settings.automix.out" = "Out of";
+"settings.automix.pairs" = "Saved transitions";
+"settings.automix.pairs_hint" = "Set from AutoMix transition in the player's ⋯ menu.";
+"settings.automix.play" = "Play transition";
+"settings.automix.play_first" = "Play %@ to hear it.";
+"settings.automix.playback_log" = "Copy playback log";
+"settings.automix.playback_log_hint" = "Each pause, stall and skip this session, and who asked for it: Spotify, you or Spotifix.";
 "settings.automix.player.footer" = "In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.";
+"settings.automix.playing" = "Playing";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld s blend, on the beat";
 "settings.automix.preview.beatmatched.title" = "Beat-matched mix";
@@ -977,12 +1067,26 @@
 "settings.automix.preview.crossfade.title" = "%ld s crossfade";
 "settings.automix.preview.off.subtitle" = "AutoMix is off";
 "settings.automix.preview.off.title" = "Every song plays to its end";
+"settings.automix.preview_hint" = "Plays here, from about half a minute before the handover.";
+"settings.automix.progress" = "Blending… %.0f%%";
+"settings.automix.reading" = "Reading the beats of both songs…";
+"settings.automix.reset" = "Use AutoMix's choice";
+"settings.automix.save" = "Save transition";
+"settings.automix.saved" = "Saved";
+"settings.automix.saved_note" = "Save a transition once and it plays whenever those two songs come up in that order, in any playlist.";
 "settings.automix.showprogress.title" = "Transitions in the progress bar";
 "settings.automix.showqueue.title" = "Transitions in the queue";
-"settings.automix.style.choice.beatmatched" = "Beat-matched";
-"settings.automix.style.choice.crossfade" = "Crossfade";
-"settings.automix.style.title" = "Style";
+"settings.automix.sound" = "Sound";
+"settings.automix.stopped" = "Stopped. Play it again when you're ready.";
+"settings.automix.tempo" = "Match tempo";
+"settings.automix.tempo_failed" = "These two can't be matched on the beat, so they crossfade over 5 seconds on the markers, the bass changing hands in the middle.";
+"settings.automix.tempo_hint" = "Both songs ease toward each other's tempo, up to 16%, so their beats land together.";
+"settings.automix.tempo_off" = "Match tempo is off, so these two crossfade over 5 seconds on the markers, the bass changing hands in the middle.";
 "settings.automix.title" = "AutoMix";
+"settings.automix.transition" = "Transition";
+"settings.automix.volume" = "Volume";
+"settings.automix.wait" = "Lining up. The blend starts in %.0f s.";
+"settings.automix.your_transitions" = "Your transitions";
 
 "settings.background.blur.subtitle" = "Only applies to the blurred album cover.";
 "settings.background.blur.title" = "Blur strength";
@@ -998,6 +1102,53 @@
 "settings.background.mode.subtitle" = "Used when moving artwork is unavailable.";
 "settings.background.mode.title" = "Background";
 
+"settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
+"settings.clover.after_dark" = "After Dark";
+"settings.clover.animation" = "Animation";
+"settings.clover.atmospheres" = "Atmospheres";
+"settings.clover.attached" = "Scene video added";
+"settings.clover.background" = "Choose Off to use your usual background.";
+"settings.clover.card" = "Synced lyrics card";
+"settings.clover.card_motion" = "Animate cards";
+"settings.clover.card_motion_detail" = "Play a silent loop on the Lock Screen. Turn off for still artwork.";
+"settings.clover.card_trace" = "Trace lyrics (experimental)";
+"settings.clover.card_trace_detail" = "Highlight timed words on animated cards. iOS may start the lyrics late.";
+"settings.clover.classics" = "Classics";
+"settings.clover.clip_note" = "Loops silently during playback. Reduce Motion keeps the still.";
+"settings.clover.dance" = "The dancers move with the music. Add a video only if you want to replace the animation.";
+"settings.clover.drama" = "Drama & Suspense";
+"settings.clover.duotone" = "Duotone";
+"settings.clover.full_lyrics" = "Full-screen lyrics";
+"settings.clover.imported" = "Imported";
+"settings.clover.included" = "Included with Clover";
+"settings.clover.iris_note" = "A ring of frequencies that opens with the bass.";
+"settings.clover.levels_note" = "A segmented meter for each frequency band.";
+"settings.clover.listening_room" = "Listening Room";
+"settings.clover.lock_note" = "Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.";
+"settings.clover.lock_screen" = "Lock Screen";
+"settings.clover.match" = "Match Player";
+"settings.clover.match_note" = "Follow your Player scene or use its collection’s lyric card.";
+"settings.clover.name" = "Clover";
+"settings.clover.newspaper" = "Newspaper";
+"settings.clover.paused" = "Clover is paused";
+"settings.clover.reset" = "Reset to defaults";
+"settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
+"settings.clover.retry" = "Tap to retry.";
+"settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve" = "Sleeve";
+"settings.clover.sleeve_detail" = "A film strip drawn from the album cover.";
+"settings.clover.still" = "This scene uses a still until you add a clip from Files. Choose up to 30 seconds.";
+"settings.clover.tab_bar" = "Tab bar";
+"settings.clover.trace_note" = "Fine lines follow the live waveform.";
+"settings.clover.typography" = "Typography";
+"settings.clover.video" = "Choose scene video";
+"settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
+"settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
+"settings.clover.video_remove" = "Remove scene video";
+"settings.clover.visualizers" = "Visualizers";
+"settings.clover.web_layout" = "Use original design";
+"settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
+
 "settings.common.new" = "New";
 
 "settings.context_menu.options_not_loaded" = "Spotify's options did not load";
@@ -1009,19 +1160,61 @@
 "settings.cover_viewer.close" = "Close";
 "settings.cover_viewer.share" = "Share";
 
-"settings.dj.action" = "Next DJ Set action";
-"settings.dj.action_detail" = "Choose what the queue button does";
-"settings.dj.button" = "Next DJ Set button";
-"settings.dj.button_detail" = "Show Next DJ Set beside Edit in the DJ queue";
-"settings.dj.footer" = "Reorder or remove tracks on Spotify's DJ queue page. Restart after changing DJ queue. The button and its action update immediately.";
-"settings.dj.keywords" = "AI DJ reorder remove upcoming tracks";
-"settings.dj.queue" = "DJ queue";
-"settings.dj.queue_detail" = "Show the DJ's upcoming tracks in the queue";
-"settings.dj.request" = "Let DJ pick (request)";
-"settings.dj.request_note" = "Ask DJ for a new mix based on your taste. The request is sent in English.";
-"settings.dj.section" = "DJ";
-"settings.dj.skip" = "Skip to next DJ segment";
-"settings.dj.skip_note" = "Start the next segment without sending a request.";
+"settings.echo.chat" = "Ask Echo";
+"settings.echo.claude_setup" = "Add your Claude API key to draft a playlist.";
+"settings.echo.client" = "Enter your Spotify developer app’s public client ID. Register %@ as its redirect URI. Matching sends artist and track names to Spotify.";
+"settings.echo.connect" = "Connect Spotify";
+"settings.echo.connecting" = "Waiting for Spotify…";
+"settings.echo.denied" = "Check that this account has access to your Spotify developer app.";
+"settings.echo.device_setup" = "Turn on Apple Intelligence or change the brain in DJ settings.";
+"settings.echo.discard" = "Discard draft";
+"settings.echo.discard_title" = "Discard this playlist draft?";
+"settings.echo.drive" = "Late-night R&B for the drive home";
+"settings.echo.drive_chip" = "Late-night R&B";
+"settings.echo.failed" = "Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.";
+"settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
+"settings.echo.focus_chip" = "PinkPantheress to focus";
+"settings.echo.hint" = "Start with an artist, a mood or an activity.";
+"settings.echo.history" = "Listening history";
+"settings.echo.history_empty" = "Play a song or add more listening history, then try again.";
+"settings.echo.history_fallback" = "No direct match. Here are some songs from your listening history or song radio.";
+"settings.echo.history_hint" = "Artist, song or album…";
+"settings.echo.history_privacy" = "Matches artists, songs and albums on this iPhone. With little history, Echo can fetch the current song’s radio from Spotify. Your request stays here.";
+"settings.echo.history_review" = "Check the songs you want, then choose or create a playlist in Spotify.";
+"settings.echo.id" = "Client ID";
+"settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
+"settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";
+"settings.echo.login_failed" = "Spotify wasn’t connected. Check the client ID and redirect URI or share the draft instead.";
+"settings.echo.long" = "Use up to 320 characters per request.";
+"settings.echo.make" = "Ask Echo for a playlist";
+"settings.echo.match" = "Match tracks on Spotify";
+"settings.echo.matching" = "Checking Spotify…";
+"settings.echo.missing" = "%@ · No match";
+"settings.echo.name_limit" = "Use up to 80 characters.";
+"settings.echo.network" = "Spotify didn’t confirm the request. Check your connection and Library before retrying.";
+"settings.echo.none" = "No exact matches. Try another draft or share this list.";
+"settings.echo.openai_privacy" = "Echo sends your requests and drafts to OpenAI.";
+"settings.echo.openai_setup" = "Add your OpenAI API key to draft a playlist.";
+"settings.echo.partial" = "Playlist created. Spotify didn’t confirm the tracks. Check your Library.";
+"settings.echo.privacy" = "Echo may send your requests and drafts to Claude.";
+"settings.echo.progress" = "Checked %ld of %ld";
+"settings.echo.prompt" = "Describe a playlist…";
+"settings.echo.refine" = "More like this? Fewer vocals?";
+"settings.echo.rename" = "Rename playlist";
+"settings.echo.review" = "Tap a matched song to include or skip it. Only checked tracks will be saved.";
+"settings.echo.row" = "Turn a message into a playlist.";
+"settings.echo.save" = "Save privately (%ld)";
+"settings.echo.saved" = "Saved as a private playlist in your Library.";
+"settings.echo.saving" = "Saving to your Library…";
+"settings.echo.send" = "Send";
+"settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
+"settings.echo.share" = "Share playlist link";
+"settings.echo.share_draft" = "Share draft";
+"settings.echo.soul" = "Slow Sunday soul with lots of Sade";
+"settings.echo.soul_chip" = "Sunday soul";
+"settings.echo.thinking" = "Putting the tracks in order…";
+"settings.echo.title" = "What’s the mood?";
+"settings.echo.undo" = "Undo last revision";
 
 "settings.edit_info.cover.change" = "Change";
 "settings.edit_info.cover.change_a11y" = "Change cover";
@@ -1035,7 +1228,7 @@
 "settings.edit_info.field.album" = "Album";
 "settings.edit_info.field.artist" = "Artist";
 "settings.edit_info.field.title" = "Title";
-"settings.edit_info.footer" = "Kept by Retrine for this file. The file itself is not changed.";
+"settings.edit_info.footer" = "Kept by Spotifix for this file. The file itself is not changed.";
 "settings.edit_info.keep_editing" = "Keep editing";
 "settings.edit_info.not_an_image.message" = "Pick a JPEG, PNG or HEIC file.";
 "settings.edit_info.not_an_image.title" = "Not an image";
@@ -1057,17 +1250,17 @@
 "settings.edit_info.suggest.year" = "Year";
 "settings.edit_info.title" = "Edit info";
 
-"settings.environment.app_changes.message" = "Some of what Retrine does needs changes to the app that only its IPA build makes. Without them, %@. Build the IPA with Retrine instead of injecting its .deb.";
-"settings.environment.app_changes.title" = "Installed without Retrine's app changes";
+"settings.environment.app_changes.message" = "Some of what Spotifix does needs changes to the app that only its IPA build makes. Without them, %@. Build the IPA with Spotifix instead of injecting its .deb.";
+"settings.environment.app_changes.title" = "Installed without Spotifix's app changes";
 "settings.environment.current_version.subtitle" = "This is %@. Tap for what that does";
-"settings.environment.eevee.message" = "Retrine already blocks ads and brings lyrics, and EeveeSpotify hooks the same parts of Spotify. With both, Spotify can freeze as it starts or show the wrong lyrics. Sign Spotify again without EeveeSpotify.";
+"settings.environment.eevee.message" = "Spotifix already blocks ads and brings lyrics, and EeveeSpotify hooks the same parts of Spotify. With both, Spotify can freeze as it starts or show the wrong lyrics. Sign Spotify again without EeveeSpotify.";
 "settings.environment.eevee.title" = "EeveeSpotify is injected too";
-"settings.environment.fallback.message" = "Spotify did not get going with the redesign on iOS %@, so it is back in Native and Redesigned UI is off. Mod Settings can turn it on again.";
+"settings.environment.fallback.message" = "Spotify did not get going with the redesign on iOS %@, so it is back in Native and Redesigned UI is off. Turn it on again in Spotifix settings.";
 "settings.environment.fallback.title" = "The redesign did not start";
 "settings.environment.leftovers.action.keep" = "Keep";
-"settings.environment.leftovers.alert.message" = "Its Karaoke voice model and its saved lock screen videos are still in Spotify's storage, and Retrine uses neither. Your listening history and audio effects stay.";
+"settings.environment.leftovers.alert.message" = "Its Karaoke voice model and its saved lock screen videos are still in Spotify's storage, and Spotifix uses neither. Your listening history and audio effects stay.";
 "settings.environment.leftovers.alert.title" = "A previous tweak left %@ on this iPhone";
-"settings.environment.leftovers.subtitle" = "%@ Retrine never uses. Tap to delete";
+"settings.environment.leftovers.subtitle" = "%@ Spotifix never uses. Tap to delete";
 "settings.environment.leftovers.title" = "A previous tweak left files behind";
 "settings.environment.missing.live_activity" = "the Live Activity is missing";
 "settings.environment.missing.music_haptics" = "iOS does not list Spotify for Music Haptics, which stops vibrations in the background";
@@ -1190,7 +1383,7 @@
 "settings.headgestures.section.fit.footer" = "Teaching sets how big a move counts from five of your own, checked against 20 seconds of ordinary movement. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.";
 "settings.headgestures.section.fit.header" = "Fit to you";
 "settings.headgestures.section.gestures" = "Gestures";
-"settings.headgestures.section.gestures.footer" = "They work while Spotify plays through headphones that track head motion: AirPods Pro, AirPods (3rd generation and later), AirPods Max and some Beats. Set to Play or pause, they listen with a song paused too. With the chime on, a tone in the music confirms each, a rising pair when it worked and a low one when it did not, with the iPhone on silent too. iOS asks once for Motion & Fitness access, which is how Spotify reads the movement.";
+"settings.headgestures.section.gestures.footer" = "They work while Spotify plays through headphones that track head motion: AirPods Pro, AirPods (3rd generation and later), AirPods Max and some Beats. With Play or pause, gestures stay available for one minute while paused in the background. With the chime on, a tone in the music confirms each, a rising pair when it worked and a low one when it did not, with the iPhone on silent too. iOS asks once for Motion & Fitness access, which is how Spotify reads the movement.";
 "settings.headgestures.sensitivity.format" = "%ld%%";
 "settings.headgestures.sensitivity.subtitle" = "Higher counts a smaller move";
 "settings.headgestures.sensitivity.title" = "Sensitivity";
@@ -1283,7 +1476,7 @@
 "settings.home.header" = "Home";
 "settings.home.hide.dj_beta_badge.title" = "DJ beta badge";
 "settings.home.hide.dj_button.title" = "DJ button";
-"settings.home.hide.dj_card.title" = "DJ card";
+"settings.home.hide.dj_card.title" = "Spotify DJ card";
 "settings.home.hide.header" = "Hide on Home";
 "settings.home.hide.pills.title" = "Filter pills";
 "settings.home.hide.previews.title" = "Preview cards";
@@ -1291,6 +1484,26 @@
 "settings.home.hide.shortcuts.title" = "Shortcuts grid";
 "settings.home.keep_title.subtitle" = "The title, the avatar and the pill stay at the top as Home scrolls under them";
 "settings.home.keep_title.title" = "Title stays on scroll";
+"settings.home.layout.choose_first" = "Choose first shelf";
+"settings.home.layout.classic" = "Classic";
+"settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
+"settings.home.layout.customize" = "Customize Home";
+"settings.home.layout.focus" = "Focus";
+"settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
+"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
+"settings.home.layout.gallery" = "Gallery";
+"settings.home.layout.gallery_note" = "Large covers, matching captions and a compact tab bar.";
+"settings.home.layout.hide" = "Hide shelf";
+"settings.home.layout.one_first" = "One shelf stays first. The rest keep their order.";
+"settings.home.layout.pin" = "Keep at the top";
+"settings.home.layout.replace" = "Replaces %@ at the top";
+"settings.home.layout.restore" = "Restore shelf";
+"settings.home.layout.restore_hint" = "Restore it from the sliders beside your profile.";
+"settings.home.layout.shelf_menu" = "Options for %@";
+"settings.home.layout.showcase" = "Showcase";
+"settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
+"settings.home.layout.title" = "App layout";
+"settings.home.layout.unpin" = "Use Spotify’s order";
 "settings.home.library.denser_rows.title" = "Denser rows";
 "settings.home.library.header" = "Library";
 "settings.home.library.library_pro.title" = "Library Pro";
@@ -1350,12 +1563,12 @@
 "settings.karaoke.card.vocals.a11y" = "Vocals";
 "settings.karaoke.computeunits.choice.automatic" = "Automatic";
 "settings.karaoke.computeunits.choice.cpuonly" = "CPU only";
-"settings.karaoke.computeunits.footer" = "Karaoke loads the voice model on the CPU first and starts with it. On Automatic a second copy then loads on the Neural Engine and takes over, in the background too. The iPhone prepares it the first time after Retrine is installed or updated, for a minute or so, and Karaoke runs on the CPU until then, unless Prepare after updates did it already. If it does not load, Karaoke stays on the CPU until Spotify is opened again.";
+"settings.karaoke.computeunits.footer" = "Karaoke loads the voice model on the CPU first and starts with it. On Automatic a second copy then loads on the Neural Engine and takes over, in the background too. The iPhone prepares it the first time after Spotifix is installed or updated, for a minute or so, and Karaoke runs on the CPU until then, unless Prepare after updates did it already. If it does not load, Karaoke stays on the CPU until Spotify is opened again.";
 "settings.karaoke.computeunits.note.auto" = "The Neural Engine, the fastest, with the CPU while it loads";
 "settings.karaoke.computeunits.note.cpu" = "Slower and warmer, and a little less memory";
 "settings.karaoke.computeunits.title" = "Runs on";
 "settings.karaoke.error.format_not_stereo" = "Spotify's audio format isn't supported by Karaoke, so the song plays as it is.";
-"settings.karaoke.error.needs_model" = "Karaoke needs its voice model, which is downloaded from Mod Settings > Karaoke (%@).";
+"settings.karaoke.error.needs_model" = "Karaoke needs its voice model, which is downloaded in Spotifix settings, under Karaoke (%@).";
 "settings.karaoke.error.no_memory_song" = "Karaoke could not set aside memory for the song.";
 "settings.karaoke.error.os_unsupported" = "Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@.";
 "settings.karaoke.error.output_not_staged" = "Spotify's output could not be taken over, so Karaoke cannot reach its sound.";
@@ -1446,7 +1659,7 @@
 "settings.karaoke.note.no_neural_engine" = "This iPhone has no Neural Engine Karaoke can use, so it runs on the CPU.";
 "settings.karaoke.note.not_a_song" = "Karaoke turns down the vocals of songs, and what plays now is not one, so it plays as it is.";
 "settings.karaoke.note.over_airplay" = "Karaoke does not run over AirPlay, whose delay changes as it plays, so the song plays as it is.";
-"settings.karaoke.note.preparing_background" = "After an update, the iPhone prepares the voice model for the Neural Engine once, which takes about a minute. Retrine does it now, in the background, so Karaoke starts at full speed when it is switched on (%.0f s so far).";
+"settings.karaoke.note.preparing_background" = "After an update, the iPhone prepares the voice model for the Neural Engine once, which takes about a minute. Spotifix does it now, in the background, so Karaoke starts at full speed when it is switched on (%.0f s so far).";
 "settings.karaoke.note.preparing_first_time" = "Preparing for the Neural Engine, first time only (%.0f s so far). Karaoke runs on the CPU until then.";
 "settings.karaoke.note.processing_lag" = "The voice model takes %.1f s for every 1.5 s of song on this iPhone, so the vocals stay in until it catches up. %@";
 "settings.karaoke.note.ready_to_play" = "The voice model is ready, and Karaoke starts once Spotify plays a song. %@";
@@ -1456,7 +1669,7 @@
 "settings.karaoke.note.stopped_for_good" = "Karaoke could not keep up on this iPhone %d times in a row, so it stopped and songs play as they are. Switch Karaoke off and on, or choose another Runs on, to try again.";
 "settings.karaoke.note.stopped_memory" = "Karaoke stopped to free memory, so the song plays as it is. It loads the voice model again with the next song if there is room, or switch Karaoke off and on.";
 "settings.karaoke.note.thermal_throttled" = "The iPhone is hot, so Karaoke has let go of the voice model and the song plays as it is. Karaoke loads it again once the iPhone cools. Ignore heat warnings keeps Karaoke going.";
-"settings.karaoke.prepareahead.subtitle" = "Readies the Neural Engine in the background after Retrine or iOS updates, so Karaoke starts at full speed";
+"settings.karaoke.prepareahead.subtitle" = "Readies the Neural Engine in the background after Spotifix or iOS updates, so Karaoke starts at full speed";
 "settings.karaoke.prepareahead.title" = "Prepare after updates";
 "settings.karaoke.state.action.tryagain" = "Try again";
 "settings.karaoke.state.alert.title" = "Karaoke";
@@ -1502,8 +1715,6 @@
 
 "settings.labs.ai_badges.title" = "AI badges";
 "settings.labs.comments_card.title" = "Comments card";
-"settings.labs.dj_auto_mix.title" = "Auto mix";
-"settings.labs.dj_auto_mix_menu.title" = "Auto mix in the context menu";
 "settings.labs.intro" = "Unreleased features; some do nothing on your version. A switch that is on forces the feature on; off leaves it to Spotify, which may still turn it on. Changes apply after you restart Spotify.";
 "settings.labs.library.header" = "Library";
 "settings.labs.likely_ai_badges.title" = "Likely AI badges";
@@ -1527,7 +1738,7 @@
 "settings.labs.player.header" = "Player";
 "settings.labs.podcast_comments.header" = "Podcast comments";
 "settings.labs.progress_bar.title" = "Progress bar";
-"settings.labs.retrine.header" = "Retrine experiments";
+"settings.labs.retrine.header" = "Spotifix experiments";
 "settings.labs.sleep_fade_out.title" = "Fade out";
 "settings.labs.sleep_one_minute.title" = "One minute option";
 "settings.labs.sleep_options_sheet.footer" = "Options sheet is always on in Redesigned UI.";
@@ -1536,6 +1747,9 @@
 "settings.labs.snake_cover.title" = "Snake on the cover art";
 "settings.labs.title" = "Labs";
 "settings.labs.widget.header" = "Home screen widget";
+
+"settings.layout.later" = "You can change this later in Spotifix → App layout.";
+"settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
 
 "settings.library.compact.note" = "Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay.";
 "settings.library.compact.subtitle" = "Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls.";
@@ -1565,6 +1779,8 @@
 "settings.library.preview.title" = "Your Library";
 "settings.library.title" = "Library";
 
+"settings.licenses.credit" = "Spotifix (based on Retrine, Vitrine and spoti.pw)";
+
 "settings.liveactivity.alignment.choice.center" = "Center";
 "settings.liveactivity.alignment.choice.left" = "Left";
 "settings.liveactivity.alignment.title" = "Alignment";
@@ -1578,9 +1794,9 @@
 "settings.liveactivity.colors.title" = "Colors";
 "settings.liveactivity.explicit_badge.subtitle" = "Show E next to explicit track titles on the Live Activity";
 "settings.liveactivity.explicit_badge.title" = "Explicit badge";
-"settings.liveactivity.missing.alert.message" = "iOS shows a Live Activity only for an app that says it has one, and only Retrine's IPA build writes that into Spotify. This Spotify was put together another way, such as with Retrine's .deb injected by hand, so iOS turns the card down. Build the IPA with Retrine to get it.";
+"settings.liveactivity.missing.alert.message" = "iOS shows a Live Activity only for an app that says it has one, and only Spotifix's IPA build writes that into Spotify. This Spotify was put together another way, such as with Spotifix's .deb injected by hand, so iOS turns the card down. Build the IPA with Spotifix to get it.";
 "settings.liveactivity.missing.alert.title" = "Live Activity is missing";
-"settings.liveactivity.missing.extension.message" = "The lock screen Live Activity is unavailable in this install. App extensions may have been removed during signing or left out of the IPA; LiveContainer also cannot register them. To use Live Activity, keep app extensions when signing and install an IPA that includes them directly, outside LiveContainer. The rest of Retrine still works.";
+"settings.liveactivity.missing.extension.message" = "The lock screen Live Activity is unavailable in this install. App extensions may have been removed during signing or left out of the IPA; LiveContainer also cannot register them. To use Live Activity, keep app extensions when signing and install an IPA that includes them directly, outside LiveContainer. The rest of Spotifix still works.";
 "settings.liveactivity.missing.subtitle" = "Tap for why";
 "settings.liveactivity.missing.title" = "Missing from this install";
 "settings.liveactivity.preview.a11y.hint" = "Shows the next step";
@@ -1683,7 +1899,7 @@
 "settings.localmusic.empty" = "No imported files";
 "settings.localmusic.failed" = "Spotify could not play this.";
 "settings.localmusic.folders" = "Folders";
-"settings.localmusic.free_limit" = "Spotify Free limits playing chosen songs. Spoof Premium in Retrine Settings lifts this limit.";
+"settings.localmusic.free_limit" = "Spotify Free limits playing chosen songs. Spoof Premium in Spotifix Settings lifts this limit.";
 "settings.localmusic.go_artist" = "Go to Artist";
 "settings.localmusic.imported" = "Imported";
 "settings.localmusic.library" = "Local Library";
@@ -1868,7 +2084,7 @@
 "settings.lyrics.pip.center" = "Center";
 "settings.lyrics.pip.close" = "Close Picture in Picture";
 "settings.lyrics.pip.credit_links" = "View source credits";
-"settings.lyrics.pip.disabled" = "Enable lyrics in Mod Settings → Picture in Picture, then restart Spotify.";
+"settings.lyrics.pip.disabled" = "Turn on lyrics in Spotifix settings, under Picture in Picture, then restart Spotify.";
 "settings.lyrics.pip.extras.note" = "Shows available pronunciation and translation using your lyrics display and language rules. Opening Picture in Picture never starts translation or AI.";
 "settings.lyrics.pip.failed" = "Picture in Picture could not start. This device or Spotify's current playback session may not support it. Keep Spotify in front and try again.";
 "settings.lyrics.pip.fit.note" = "Sizes are maximums in the rendered frame. Long text wraps and shrinks to fit; an ellipsis marks text that still cannot fit.";
@@ -1898,7 +2114,7 @@
 "settings.lyrics.pip.right" = "Right";
 "settings.lyrics.pip.role_size" = "%@ size";
 "settings.lyrics.pip.role_weight" = "%@ weight";
-"settings.lyrics.pip.sample.credit" = "Sample lyrics · Retrine";
+"settings.lyrics.pip.sample.credit" = "Sample lyrics · Spotifix";
 "settings.lyrics.pip.sample.next" = "A new day is on its way";
 "settings.lyrics.pip.sample.original" = "별빛을 따라 걸어요";
 "settings.lyrics.pip.sample.song" = "A song for the night";
@@ -2189,25 +2405,34 @@
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "Lines that could not be translated keep their previous translation.";
 
+"settings.main.about.title" = "About";
 "settings.main.advanced.header" = "Advanced & about";
+"settings.main.advanced.summary" = "Labs, flags, backups and version";
 "settings.main.airpods_gestures.title" = "AirPods gestures";
 "settings.main.albums.title" = "Albums";
 "settings.main.all_flags.title" = "All flags";
 "settings.main.appearance.title" = "Appearance";
 "settings.main.artists.title" = "Artists";
 "settings.main.audio.header" = "Audio & playback";
+"settings.main.audio.summary" = "Effects, karaoke, local files and stats";
 "settings.main.audio_effects.title" = "Audio effects";
 "settings.main.automix.title" = "AutoMix";
-"settings.main.entry.title" = "Mod Settings";
+"settings.main.backup.title" = "Backup & reset";
+"settings.main.dj.title" = "DJ";
+"settings.main.entry.a11y" = "Spotifix settings";
+"settings.main.entry.title" = "Spotifix";
 "settings.main.home.title" = "Home";
 "settings.main.labs.title" = "Labs";
 "settings.main.listening_stats.title" = "Listening stats";
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Lock screen";
 "settings.main.look.header" = "Look & navigation";
+"settings.main.look.summary" = "Appearance, layout, tabs and language";
 "settings.main.lyrics.title" = "Lyrics";
-"settings.main.mod.title" = "Mod";
+"settings.main.optimized.detail" = "Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing.";
+"settings.main.optimized.title" = "Optimized mode";
 "settings.main.outside.header" = "Outside Spotify & devices";
+"settings.main.outside.summary" = "Lock screen, AirPods and vibrations";
 "settings.main.pip.title" = "Picture in Picture";
 "settings.main.player.title" = "Player";
 "settings.main.premium_ads_privacy.title" = "Premium, ads & privacy";
@@ -2217,17 +2442,139 @@
 "settings.main.proxy.paused" = "Paused (offline)";
 "settings.main.proxy.waiting" = "Waiting for unlock";
 "settings.main.screens.header" = "Screens";
+"settings.main.screens.summary" = "Home, Player, Lyrics and Library";
 "settings.main.search_library.title" = "Search & Library";
 "settings.main.sing.title" = "Karaoke";
 "settings.main.tabbar.title" = "Tab bar";
 "settings.main.vibrations.title" = "Vibrations";
 "settings.main.wireguard.title" = "WireGuard & proxy";
 
+"settings.mixdj.automatic" = "Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added.";
+"settings.mixdj.brain" = "Brain";
+"settings.mixdj.brain_hint" = "Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.";
+"settings.mixdj.budget" = "What is left, shared evenly over the days until your plan resets.";
+"settings.mixdj.calmer" = "Calmer";
+"settings.mixdj.calmer_hint" = "Favors quieter, slower songs for the next 10 picks.";
+"settings.mixdj.claude_key" = "Claude API key";
+"settings.mixdj.claude_only" = "Uses your Claude API key for DJ picks, sets and Ask Echo.";
+"settings.mixdj.clear" = "Clear";
+"settings.mixdj.clear_hint" = "The DJ makes them again, with your credits, the next time it says them.";
+"settings.mixdj.clear_title" = "Clear saved lines?";
+"settings.mixdj.clips" = "Saved lines";
+"settings.mixdj.clips_hint" = "Clips kept on this iPhone: a line said again costs no credits. Tap to clear.";
+"settings.mixdj.cost" = "A new line is about 60 credits. A line the DJ has said before plays from the phone and costs none.";
+"settings.mixdj.create_hint" = "Echo can make vibes from your listening history with an API key.";
+"settings.mixdj.created" = "Made from your listening history. Add an API key to make new ones.";
+"settings.mixdj.eleven" = "ElevenLabs key";
+"settings.mixdj.eleven_hint" = "A voice that sounds like a person, not a computer.";
+"settings.mixdj.eleven_key" = "ElevenLabs API key";
+"settings.mixdj.energy" = "More energy";
+"settings.mixdj.energy_hint" = "Favors louder, faster songs for the next 10 picks.";
+"settings.mixdj.every" = "Every song";
+"settings.mixdj.exclude" = "Not this artist";
+"settings.mixdj.exclude_hint" = "Keeps this artist out of the DJ's picks for about a month.";
+"settings.mixdj.exclude_named" = "Not %@";
+"settings.mixdj.excluded" = "Not for now";
+"settings.mixdj.excluded_hint" = "Artists you asked the DJ to leave out. Tap to let one back early.";
+"settings.mixdj.few" = "Every few songs";
+"settings.mixdj.few_short" = "Every few";
+"settings.mixdj.follow" = "Follow the song";
+"settings.mixdj.following" = "Following the songs wherever they go";
+"settings.mixdj.forget" = "Forget";
+"settings.mixdj.forget_hint" = "The DJ forgets which artists and songs you skip, play through or play again, and learns again from your next picks. Artists in Not for now stay out until their time is up.";
+"settings.mixdj.forget_title" = "Forget what the DJ learned?";
+"settings.mixdj.frequency" = "How often the DJ talks";
+"settings.mixdj.from_vibe" = "Picking from %@";
+"settings.mixdj.hand_queue" = "A song you queued plays next. The DJ picks again after it.";
+"settings.mixdj.how" = "The DJ uses your vibe, tempo and key to find a match. Songs you queue yourself come first. Switching modes leaves your queue intact.";
+"settings.mixdj.intro" = "Pick a vibe or let the DJ follow the song you’re playing.";
+"settings.mixdj.key_error" = "Couldn’t update this iPhone’s Keychain. Please try again.";
+"settings.mixdj.learned" = "What the DJ has learned";
+"settings.mixdj.limit" = "Daily limit";
+"settings.mixdj.limit_hint" = "Once today's credits reach it, new lines use the iPhone's voice until midnight. Lines already saved still play.";
+"settings.mixdj.listening" = "From your listening";
+"settings.mixdj.listening_now" = "Listening…";
+"settings.mixdj.loading" = "Loading your mixes…";
+"settings.mixdj.log" = "Copy DJ log";
+"settings.mixdj.log_hint" = "What the DJ asked for and picked this session, to paste into a report.";
+"settings.mixdj.model" = "Model";
+"settings.mixdj.moods" = "Mood changes";
+"settings.mixdj.moods_short" = "Moods";
+"settings.mixdj.off_hint" = "Turn on the DJ to get song suggestions.";
+"settings.mixdj.on_air" = "On air";
+"settings.mixdj.ondevice" = "Apple Intelligence only, song by song. Claude still makes vibes and transitions when asked.";
+"settings.mixdj.open" = "Open DJ…";
+"settings.mixdj.open_hint" = "Opens the DJ. Touch and hold for quick controls.";
+"settings.mixdj.openai_invalid" = "Copy an OpenAI API key starting with sk- and try again.";
+"settings.mixdj.openai_key" = "OpenAI API key";
+"settings.mixdj.openai_note" = "GPT-5.4 mini uses your OpenAI API credits. ChatGPT subscriptions don’t include API usage.";
+"settings.mixdj.openai_only" = "GPT-5.4 mini for DJ picks, sets and Ask Echo. Requires your OpenAI API key.";
+"settings.mixdj.openai_paste" = "Copy your OpenAI API key, then tap Paste key. It stays in this iPhone’s Keychain. Echo sends song details, requests and drafts to OpenAI. API usage is billed separately from ChatGPT.";
+"settings.mixdj.opening" = "Opening this song's mix…";
+"settings.mixdj.paste_key" = "Paste key";
+"settings.mixdj.pending" = "Your playlist keeps playing unless you choose this song.";
+"settings.mixdj.pick" = "Pick a vibe";
+"settings.mixdj.pick_hint" = "Pick one of your Spotify mixes. The DJ leans every pick toward it.";
+"settings.mixdj.picked_by" = "Picked by %@.";
+"settings.mixdj.picked_dj" = "Picked by DJ %@.";
+"settings.mixdj.picked_reason" = "Picked by DJ %@: %@.";
+"settings.mixdj.plan_hint" = "Plans 15 songs at a time, ordered to blend. One request an hour or so.";
+"settings.mixdj.play_hint" = "Queue %@ after the current song.";
+"settings.mixdj.play_next" = "Play next";
+"settings.mixdj.preview" = "Chooses this voice and plays a sample.";
+"settings.mixdj.queued" = "Added to the queue.";
+"settings.mixdj.reason" = "Say why";
+"settings.mixdj.reason_hint" = "A note under the Dynamic Island as the DJ's pick starts.";
+"settings.mixdj.reload" = "Reload your mixes";
+"settings.mixdj.remove_key" = "Remove key";
+"settings.mixdj.replan" = "Plan again";
+"settings.mixdj.replan_hint" = "Clear saved transitions to plan them again.";
+"settings.mixdj.replan_title" = "Plan transitions again?";
+"settings.mixdj.restore_hint" = "The DJ may pick them again from the next song it chooses.";
+"settings.mixdj.restore_title" = "Let an artist back?";
+"settings.mixdj.review" = "View suggestion";
+"settings.mixdj.reviewing" = "Echo is reviewing your recent songs…";
+"settings.mixdj.settings" = "DJ settings";
+"settings.mixdj.settings_hint" = "Voice, brain and other DJ settings.";
+"settings.mixdj.show" = "Show on player";
+"settings.mixdj.show_hint" = "A DJ button beside Lyrics under the player's controls.";
+"settings.mixdj.shuffle" = "Mix it up";
+"settings.mixdj.shuffle_hint" = "Switches to another of your mixes at random.";
+"settings.mixdj.silent" = "The DJ stays quiet.";
+"settings.mixdj.similar" = "More like this";
+"settings.mixdj.similar_hint" = "Favors similar songs for the next 6 picks.";
+"settings.mixdj.steer_later" = "Your queued song stays. The DJ will use this for the next suggestion.";
+"settings.mixdj.suggested_title" = "Suggestion: %@";
+"settings.mixdj.suggestion" = "DJ suggestion";
+"settings.mixdj.suggestions" = "Echo uses your favourite songs to make new vibes. The first follows what’s playing now.";
+"settings.mixdj.suggestions_hint" = "Keep your playlist playing. Tap Play next on a DJ suggestion to queue just that song.";
+"settings.mixdj.suggestions_only" = "Suggestions only";
+"settings.mixdj.talk" = "Talk";
+"settings.mixdj.talk_action" = "Chooses how often the DJ talks over the music.";
+"settings.mixdj.talk_hint" = "The DJ speaks over the music, like a radio DJ.";
+"settings.mixdj.talk_mode" = "Talk: %@";
+"settings.mixdj.the_dj" = "The DJ";
+"settings.mixdj.transitions" = "Plan transitions";
+"settings.mixdj.transitions_hint" = "Let the cloud model plan AutoMix transitions. Uses one API request per new song pair.";
+"settings.mixdj.turn_off" = "Turn DJ off";
+"settings.mixdj.turn_on" = "Turn DJ on";
+"settings.mixdj.undo" = "Undo";
+"settings.mixdj.up_next" = "Up next";
+"settings.mixdj.used" = "Credits used";
+"settings.mixdj.vibe" = "Vibe";
+"settings.mixdj.vibe_action" = "Sets the DJ's vibe.";
+"settings.mixdj.vibe_hint" = "One of your Spotify mixes, or none to follow the songs.";
+"settings.mixdj.voice" = "Voice";
+"settings.mixdj.voice_hint" = "Each vibe gets its own DJ with a name to suit it.";
+
+"settings.mod.about.header.version" = "Version %@";
+"settings.mod.about.title" = "About";
 "settings.mod.backup.action.import_and_restart" = "Import and restart";
-"settings.mod.backup.import_confirm.alert.message" = "Your settings are replaced by the file's, exported from version %@. Anything it does not have goes back to its default, except audio presets: the file's are added, replacing any of the same name, and yours stay. Spotify restarts.";
+"settings.mod.backup.import_confirm.alert.message" = "This replaces your settings with the file's, exported from version %@. Anything the file does not have goes back to its default. Audio presets are the exception: the file's are added, replacing any of the same name, and yours stay. Spotify restarts. This cannot be undone.";
 "settings.mod.backup.import_confirm.alert.title" = "Import settings?";
 "settings.mod.backup.invalid_file.alert.message" = "Pick a file made by Export settings.";
 "settings.mod.backup.invalid_file.alert.title" = "Not a settings file";
+"settings.mod.backup.title" = "Backup & reset";
 "settings.mod.capture.copy" = "Copy summary";
 "settings.mod.capture.issue" = "Open GitHub issue";
 "settings.mod.capture.preview" = "Bug report preview";
@@ -2242,35 +2589,36 @@
 "settings.mod.include_betas.subtitle" = "Offer test builds ahead of each release";
 "settings.mod.include_betas.title" = "Include betas";
 "settings.mod.keychain.action.clear" = "Clear Keychain";
-"settings.mod.keychain.alert.message" = "Removes lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared. Spotify restarts if either connection is active.";
+"settings.mod.keychain.alert.message" = "This removes what Spotifix saved in the Keychain: lyrics and translation keys, the fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.";
 "settings.mod.keychain.alert.title" = "Clear Keychain?";
-"settings.mod.keychain.failed.message" = "The Keychain could not remove every key, so some are still stored on this iPhone. Please try again.";
+"settings.mod.keychain.failed.message" = "The Keychain could not remove every key, so some are still saved on this iPhone. Use Clear Keychain again.";
 "settings.mod.keychain.failed.title" = "Keychain not cleared";
 "settings.mod.keychain.title" = "Clear Keychain";
 "settings.mod.language.chinese" = "简体中文";
 "settings.mod.language.english" = "English";
-"settings.mod.language.footer" = "Applies after you restart Spotify.";
+"settings.mod.language.footer" = "Changes the Spotifix menu only. Restart Spotify to apply.";
+"settings.mod.language.french" = "Français";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
 "settings.mod.language.system" = "System";
 "settings.mod.language.title" = "Language";
 "settings.mod.language.vietnamese" = "Tiếng Việt";
-"settings.mod.licenses.autoeq.subtitle" = "Headphone corrections · MIT License";
-"settings.mod.licenses.bs2b.subtitle" = "Crossfeed · MIT License";
-"settings.mod.licenses.eevee.note" = "By whoeevee (whoeevee/EeveeSpotify), under the GNU General Public License v3.0, as Retrine is.\n\nPorted from it, on the Premium, ads & privacy page: Hide ads (the ad services kept from starting, ad components taken out of Home and Search, ad sections out of the feeds, ad requests answered empty), Hide upsells (the Premium pop-ups, and the ad and upsell flags it turns off) and Spoof Premium (the account attributes and flag rules it rewrites, and crossfade under it).";
-"settings.mod.licenses.eevee.subtitle" = "Ads, upsells, Spoof Premium · GNU GPL v3.0";
-"settings.mod.licenses.intro" = "The mod's own license, and the code from others it includes.";
-"settings.mod.licenses.light_voice_model.subtitle" = "Mini-BS-RoFormer-18M · MIT License";
+"settings.mod.licenses.autoeq.subtitle" = "Headphone corrections (MIT License)";
+"settings.mod.licenses.bs2b.subtitle" = "Crossfeed (MIT License)";
+"settings.mod.licenses.eevee.note" = "By whoeevee (whoeevee/EeveeSpotify), under the GNU General Public License v3.0, as Spotifix is.\n\nPorted from it, on the Premium, ads & privacy page: Hide ads (the ad services kept from starting, ad components taken out of Home and Search, ad sections out of the feeds, ad requests answered empty), Hide upsells (the Premium pop-ups, and the ad and upsell flags it turns off) and Spoof Premium (the account attributes and flag rules it rewrites, and crossfade under it).";
+"settings.mod.licenses.eevee.subtitle" = "Ads, upsells, Spoof Premium (GNU GPL v3.0)";
+"settings.mod.licenses.intro" = "Spotifix's own license, and the code from others it includes.";
+"settings.mod.licenses.light_voice_model.subtitle" = "Mini-BS-RoFormer-18M (MIT License)";
 "settings.mod.licenses.light_voice_model.title" = "Karaoke's light voice model";
 "settings.mod.licenses.title" = "Licenses";
 "settings.mod.licenses.vitrine.subtitle" = "GNU General Public License v3.0";
-"settings.mod.licenses.voice_model.subtitle" = "Mel-Band RoFormer · MIT License";
+"settings.mod.licenses.voice_model.subtitle" = "Mel-Band RoFormer (MIT License)";
 "settings.mod.licenses.voice_model.title" = "Karaoke's voice model";
-"settings.mod.licenses.wdl.subtitle" = "Liveprog's EEL2 · zlib License";
+"settings.mod.licenses.wdl.subtitle" = "Liveprog's EEL2 (zlib License)";
 "settings.mod.report.title" = "Report a problem";
 "settings.mod.reset.action.reset_and_restart" = "Reset and restart";
-"settings.mod.reset.alert.message" = "Every switch and lyrics source turns off, flag overrides and the tab bar layout are cleared, and Spotify restarts as it came, with the mod doing nothing until asked. Spotify settings changed by AutoMix and Lossless are restored.";
+"settings.mod.reset.alert.message" = "This erases every Spotifix setting: each switch, your lyrics sources, flag overrides and the tab bar layout. Spotify settings that AutoMix and Lossless changed go back to what they were, and Spotify restarts as it came, with Spotifix doing nothing until you turn things on again. Keys saved in the Keychain stay. This cannot be undone, so export your settings first if you want them back.";
 "settings.mod.reset.alert.title" = "Reset all settings?";
 "settings.mod.reset.title" = "Reset all settings";
 "settings.mod.share_diagnostics.subtitle" = "For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show.";
@@ -2278,16 +2626,16 @@
 "settings.mod.spotify_version.likely_works" = ", likely works";
 "settings.mod.spotify_version.made_for" = "%@, made for %@";
 "settings.mod.storage.covers" = "Custom album covers";
-"settings.mod.storage.covers.confirm" = "Remove every album cover choice, including selected editions? Albums will use automatic artwork again.";
+"settings.mod.storage.covers.confirm" = "Remove every album cover you chose, selected editions included? Albums go back to their automatic artwork. This cannot be undone.";
 "settings.mod.storage.covers.remove" = "Remove all";
-"settings.mod.storage.covers.usage" = "Albums: %lu · %@";
+"settings.mod.storage.covers.usage" = "Albums: %lu (%@)";
 "settings.mod.storage.footer" = "Spotify trims its cache to the size you choose and keeps your downloads. With a small cache, Pixie may need to download a streamed track before exporting it.";
 "settings.mod.storage.limit" = "Show cache size limit";
 "settings.mod.storage.logos" = "Custom artist logos";
 "settings.mod.storage.logos.complete" = "All custom artist logos were removed.";
-"settings.mod.storage.logos.confirm" = "Remove all custom artist logos? Artists will use their automatic logo or name again.";
-"settings.mod.storage.logos.failed" = "Custom logos could not be removed. Your choices are unchanged.";
-"settings.mod.storage.logos.incomplete" = "Your logo choices were removed, but some files remain. Use Remove all again to finish cleanup.";
+"settings.mod.storage.logos.confirm" = "Remove every custom artist logo? Artists go back to their automatic logo or name. This cannot be undone.";
+"settings.mod.storage.logos.failed" = "Custom logos were not removed. Your choices are unchanged.";
+"settings.mod.storage.logos.incomplete" = "Your logo choices were removed, but some files remain. Use Remove all again to finish.";
 "settings.mod.storage.logos.usage" = "Artists: %lu · %@";
 "settings.mod.storage.open" = "Open Spotify storage settings";
 "settings.mod.storage.profiles" = "Custom artist photos and videos";
@@ -2297,7 +2645,6 @@
 "settings.mod.storage.profiles.unavailable" = "Artist artwork is unavailable for this account.";
 "settings.mod.storage.title" = "Storage";
 "settings.mod.support" = "Support & diagnostics";
-"settings.mod.title" = "Mod";
 "settings.mod.tour.title" = "Welcome tour";
 "settings.mod.update.all_releases.subtitle" = "Every version, this one and the ones before it";
 "settings.mod.update.all_releases.title" = "All releases";
@@ -2335,8 +2682,7 @@
 "settings.mod.update.status.up_to_date" = "up to date";
 "settings.mod.update.title" = "Updates";
 "settings.mod.updates.title" = "Updates";
-"settings.mod.version.title" = "Version";
-"settings.mod.whats_new.title" = "What's New";
+"settings.mod.whats_new.title" = "What's new";
 
 "settings.nowplayingbar.artists.all" = "All";
 "settings.nowplayingbar.artists.main" = "Main artist";
@@ -2374,23 +2720,25 @@
 "settings.onboarding.ads.title" = "No ads";
 "settings.onboarding.look.heading" = "Pick your look.";
 "settings.onboarding.look.native" = "Native";
-"settings.onboarding.look.native.subtitle" = "More options, still looks like Spotify.";
+"settings.onboarding.look.native.subtitle" = "Keeps Spotify's look and adds Spotifix's features to it.";
 "settings.onboarding.look.redesigned" = "Redesigned";
-"settings.onboarding.look.redesigned.subtitle" = "Looks like Apple Music. Better lyrics, Live Activity.";
-"settings.onboarding.look.redesigned.untested" = "Looks like Apple Music. Untested on iOS %@.";
-"settings.onboarding.look.redesigned_only" = "Apple Music style lyrics, the redesigned player and the glass tab bar come with the redesign only.";
+"settings.onboarding.look.redesigned.subtitle" = "Spotifix's own look: a glass tab bar, a new player and a new lyrics view.";
+"settings.onboarding.look.redesigned.untested" = "Spotifix's own look. Untested on iOS %@.";
+"settings.onboarding.look.redesigned_only" = "The new lyrics view, the redesigned player and the glass tab bar come with Redesigned only.";
 "settings.onboarding.report_bug" = "Report a bug";
 "settings.onboarding.restart" = "Restart Spotify";
-"settings.onboarding.settings_hint" = "Hold Home to open settings.";
+"settings.onboarding.settings_hint" = "Hold Home to open Spotifix settings.";
 "settings.onboarding.split_tabs.subtitle" = "Move a tab to “Apart, on the right” to give it a separate bar.\nLook & navigation › Tab bar";
 "settings.onboarding.split_tabs.title" = "Organize your tabs";
 "settings.onboarding.sponsorblock.note" = "Sends a five-digit episode hash prefix and selected categories to %@. Change the server and categories under Privacy, network & downloads › Premium, ads & privacy › SponsorBlock.";
 "settings.onboarding.sponsorblock.subtitle" = "Skip listener-marked podcast segments. Undo plays the segment instead.";
 "settings.onboarding.start" = "Start listening";
-"settings.onboarding.tips.airpods.text" = "Nod twice or shake your head to control the music, with a chime. Either look.\nOutside Spotify & devices › AirPods gestures";
-"settings.onboarding.tips.airpods.text_live" = "Nod twice or shake your head to control the music, with a chime; and the track on the lock screen. Either look.\nOutside Spotify & devices › AirPods gestures, Live Activity";
+"settings.onboarding.tips.airpods.text" = "Nod twice or shake your head to control the music, with a chime. Works in either look.\nOutside Spotify & devices › AirPods gestures";
+"settings.onboarding.tips.airpods.text_live" = "Nod twice or shake your head to control the music, with a chime, and see the song on the lock screen. Works in either look.\nOutside Spotify & devices › AirPods gestures, Live Activity";
 "settings.onboarding.tips.airpods.title" = "AirPods gestures";
 "settings.onboarding.tips.airpods.title_live" = "AirPods gestures, Live Activity";
+"settings.onboarding.tips.blend" = "Turn on AutoMix to blend songs. Open the player’s ⋯ menu to set the transition for a pair of songs.";
+"settings.onboarding.tips.dj" = "Want to keep your playlist in order? Turn on Suggestions only in DJ, then tap Play next when you like a pick.";
 "settings.onboarding.tips.heading" = "Easy to miss";
 "settings.onboarding.tips.lyrics.native" = "Your choice of sources, and lyrics even where Spotify has none.\nScreens › Lyrics";
 "settings.onboarding.tips.lyrics.redesigned" = "A live preview of the look, your choice of sources, and lyrics even where Spotify has none.\nScreens › Lyrics";
@@ -3231,11 +3579,12 @@
 "settings.playback.timer_fade" = "Sleep timer fade-out";
 "settings.playback.title" = "Playback & local files";
 
+"settings.player.add_button.echo" = "Heart for Echo picks";
 "settings.player.add_button.heart" = "Heart";
 "settings.player.add_button.off" = "Off";
 "settings.player.add_button.spotify" = "Spotify";
 "settings.player.add_button.star" = "Star";
-"settings.player.add_button.subtitle" = "The player's add button beside the song title, next to the ⋯, as a star, Spotify's checkmark or a heart. The ⋯ menu then leaves out its add item. Applies after you restart Spotify.";
+"settings.player.add_button.subtitle" = "Tap the heart to add the song to Liked Songs. Hold it to choose a playlist. Changes apply after you restart Spotify.";
 "settings.player.add_button.title" = "Add button";
 "settings.player.artwork.header" = "Artwork";
 "settings.player.artwork_background.title" = "Artwork background";
@@ -3272,6 +3621,8 @@
 "settings.player.connect_sheet_switcher.title" = "Connect sheet from the video switcher";
 "settings.player.controls.footer" = "Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.";
 "settings.player.controls.header" = "Controls";
+"settings.player.controls_blur.subtitle" = "Soften the background behind the song title and playback controls to make them easier to read.";
+"settings.player.controls_blur.title" = "Blur behind controls";
 "settings.player.cover_cd.subtitle" = "Spinning CD beside the album cover";
 "settings.player.cover_cd.title" = "With CD";
 "settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connect headphones speaker";
@@ -3374,7 +3725,7 @@
 "settings.player.mini_player.header" = "Mini player";
 "settings.player.model.forget" = "Don't Specify";
 "settings.player.model.title" = "Model of %@";
-"settings.player.motion_low_data.subtitle" = "Up to about 7 MB a song. Applies to animated artwork throughout Retrine.";
+"settings.player.motion_low_data.subtitle" = "Up to about 7 MB a song. Applies to animated artwork throughout Spotifix.";
 "settings.player.motion_low_data.title" = "Download in Low Data Mode";
 "settings.player.music_close.subtitle" = "Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply.";
 "settings.player.music_close.title" = "Music-like player close";
@@ -3397,7 +3748,7 @@
 "settings.player.queue.autoplay" = "Autoplay";
 "settings.player.queue.autoplaying" = "Autoplaying similar music";
 "settings.player.queue.blend.crossfade" = "Crossfade, %ld s";
-"settings.player.queue.blend.spotify" = "Spotify AutoMix";
+"settings.player.queue.blend.spotify" = "Spotify's Automix";
 "settings.player.queue.clear" = "Clear";
 "settings.player.queue.clear_history.message" = "Hide the history shown on this page? Your Spotify history and upcoming songs won't change.";
 "settings.player.queue.continue" = "Continue Playing";
@@ -3414,11 +3765,12 @@
 "settings.player.queue.search" = "Search queue";
 "settings.player.queue.sleep" = "Sleep Timer";
 "settings.player.queue.sleep.album" = "End of Album or Playlist";
-"settings.player.queue.sleep.deadline" = "Stops at %@";
-"settings.player.queue.sleep.extend" = "+%ld min";
+"settings.player.queue.sleep.cancel" = "Cancel timer";
+"settings.player.queue.sleep.extend" = "Add 15 minutes";
 "settings.player.queue.sleep.left" = "Sleep Timer, %@ left";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "End of Song";
+"settings.player.queue.sleep.until" = "Stops at %@";
 "settings.player.queue.title" = "Playing Next";
 "settings.player.queue.up_next" = "Up Next";
 "settings.player.queue_and_devices.title" = "Queue & devices";
@@ -3441,7 +3793,7 @@
 "settings.player.redesigned_header.title" = "Redesigned header";
 "settings.player.remember_speed.keywords" = "playback rate tempo semitones persist sliders";
 "settings.player.remember_speed.subtitle" = "Restore your last slider values when Spotify opens again.";
-"settings.player.remember_speed.title" = "Remember Speed & Pitch";
+"settings.player.remember_speed.title" = "Remember speed & pitch";
 "settings.player.rolling_digits.subtitle" = "The digits that change under the progress bar roll into place.";
 "settings.player.rolling_digits.title" = "Rolling time digits";
 "settings.player.sheet_style.title" = "Sheet style player";
@@ -3562,10 +3914,10 @@
 "settings.privacy.upsells.header" = "Upsells";
 
 "settings.redesign.action.restart_now" = "Restart now";
-"settings.redesign.action.turn_on_and_restart" = "Turn On and Restart";
+"settings.redesign.action.turn_on_and_restart" = "Turn on and restart";
 "settings.redesign.confirm.alert.title" = "Turn on the redesign?";
 "settings.redesign.confirm_restart.alert.message" = "\n\nSpotify restarts to turn it on.";
-"settings.redesign.info" = "Redesigned uses Retrine's Apple Music-inspired interface. Native keeps Spotify's interface. Appearance settings are separate for each look; shared features work in both. Switching requires a restart.";
+"settings.redesign.info" = "Spotifix's own look: a new player, lyrics, tab bar and pages, in Liquid Glass on iOS 26. Turn it off for Native, which keeps Spotify's own screens and adds Spotifix's features to them. Each look has its own Appearance settings. The change shows after Spotify restarts.";
 "settings.redesign.restart.alert.title" = "Restart Spotify";
 "settings.redesign.restart_off.alert.message" = "Spotify's own look comes back when Spotify starts again. Spotify closes now; open it again to see it.";
 "settings.redesign.restart_on.alert.message" = "The redesign takes over when Spotify starts again. Spotify closes now; open it again to see it.";
@@ -3578,7 +3930,7 @@
 "settings.report.action.record.title" = "Record the screen";
 "settings.report.action.send.subtitle" = "Share the text, the diagnostics and the recordings.";
 "settings.report.action.send.title" = "Send";
-"settings.report.delete.alert.action" = "Delete";
+"settings.report.delete.alert.action" = "Delete report";
 "settings.report.delete.alert.message" = "Its text and diagnostics are removed from this phone. This cannot be undone.";
 "settings.report.delete.alert.message_recordings" = "Its text, diagnostics and %lu recording(s) are removed from this phone. This cannot be undone.";
 "settings.report.delete.alert.title" = "Delete this report?";
@@ -3587,9 +3939,9 @@
 "settings.report.delete.title" = "Delete report";
 "settings.report.list.empty" = "No reports on this phone yet.";
 "settings.report.list.none_title" = "(no text)";
-"settings.report.list.recordings_format" = "%@ · %lu recording(s)";
+"settings.report.list.recordings_format" = "%@, %lu recording(s)";
 "settings.report.list.title" = "Your reports";
-"settings.report.recording.busy.message" = "A recording is already running.";
+"settings.report.recording.busy.message" = "A recording is already running. Stop it, then record again.";
 "settings.report.recording.failed.title" = "Could not record the screen";
 "settings.report.recording.saved" = "Recording saved to this report.";
 "settings.report.recording.stop" = "Stop";
@@ -3605,6 +3957,14 @@
 "settings.report.what.placeholder" = "What went wrong?";
 "settings.report.what.title" = "What went wrong";
 
+"settings.root.status.automix_off" = "AutoMix is off.";
+"settings.root.status.automix_on" = "AutoMix is on.";
+"settings.root.status.both_off" = "The DJ and AutoMix are off.";
+"settings.root.status.both_on" = "The DJ and AutoMix are on.";
+"settings.root.status.dj_off" = "The DJ is off.";
+"settings.root.status.dj_on" = "The DJ is on.";
+
+"settings.search.about.keywords" = "about version licenses storage";
 "settings.search.accept" = "Complete search";
 "settings.search.airpods.keywords" = "head gestures nod shake headphones airpods";
 "settings.search.albums.keywords" = "album cover notes credits";
@@ -3615,15 +3975,17 @@
 "settings.search.artists.keywords" = "artist header photo bio";
 "settings.search.audio_effects.keywords" = "equalizer eq bass treble crossfeed reverb compressor limiter";
 "settings.search.automix.keywords" = "automix crossfade gapless transition mix";
-"settings.search.dj.keywords" = "AI DJ queue next set home card button beta badge auto mix";
+"settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "home page gradient";
 "settings.search.labs.keywords" = "experimental experiments flags";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "statistics history top songs streaks charts";
 "settings.search.live_activity.keywords" = "dynamic island lock screen apple watch carplay card activity";
 "settings.search.lock_screen.keywords" = "lock screen wallpaper moving artwork lyrics widget";
 "settings.search.lyrics.keywords" = "karaoke translation romanization furigana sync delay";
-"settings.search.mod.keywords" = "about version update export import backup diagnostics";
-"settings.search.none" = "No Results";
+"settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
+"settings.search.none" = "No results. Try another word.";
+"settings.search.optimized.keywords" = "battery energy saver animations performance";
 "settings.search.pip.keywords" = "PiP floating lyrics video";
 "settings.search.placeholder" = "Search";
 "settings.search.plan_label.keywords" = "your plan spotify free premium side drawer badge background label account text color colour contrast hide";
@@ -3632,7 +3994,7 @@
 "settings.search.playlists.keywords" = "playlist page album cover";
 "settings.search.premium_ads_privacy.keywords" = "ads adverts block telemetry tracking privacy sponsors";
 "settings.search.recent.clear" = "Clear";
-"settings.search.recent.header" = "Recently Opened";
+"settings.search.recent.header" = "Recently opened";
 "settings.search.search_library.keywords" = "browse categories chips sort grid compact carousel";
 "settings.search.sing.keywords" = "sing karaoke vocals voice remove spatial headphones";
 "settings.search.spatial_voice.keywords" = "spatial audio surround head tracking headphone motion";
@@ -3726,7 +4088,7 @@
 "settings.sponsorblock.enabled" = "Skip podcast segments";
 "settings.sponsorblock.exclusive_access" = "Exclusive-access promotions";
 "settings.sponsorblock.filler" = "Filler";
-"settings.sponsorblock.footer" = "Requests to %@ include the first five hex digits of the episode ID’s SHA-256 hash, selected categories, service (Spotify) and the Retrine client name. The server sees your IP address, not your full episode ID or Spotify account.";
+"settings.sponsorblock.footer" = "Requests to %@ include the first five hex digits of the episode ID’s SHA-256 hash, selected categories, service (Spotify) and the Spotifix client name. The server sees your IP address, not your full episode ID or Spotify account.";
 "settings.sponsorblock.haptic" = "Vibrate on skip";
 "settings.sponsorblock.haptic_note" = "Uses Vibrations > Controls.";
 "settings.sponsorblock.hook" = "Hooks";
@@ -3770,9 +4132,9 @@
 "settings.stats.a11y.previous_year" = "Previous year";
 "settings.stats.action.erase" = "Erase listening history";
 "settings.stats.action.export" = "Export history";
-"settings.stats.action.export.subtitle" = "Retrine JSON, ready to import again";
+"settings.stats.action.export.subtitle" = "Spotifix JSON, ready to import again";
 "settings.stats.action.import" = "Import history";
-"settings.stats.action.import.subtitle" = "Retrine JSON or Spotify JSON/ZIP";
+"settings.stats.action.import.subtitle" = "Spotifix JSON or Spotify JSON/ZIP";
 "settings.stats.action.import_folder" = "Import a folder";
 "settings.stats.action.import_folder.subtitle" = "JSON files in the selected folder and its subfolders";
 "settings.stats.alert.erase.action" = "Erase";
@@ -3783,7 +4145,7 @@
 "settings.stats.alert.imported.title" = "Imported";
 "settings.stats.alert.no_history_export.message" = "Record or import some plays first.";
 "settings.stats.alert.no_history_export.title" = "No history to export";
-"settings.stats.alert.no_history_found.message" = "Choose a Retrine history export, Spotify StreamingHistory_music or Streaming_History_Audio JSON files, their ZIP, or a folder containing JSON files. Unreadable, unsupported or oversized files are skipped.";
+"settings.stats.alert.no_history_found.message" = "Choose a Spotifix history export, Spotify StreamingHistory_music or Streaming_History_Audio JSON files, their ZIP, or a folder containing JSON files. Unreadable, unsupported or oversized files are skipped.";
 "settings.stats.alert.no_history_found.title" = "No listening history found";
 "settings.stats.chart.a11y.down" = "Down %lu";
 "settings.stats.chart.a11y.new" = "New";
@@ -3837,7 +4199,7 @@
 "settings.stats.recap.announce.footer" = "For %lu days from 1 January, the year just ended is pointed out once it has a recap: by the Recap row in Listening stats, or by a prompt after Spotify opens.";
 "settings.stats.recap.announce.launch" = "When Spotify opens";
 "settings.stats.recap.announce.off" = "Off";
-"settings.stats.recap.announce.settings" = "In Retrine Settings";
+"settings.stats.recap.announce.settings" = "In Spotifix Settings";
 "settings.stats.recap.announce.title" = "Announce new recaps";
 "settings.stats.recap.card.album" = "Top album";
 "settings.stats.recap.card.artist" = "Top artist";
@@ -3860,12 +4222,12 @@
 "settings.stats.recap.peak.line" = "was your hour for music";
 "settings.stats.recap.peak.month" = "%@ was your month, with %@.";
 "settings.stats.recap.prompt.later" = "Not now";
-"settings.stats.recap.prompt.message" = "%@ of music on %@. Play it now, or later from Listening stats in Retrine Settings.";
+"settings.stats.recap.prompt.message" = "%@ of music on %@. Play it now, or later from Listening stats in Spotifix Settings.";
 "settings.stats.recap.prompt.play" = "Play";
 "settings.stats.recap.prompt.title" = "Your %@ Recap is ready";
 "settings.stats.recap.ready" = "Your %@ Recap is ready";
 "settings.stats.recap.share.failed" = "Could not share the card";
-"settings.stats.recap.share.mark" = "Retrine · %@ Recap";
+"settings.stats.recap.share.mark" = "Spotifix · %@ Recap";
 "settings.stats.recap.story.title" = "Your %@ Recap";
 "settings.stats.recap.subtitle" = "A year of listening, card by card";
 "settings.stats.recap.title" = "Recap";
@@ -3885,7 +4247,7 @@
 "settings.stats.row.history" = "History";
 "settings.stats.row.listening_time" = "Listening time";
 "settings.stats.row.plays" = "Plays";
-"settings.stats.section.history.footer" = "Streaks use local calendar days when plays ended. A current streak can end yesterday until you listen today. Import Spotify's account or extended streaming history, or Retrine's own versioned history export. Duplicate plays are skipped. Large selections may need to be imported in smaller batches.";
+"settings.stats.section.history.footer" = "Streaks use local calendar days when plays ended. A current streak can end yesterday until you listen today. Import Spotify's account or extended streaming history, or Spotifix's own versioned history export. Duplicate plays are skipped. Large selections may need to be imported in smaller batches.";
 "settings.stats.section.top_albums" = "Top albums";
 "settings.stats.section.top_artists" = "Top artists";
 "settings.stats.section.top_tracks" = "Top tracks";
@@ -4070,14 +4432,14 @@
 "settings.translation.error.keychanged" = "The API key changed while this was translating. Try again.";
 "settings.translation.error.keyinvalid" = "Gemini turned the key down. Check it in Lyrics › Translation & AI.";
 "settings.translation.error.linecount" = "Gemini answered %lu lines for the song's %lu. Try again.";
-"settings.translation.error.modelunavailable" = "This Gemini model is unavailable. Choose another model in Mod Settings > Lyrics > Translation & AI > Gemini.";
+"settings.translation.error.modelunavailable" = "This Gemini model is unavailable. Choose another model in Spotifix settings, under Lyrics, Translation & AI, Gemini.";
 "settings.translation.error.nokey" = "Add a Gemini API key in Lyrics › Translation & AI first.";
 "settings.translation.error.ratelimit" = "Gemini's limit for this key is reached for now.";
 "settings.translation.error.recitation" = "Gemini stopped because its answer repeated published lyrics.";
 "settings.translation.error.safety" = "Gemini's filters blocked this song's lyrics.";
 "settings.translation.error.status" = "Gemini did not translate the song (%ld).";
 "settings.translation.error.stopped" = "Gemini stopped before translating the song (%@).";
-"settings.translation.error.timeout" = "Gemini timed out. Try a longer timeout or choose another model in Mod Settings > Lyrics > Translation & AI > Gemini.";
+"settings.translation.error.timeout" = "Gemini timed out. Try a longer timeout or choose another model in Spotifix settings, under Lyrics, Translation & AI, Gemini.";
 "settings.translation.error.toolong" = "The song is too long for one answer from Gemini.";
 "settings.translation.error.unreachable" = "Gemini could not be reached.";
 "settings.translation.error.unreadable" = "Gemini's answer could not be read. Try again.";
@@ -4231,7 +4593,7 @@
 "settings.translation.translateanysong.subtitle" = "The lyrics' translate menu for songs that already read as your language";
 "settings.translation.translateanysong.title" = "Translate any song";
 
-"settings.vibrations.alert.missing.message" = "iOS plays Music Haptics only for apps that say they support it, and only Retrine's IPA build writes that into Spotify. This Spotify was put together another way, such as with Retrine's .deb injected by hand, so the vibrations stop when Spotify leaves the screen. Music Haptics above still works while Spotify is open. Build the IPA with Retrine to get both.";
+"settings.vibrations.alert.missing.message" = "iOS plays Music Haptics only for apps that say they support it, and only Spotifix's IPA build writes that into Spotify. This Spotify was put together another way, such as with Spotifix's .deb injected by hand, so the vibrations stop when Spotify leaves the screen. Music Haptics above still works while Spotify is open. Build the IPA with Spotifix to get both.";
 "settings.vibrations.alert.missing.title" = "In the Background is missing";
 "settings.vibrations.alert.not_now" = "Not Now";
 "settings.vibrations.alert.open_settings" = "Open Settings";
@@ -4288,7 +4650,7 @@
 "settings.whatsnew.kind.fixes" = "Fixes";
 "settings.whatsnew.kind.performance" = "Performance";
 "settings.whatsnew.kind.reverts" = "Reverts";
-"settings.whatsnew.title" = "What's New in Retrine";
+"settings.whatsnew.title" = "What's new in Spotifix";
 "settings.whatsnew.version" = "Version %s";
 
 "settings.wireguard.address" = "Address";
@@ -4411,22 +4773,41 @@
 "settings.wireguard.yes" = "yes";
 
 "studio.album_logo" = "Album logo";
+
 "studio.album_logos" = "Custom album logos";
+
 "studio.all" = "All";
+
 "studio.confirm" = "Delete selected artwork (%lu)?";
+
 "studio.edit_cover" = "Edit Cover";
+
 "studio.effect" = "Design effect";
+
 "studio.empty" = "Hold an album cover or artist name to add artwork.";
+
 "studio.folder_covers" = "Custom folder covers";
+
 "studio.glass" = "Glass Tint";
+
 "studio.glow" = "Soft Glow";
+
 "studio.keywords" = "custom album covers artist logos artwork photos design effects focus scale";
+
 "studio.monochrome" = "Monochrome Contrast";
+
 "studio.no_matches" = "No matching artwork";
+
 "studio.search" = "Title, artist, URI or effect";
+
 "studio.shadow" = "Clean Shadow";
+
 "studio.storage" = "Album logos (%lu) are kept. Manage them in Appearance → Cover & Logo Studio.";
+
 "studio.title" = "Cover & Logo Studio";
+
 "studio.vignette" = "Soft Vignette";
+
 "studio.x" = "Horizontal focus";
+
 "studio.y" = "Vertical focus";

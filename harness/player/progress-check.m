@@ -357,7 +357,7 @@ static void checkStyledScrub(void) {
     tracker.remaining.accessibilityIdentifier = @"now-playing-time-remaning-label-internal";
     for (UILabel *label in @[tracker.elapsed, tracker.remaining]) {
         [durationUnit addSubview:label];
-        SGRTimeLabelStyle(label);
+        SGRTimeLabelStyle(label, NO);
     }
     TrackerLink *link = [TrackerLink displayLinkWithTarget:tracker selector:@selector(displayLinkFired:)];
     checkRelease(tracker.slider);

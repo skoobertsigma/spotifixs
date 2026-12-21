@@ -53,7 +53,7 @@ void SGRMonospacedDigits(UILabel *label);
 // SGRMonospacedDigits, in the Music app's type for the player's times: the system font, semibold, caption-sized
 // (12 pt, it follows the text size), a dim translucent white as the Music app's times are, with a real minus sign in
 // place of the hyphen before the time left. Kept through Spotify's own setters as the digits are. Idempotent.
-void SGRTimeLabelStyle(UILabel *label);
+void SGRTimeLabelStyle(UILabel *label, BOOL brighter);
 void SGRRefreshBackdropInk(void);
 // While `lit` is YES the label's ink is left to the caller (a scrub turns the times white); NO takes it back at the
 // next pass of Spotify's setters. Only for a label SGRTimeLabelStyle was given.

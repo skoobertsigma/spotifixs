@@ -365,7 +365,7 @@ static void stopReportRecording(void) {
 static void startReportRecording(NSString *identifier, SGReportPage *page) {
     RPScreenRecorder *recorder = RPScreenRecorder.sharedRecorder;
     if (sg_recordingState != SGReportRecordingIdle) {
-        [page recordingFailed:SGL(@"settings.report.recording.busy.message", @"A recording is already running.")];
+        [page recordingFailed:SGL(@"settings.report.recording.busy.message", @"A recording is already running. Stop it, then record again.")];
         return;
     }
     if (!recorder.isAvailable) {
@@ -374,7 +374,7 @@ static void startReportRecording(NSString *identifier, SGReportPage *page) {
         return;
     }
     if (recorder.isRecording) {
-        [page recordingFailed:SGL(@"settings.report.recording.busy.message", @"A recording is already running.")];
+        [page recordingFailed:SGL(@"settings.report.recording.busy.message", @"A recording is already running. Stop it, then record again.")];
         return;
     }
     recorder.microphoneEnabled = NO;
@@ -605,7 +605,7 @@ enum { SGReportSectionText, SGReportSectionActions, SGReportSectionList, SGRepor
         : SGL(@"settings.report.delete.alert.message", @"Its text and diagnostics are removed from this phone. This cannot be undone.");
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.report.delete.alert.title", @"Delete this report?")
                                                                   message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.report.delete.alert.action", @"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.report.delete.alert.action", @"Delete report") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Set before the folder goes: viewWillDisappear: saves the text, and that save would make it again.
         self->_deleted = YES;
         [NSFileManager.defaultManager removeItemAtURL:reportFolder(self->_identifier) error:nil];
@@ -749,7 +749,7 @@ enum { SGReportSectionText, SGReportSectionActions, SGReportSectionList, SGRepor
         : SGL(@"settings.report.status.saved", @"Saved on this phone");
     NSArray<NSString *> *recordings = recordingsIn(meta);
     NSString *detail = recordings.count
-        ? [NSString stringWithFormat:SGL(@"settings.report.list.recordings_format", @"%@ · %lu recording(s)"), status, (unsigned long)recordings.count]
+        ? [NSString stringWithFormat:SGL(@"settings.report.list.recordings_format", @"%@, %lu recording(s)"), status, (unsigned long)recordings.count]
         : status;
     SGFillCell(cell, dateText(meta[@"created"]), [NSString stringWithFormat:@"%@\n%@", line, detail], nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;

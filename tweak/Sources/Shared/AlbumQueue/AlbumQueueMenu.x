@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Settings/SGPageStyle.h"
 #import "AlbumQueue.h"
 #import "Shared/GlassNotice/SGGlassNotice.h"
 

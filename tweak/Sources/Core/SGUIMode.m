@@ -81,6 +81,7 @@ BOOL SGNativeUI(void) {
 
 BOOL SGRedesignedUIStored(void) {
     // The stored switch is left alone rather than turned off: a phone updated to iOS 26 gets the
-    // redesign it was last asked for back. Below 26 it counts only with the warning accepted.
-    return SGFlag(SGKeyRedesign, NO) && (SGRedesignAvailable() || SGFlag(SGKeyRedesignUntested, NO));
+    // redesign it was last asked for back. Below 26 it counts only with the warning accepted. Unset, it is on
+    // where the redesign is at home (iOS 26), so a fresh install starts in it with no pick and no restart.
+    return SGFlag(SGKeyRedesign, SGRedesignAvailable()) && (SGRedesignAvailable() || SGFlag(SGKeyRedesignUntested, NO));
 }

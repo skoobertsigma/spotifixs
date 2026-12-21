@@ -22,6 +22,7 @@
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/AutoMix/AutoMix.h"
 #import "LiveActivity.h"
 
 API_AVAILABLE(ios(17.0))
@@ -38,6 +39,7 @@ API_AVAILABLE(ios(17.0))
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
              colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar explicitBadge:(BOOL)explicitBadge
+         automixNext:(NSString *)automixNext automixStart:(NSDate *)automixStart automixEnd:(NSDate *)automixEnd
           staleAfter:(NSTimeInterval)staleAfter showing:(NSString *)identifier;
 + (void)end;
 + (void)endBeforeExit;
@@ -60,6 +62,9 @@ static const NSTimeInterval kStartRetry = 10;
 // kQuietStaleAfter instead, accepting a longer stale window on process loss.
 static const NSTimeInterval kRefresh = 20;
 static const NSTimeInterval kStaleAfter = kRefresh * 3;
+// AutoMix posts nothing as it plans a blend: while it gathers into the next song with none planned yet, the card
+// looks this often, so the blend's strip comes up within it (Shared/AutoMix, SGAutoMixUpcoming).
+static const NSTimeInterval kMixLook = 1;
 // iOS ends a card 8 h after it starts and leaves it frozen on the lock screen for up to 4 h more. With Spotify in
 // front, a card older than kRenewAfter (or of unknown age) is swapped for a fresh one; in the
 // background, where none can start, the card is ended at kEndAfter, just short of the 8 h, so it goes rather than freezes.
@@ -587,6 +592,12 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
         sleepMode = SGSleepTimerOff;
         sleepEnd = nil;
     }
+    // AutoMix's blend into the next song, from when it is planned to its end: the card shows it in place of the
+    // track's bar. The look just past its end takes it off.
+    NSDate *mixStart = nil, *mixEnd = nil;
+    NSString *mixNext = nil;
+    BOOL mixPlanned = SGAutoMixUpcoming(&mixStart, &mixEnd, &mixNext);
+    BOOL mixGathering = !mixPlanned && SGAutoMixGatheringInto() != nil;
 
     NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObjects:@(view).stringValue, paused ? @"1" : @"0", line, next,
         @(tab).stringValue, title, artist, shuffle ? @"1" : @"0", @(repeatMode).stringValue,
@@ -594,7 +605,9 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
         paused ? @"" : @((long long)trackStart.timeIntervalSince1970).stringValue, paused ? @(round(pausedAt.doubleValue * 100)).stringValue : @"",
         paused ? @"" : @((long long)trackEnd.timeIntervalSince1970).stringValue,
         cover ? [NSString stringWithFormat:@"%@:%lu", sg_artTrack ?: @"", (unsigned long)sg_artPublishedRevision] : @"", @(textSize).stringValue, @(alignment).stringValue, noLyrics ? @"1" : @"0",
-        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", showExplicit ? @"1" : @"0", nil];
+        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", showExplicit ? @"1" : @"0",
+        mixNext ?: @"", @((long long)(mixStart.timeIntervalSince1970 * 10)).stringValue,
+        @((long long)(mixEnd.timeIntervalSince1970 * 10)).stringValue, nil];
     for (NSUInteger i = 0; i < titles.count; i++) [parts addObject:[NSString stringWithFormat:@"%@\t%@\t%@", titles[i], artists[i], uris[i]]];
     NSTimeInterval lyricWait = (until > 0 && isfinite(rate) && rate > 0) ? until / (1000.0 * rate) : INFINITY;
     BOOL quiet = !heldStart && (paused || lyricWait > kRefresh);
@@ -606,6 +619,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
                                        tint:tint trackStart:trackStart trackEnd:trackEnd pausedAt:pausedAt translation:translation
                                       cover:cover textSize:textSize alignment:alignment noLyrics:noLyrics
                               withoutLyrics:withoutLyrics colors:colors accent:accent progressBar:progressBar explicitBadge:showExplicit
+                                automixNext:mixNext automixStart:mixStart automixEnd:mixEnd
                                  staleAfter:staleAfter showing:identifier];
         if (ok) {
             if (panel && repeatMode != sg_sentRepeatMode) {
@@ -631,6 +645,8 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
             lyricDeadline = dispatch_time(sampledAt, (int64_t)(lyricWait * NSEC_PER_SEC));
         if (heldStart && trackStart) wait = MIN(wait, MAX(0, kStartSlack + trackStart.timeIntervalSinceNow));
         if (sleepEnd) wait = MIN(wait, MAX(0, sleepEnd.timeIntervalSinceNow));
+        if (mixPlanned) wait = MIN(wait, MAX(0.25, mixEnd.timeIntervalSinceNow + 0.05));
+        else if (mixGathering && !paused) wait = MIN(wait, kMixLook);
     }
     wakeIn(sg_absentInBackground ? INFINITY : wait, lyricDeadline);
 }

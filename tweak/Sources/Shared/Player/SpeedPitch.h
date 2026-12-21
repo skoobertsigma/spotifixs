@@ -62,6 +62,10 @@ void SGPlayerSetHoldMuted(BOOL muted);
 // Main thread. The render callback applies this deadline to the selected output only.
 uint64_t SGPlayerArmDJMute(NSTimeInterval seconds);
 void SGPlayerEndDJMute(uint64_t token);
+// The same gain, reached over `seconds` along an S curve in decibels rather than the half-second slew: the DJ's dip
+// under its voice and the music's return after it. It starts from wherever the sound is, so a move asked mid-move
+// never steps; any later SGPlayerSetGain (the sleep timer's) takes over at once. Any thread.
+void SGPlayerRampGain(float gain, double seconds);
 // The audio effects' reverb as the menu sets it, 0 to 100, 0 while it is off. Any amount turns the effects and
 // the reverb on with it; 0 turns the reverb off and leaves the rest of the effects as they were.
 float SGPlayerReverb(void);
@@ -88,6 +92,12 @@ void SGPlayerStylePanel(UIView *content);
 typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding);
 typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context, bool gap);
 void SGPlayerSetStage(SGPlayerStage stage);
+// AutoMix's stage (Shared/AutoMix/SGAutoMixEngine.h), nearest the mixer: the stage above pulls through it, so Sing's
+// look-ahead reads AutoMix's blend rather than Spotify's raw sound. Unlike SGPlayerStage it is asked for `sounding`
+// (NULL when its caller does not care), which it answers as a pull would. NULL passes the mixer straight on.
+// The same rules as SGPlayerStage: render thread, the music's output only, the buffers in its client format.
+typedef OSStatus (*SGPlayerMixStage)(UInt32 frames, AudioBufferList *data, UInt32 *sounding, SGPlayerPull pull, void *context);
+void SGPlayerSetMixStage(SGPlayerMixStage stage);
 @class SPTPlayerState;
 // Spotify's own rate before the local clock multiplier, including zero while stopped.
 double SGPlayerNativePlaybackSpeed(SPTPlayerState *state);

@@ -365,8 +365,9 @@ static void checkAddMapping(void) {
         {1, NO, SGRPlayerAddStyleStar, @"Star stored"},
         {2, YES, SGRPlayerAddStyleSpotify, @"Spotify stored beside the old switch, on"},
         {3, NO, SGRPlayerAddStyleHeart, @"Heart stored"},
-        {4, YES, SGRPlayerAddStyleStar, @"out of range, old switch on"},
-        {4, NO, SGRPlayerAddStyleOff, @"out of range, old switch off"},
+        {4, NO, SGRPlayerAddStyleEchoHeart, @"Echo-only heart stored"},
+        {5, YES, SGRPlayerAddStyleStar, @"out of range, old switch on"},
+        {5, NO, SGRPlayerAddStyleOff, @"out of range, old switch off"},
         {-2, YES, SGRPlayerAddStyleStar, @"negative, old switch on"},
         {99, NO, SGRPlayerAddStyleOff, @"far out of range, old switch off"},
     };
@@ -423,7 +424,7 @@ static void checkAddMapping(void) {
     }
 
     // What the launch read (SGRPlainCheck.x), the settings being the launch arguments of the mode.
-    NSDictionary<NSString *, NSNumber *> *chosen = @{@"both": @(star), @"plain": @(off), @"dot": @(off), @"off": @(off), @"heart": @(heart), @"native-rows": @(heart), @"spotify": @(native), @"saved-heart": @(native)};
+    NSDictionary<NSString *, NSNumber *> *chosen = @{@"both": @(star), @"plain": @(SGRPlayerAddStyleEchoHeart), @"dot": @(SGRPlayerAddStyleEchoHeart), @"off": @(off), @"heart": @(heart), @"native-rows": @(heart), @"spotify": @(native), @"saved-heart": @(native)};
     SGRPlayerAddStyle want = chosen[sg_mode].integerValue;
     CHECK(SGRPlayerAddStyleChosen() == want, @"the launch's add style: got %ld, want %ld", (long)SGRPlayerAddStyleChosen(), (long)want);
     CHECK(SGRStarAddOn() == (want != off), @"the add button beside the title is %@ with style %ld", SGRStarAddOn() ? @"kept" : @"put away", (long)want);

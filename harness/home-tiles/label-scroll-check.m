@@ -13,6 +13,7 @@ static NSUInteger labels;
 static BOOL minimized;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRHomeLook(void) { return YES; }
+BOOL SGRHomeShowcase(void) { return NO; }
 BOOL SGRHomeShortcutGlass(void) { return YES; }
 void SGRequireClasses(NSArray *names) {}
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }

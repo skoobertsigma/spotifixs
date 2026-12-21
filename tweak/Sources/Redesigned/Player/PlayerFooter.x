@@ -22,6 +22,9 @@
 // is on while its side shows. The same glyph stands in a row Spotify builds without a queue button (a Free account's)
 // and opens Playing Next (PlayerQueue.m), as the Music app's row always has its queue, and in place of Spotify's with the
 // Music app's queue style (SGRKeyPlayerQueueStyle), where it opens the queue page in the player and is on while it shows.
+// The DJ (Shared/MixDJ, PlayerFooterDJ.inc) has a glyph of its own on the row, between lyrics and Connect, while DJ > Show on player
+// (SGKeyMixDJOnPlayer) is on: its headset opens the DJ's sheet, holds its quick controls, and lights in the accent
+// while the DJ picks. With it all four glyphs share the space between the player's margins.
 //
 // The bottom stack keeps the Music app's rhythm (keepRhythm): its gaps from the title row down to the footer row are
 // Apple's, set as the stack's own spacing, which raises the title row into the cover's band.
@@ -35,6 +38,7 @@
 // (a 19x19 UIImageView glyph and a MarqueeLabel with the device name), a spacer, a hidden media trimmer,
 // ElementView > EncoreButton id=ShareButtonNowPlayingView 44x44, ElementView > Queue control
 // id=QueueButtonNowPlaying 47x32 (an 18x18 SPTEncoreIconView id=Encore.IconView glyph, out/rep/ptree.txt:1228-1279).
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -47,11 +51,15 @@
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/MixDJ/MixDJ.h"
+#import "Shared/MixDJ/MixDJBadge.h"
+#import "Shared/MixDJ/MixDJVoice.h"
+#import "Shared/MixDJ/MixDJVibes.h"
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 #import <objc/message.h>
 
-static const CGFloat kLyricsGlyphSize = 20;
+static const CGFloat kLyricsGlyphSize = 21;
 // The weight of the row's glyphs. Measured against the Music app's footer at 3x (its lyrics, AirPlay and queue glyphs),
 // its strokes stand 2.25 pt thick where regular's stood 1.74 pt, with the glyphs a pixel larger each way: semibold's.
 static const UIImageSymbolWeight kFooterGlyphWeight = UIImageSymbolWeightSemibold;
@@ -128,6 +136,7 @@ static NSHashTable<SGRGlyphView *> *sg_standIns;
 // under Increase Contrast.
 static UIColor *footerRest(UIView *view) {
     CGFloat floorAlpha = SGRIncreaseContrast() ? CGColorGetAlpha(SGRSecondary().CGColor) : kFooterInkAdd;
+    if (SGRFocus()) floorAlpha = MAX(floorAlpha, SGRIncreaseContrast() ? 0.92 : 0.74);
     return SGRInkPlainColor(view, floorAlpha, kFooterInkAdd);
 }
 
@@ -187,6 +196,9 @@ static CGFloat moveTo(UIView *arranged, UIView *view, CGPoint point, UIView *hos
 #undef SGRFooterEncoreClass
 
 #import "Redesigned/Player/PlayerFooterLyrics.inc"
+
+// Spotifix: the DJ's glyph on the row (Shared/MixDJ), after the row's own so it has their ink and press.
+#import "Redesigned/Player/PlayerFooterDJ.inc"
 
 static BOOL routeActive(void) {
     BOOL active = !atomic_load(&sg_backgrounded) && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
@@ -1072,7 +1084,10 @@ static char kRowReference;
 void SGRPlayerLowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
-    if (![stack isKindOfClass:UIStackView.class] || !player || !window) return;
+    if (![stack isKindOfClass:UIStackView.class] || !player || !window) {
+        SGRPlayerRefreshDJSlots(row);
+        return;
+    }
     if (!sg_playerRows) sg_playerRows = [NSMapTable weakToWeakObjectsMapTable];
     [sg_playerRows setObject:row forKey:player];
     // Where the stack put the row, the row's own transform left out, and where it belongs.
@@ -1161,6 +1176,7 @@ void SGRPlayerLowerRow(UIView *row) {
     CGFloat from = CGRectGetMaxY(stackFrame);
     CGRect band = CGRectMake(CGRectGetMinX(drawn), from, drawn.size.width, MAX(0, CGRectGetMaxY(drawn) - from));
     placeReach(row, stack, player, band, window.traitCollection.displayScale);
+    SGRPlayerRefreshDJSlots(row);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1212,6 +1228,20 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     [row layoutIfNeeded];
     CGFloat width = host.bounds.size.width, middleY = CGRectGetMidY(host.bounds);
     BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    // Align the four tap squares with the progress and volume rails. On narrow columns, give up the outer
+    // margins before the targets touch. The three-button layout keeps its familiar positions.
+    BOOL dj = SGEnabled(SGKeyMixDJOnPlayer);
+    CGFloat inset = MIN(SGRPlayerSideMargin, MAX(0, (width - 4 * kFooterPlatter) / 2));
+    CGFloat edge = inset + kFooterPlatter / 2;
+    CGFloat step = (width - 2 * edge) / 3;
+    CGFloat lyricsX = dj ? edge : width * kLeading;
+    CGFloat djX = edge + step;
+    CGFloat connectX = dj ? width - djX : width * kMiddle;
+    CGFloat queueX = dj ? width - edge : width * kTrailing;
+    lyricsX = round(rtl ? width - lyricsX : lyricsX);
+    djX = round(rtl ? width - djX : djX);
+    connectX = round(rtl ? width - connectX : connectX);
+    queueX = round(rtl ? width - queueX : queueX);
 
     UIView *share = SGRFindByIdentifier(host, @"ShareButtonNowPlayingView", &kShareKey);
     // The arranged view goes too: a view that takes touches swallows them even with nothing on it.
@@ -1232,17 +1262,21 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     // The Agent prompt adds height below the row. The queue only moves sideways, so its y stays on the row.
     CGFloat rowY = queue.window ? round([queue convertPoint:queueMiddle toView:host].y) : middleY;
     SGRGlyphButton *lyrics = SGRPlayerLyricsGlyphIn(host);
-    lyrics.bounds = CGRectMake(0, 0, 44, 44);
-    lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), rowY);
+    lyrics.bounds = CGRectMake(0, 0, kFooterPlatter, kFooterPlatter);
+    lyrics.center = CGPointMake(lyricsX, rowY);
     SGRPlayerLyricsChanged();
+    SGRGlyphButton *djButton = djGlyphIn(host, dj);
+    if (djButton) {
+        djButton.bounds = CGRectMake(0, 0, kFooterPlatter, kFooterPlatter);
+        djButton.center = CGPointMake(djX, rowY);
+    }
 
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
     UIView *glyph = SGRPlayerConnectGlyphIn(host, connect);
-    CGFloat connectFrom = glyph ? moveTo(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
+    CGFloat connectFrom = glyph ? moveTo(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, connectX) : -1;
 
     UIView *queueIcon = SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey);
     standInForQueue((SPTEncoreIconView *)queueIcon);
-    CGFloat queueX = round(width * (rtl ? kLeading : kTrailing));
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, queueMiddle, host, queueX);
     placeQueueGlyph(host, arrangedAround(queue, host), CGPointMake(queueX, rowY));
 
@@ -1260,7 +1294,7 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         SGLog(@"redesign player: footer lyrics at %.0f,%.0f (unit middle %.0f), connect %.0f (%@) to %.0f, queue %.0f to %.0f, share %@", lyrics.center.x, lyrics.center.y, middleY,
-              connectFrom, glyph ? @"glyph" : @"button", round(width * kMiddle), queueFrom, queueX, share ? @"gone" : @"not found");
+              connectFrom, glyph ? @"glyph" : @"button", connectX, queueFrom, queueX, share ? @"gone" : @"not found");
     });
 }
 %end

@@ -74,6 +74,10 @@ UIScrollView *SGRHeroVeilScrollAbove(UIView *view);
 @property (nonatomic, copy) UIColor *color;
 // For a hero that stretches with a pull itself (the playlist's grows with its plane): no zoom on top of it.
 @property (nonatomic) BOOL stretchesItself;
+// The part of the adjusted top inset occupied by a toolbar hidden at rest.
+@property (nonatomic) CGFloat hiddenToolbarHeight;
+// When the art exactly fills a masked hero, keep both image edges outside its visible area.
+@property (nonatomic) BOOL keepsArtCoveringHero;
 // The view the blur and the dim are drawn on, the hero unless set: a square cover (the album's own square, the
 // playlist's left to Spotify), so the page around it is neither blurred nor dimmed. The dim is kept to its bounds
 // on every step; a new surface takes over the blur and the dim as drawn.

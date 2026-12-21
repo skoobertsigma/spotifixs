@@ -56,11 +56,14 @@ typedef NS_ENUM(NSInteger, SGRPlayerAddStyle) {
     SGRPlayerAddStyleStar,      // a star, outlined until the song is saved, filled in the accent once it is
     SGRPlayerAddStyleSpotify,   // Spotify's own plus and circled tick, whatever Saved mark is
     SGRPlayerAddStyleHeart,     // a heart, outlined until the song is saved, filled in the accent once it is
+    SGRPlayerAddStyleEchoHeart, // a dedicated heart only on songs chosen by Echo
 };
 // The style from what is stored under SGRKeyPlayerAddStyle (`stored`, -1 when nothing is) and Star add button's switch
 // (`starAddOn`): a stored style wins, and nothing stored or a value that is none of the styles keeps the old switch's
 // choice, a star when it was on and none when it was not.
 SGRPlayerAddStyle SGRPlayerAddStyleFrom(NSInteger stored, BOOL starAddOn);
+// Keep the player shortcut in sync even when Spotify updates just its native Add button.
+#define SGRPlayerSaveDidChangeNotification @"SGRPlayerSaveDidChange"
 // The style the launch started with (SGRPlainCheck.x).
 SGRPlayerAddStyle SGRPlayerAddStyleChosen(void);
 // Whether the player keeps its add button beside the title: any style but Off.

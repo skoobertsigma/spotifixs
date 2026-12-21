@@ -65,6 +65,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGAudioInline.h"
 #import "Headers/SPTPlayer.h"
+#import "PlayerEvents.h"
 #import "PlayerState.h"
 #import "SpeedPitch.h"
 #import "SpeedPitchSongs.h"
@@ -92,7 +93,7 @@ static const double kSilentFor = 1;
 // How often the outputs are checked for that while two or more run.
 static const double kCheckEvery = 0.5;
 
-enum { kMaxOutputs = 8, kMaxWatchers = 5 }; // Effects, Haptics, Sing, sleep timer and Fluid
+enum { kMaxOutputs = 8, kMaxWatchers = 6 }; // Effects, Haptics, Sing, sleep timer, Fluid and AutoMix's engine
 
 #pragma mark - shared between the threads
 
@@ -156,6 +157,11 @@ typedef struct {
     SGOutputSettings outputSettings;         // last complete snapshot, render-owned
     SGOutputEnvelope outputEnvelope;         // render-owned, never shared between units
     float sleepGain;                        // render-owned slew toward the global sleep level
+    // Render-owned: a shaped move toward the global level (SGPlayerRampGain), from where this unit's sound was
+    // when it saw the ask; rampLength 0 for the plain slew.
+    uint32_t rampSeen;
+    float rampFrom, rampTarget;
+    double rampLength, rampDone;
     float balanceLeft, balanceRight;        // gains last heard from this unit
     float bufferBalance;                    // target when this buffer began, even across handoff
     atomic_bool sleepStarting;              // next render starts at the global level, not a saved level
@@ -202,9 +208,10 @@ enum {
     kWorkHoldMute       = 1u << 8,
     kWorkDJMute         = 1u << 9,
     kWorkMetering       = 1u << 10,
+    kWorkMixStage       = 1u << 11,   // AutoMix's stage (SGPlayerSetMixStage), nearest the mixer
 };
 enum {
-    kWorkFeedGateMask = kWorkFeedPitch | kWorkStage | kWorkSourceSelector,
+    kWorkFeedGateMask = kWorkFeedPitch | kWorkStage | kWorkMixStage | kWorkSourceSelector,
     kWorkFeedMask     = kWorkFeedGateMask | kWorkSourceObserve | kWorkClock,
     kWorkPostGateMask = kWorkPostPitch | kWorkEffects | kWorkReader,
     kWorkPostMask     = kWorkPostGateMask | kWorkClock | kWorkHoldMute | kWorkDJMute | kWorkMetering,
@@ -273,6 +280,9 @@ static double sg_outputGain = 1, sg_outputThreshold = INFINITY, sg_outputRelease
 // The timer publishes the process-wide fade level through SGPlayerSetGain.
 // Outputs only read it; no output can overwrite it during a start or handoff.
 static atomic_uint sg_sleepLevelBits;
+// A shaped move (SGPlayerRampGain): its length in ms, 0 for the half-second slew, and a count every ask moves, so each
+// output starts the move from where its sound is when it sees it.
+static atomic_uint sg_rampMs, sg_gainAsks;
 static atomic_bool sg_holdMuted;
 static _Atomic float sg_balanceTarget;      // signed fraction; NaN is instantaneous master bypass
 
@@ -402,6 +412,20 @@ void SGPlayerSetStage(SGPlayerStage stage) {
     } else {
         setWorkBit(kWorkStage, NO);
         atomic_store_explicit(&sg_stage, NULL, memory_order_release);
+    }
+    os_unfair_lock_unlock(&sg_stageLock);
+}
+
+static _Atomic(SGPlayerMixStage) sg_mixStage;
+
+void SGPlayerSetMixStage(SGPlayerMixStage stage) {
+    os_unfair_lock_lock(&sg_stageLock);
+    if (stage) {
+        atomic_store_explicit(&sg_mixStage, stage, memory_order_release);
+        setWorkBit(kWorkMixStage, YES);
+    } else {
+        setWorkBit(kWorkMixStage, NO);
+        atomic_store_explicit(&sg_mixStage, NULL, memory_order_release);
     }
     os_unfair_lock_unlock(&sg_stageLock);
 }
@@ -834,7 +858,24 @@ void SGPlayerSetGain(float gain) {
         if (logged++ < 1) SGLog(@"audio: Spotify's output was not reached, the gain cannot apply");
     }
     unsigned bits = SGOutputBits(fmaxf(0, fminf(gain, 1)));
-    if (atomic_exchange(&sg_sleepLevelBits, bits) != bits) bumpControlGen();
+    // An ask only when something moves: a new level, or a shaped move (SGPlayerRampGain) this one takes over from,
+    // even at the level it was going to. The timer's repeats of a level it already asked for wake no output.
+    BOOL shaped = atomic_exchange_explicit(&sg_rampMs, 0, memory_order_relaxed) != 0;
+    BOOL moved = atomic_exchange(&sg_sleepLevelBits, bits) != bits;
+    if (!shaped && !moved) return;
+    atomic_fetch_add_explicit(&sg_gainAsks, 1, memory_order_release);
+    bumpControlGen();
+}
+
+void SGPlayerRampGain(float gain, double seconds) {
+    if (seconds <= 0.02) {
+        SGPlayerSetGain(gain);
+        return;
+    }
+    atomic_store_explicit(&sg_rampMs, (unsigned)llround(fmin(seconds, 30) * 1000), memory_order_relaxed);
+    storeFloat(&sg_sleepLevelBits, fmaxf(0, fminf(gain, 1)));
+    atomic_fetch_add_explicit(&sg_gainAsks, 1, memory_order_release);
+    bumpControlGen();
 }
 
 void SGPlayerSetHoldMuted(BOOL muted) {
@@ -1005,6 +1046,14 @@ double SGPlayerNativePlaybackSpeed(SPTPlayerState *state) {
 
 %hook SPTEsperantoPlayer
 - (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator {
+    // On a Spotify with the five-argument seek this one only forwards to it, which hands back and recovers.
+    BOOL through = SGPlayerSeeksThroughIngested();
+    BOOL recover = through ? NO : handBack();
+    id result = %orig;
+    seekReturned(recover);
+    return result;
+}
+- (id)seekTo:(double)position relative:(long long)relative options:(id)options creatorTimestampPositionMs:(double)creator ingestedTimestampPositionMs:(double)ingested {
     BOOL recover = handBack();
     id result = %orig;
     seekReturned(recover);

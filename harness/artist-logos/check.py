@@ -46,7 +46,7 @@ def main(tmp, mutation):
             "notification-only": ("|| !current() || edit.superseded)", "|| !current())", "bulk-retired queued menu opened", "menu-order"),
             "tap-choice": ("if (!me || choice != me->_choice || !current()", "if (!me || !current()", "pre-commit tap opened a post-commit menu", "menu-order"),
             "unavailable": ("if (!edit) { [me storeUnavailable]; return; }", "", "unavailable store requested Apple", "binding"),
-            "transient": ("if (definitive || bound->_source != LogoApple)", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
+            "transient": ("if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart))", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
         }
         store_mutants = {
             "race": ("_epoch != bulkEpoch || ", "", "stale import resurrected"),
@@ -97,6 +97,13 @@ def main(tmp, mutation):
         private.mkdir()
         shutil.copyfile(tmp/"mark.png", private/"mark.png")
         shutil.copyfile(tmp/"blue.png", private/"blue.png")
+        if mode == "fanart":
+            bundle = private/"Fixture.bundle"
+            marks = bundle/"ArtistMarks"
+            marks.mkdir(parents=True)
+            (bundle/"Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.artistmarks"}))
+            shutil.copyfile(tmp/"mark.png", marks/("0"*21+"3.png"))
+            png(marks/("0"*21+"4.png"), 4, 4, (b"\0"+bytes.fromhex("ffffffff")*4)*4)
         return private
 
     if mutation:
@@ -106,7 +113,7 @@ def main(tmp, mutation):
                 raise RuntimeError(f"unexpected mutation outcome: {result.returncode}: {result.stderr}")
             print(f"Mutation caught: {expected}")
         return
-    for mode in ("freshness", "lifecycle", "menu-order", "binding", "storage", "writes", "unaccounted", "corruption", "rollback", "equal", "higher", "missing-manifest", "directory-swap",
+    for mode in ("freshness", "lifecycle", "fanart", "menu-order", "binding", "storage", "writes", "unaccounted", "corruption", "rollback", "equal", "higher", "missing-manifest", "directory-swap",
                  "restored-mtime", "matching-clock", "initial-stat", "xattr",
                  "directory-rename", "retire-retry", "decode-isolation", "admitted-original", "admitted-empty",
                  "queued-reads", "queued-stat-failure", "before-vision", "after-vision", "coordinated-copy", "before-rename", "after-rename"):

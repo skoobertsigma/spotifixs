@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -242,6 +243,7 @@ static void ensureSingActivityObserver(void) {
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:SGSingChangedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:SGOptimizedModeDidChange object:nil];
     // The level lives in the defaults: the Sing page and its card move it too.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged) name:NSUserDefaultsDidChangeNotification object:nil];
     [self refresh];

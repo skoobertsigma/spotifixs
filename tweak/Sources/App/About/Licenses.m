@@ -32,22 +32,24 @@ static NSString *const kZlib =
 UIViewController *SGLicensesPage(void) {
     // Keep the existing localization key for the license shared with upstream.
     NSString *gpl = SGL(@"settings.mod.licenses.vitrine.subtitle", @"GNU General Public License v3.0");
-    SGModRow *mod = SGLinkRow(@"Retrine", gpl, @"https://www.gnu.org/licenses/gpl-3.0.html");
+    // Spotifix is based on Retrine (oneulddu/Retrine), Retrine on Vitrine, Vitrine on spoti.pw: all four GPL-3.0.
+    SGModRow *mod = SGLinkRow(SGL(@"settings.licenses.credit", @"Spotifix (based on Retrine, Vitrine and spoti.pw)"), gpl, @"https://www.gnu.org/licenses/gpl-3.0.html");
+    SGModRow *retrine = SGLinkRow(@"Retrine", gpl, @"https://github.com/oneulddu/Retrine");
     SGModRow *upstream = SGLinkRow(@"Vitrine", gpl, @"https://github.com/My-Name-Is-Jeff/vitrine");
-    SGModRow *original = SGLinkRow(@"spoti.pw", nil, @"https://github.com/skopevoj/spoti.pw");
-    SGModRow *bs2b = SGLinkRow(@"libbs2b", SGL(@"settings.mod.licenses.bs2b.subtitle", @"Crossfeed · MIT License"), @"https://github.com/alexmarsev/libbs2b");
-    SGModRow *wdl = SGLinkRow(@"WDL", SGL(@"settings.mod.licenses.wdl.subtitle", @"Liveprog's EEL2 · zlib License"), @"https://github.com/justinfrankel/WDL");
+    SGModRow *original = SGLinkRow(@"spoti.pw", gpl, @"https://github.com/skopevoj/spoti.pw");
+    SGModRow *bs2b = SGLinkRow(@"libbs2b", SGL(@"settings.mod.licenses.bs2b.subtitle", @"Crossfeed (MIT License)"), @"https://github.com/alexmarsev/libbs2b");
+    SGModRow *wdl = SGLinkRow(@"WDL", SGL(@"settings.mod.licenses.wdl.subtitle", @"Liveprog's EEL2 (zlib License)"), @"https://github.com/justinfrankel/WDL");
     // EeveeSpotify's repo was taken down, so the row opens the license both projects are under.
-    SGModRow *eevee = SGLinkRow(@"EeveeSpotify", SGL(@"settings.mod.licenses.eevee.subtitle", @"Ads, upsells, Spoof Premium · GNU GPL v3.0"), @"https://www.gnu.org/licenses/gpl-3.0.html");
+    SGModRow *eevee = SGLinkRow(@"EeveeSpotify", SGL(@"settings.mod.licenses.eevee.subtitle", @"Ads, upsells, Spoof Premium (GNU GPL v3.0)"), @"https://www.gnu.org/licenses/gpl-3.0.html");
     // Not shipped: the Headphones page downloads its results when asked, but they are AutoEq's work all the same.
-    SGModRow *autoEq = SGLinkRow(@"AutoEq", SGL(@"settings.mod.licenses.autoeq.subtitle", @"Headphone corrections · MIT License"), @"https://github.com/jaakkopasanen/AutoEq");
+    SGModRow *autoEq = SGLinkRow(@"AutoEq", SGL(@"settings.mod.licenses.autoeq.subtitle", @"Headphone corrections (MIT License)"), @"https://github.com/jaakkopasanen/AutoEq");
     // Sing's voice model is downloaded rather than built in, and its NOTICE travels with it here all the same.
-    SGModRow *voice = SGLinkRow(SGL(@"settings.mod.licenses.voice_model.title", @"Karaoke's voice model"), SGL(@"settings.mod.licenses.voice_model.subtitle", @"Mel-Band RoFormer · MIT License"), @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing");
-    SGModRow *lightVoice = SGLinkRow(SGL(@"settings.mod.licenses.light_voice_model.title", @"Karaoke's light voice model"), SGL(@"settings.mod.licenses.light_voice_model.subtitle", @"Mini-BS-RoFormer-18M · MIT License"),
+    SGModRow *voice = SGLinkRow(SGL(@"settings.mod.licenses.voice_model.title", @"Karaoke's voice model"), SGL(@"settings.mod.licenses.voice_model.subtitle", @"Mel-Band RoFormer (MIT License)"), @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing");
+    SGModRow *lightVoice = SGLinkRow(SGL(@"settings.mod.licenses.light_voice_model.title", @"Karaoke's light voice model"), SGL(@"settings.mod.licenses.light_voice_model.subtitle", @"Mini-BS-RoFormer-18M (MIT License)"),
                                      @"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M");
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.mod.licenses.title", @"Licenses") intro:SGL(@"settings.mod.licenses.intro", @"The mod's own license, and the code from others it includes.") sections:@[
-        SGSection(nil, @[mod, upstream, original]),
-        SGNotedSection(nil, @[eevee], SGL(@"settings.mod.licenses.eevee.note", @"By whoeevee (whoeevee/EeveeSpotify), under the GNU General Public License v3.0, as Retrine is.\n\n"
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.mod.licenses.title", @"Licenses") intro:SGL(@"settings.mod.licenses.intro", @"Spotifix's own license, and the code from others it includes.") sections:@[
+        SGSection(nil, @[mod, retrine, upstream, original]),
+        SGNotedSection(nil, @[eevee], SGL(@"settings.mod.licenses.eevee.note", @"By whoeevee (whoeevee/EeveeSpotify), under the GNU General Public License v3.0, as Spotifix is.\n\n"
                                       @"Ported from it, on the Premium, ads & privacy page: Hide ads (the ad services kept from starting, "
                                       @"ad components taken out of Home and Search, ad sections out of the feeds, ad requests answered empty), "
                                       @"Hide upsells (the Premium pop-ups, and the ad and upsell flags it turns off) and Spoof Premium "

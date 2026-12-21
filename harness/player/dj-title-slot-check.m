@@ -117,6 +117,7 @@ static __weak UIView *sg_rhythmTitleUnit, *sg_rhythmTitleContainer;
 // Lower the footer by 12 pt just as PlayerFooter.x does, so DJPlayer.x must measure the slot AFTER lowering.
 void SGRPlayerLowerRow(UIView *host) {
     host.transform = CGAffineTransformMakeTranslation(0, 12);
+    SGRPlayerRefreshDJSlots(host);
     sg_lowerRowCalls++;
     if (!sg_rhythmUnsettled || sg_lowerRowCalls > kUnsettledRespaceCap) return;
     UIView *unit = sg_rhythmTitleUnit;
@@ -487,6 +488,14 @@ static void runChecks(UIWindowScene *scene) {
         [s.row layoutIfNeeded];
         SGRShownTitleWatch(s.infoVC.view);
         verifyRelocated(s, NO, @"LTR title-after-footer");
+        // A second layout pass can move just the footer while the stacked title stays put.
+        UIView *footer = s.footerVC.view;
+        footer.center = CGPointMake(footer.center.x, footer.center.y + 28);
+        SGRPlayerLowerRow(footer);
+        verifyRelocated(s, NO, @"stacked artist after late footer movement");
+        footer.center = CGPointMake(footer.center.x, footer.center.y - 28);
+        SGRShownTitleWatch(s.infoVC.view);
+        verifyRelocated(s, NO, @"footer moved before title pass");
     }
 
     // 3. RTL: Footer settles after title.

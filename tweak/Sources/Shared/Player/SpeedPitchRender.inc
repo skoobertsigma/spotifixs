@@ -20,7 +20,16 @@ static OSStatus pullMixer(void *context, UInt32 frames, AudioBufferList *data, U
     return pullSource(mixer->output, mixer->source, mixer->time, frames, data, sounding, YES, direct ? mixer->flags : NULL, mixer->pullWork);
 }
 
-// The music's mixer's sound, through the stage when one is set.
+// The mixer's sound through AutoMix's stage when one is set (Shared/AutoMix/SGAutoMixEngine.h): what the stage above
+// (Sing's) pulls.
+static OSStatus pullMixed(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding) {
+    MixerPull *mixer = context;
+    SGPlayerMixStage mix = (mixer->pullWork & kWorkMixStage) ? atomic_load_explicit(&sg_mixStage, memory_order_acquire) : NULL;
+    if (!mix) return pullMixer(context, frames, data, sounding);
+    return mix(frames, data, sounding, pullMixer, mixer);
+}
+
+// The music's mixer's sound, through AutoMix's stage and then the stage above it, when they are set.
 static OSStatus pullChain(Output *output, AudioUnit source, const AudioTimeStamp *time, UInt32 frames, AudioBufferList *data, AudioUnitRenderActionFlags *flags, uint32_t pullWork) {
     SGPlayerStage stage = (pullWork & kWorkStage) ? atomic_load_explicit(&sg_stage, memory_order_acquire) : NULL;
     if (stage) {
@@ -28,11 +37,13 @@ static OSStatus pullChain(Output *output, AudioUnit source, const AudioTimeStamp
         if (generation != atomic_load(&output->formatVerified) || generation != atomic_load(&output->formatIngress)
             || !atomic_load(&output->taken)) stage = NULL;
     }
-    if (!stage) return pullSource(output, source, time, frames, data, NULL, YES, flags, pullWork);
+    BOOL mixing = (pullWork & kWorkMixStage) && atomic_load_explicit(&sg_mixStage, memory_order_acquire);
+    if (!stage && !mixing) return pullSource(output, source, time, frames, data, NULL, YES, flags, pullWork);
     MixerPull mixer = {output, source, time, data, frames, flags, pullWork & ~kWorkStage};
+    if (!stage) return pullMixed(&mixer, frames, data, NULL);
     bool gap = output->stageGap;
     output->stageGap = false;
-    return stage(frames, data, pullMixer, &mixer, gap);
+    return stage(frames, data, pullMixed, &mixer, gap);
 }
 
 // Whether the time and pitch unit pulled the mixer during the render under way. The music's render thread only.
@@ -113,7 +124,7 @@ static OSStatus feed(void *refCon, AudioUnitRenderActionFlags *flags, const Audi
                 *flags |= kAudioUnitRenderAction_OutputIsSilence;
                 status = noErr;
             } else if (status != noErr) {
-                if (work & kWorkStage) status = pullChain(output, source, timestamp, frames, data, flags, work);
+                if (work & (kWorkStage | kWorkMixStage)) status = pullChain(output, source, timestamp, frames, data, flags, work);
                 else status = pullSource(output, source, timestamp, frames, data, NULL, YES, flags, work);
             }
             SGPlayerEndProcessing();
@@ -201,6 +212,14 @@ static BOOL hasSound(Format *format, AudioUnitRenderActionFlags flags, const Aud
 static const double kGainSlew = 0.5;
 static const double kBalanceSlewSeconds = 0.020;
 
+// Where a shaped move is a fraction `p` of the way: an S curve (slow out, slow in, so neither end is heard as a corner)
+// taken evenly in decibels, which the ear hears as an even move; in plain amplitude when an end is near silence.
+static float rampAt(float from, float to, double p) {
+    double s = p * p * (3 - 2 * p);
+    if (from > 0.001f && to > 0.001f) return (float)(from * pow(to / from, s));
+    return (float)(from + (to - from) * s);
+}
+
 static void scaleSample(void *data, UInt32 at, UInt32 bytes, BOOL isFloat, float scale) {
     if (scale == 1) return;
     if (bytes == 4 && isFloat) ((float *)data)[at] *= scale;
@@ -239,10 +258,30 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
     float from = output->outputEnvelope.gain, step = (settings.gain - from) / frames;
     BOOL starting = atomic_load_explicit(&output->sleepStarting, memory_order_relaxed) &&
                     atomic_exchange(&output->sleepStarting, false);
+    uint32_t asks = atomic_load_explicit(&sg_gainAsks, memory_order_acquire);
     float target = loadFloat(&sg_sleepLevelBits);
     float sleepFrom = starting || beginsMusic ? target : output->sleepGain;
-    float most = (float)(frames / (kGainSlew * rate));
-    float sleepTo = sleepFrom + fmaxf(-most, fminf(target - sleepFrom, most));
+    if (asks != output->rampSeen) {
+        output->rampSeen = asks;
+        output->rampFrom = sleepFrom;
+        // Taken with the ask it belongs to (the count is read first), so a newer ask's target landing mid-ramp
+        // before its count does is picked up by the next look, not jumped to.
+        output->rampTarget = target;
+        output->rampLength = atomic_load_explicit(&sg_rampMs, memory_order_relaxed) / 1000.0;
+        output->rampDone = 0;
+    }
+    // A new stream starts at the level directly, as with the slew.
+    if (starting || beginsMusic) output->rampLength = 0;
+    float sleepTo;
+    if (output->rampLength > 0) {
+        output->rampDone += frames / rate;
+        double p = fmin(1, output->rampDone / output->rampLength);
+        sleepTo = rampAt(output->rampFrom, output->rampTarget, p);
+        if (p >= 1) output->rampLength = 0;
+    } else {
+        float most = (float)(frames / (kGainSlew * rate));
+        sleepTo = sleepFrom + fmaxf(-most, fminf(target - sleepFrom, most));
+    }
     output->sleepGain = sleepTo;
     float balance = musicBuffer && channels >= 2
         ? (output->musicBuffer ? output->bufferBalance : atomic_load_explicit(&sg_balanceTarget, memory_order_relaxed)) : 0;

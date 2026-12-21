@@ -1,13 +1,6 @@
-// Home redesign: a shortcut tile the way an Apple list row holds artwork. The cover sits inset from the tile's
-// edges with its own corners, the title follows it in, and the tile is a dark surface tinted faintly toward the
-// cover's dominant color (Kit/SGRPalette.h, +tintForImage:), so the grid is not one gray and white text always
-// reads. Until the cover has loaded, the tile is the untinted surface. With the shortcuts' glass, the listener's
-// glass lies over that surface in the tile's corners, so its edges catch the light as the Kit's glass controls do.
-//
-// The surface sits behind Spotify's stack, over the tile's own fill, so the title, the playing indicator and
-// the button's touches stay Spotify's. The inset and the title's move are transforms, which Spotify's layout
-// never reads, so its constraints are left as they are. The tint is worked out off the main thread once per
-// picture and follows the cover as Spotify sets it (SGRObserveImage), since a cover lands after layout.
+// Home shortcuts keep Spotify's button, constraints, artwork and playback indicator. A single translucent
+// layer softens the cover tint behind the words. Its base color follows the image as it arrives, using
+// the same off-main palette cache as Top picks.
 //
 // Tree (trees/home 3 more scrolled.txt:36-50, 2026-09-17): InteractableLayoutBackingButton id=Shortcut.Card.Home
 // 181x48 clips > UIView 181x48 bg=#FFFFFF@0.10 (the fill), then Encore.StackView > AutoLayoutStackView >
@@ -16,17 +9,14 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "HomeArtwork.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/SGRTheme.h"
 
-// How far the cover sits in from the tile's top, bottom and leading edges, and its corners there (the reference's
-// 37pt covers at 5pt in, with corners of about 6).
-static const CGFloat kInset = 5, kCoverRadius = 6, kCoverRadiusBefore = 4;   // Before: with the shortcuts' glass off.
+// The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
-
-static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kPaneKey, kOwnershipKey;
-static void glaze(UIView *tile, UIView *surface);
-// The tile's trailing padding, after the title or the playing indicator.
-static const CGFloat kTrailing = 12;
+static const CGFloat kInset = 5, kCoverRadiusBefore = 4, kTrailing = 10;
+static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kOwnershipKey, kPosterKey;
 
 // Tints already worked out, by the image object while it lives, one table per strength (main thread only).
 static NSMapTable<UIImage *, UIColor *> *tints(BOOL strong) {
@@ -37,17 +27,24 @@ static NSMapTable<UIImage *, UIColor *> *tints(BOOL strong) {
 
 static UIColor *untinted(void) {
     static UIColor *color;
-    if (!color) color = SGRStockElevated(UIColor.blackColor);
+    if (!color) color = SGRElevated(UIColor.blackColor);
     return color;
 }
 
-// With the shortcuts' glass, the tinted surface lets the page show through it a little (the white title still stands
-// well over 4.5:1 on it over Home's dark page); without, it stays solid.
-static const CGFloat kGlassSurfaceAlpha = 0.72;
+static BOOL isPosterTile(UIView *tile) {
+    return SGRHomeShowcase() && tile.bounds.size.height >= 90 && tile.bounds.size.width >= 60;
+}
 
-static UIColor *surfaceColor(UIColor *color) {
+static BOOL solidShortcuts(void) {
+    return UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled();
+}
+
+static UIColor *surfaceColor(UIColor *color, BOOL poster) {
     color = color ?: untinted();
-    return SGRHomeShortcutGlass() ? [color colorWithAlphaComponent:kGlassSurfaceAlpha] : color;
+    if (!SGRHomeShortcutGlass()) return SGRFocus() ? [color colorWithAlphaComponent:0.60] : color;
+    if (solidShortcuts()) return [color colorWithAlphaComponent:1];
+    if (SGRGallery()) return [color colorWithAlphaComponent:0.34];
+    return [color colorWithAlphaComponent:poster ? 0.64 : (SGRFocus() ? 0.54 : 0.60)];
 }
 
 @interface SGRTileParts : NSObject
@@ -71,13 +68,80 @@ static SGRTileParts *partsOf(UIView *tile) {
     return parts;
 }
 
+// The reflection sits in the top few points. The rest is the cover tint with a little shade at the foot.
+// The gradient is the surface's own layer, behind the artwork and text.
+@interface SGRShortcutSurface : UIView
+@property (nonatomic) BOOL poster;
+@end
+
+@implementation SGRShortcutSurface
++ (Class)layerClass { return CAGradientLayer.class; }
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.layer.cornerRadius = SGRHomeTileRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+    [self refreshLight:nil];
+    return self;
+}
+
+- (void)setPoster:(BOOL)poster {
+    if (_poster == poster) return;
+    _poster = poster;
+    [self refreshLight:nil];
+}
+
+- (void)refreshLight:(NSNotification *)note {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self refreshLight:nil]; });
+        return;
+    }
+    CAGradientLayer *light = (CAGradientLayer *)self.layer;
+    light.startPoint = CGPointMake(0.5, 0);
+    light.endPoint = CGPointMake(0.5, 1);
+    if (solidShortcuts()) {
+        light.colors = nil;
+        light.locations = nil;
+        light.borderWidth = 0;
+    } else if (SGRGallery()) {
+        // A quiet edge on the shortcuts leaves the large sleeve as the source of colour.
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.044].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.012].CGColor];
+        light.locations = @[@0, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.055].CGColor;
+    } else if (_poster) {
+        // Let the tint show at the edge of the cover and deepen under the caption.
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.035].CGColor,
+                         (id)UIColor.clearColor.CGColor,
+                         (id)[UIColor colorWithWhite:0.03 alpha:0.54].CGColor];
+        light.locations = @[@0, @0.56, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.06].CGColor;
+    } else {
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.085].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.030].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0.065].CGColor];
+        light.locations = @[@0, @0.045, @0.34, @0.66, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.065].CGColor;
+    }
+    self.backgroundColor = surfaceColor(self.backgroundColor, _poster);
+}
+@end
+
 static UIView *surfaceIn(UIView *tile, UIView *fill) {
     UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     if (!surface) {
-        surface = [UIView new];
+        surface = SGRHomeShortcutGlass() ? [SGRShortcutSurface new] : [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.backgroundColor = surfaceColor(nil);
+        if (!SGRHomeShortcutGlass()) surface.backgroundColor = surfaceColor(nil, NO);
         objc_setAssociatedObject(tile, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (surface.superview != tile) {
@@ -85,63 +149,84 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         else [tile insertSubview:surface atIndex:0];
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
-    if (SGRThemeStyle) SGRThemeStyle(surface, nil, SGRThemeForPage(@"home").card);
-    if (SGRHomeShortcutGlass()) glaze(tile, surface);
+    if (SGRHomeShortcutGlass()) ((SGRShortcutSurface *)surface).poster = isPosterTile(tile);
     return surface;
 }
 
-static void matchStyle(UIView *pane) {
-    SGRThemePalette *theme = SGRThemeStyle ? SGRThemeForPage(@"home") : nil;
-    UIUserInterfaceStyle style = theme ? theme.style : UIUserInterfaceStyleDark;
-    if (pane.overrideUserInterfaceStyle != style) pane.overrideUserInterfaceStyle = style;
+// The square scaled about its center so it clears the tile's edges by kInset, and everything after it in the
+// row moved in by what that took off its trailing side.
+static void inset(UIView *square) {
+    CGFloat side = square.bounds.size.height;
+    if (side <= kInset * 4) return;
+    CGFloat scale = (side - kInset * 2) / side;
+    CGAffineTransform shrink = CGAffineTransformMakeScale(scale, scale);
+    if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
+    CALayer *layer = square.layer;
+    // The radius is drawn scaled with the square.
+    CGFloat radius = (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
+    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
+    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    if (!layer.masksToBounds) layer.masksToBounds = YES;
+
+    // Glass shortcuts position their own title. Plain shortcuts keep the Spotify stack and its spacing.
+    if (SGRHomeShortcutGlass()) return;
+    CGAffineTransform follow = CGAffineTransformMakeTranslation(-square.bounds.size.width * (1 - scale) / 2, 0);
+    BOOL after = NO;
+    for (UIView *sibling in square.superview.subviews) {
+        if (sibling == square) {
+            after = YES;
+            continue;
+        }
+        if (after && !CGAffineTransformEqualToTransform(sibling.transform, follow)) sibling.transform = follow;
+    }
 }
 
-// The glass in the page's theme, its tint the one a pane made now would take: SGRGlassEffect reads the accent as it
-// makes the effect, so a pane made under another theme keeps that theme's accent until given the new one.
-static void retheme(UIView *pane) {
-    matchStyle(pane);
-    if (![pane isKindOfClass:UIVisualEffectView.class]) return;
-    UIVisualEffectView *glass = (UIVisualEffectView *)pane;
-    UIVisualEffect *effect = SGRGlassEffect();
-    if (@available(iOS 26.0, *)) {
-        if ([glass.effect isKindOfClass:UIGlassEffect.class] && [effect isKindOfClass:UIGlassEffect.class]) {
-            UIColor *was = ((UIGlassEffect *)glass.effect).tintColor, *now = ((UIGlassEffect *)effect).tintColor;
-            if (was == now || [was isEqual:now]) return;
+// Measure from the actual artwork edge, including when Spotify lays out the cover on the right.
+// Spotify's label stays in the stack for sizing and accessibility.
+static void retitle(UIView *tile, UIView *square) {
+    CGRect art = [square convertRect:square.bounds toView:tile];
+    BOOL right = CGRectGetMidX(art) > CGRectGetMidX(tile.bounds);
+
+    UIView *theirs = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
+    if (![theirs isKindOfClass:UILabel.class]) return;
+    UILabel *mine = objc_getAssociatedObject(tile, &kMineKey);
+    if (!mine) {
+        mine = [UILabel new];
+        mine.numberOfLines = 2;
+        mine.lineBreakMode = NSLineBreakByTruncatingTail;
+        mine.textColor = SGRPrimary();
+        mine.userInteractionEnabled = NO;
+        mine.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(tile, &kMineKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:SGRFocus() ? 13 : 14 weight:UIFontWeightSemibold] maximumPointSize:15];
+    if (![mine.font isEqual:font]) mine.font = font;
+    NSString *text = ((UILabel *)theirs).text;
+    if (text ? ![mine.text isEqualToString:text] : mine.text != nil) mine.text = text;
+    if (theirs.alpha != 0) theirs.alpha = 0;
+    if (mine.superview != tile) [tile addSubview:mine];
+
+    NSTextAlignment alignment = right ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    if (mine.textAlignment != alignment) mine.textAlignment = alignment;
+    CGFloat x = right ? kTrailing : CGRectGetMaxX(art) + SGRGrid;
+    CGFloat end = right ? CGRectGetMinX(art) - SGRGrid : CGRectGetWidth(tile.bounds) - kTrailing;
+    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (playing && !playing.hidden) {
+        // UIView.center is independent of its transform. A second pass uses the same source geometry
+        // without resetting Spotify's view, avoiding two transform writes per tile on each layout.
+        CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
+        CGFloat width = CGRectGetWidth(playing.bounds);
+        if (width > 0 && (right ? base.x < end : base.x > x)) {
+            CGFloat target = right ? x + width / 2 : end - width / 2;
+            CGAffineTransform moved = CGAffineTransformMakeTranslation(target - base.x, CGRectGetMidY(tile.bounds) - base.y);
+            if (!CGAffineTransformEqualToTransform(playing.transform, moved)) playing.transform = moved;
+            if (right) x += width + SGRGrid;
+            else end -= width + SGRGrid;
         }
     }
-    glass.effect = effect;
-}
-
-// Every tile's pane, those in Spotify's reuse pool off screen included, which no layout pass reaches when the theme
-// changes. Held weakly: a pane goes with its surface.
-static NSHashTable<UIView *> *panes(void) {
-    static NSHashTable *table;
-    if (!table) {
-        table = [NSHashTable weakObjectsHashTable];
-        [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
-            for (UIView *pane in table.allObjects) retheme(pane);
-        }];
-    }
-    return table;
-}
-
-// The glass is the surface's own subview, so the tint shows through it and the tile's content stays above it.
-// Spotify's button keeps the touches and the glass answers them. Under Reduce Transparency the tinted surface stands alone.
-static void glaze(UIView *tile, UIView *surface) {
-    UIView *pane = objc_getAssociatedObject(surface, &kPaneKey);
-    if (!pane) {
-        pane = SGRGlassPane();
-        if (!pane) return;
-        objc_setAssociatedObject(surface, &kPaneKey, pane, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [panes() addObject:pane];
-    }
-    if (pane.superview != surface) [surface addSubview:pane];
-    if (!CGRectEqualToRect(pane.frame, surface.bounds)) pane.frame = surface.bounds;
-    SGShapeGlass(pane, SGRHomeTileRadius, NO);
-    matchStyle(pane);
-    BOOL hidden = SGRReduceTransparency();
-    if (pane.hidden != hidden) pane.hidden = hidden;
-    if ([tile isKindOfClass:UIControl.class]) SGRGlassBacks(pane, (UIControl *)tile);
+    CGRect frame = CGRectMake(x, 0, MAX(0, end - x), tile.bounds.size.height);
+    if (!CGRectEqualToRect(mine.frame, frame)) mine.frame = frame;
 }
 
 // Encore bakes the artist's circle into the image alpha. Only the loading placeholder needs Spotify's dark square.
@@ -160,86 +245,16 @@ static void setArtworkVisible(UIView *square, BOOL visible) {
     }
 }
 
-// The square scaled about its center so it clears the tile's edges by kInset, and everything after it in the
-// row moved in by what that took off its trailing side.
-static void inset(UIView *square) {
-    CGFloat side = square.bounds.size.height;
-    if (side <= kInset * 4) return;
-    CGFloat scale = (side - kInset * 2) / side;
-    CGAffineTransform shrink = CGAffineTransformMakeScale(scale, scale);
-    if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
-    CALayer *layer = square.layer;
-    // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() ? kCoverRadius : kCoverRadiusBefore) / scale;
-    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
-    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
-    if (!layer.masksToBounds) layer.masksToBounds = YES;
-
-    CGAffineTransform follow = CGAffineTransformMakeTranslation(-square.bounds.size.width * (1 - scale) / 2, 0);
-    BOOL after = NO;
-    for (UIView *sibling in square.superview.subviews) {
-        if (sibling == square) {
-            after = YES;
-            continue;
-        }
-        if (after && !CGAffineTransformEqualToTransform(sibling.transform, follow)) sibling.transform = follow;
-    }
-}
-
-// The title in semibold on up to two lines, a label of the Kit's own over Spotify's one, which goes transparent
-// (it keeps the tile's layout and the button's accessibility label). The playing indicator, which Spotify sets
-// right after its own title, moves to the tile's trailing edge once Spotify has laid it out (HomeCards.x asks
-// for this pass again when it does; moved before that, the move and Spotify's own placing added up and put it
-// past the tile's edge), and the title ends before it.
-static void retitle(UIView *tile) {
-    UIView *theirs = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
-    if (![theirs isKindOfClass:UILabel.class]) return;
-    UILabel *mine = objc_getAssociatedObject(tile, &kMineKey);
-    if (!mine) {
-        mine = [UILabel new];
-        mine.numberOfLines = 2;
-        mine.lineBreakMode = NSLineBreakByTruncatingTail;
-        mine.textColor = SGRPrimary();
-        mine.userInteractionEnabled = NO;
-        mine.accessibilityElementsHidden = YES;
-        objc_setAssociatedObject(tile, &kMineKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    // 13pt: the reference's "DRIP" is 27px of cap height at 3px/pt.
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryLarge);
-    if (![mine.font isEqual:font]) mine.font = font;
-    NSString *text = ((UILabel *)theirs).text;
-    if (text ? ![mine.text isEqualToString:text] : mine.text != nil) mine.text = text;
-    if (theirs.alpha != 0) theirs.alpha = 0;
-    if (mine.superview != tile) [tile addSubview:mine];
-    if (SGRThemeStyle) SGRThemeStyle(mine, SGRThemeForPage(@"home").primary, nil);
-
-    CGFloat x = CGRectGetMinX([theirs convertRect:theirs.bounds toView:tile]);
-    CGFloat end = tile.bounds.size.width - kTrailing;
-    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
-    if (playing && !playing.hidden) {
-        CGAffineTransform was = playing.transform;
-        playing.transform = CGAffineTransformIdentity;
-        CGRect base = [playing.superview convertRect:playing.frame toView:tile];
-        // Laid out by Spotify: after the title, with a size. Before that it sits at the row's origin.
-        if (base.size.width > 0 && CGRectGetMinX(base) > x) {
-            CGAffineTransform moved = CGAffineTransformMakeTranslation(end - CGRectGetMaxX(base), 0);
-            playing.transform = CGAffineTransformEqualToTransform(was, moved) ? was : moved;
-            end = CGRectGetMinX(base) + moved.tx - SGRGrid;
-        } else {
-            playing.transform = was;
-        }
-    }
-    CGRect frame = CGRectMake(x, 0, MAX(0, end - x), tile.bounds.size.height);
-    if (!CGRectEqualToRect(mine.frame, frame)) mine.frame = frame;
-}
-
 void SGRHomeUnstyleTile(UIView *button) {
+    setArtworkVisible(partsOf(button).square, NO);
     objc_setAssociatedObject(button, &kOwnershipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *surface = objc_getAssociatedObject(button, &kSurfaceKey);
     UILabel *mine = objc_getAssociatedObject(button, &kMineKey);
     if (!surface && !mine) return;
-    // Out of the surface first: a Legacy pane takes its touch response off the button as it leaves its superview.
-    [objc_getAssociatedObject(surface, &kPaneKey) removeFromSuperview];
+    if (objc_getAssociatedObject(button, &kPosterKey)) {
+        partsOf(button).square.alpha = 1;
+        objc_setAssociatedObject(button, &kPosterKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     [surface removeFromSuperview];
     [mine removeFromSuperview];
     objc_setAssociatedObject(button, &kSurfaceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -247,34 +262,144 @@ void SGRHomeUnstyleTile(UIView *button) {
     objc_setAssociatedObject(button, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *theirs = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (theirs.alpha == 0) theirs.alpha = 1;
+    UIView *playing = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (playing && !CGAffineTransformIsIdentity(playing.transform)) playing.transform = CGAffineTransformIdentity;
     UIView *square = partsOf(button).square;
-    setArtworkVisible(square, NO);
     for (UIView *sibling in square.superview.subviews) {
         if (!CGAffineTransformIsIdentity(sibling.transform)) sibling.transform = CGAffineTransformIdentity;
     }
 }
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
-    color = surfaceColor(color);
+    BOOL poster = isPosterTile(tile);
+    color = surfaceColor(color, poster);
     if ([surface.backgroundColor isEqual:color]) return;
-    if (!animated || !tile.window) {
+    if (!animated || !tile.window || (SGRHomeShortcutGlass() && !poster)) {
         surface.backgroundColor = color;
         return;
     }
     SGRAnimate(SGRMotionFade, ^{ surface.backgroundColor = color; }, nil);
 }
 
+// Keep Spotify's animated bars in their own stack. Only their dark backing belongs to
+// the cover, so it goes away with the poster and the title never shifts on playback.
+@interface SGRShortcutPoster : UIImageView
+- (void)placePlaybackInTile:(UIView *)tile;
+@end
+
+@implementation SGRShortcutPoster {
+    UIView *_backing;
+}
+- (void)placePlaybackInTile:(UIView *)tile {
+    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (!playing || !SGShownUnder(playing, tile) || playing.alpha == 0 || CGRectIsEmpty(playing.bounds)) {
+        if (_backing && !_backing.hidden) _backing.hidden = YES;
+        return;
+    }
+    if (!_backing) {
+        _backing = [UIView new];
+        _backing.backgroundColor = [UIColor colorWithWhite:0.055 alpha:1];
+        _backing.userInteractionEnabled = NO;
+        _backing.accessibilityElementsHidden = YES;
+        [self addSubview:_backing];
+    }
+    if (_backing.hidden) _backing.hidden = NO;
+    CGFloat extent = MAX(playing.bounds.size.width, playing.bounds.size.height);
+    CGFloat glyph = MIN(14, extent), diameter = glyph + 8;
+    BOOL rtl = tile.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = rtl ? 4 : self.bounds.size.width - diameter - 4;
+    CGRect disc = CGRectMake(x, self.bounds.size.height - diameter - 4, diameter, diameter);
+    if (!CGRectEqualToRect(_backing.frame, disc)) _backing.frame = disc;
+    if (_backing.layer.cornerRadius != diameter / 2) _backing.layer.cornerRadius = diameter / 2;
+
+    CGPoint target = [self convertPoint:_backing.center toView:tile];
+    CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
+    CGFloat scale = glyph / extent;
+    CGAffineTransform moved = CGAffineTransformMake(scale, 0, 0, scale, target.x - base.x, target.y - base.y);
+    if (!CGAffineTransformEqualToTransform(playing.transform, moved)) playing.transform = moved;
+}
+@end
+
+// The native button keeps its full title for VoiceOver. A narrow column can fit a second
+// caption line in the space below a full-width square without shrinking the artwork.
+static void poster(UIView *tile, SGRTileParts *parts, UIView *surface, UIImage *artwork) {
+    CGFloat width = tile.bounds.size.width, height = tile.bounds.size.height;
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
+        scaledFontForFont:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]
+        maximumPointSize:15 compatibleWithTraitCollection:tile.traitCollection];
+    CGFloat inset = 4, line = ceil(font.lineHeight);
+    CGFloat side = MIN(width - 2 * inset, height - inset - MAX(22, line + 2 * inset));
+    CGFloat spare = height - inset - side - (2 * line + 2 * inset);
+    NSInteger lines = spare >= 0 ? 2 : 1;
+    // Share any excess height above the artwork and on either side of the text.
+    CGRect art = CGRectMake((width - side) / 2, inset + floor(MAX(0, spare) / 3), side, side);
+    SGRShortcutPoster *image = objc_getAssociatedObject(tile, &kPosterKey);
+    if (!image) {
+        image = [SGRShortcutPoster new];
+        image.userInteractionEnabled = NO;
+        image.accessibilityElementsHidden = YES;
+        image.contentMode = UIViewContentModeScaleAspectFit;
+        image.clipsToBounds = YES;
+        image.layer.cornerCurve = kCACornerCurveContinuous;
+        image.layer.cornerRadius = SGRHomeShortcutGlass() ? SGRHomeTileRadius - inset : kCoverRadiusBefore;
+        objc_setAssociatedObject(tile, &kPosterKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (image.superview != surface) [surface addSubview:image];
+    if (image.image != artwork) image.image = artwork;
+    if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
+    [image placePlaybackInTile:tile];
+    if (parts.square.alpha != 0) parts.square.alpha = 0;
+    UILabel *source = (UILabel *)SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
+    UILabel *label = objc_getAssociatedObject(tile, &kMineKey);
+    if (![source isKindOfClass:UILabel.class]) {
+        if (label.text) label.text = nil;
+        return;
+    }
+    if (!label) {
+        label = [UILabel new];
+        label.textColor = SGRPrimary();
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        label.userInteractionEnabled = NO;
+        label.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(tile, &kMineKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (label.superview != tile) [tile addSubview:label];
+    if (source.alpha != 0) source.alpha = 0;
+    NSString *text = source.text;
+    if (text ? ![label.text isEqualToString:text] : label.text != nil) label.text = text;
+    if (label.numberOfLines != lines) label.numberOfLines = lines;
+    if (label.textAlignment != NSTextAlignmentCenter) label.textAlignment = NSTextAlignmentCenter;
+    if (!label.allowsDefaultTighteningForTruncation) label.allowsDefaultTighteningForTruncation = YES;
+    if (![label.font isEqual:font]) label.font = font;
+    CGFloat y = CGRectGetMaxY(art);
+    CGRect caption = CGRectMake(inset, y, width - 2 * inset, height - y - 2);
+    if (!CGRectEqualToRect(label.frame, caption)) label.frame = caption;
+}
+
 static void refresh(UIView *tile) {
     SGRTileParts *parts = partsOf(tile);
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
-    if (!cover || !square || square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width) return;
+    BOOL tall = isPosterTile(tile);
+    if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
     UIView *surface = surfaceIn(tile, parts.fill);
-    inset(square);
-    if (SGRHomeShortcutGlass()) retitle(tile);
-
-    UIImage *image = cover.image;
+    UIImage *image = tall ? SGRHomeSquareCover(cover) : cover.image;
     setArtworkVisible(square, image != nil);
+    if (tall) {
+        poster(tile, parts, surface, image);
+    } else {
+        inset(square);
+        if (SGRHomeShortcutGlass()) retitle(tile, square);
+    }
+
+    if (SGRThemeStyle) {
+        SGRThemePalette *palette = SGRThemeForPage(@"home");
+        SGRThemeStyle(surface, nil, palette.card);
+        UILabel *title = objc_getAssociatedObject(tile, &kMineKey);
+        if (title) SGRThemeStyle(title, palette.primary, nil);
+        objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     if (!image) {
         objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         tint(tile, surface, nil, NO);
@@ -308,7 +433,14 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
 void SGRHomeStyleTile(UIView *tile) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UIImageView *cover = partsOf(tile).cover;
-    if (!cover) return;
+    // Clear a reused poster before installing the next image observer.
+    if (objc_getAssociatedObject(tile, &kPosterKey) && (!cover || !isPosterTile(tile))) {
+        SGRHomeUnstyleTile(tile);
+    }
+    if (!cover) {
+        SGRHomeProbeEnd(SGRHomeProbeTiles, began);
+        return;
+    }
     NSObject *ownership = objc_getAssociatedObject(tile, &kOwnershipKey);
     if (!ownership) {
         ownership = [NSObject new];

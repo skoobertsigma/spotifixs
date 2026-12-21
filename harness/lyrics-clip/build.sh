@@ -12,6 +12,11 @@ drawing="$SRC/Shared/LockScreenLyrics/SGLyricsClipDrawing.m"
 if [ -f "$drawing" ]; then
     set -- "$@" "$drawing"
 fi
+cards="$SRC/Shared/ShaderPort"
+if [ -f "$cards/SGPortCardMotion.h" ]; then
+    set -- "$@" "$cards/SGPortCardMotion.m" "$cards/SGPortNightMotion.m" \
+        "$cards/SGPortWorldMotion.m" "$cards/SGPortAnalogMotion.m"
+fi
 xcrun --sdk macosx clang -fobjc-arc -O2 -Wno-deprecated-declarations -I "$SRC" \
     -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreImage \
     -framework CoreText -framework CoreGraphics -framework ImageIO -framework UniformTypeIdentifiers -framework Accelerate \

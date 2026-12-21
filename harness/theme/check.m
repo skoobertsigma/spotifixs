@@ -7,6 +7,7 @@
 #import "Redesigned/Kit/SGRGlyph.h"
 #import "Redesigned/Kit/SGRSurface.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Settings/SGModPage.h"
 #import "../harness-wait.h"
@@ -207,6 +208,9 @@ void SGRSearchCloseGap(UICollectionView *list) {}
 BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
 NSString *SGRHomeTopPicksFrom(void) { return nil; }
 void SGRHomeMeasureAgain(UIView *view) {}
+BOOL SGRHomeCanEditShelves(UICollectionView *list) { return NO; }
+void SGRHomePinShelf(UICollectionView *list, NSString *identity) {}
+void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden) {}
 BOOL SGRHomeTopPicksActive(void) { return NO; }
 UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
 NSArray *SGRHomeHiddenShelves(void) { return @[]; }
@@ -2050,7 +2054,7 @@ static void checkLive(UIView *home, UICollectionView *search) {
     UILabel *time = [UILabel new];
     time.text = @"1:25";
     [home.window addSubview:time];
-    SGRTimeLabelStyle(time);
+    SGRTimeLabelStyle(time, NO);
     UIColor *stockTime = time.textColor;
     HARNESS_CHECK([stockTime isEqual:[UIColor colorWithWhite:1 alpha:0.265]]);
     [editor loadViewIfNeeded];

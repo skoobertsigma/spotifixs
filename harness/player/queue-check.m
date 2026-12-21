@@ -36,6 +36,8 @@ static NSInteger shape = SGRBarArtworkShapeCircle;
 @end
 @implementation SGDJPlayableSnapshot
 @end
+// This fixture explicitly tests the upstream DJ projection as well as ordinary tracks.
+BOOL SGSpotifyDJFeatures(void) { return YES; }
 NSNotificationName const SGDJQueueDidChangeNotification = @"fixture.djQueue";
 static SGDJPlayableSnapshot *djSet, *selectedSet;
 static NSUInteger selectedIndex;
@@ -159,6 +161,7 @@ static BOOL stubTransitionKnown;
 static SGTransitionSettings stubTransitionSettings;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
+BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 BOOL SGFlag(NSString *key, BOOL fallback) {
 #ifdef EXTRA_COVERS_FIXTURE
     if ([key isEqual:SGRKeyAnimatedCoversEverywhere]) return extras;
@@ -232,6 +235,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
     sleepRevision++;
     sleepMode = mode;
     sleepEnd = mode == SGSleepTimerAtTime ? [NSDate dateWithTimeIntervalSinceNow:seconds] : nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
 }
 void SGSleepTimerAdd(NSTimeInterval seconds) {
     NSDate *start = sleepEnd.timeIntervalSinceNow > 0 ? sleepEnd : NSDate.date;
@@ -936,10 +940,10 @@ static UIAction *sleepChoice(UIMenu *menu, NSString *title) {
 
 static void checkSleepMenu(UIControl *toggle) {
     UIMenu *(^menu)(void) = [toggle valueForKey:@"menu"];
-    check(!sleepChoice(menu(), @"+15 min"), @"Off has no extension");
+    check(!sleepChoice(menu(), @"Add 15 minutes"), @"Off has no extension");
     [toggle sendAction:sleepChoice(menu(), @"30 min")];
     UIMenu *timed = menu();
-    UIAction *extend = sleepChoice(timed, @"+15 min");
+    UIAction *extend = sleepChoice(timed, @"Add 15 minutes");
     NSDate *original = sleepEnd;
     NSDateFormatter *clock = [NSDateFormatter new];
     clock.timeStyle = NSDateFormatterShortStyle;
@@ -950,35 +954,34 @@ static void checkSleepMenu(UIControl *toggle) {
     check([sleepEnd timeIntervalSinceDate:original] == 900 && [toggle.accessibilityValue isEqual:@"On"],
           @"Extend adds 15 minutes to the existing deadline");
     UIMenu *extended = menu();
-    [toggle sendAction:sleepChoice(extended, @"Off")];
+    [toggle sendAction:sleepChoice(extended, @"Cancel timer")];
     check(sleepMode == SGSleepTimerOff && [toggle.accessibilityValue isEqual:@"Off"], @"Off cancels and refreshes the toggle");
-    [toggle sendAction:sleepChoice(extended, @"+15 min")];
+    [toggle sendAction:sleepChoice(extended, @"Add 15 minutes")];
     check(sleepMode == SGSleepTimerOff, @"Canceled timer cannot be restarted by extension");
 
     SGSetSleepTimer(SGSleepTimerAtTime, 600);
     timed = menu();
     sleepEnd = NSDate.distantPast;
     NSUInteger revision = sleepRevision;
-    [toggle sendAction:sleepChoice(timed, @"+15 min")];
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
     [toggle sendAction:sleepChoice(timed, @"30 min")];
     check(sleepRevision == revision, @"Past deadline refuses both extension and preset before expiry callback");
 
     SGSetSleepTimer(SGSleepTimerAtTime, 600);
     timed = menu();
     SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
-    toggle.accessibilityValue = @"Off";
-    [toggle sendAction:sleepChoice(timed, @"+15 min")];
-    check(sleepMode == SGSleepTimerEndOfTrack && !sleepChoice(menu(), @"+15 min") && [toggle.accessibilityValue isEqual:@"On"],
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
+    check(sleepMode == SGSleepTimerEndOfTrack && !sleepChoice(menu(), @"Add 15 minutes") && [toggle.accessibilityValue isEqual:@"On"],
           @"Stale extension refreshes the toggle without converting End of Song");
     SGSetSleepTimer(SGSleepTimerAtTime, 600);
     timed = menu();
     SGSetSleepTimer(SGSleepTimerAtTime, 600);
     revision = sleepRevision;
-    [toggle sendAction:sleepChoice(timed, @"+15 min")];
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
     [toggle sendAction:sleepChoice(timed, @"End of Album or Playlist")];
-    [toggle sendAction:sleepChoice(timed, @"Off")];
+    [toggle sendAction:sleepChoice(timed, @"Cancel timer")];
     check(sleepRevision == revision, @"Old menu cannot extend, replace or cancel a replacement timed run");
-    [toggle sendAction:sleepChoice(menu(), @"Off")];
+    [toggle sendAction:sleepChoice(menu(), @"Cancel timer")];
 }
 
 static void checkSearch(UIView *host) {

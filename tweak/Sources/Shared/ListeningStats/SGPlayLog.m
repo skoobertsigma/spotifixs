@@ -365,6 +365,28 @@ static NSString *lineOf(SGPlay *play) {
             field(play.artist), field(play.album)];
 }
 
+NSArray<SGPlay *> *SGRecentPlays(NSArray<SGPlay *> *snapshot, NSUInteger limit, BOOL (^include)(SGPlay *play)) {
+    if (!limit) return @[];
+    NSMutableArray<SGPlay *> *recent = [NSMutableArray array];
+    NSComparator byTime = ^NSComparisonResult(SGPlay *a, SGPlay *b) {
+        if (a.end == b.end) return NSOrderedSame;
+        return a.end > b.end ? NSOrderedAscending : NSOrderedDescending;
+    };
+    // Imports append in arbitrary order. Scan backwards so ties prefer newer
+    // records and the usual chronological log fills the window immediately.
+    for (NSUInteger i = snapshot.count; i; --i) @autoreleasepool {
+        SGPlay *play = snapshot[i-1];
+        if (recent.count == limit && play.end <= recent.lastObject.end) continue;
+        if (!include(play)) continue;
+        NSUInteger slot = [recent indexOfObject:play inSortedRange:NSMakeRange(0, recent.count)
+                                     options:NSBinarySearchingInsertionIndex | NSBinarySearchingLastEqual
+                             usingComparator:byTime];
+        [recent insertObject:play atIndex:slot];
+        if (recent.count > limit) [recent removeLastObject];
+    }
+    return [recent copy];
+}
+
 NSString *SGTrackKey(SGPlay *play) {
     return [NSString stringWithFormat:@"%@\x1f%@", play.title.lowercaseString, play.artist.lowercaseString];
 }

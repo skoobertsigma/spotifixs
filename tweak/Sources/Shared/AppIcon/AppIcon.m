@@ -12,12 +12,86 @@ static NSDictionary *alternateIcons(void) {
     return ofClass(icons[@"CFBundleAlternateIcons"], NSDictionary.class);
 }
 
-// The names Info.plist declares, sorted, so the list reads the same each time.
-static NSArray<NSString *> *iconNames(void) {
+// An alternate's identifier is persisted by iOS. The original artwork keeps
+// its identifiers and joins the matching collections in newer builds.
+static NSString *collectionKey(NSString *name) {
+    if ([name hasPrefix:@"SGIcon_"]) {
+        NSArray *parts = [name componentsSeparatedByString:@"_"];
+        if (parts.count >= 3) return parts[1];
+    }
+    if ([name hasPrefix:@"Spotifix_"]) return @"Spotifix";
+    if ([name hasPrefix:@"Custom_"]) return @"Custom";
+    if ([name hasPrefix:@"Disco_"] || [name isEqual:@"20th_Anniversary"]) return @"Anniversary";
+    if ([name isEqual:@"Retrine"] || [name hasPrefix:@"Retrine_"]) return @"Retrine";
+    if ([name hasPrefix:@"Asta_Liebe_"] || [name hasPrefix:@"Eevee_"] || [name hasPrefix:@"Superman"] ||
+        [@[@"Eevify", @"Hello_Kittify", @"Miku_Spotify", @"Smallville_Spotify",
+           @"Spotify_Cat", @"Spotify_Frieren", @"Spotify_Miku"] containsObject:name]) return @"Characters";
+    if ([@[@"Goldify", @"Greenify", @"Pinkly", @"Spotify_Dark_Blue", @"Spotify_Deep_Green",
+           @"Spotify_Pink", @"Spotify_Purple_Neon"] containsObject:name]) return @"Colours";
+    if ([name hasPrefix:@"Evil_Spotify"]) return @"Remixes";
+    if ([@[@"Spotify_Monochrome", @"Spotify_Midnight", @"Spotify_Inverted", @"Spotify_Liquid_Glass"] containsObject:name]) return @"Retrine";
+    if ([@[@"Neon", @"Chrome", @"Holo", @"Glass"] containsObject:name]) return @"Finishes";
+    if ([@[@"Mono_Light", @"Mono_Dark", @"Inverted"] containsObject:name]) return @"Minimal";
+    if ([@[@"Ocean", @"Sunset", @"Midnight"] containsObject:name]) return @"Daylight";
+    if ([name hasPrefix:@"Spotify_"]) return @"Spotify";
+    return @"Other";
+}
+
+NSArray<NSString *> *SGAppIconNames(void) {
     return [alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[];
 }
 
-static NSString *label(NSString *name) {
+NSArray<NSArray<NSString *> *> *SGAppIconCollections(NSArray<NSString *> *names) {
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *groups = [NSMutableDictionary dictionary];
+    for (NSString *name in names) {
+        NSString *key = collectionKey(name);
+        if (!groups[key]) groups[key] = [NSMutableArray array];
+        [groups[key] addObject:name];
+    }
+    NSMutableArray *result = [NSMutableArray array];
+    NSArray *order = @[@"Spotifix", @"Custom", @"Spotify", @"Anniversary", @"Retrine", @"Apple", @"Colours",
+                       @"Minimal", @"Finishes", @"Daylight", @"Art", @"Characters", @"Records", @"Remixes", @"Other"];
+    // A custom build may introduce a collection not yet in the preferred order.
+    NSMutableOrderedSet *keys = [NSMutableOrderedSet orderedSetWithArray:order];
+    [keys addObjectsFromArray:[groups.allKeys sortedArrayUsingSelector:@selector(compare:)]];
+    for (NSString *key in keys) {
+        NSMutableArray *group = groups[key];
+        if (!group) continue;
+        [group sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            return [SGAppIconLabel(a) localizedStandardCompare:SGAppIconLabel(b)];
+        }];
+        [result addObject:group];
+    }
+    return result;
+}
+
+NSString *SGAppIconCollectionTitle(NSArray<NSString *> *collection) {
+    NSString *key = collectionKey(collection.firstObject);
+    if ([key isEqual:@"Apple"]) return @"Apple Music";
+    if ([key isEqual:@"Custom"]) return SGL(@"settings.appicon.group.custom", @"Custom");
+    if ([key isEqual:@"Anniversary"]) return SGL(@"settings.appicon.group.anniversary", @"20th Anniversary");
+    if ([key isEqual:@"Colours"]) return SGL(@"settings.appicon.group.colours", @"Colours");
+    if ([key isEqual:@"Minimal"]) return SGL(@"settings.appicon.group.minimal", @"Minimal");
+    if ([key isEqual:@"Finishes"]) return SGL(@"settings.appicon.group.finishes", @"Glass & metal");
+    if ([key isEqual:@"Daylight"]) return SGL(@"settings.appicon.group.daylight", @"Day & night");
+    if ([key isEqual:@"Art"]) return SGL(@"settings.appicon.group.art", @"Illustrations");
+    if ([key isEqual:@"Characters"]) return SGL(@"settings.appicon.group.characters", @"Characters");
+    if ([key isEqual:@"Records"]) return SGL(@"settings.appicon.group.records", @"Records");
+    if ([key isEqual:@"Remixes"]) return SGL(@"settings.appicon.group.remixes", @"Remixes");
+    if ([key isEqual:@"Other"]) return SGL(@"settings.appicon.group.other", @"Other");
+    return key;
+}
+
+NSString *SGAppIconLabel(NSString *name) {
+    if ([name hasPrefix:@"SGIcon_"]) {
+        NSUInteger start = @"SGIcon_".length;
+        NSRange separator = [name rangeOfString:@"_" options:0 range:NSMakeRange(start, name.length - start)];
+        if (separator.location != NSNotFound) name = [name substringFromIndex:NSMaxRange(separator)];
+    } else if ([name isEqual:@"Chrome"]) return @"Silver Chrome";
+    else if ([name isEqual:@"20th_Anniversary"]) return @"Original";
+    else if ([name hasPrefix:@"Spotify_"] && [collectionKey(name) isEqual:@"Retrine"]) name = [name substringFromIndex:@"Spotify_".length];
+    if ([name hasPrefix:@"Spotifix_"]) name = [name substringFromIndex:@"Spotifix_".length];
+    if ([name hasPrefix:@"Custom_"]) name = [name substringFromIndex:@"Custom_".length];
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : SGL(@"settings.appicon.choice.default", @"Default");
 }
 
@@ -31,12 +105,26 @@ static UIImage *iconImage(NSString *icon) {
     return file ? [UIImage imageNamed:file] : nil;
 }
 
+// The gallery redraws its tiles often, so a picture once found is kept. Main thread only, as UIKit's images are.
+UIImage *SGAppIconImage(NSString *name) {
+    static NSCache *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    NSString *key = name ?: @"";
+    UIImage *image = [cache objectForKey:key];
+    if (image) return image;
+    image = iconImage(name);
+    if (!image && !name) image = [UIImage imageNamed:@"AppIcon"];
+    if (image) [cache setObject:image forKey:key];
+    return image;
+}
+
 static const CGFloat kThumb = 60;
 
 // The icon at 60pt in the home screen's rounded square, edged with a hairline so a dark icon still shows on the
 // card; a gray square where the image is not found.
 static UIImage *thumbnail(NSString *icon) {
-    UIImage *art = iconImage(icon);
+    UIImage *art = SGAppIconImage(icon);
     CGRect box = CGRectMake(0, 0, kThumb, kThumb);
     UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         // UIBezierPath's rounded rectangle has the continuous corner of the home screen's icons.
@@ -54,22 +142,24 @@ static UIImage *thumbnail(NSString *icon) {
     return [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
+NSString *SGAppIconCurrent(void) {
+    return UIApplication.sharedApplication.alternateIconName;
+}
+
 static BOOL isCurrent(NSString *icon) {
-    NSString *current = UIApplication.sharedApplication.alternateIconName;
+    NSString *current = SGAppIconCurrent();
     return current == icon || [current isEqualToString:icon];
 }
 
-static void setIcon(NSString *icon, void (^done)(void)) {
+void SGAppIconSet(NSString *icon, void (^done)(BOOL ok)) {
     [UIApplication.sharedApplication setAlternateIconName:icon completionHandler:^(NSError *error) {
-        if (!error) {
-            // iOS says so itself when it worked; the handler can run off the main thread.
-            if (done) dispatch_async(dispatch_get_main_queue(), done);
-            return;
-        }
-        SGLog(@"app icon: %@ not set: %@", label(icon), error.localizedDescription);
-        // A re-signed install, or a call while the app is not frontmost, can be refused; without
-        // a word the row looks broken. The handler can run off the main thread.
+        // The handler can run off the main thread.
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (done) done(error == nil);
+            if (!error) return;   // iOS says so itself when it worked
+            SGLog(@"app icon: %@ not set: %@", SGAppIconLabel(icon), error.localizedDescription);
+            // A re-signed install, or a call while the app is not frontmost, can be refused; without
+            // a word the row looks broken.
             SGPresentInformation(SGTopController(), SGL(@"settings.appicon.error.alert.title", @"The icon did not change"), error.localizedDescription);
         });
     }];
@@ -79,107 +169,119 @@ static void setIcon(NSString *icon, void (^done)(void)) {
 // pick stays on the page, and the checkmark moves once iOS has taken it.
 @interface SGAppIconPage : SGPage <UISearchBarDelegate>
 - (instancetype)initWithNames:(NSArray<NSString *> *)names;
+@property (nonatomic) BOOL focusSearch;
 @end
 
 @implementation SGAppIconPage {
-    NSArray<NSString *> *_names;
-    NSArray<NSString *> *_visibleNames;
+    NSArray<NSArray<NSString *> *> *_groups, *_allGroups;
     BOOL _showsDefault;
     UISearchBar *_search;
+    NSCache<NSString *, UIImage *> *_thumbnails;
+    UILabel *_empty;
 }
 
 - (instancetype)initWithNames:(NSArray<NSString *> *)names {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = SGL(@"settings.appicon.title", @"App icon");
-    _names = _visibleNames = names;
+    // Default is always available, including when every alternate is hidden.
+    _allGroups = _groups = names.count ? SGAppIconCollections(names) : @[@[]];
     _showsDefault = YES;
     return self;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _search = [UISearchBar new];
-    _search.searchBarStyle = UISearchBarStyleMinimal;
-    _search.placeholder = SGL(@"settings.search.placeholder", @"Search");
+    _thumbnails = [NSCache new];
+    _thumbnails.countLimit = 24;
+    _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 56)];
     _search.delegate = self;
-    [_search sizeToFit];
+    _search.searchBarStyle = UISearchBarStyleMinimal;
+    _search.placeholder = SGL(@"settings.appicon.find", @"Search icons");
+    _search.autocorrectionType = UITextAutocorrectionTypeNo;
+    _search.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    _search.tintColor = SGAccentText();
     self.tableView.tableHeaderView = _search;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(styleSearch:) name:SGPageThemeDidChange object:nil];
-    [self styleSearch:nil];
+    _empty = [UILabel new];
+    _empty.text = SGL(@"settings.appicon.no_results", @"No matching icons");
+    _empty.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _empty.adjustsFontForContentSizeCategory = YES;
+    _empty.textColor = UIColor.secondaryLabelColor;
+    _empty.textAlignment = NSTextAlignmentCenter;
+    _empty.numberOfLines = 0;
 }
 
-- (void)fitEmptyNote {
-    UITableView *table = self.tableView;
-    if (table.tableFooterView && table.bounds.size.width > 0)
-        SGFitNote(table, table.tableFooterView, SGSectionGap, SGSectionGap);
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (self.focusSearch) {
+        self.focusSearch = NO;
+        [_search becomeFirstResponder];
+    }
 }
 
-- (void)styleSearch:(NSNotification *)note {
-    _search.tintColor = SGGreen();
-    _search.keyboardAppearance = SGPageKeyboard();
-    _search.searchTextField.textColor = SGPagePrimary();
-    _search.searchTextField.backgroundColor = SGCardBackground();
-    [self fitEmptyNote];
+static BOOL matchesIcon(NSString *label, NSString *collection, NSArray<NSString *> *terms) {
+    NSString *text = [NSString stringWithFormat:@"%@ %@", label, collection];
+    for (NSString *term in terms)
+        if (term.length && ![text localizedStandardContainsString:term]) return NO;
+    return YES;
+}
+
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)text {
+    // Keep collection order. Match words in any order without decoding any new artwork.
+    NSString *query = [[text stringByReplacingOccurrencesOfString:@"_" withString:@" "]
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!query.length) {
+        _groups = _allGroups;
+        _showsDefault = YES;
+    } else {
+        NSArray *terms = [query componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        _showsDefault = matchesIcon(SGAppIconLabel(nil), @"Spotifix", terms);
+        NSMutableArray *filtered = [NSMutableArray array];
+        for (NSArray *group in _allGroups) {
+            NSString *title = SGAppIconCollectionTitle(group);
+            NSMutableArray *hits = [NSMutableArray array];
+            for (NSString *name in group) {
+                if (matchesIcon(SGAppIconLabel(name), title, terms)) [hits addObject:name];
+            }
+            if (hits.count || (_showsDefault && group == _allGroups.firstObject)) [filtered addObject:hits];
+        }
+        _groups = filtered;
+    }
+    if (!_groups.count) {
+        CGFloat width = self.tableView.bounds.size.width;
+        _empty.frame = CGRectMake(0, 0, width, 48 + [_empty sizeThatFits:CGSizeMake(MAX(1, width - 40), CGFLOAT_MAX)].height);
+        self.tableView.tableFooterView = _empty;
+    } else self.tableView.tableFooterView = nil;
+    [self.tableView reloadData];
+    self.tableView.contentOffset = CGPointMake(0, -self.tableView.adjustedContentInset.top);
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+    [searchBar resignFirstResponder];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UITableView *table = self.tableView;
-    SGInsetForBars(table);
-    CGFloat width = table.bounds.size.width;
-    CGFloat height = [_search sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
-    if (_search.bounds.size.height != height) {
-        _search.frame = CGRectMake(0, 0, width, height);
-        table.tableHeaderView = _search;
-    }
-    [self fitEmptyNote];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [_search resignFirstResponder];
-}
-
-- (void)searchBarTextDidBeginEditing:(UISearchBar *)bar {
-    [bar setShowsCancelButton:YES animated:YES];
-}
-
-- (void)searchBarTextDidEndEditing:(UISearchBar *)bar {
-    [bar setShowsCancelButton:NO animated:YES];
-}
-
-- (void)searchBarSearchButtonClicked:(UISearchBar *)bar {
-    [bar resignFirstResponder];
-}
-
-- (void)searchBarCancelButtonClicked:(UISearchBar *)bar {
-    bar.text = @"";
-    [self searchBar:bar textDidChange:@""];
-    [bar resignFirstResponder];
-}
-
-- (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
-    NSString *query = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    _showsDefault = !query.length || [label(nil) localizedStandardContainsString:query];
-    _visibleNames = _names;
-    if (query.length) {
-        _visibleNames = [_names filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *name, NSDictionary *bindings) {
-            return [label(name) localizedStandardContainsString:query];
-        }]];
-    }
-    self.tableView.tableFooterView = _showsDefault || _visibleNames.count ? nil : SGNote(SGL(@"settings.search.none", @"No Results"));
-    [self fitEmptyNote];
-    [self.tableView reloadData];
+    SGInsetForBars(self.tableView);
 }
 
 - (NSString *)iconAt:(NSIndexPath *)path {
-    if (_showsDefault && !path.row) return nil;
-    return _visibleNames[(NSUInteger)path.row - _showsDefault];
+    BOOL hasDefault = _showsDefault && path.section == 0;
+    if (hasDefault && !path.row) return nil;
+    return _groups[path.section][path.row - hasDefault];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
+    return (NSInteger)_groups.count;
+}
+
+- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+    NSArray *group = section == 0 && _showsDefault ? _allGroups.firstObject : _groups[section];
+    return group.count ? SGAppIconCollectionTitle(group) : nil;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)_visibleNames.count + _showsDefault;
+    return (NSInteger)_groups[section].count + (_showsDefault && section == 0);
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
@@ -189,9 +291,16 @@ static void setIcon(NSString *icon, void (^done)(void)) {
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     NSString *icon = [self iconAt:path];
     UITableViewCell *cell = SGDequeueCell(table, @"icon");
-    SGFillCell(cell, label(icon), nil, nil, nil);
+    SGFillCell(cell, SGAppIconLabel(icon), nil, nil, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-    content.image = thumbnail(icon);
+    // Reuse the rendered 60 pt rounded thumbnails as the results narrow.
+    NSString *key = icon ?: @"";
+    UIImage *image = [_thumbnails objectForKey:key];
+    if (!image) {
+        image = thumbnail(icon);
+        if (image) [_thumbnails setObject:image forKey:key];
+    }
+    content.image = image;
     content.imageProperties.maximumSize = CGSizeMake(kThumb, kThumb);
     content.imageProperties.reservedLayoutSize = CGSizeMake(kThumb, kThumb);
     content.imageToTextPadding = 14;
@@ -204,26 +313,37 @@ static void setIcon(NSString *icon, void (^done)(void)) {
     UIImageView *tick = current ? SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16) : nil;
     tick.tintColor = SGGreen();
     cell.accessoryView = tick;
-    cell.accessibilityLabel = content.text;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (current ? UIAccessibilityTraitSelected : 0);
     return cell;
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
+    [_search resignFirstResponder];
     NSString *icon = [self iconAt:path];
     if (isCurrent(icon)) return;
     __weak UITableView *weakTable = table;
-    setIcon(icon, ^{ [weakTable reloadData]; });
+    SGAppIconSet(icon, ^(BOOL ok) { if (ok) [weakTable reloadData]; });
 }
 
 @end
 
+UIViewController *SGAppIconSearchPage(NSSet<NSString *> *hidden) {
+    NSString *current = SGAppIconCurrent();
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *name in SGAppIconNames()) {
+        if (![hidden containsObject:name] || [name isEqual:current]) [names addObject:name];
+    }
+    SGAppIconPage *page = [[SGAppIconPage alloc] initWithNames:names];
+    page.focusSearch = YES;
+    return page;
+}
+
 // A page of the icons as pictures, the current one's name beside the chevron.
 SGModRow *SGAppIconRow(void) {
-    NSArray<NSString *> *names = iconNames();
+    NSArray<NSString *> *names = SGAppIconNames();
     if (!names.count || !UIApplication.sharedApplication.supportsAlternateIcons) return nil;
     SGModRow *row = SGPageRow(SGL(@"settings.appicon.title", @"App icon"), ^UIViewController *{ return [[SGAppIconPage alloc] initWithNames:names]; });
-    row.value = ^NSString *{ return label(UIApplication.sharedApplication.alternateIconName); };
+    row.value = ^NSString *{ return SGAppIconLabel(SGAppIconCurrent()); };
     return SGWithSymbol(row, @"app.badge");
 }

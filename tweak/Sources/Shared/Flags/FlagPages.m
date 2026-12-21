@@ -48,7 +48,7 @@ UIViewController *SGLabsPage(void) {
     SGModRow *likely = SGOptionRow(SGL(@"settings.labs.likely_ai_badges.title", @"Likely AI badges"), nil, SGKeyLikelyAIBadges);
     likely.waitsOn = SGKeyAIBadges;
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.labs.title", @"Labs") intro:SGL(@"settings.labs.intro", @"Unreleased features; some do nothing on your version. A switch that is on forces the feature on; off leaves it to Spotify, which may still turn it on. Changes apply after you restart Spotify.") sections:known(@[
-        SGSection(SGL(@"settings.labs.retrine.header", @"Retrine experiments"), @[
+        SGSection(SGL(@"settings.labs.retrine.header", @"Spotifix experiments"), @[
             SGOptionRow(SGL(@"settings.labs.ai_badges.title", @"AI badges"), nil, SGKeyAIBadges),
             likely,
         ]),
@@ -75,11 +75,4 @@ UIViewController *SGLabsPage(void) {
             SGFlagRow(SGL(@"settings.labs.multi_reactions.title", @"Several reactions"), @"ios-feature-comments.enable_multi_reactions"),
         ]),
     ]) footer:nil];
-}
-
-SGModSection *SGDJLabsSection(void) {
-    return known(@[SGSection(SGL(@"settings.labs.title", @"Labs"), @[
-        SGFlagRow(SGL(@"settings.labs.dj_auto_mix.title", @"Auto mix"), @"ios-playlistcuration-mats.auto_mix_enabled_for_dj"),
-        SGFlagRow(SGL(@"settings.labs.dj_auto_mix_menu.title", @"Auto mix in the context menu"), @"ios-playlistcuration-mats.dj_auto_mix_context_menu_enabled"),
-    ])]).firstObject;
 }

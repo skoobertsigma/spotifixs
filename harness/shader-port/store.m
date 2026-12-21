@@ -4,6 +4,13 @@
 #import "../harness-wait.h"
 #include <stdatomic.h>
 
+#import "Settings/SGModPage.h"
+SGModRow *SGLyricsWordTimingRow(void) { return SGActionRow(@"Timing", nil, nil); }
+NSNotificationName const SGPortSceneVideoChanged = @"SGPortSceneVideoChanged";
+NSURL *SGPortSceneVideoURL(SGPortShader *shader) { return nil; }
+void SGPortChooseSceneVideo(SGPortShader *shader) {}
+void SGPortRemoveSceneVideo(SGPortShader *shader) {}
+
 static NSURL *root;
 static NSBundle *resources, *app;
 static atomic_uint rootReads;
@@ -129,7 +136,54 @@ static void checkColdPicks(void) {
     NSLog(@"Cold picks: built-ins 0 scans, installed %.3f ms before releasing 1 background scan", elapsed * 1000);
 }
 
-static void checkPack(NSString *path) {
+static void checkCombinedPack(NSURL *bundle) {
+    NSFileManager *manager = NSFileManager.defaultManager;
+    NSArray *folders = @[legacyFolder, @"CinemaCards", @"SpotifixLyrics"];
+    for (NSString *name in folders) {
+        NSURL *link = [resources.resourceURL URLByAppendingPathComponent:name];
+        HARNESS_CHECK([manager createSymbolicLinkAtURL:link withDestinationURL:
+            [bundle URLByAppendingPathComponent:name] error:nil]);
+    }
+    SGShaderPortReloadLibrary();
+    HARNESS_AWAIT(!SGShaderPortLibraryLoading());
+    SGShaderPortSpot player = SGShaderPortSpotPlayer, lock = SGShaderPortSpotLockScreen;
+    HARNESS_CHECK(SGShaderPortShadersForSpot(player).count == 184);
+    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 40);
+    NSArray<SGPortShader *> *cards = SGShaderPortShadersForSpot(lock);
+    HARNESS_CHECK(cards.count == 58);
+    NSMutableSet *identifiers = [NSMutableSet set];
+    NSUInteger editions = 0;
+    for (SGPortShader *card in cards) {
+        HARNESS_CHECK(![identifiers containsObject:card.identifier]);
+        [identifiers addObject:card.identifier];
+        if (card.cinemaCard && [card.identifier hasPrefix:@"style:"]) {
+            SGShaderPortSetPick(lock, card.identifier);
+            HARNESS_CHECK(SGShaderPortPick(lock) == card);
+            SGShaderPortSetPick(lock, [@"workshop:" stringByAppendingString:card.identifier]);
+            HARNESS_CHECK([SGShaderPortPick(lock).lockStyle[@"css"] length]);
+            editions++;
+        }
+    }
+    HARNESS_CHECK(editions == 3);
+    SGShaderPortSetPick(lock, @"builtin:match");
+    SGSetEnabled(SGKeyShaderPort, YES);
+    NSUInteger films = 0;
+    for (SGPortShader *scene in SGShaderPortShadersForSpot(player)) {
+        if (!scene.cinemaPoster) continue;
+        SGShaderPortSetPick(player, scene.identifier);
+        HARNESS_CHECK([SGShaderPortLockPick().cinemaPoster isEqual:scene.cinemaPoster]);
+        films++;
+    }
+    HARNESS_CHECK(films == 20);
+    SGShaderPortSetPick(player, nil);
+    SGShaderPortSetPick(lock, nil);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyShaderPort];
+    SGPrefsChanged();
+    for (NSString *name in folders)
+        HARNESS_CHECK([manager removeItemAtURL:[resources.resourceURL URLByAppendingPathComponent:name] error:nil]);
+}
+
+static void checkPack(NSString *path, NSURL *bundle) {
     resources = [NSBundle bundleWithURL:makeFolder(root, @"Retrine.bundle")];
     NSURL *pack = [resources.resourceURL URLByAppendingPathComponent:@"CloverShaders"];
     HARNESS_CHECK(pack && [NSFileManager.defaultManager createSymbolicLinkAtURL:pack
@@ -161,6 +215,7 @@ static void checkPack(NSString *path) {
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLockScreen).count == 29);
     HARNESS_CHECK(images.count == 12 && SGShaderPortFontFiles().count == 46);
     NSLog(@"Bundled pack: 163 Player, 36 Lyrics, 27 Lock Screen, 12 images, 46 fonts");
+    checkCombinedPack(bundle);
     HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:pack error:nil]);
 }
 
@@ -263,10 +318,10 @@ static NSURL *clipFor(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRe
 }
 
 int main(int argc, char **argv) { @autoreleasepool {
-    if (argc != 4) return 2;
+    if (argc != 5) return 2;
     root = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
     @autoreleasepool {
-        checkPack(@(argv[3]));
+        checkPack(@(argv[3]), [NSURL fileURLWithPath:@(argv[4]) isDirectory:YES]);
         checkRoots();
         checkCardImport();
     }

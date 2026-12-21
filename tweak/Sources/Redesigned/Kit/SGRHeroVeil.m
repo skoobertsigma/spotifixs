@@ -194,8 +194,15 @@ static NSNumber *radiusNumber(CGFloat radius) {
     if (scroll == _scroll) return;
     [_scroll removeObserver:self forKeyPath:@"contentOffset" context:kOffsetContext];
     _scroll = scroll;
+    _hiddenToolbarHeight = 0;
     _rested = NO;
     [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:kOffsetContext];
+}
+
+- (void)setHiddenToolbarHeight:(CGFloat)height {
+    if (fabs(height - _hiddenToolbarHeight) < kAtRest) return;
+    _hiddenToolbarHeight = height;
+    _rested = NO;
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -210,7 +217,7 @@ static NSNumber *radiusNumber(CGFloat radius) {
     UIView *hero = _hero;
     if (!hero.window) return;
     UIScrollView *scroll = _scroll;
-    CGFloat scrolled = scroll ? scroll.contentOffset.y + scroll.adjustedContentInset.top : 0;
+    CGFloat scrolled = scroll ? scroll.contentOffset.y + scroll.adjustedContentInset.top - _hiddenToolbarHeight : 0;
     CGFloat top = [hero convertPoint:CGPointZero toView:nil].y;
     if (fabs(scrolled) < kAtRest) {
         _restTop = top;
@@ -220,12 +227,17 @@ static NSNumber *radiusNumber(CGFloat radius) {
     CGFloat rest = _rested ? _restTop : top + scrolled;
     CGFloat displacement = MAX(0, rest - top), beyond = MAX(0, scrolled - displacement);
     CGFloat distance = displacement + beyond, pull = _stretchesItself ? 0 : MAX(0, -scrolled);
+    SGRHeroArtPlace place = SGRHeroVeilArtPlace(pull, hero.bounds.size.height, displacement, beyond);
+    if (_keepsArtCoveringHero) {
+        // Once the header stops, the list can keep scrolling. Moving the picture above the
+        // mask exposes a straight edge through the fade. Only give back space lost above the window.
+        place.shift = MIN(MAX(0, -top), MAX(0, place.shift));
+    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [self sgr_fitDim];
     [CATransaction commit];
-    [self sgr_drawRadius:SGRHeroVeilBlurRadius(distance) alpha:SGRHeroVeilDimAlpha(distance)
-                   place:SGRHeroVeilArtPlace(pull, hero.bounds.size.height, displacement, beyond)];
+    [self sgr_drawRadius:SGRHeroVeilBlurRadius(distance) alpha:SGRHeroVeilDimAlpha(distance) place:place];
 }
 
 - (void)sgr_drawRadius:(CGFloat)radius alpha:(CGFloat)alpha place:(SGRHeroArtPlace)place {

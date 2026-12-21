@@ -1,5 +1,8 @@
 #import "Core/SGViewTree.h"
 
+// A saved cover takes precedence over the previous local thumbnail on the same cell.
+BOOL SGFolderCoverDisplayed(UIView *cell);
+
 @interface SGRLibraryItem : NSObject
 + (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
 + (NSString *)folderURIIn:(UIView *)cell;

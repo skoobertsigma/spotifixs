@@ -33,7 +33,7 @@ static BOOL otherVersion(void) {
 
 static SGProblem eevee(void) {
     return @[SGL(@"settings.environment.eevee.title", @"EeveeSpotify is injected too"),
-             SGL(@"settings.environment.eevee.message", @"Retrine already blocks ads and brings lyrics, and EeveeSpotify hooks the same parts of Spotify. With both, Spotify can freeze as it starts or show the wrong lyrics. Sign Spotify again without EeveeSpotify.")];
+             SGL(@"settings.environment.eevee.message", @"Spotifix already blocks ads and brings lyrics, and EeveeSpotify hooks the same parts of Spotify. With both, Spotify can freeze as it starts or show the wrong lyrics. Sign Spotify again without EeveeSpotify.")];
 }
 
 // "a", "a and b", "a, b and c", with `word` for the last join.
@@ -52,7 +52,7 @@ static SGProblem version(void) {
                  [SGSpotifySupportedVersions componentsJoinedByString:@", "], also]];
 }
 
-// What this install lacks of the app changes Retrine's IPA build makes (scripts/pipeline.sh: plist/liquid-glass.plist),
+// What this install lacks of the app changes Spotifix's IPA build makes (scripts/pipeline.sh: plist/liquid-glass.plist),
 // as when its .deb is injected by hand, each said as what it costs. Spotify's own plist opting out of the system's glass
 // costs the redesign its glass bars. Neither supported IPA sets the key; absent means glass on. The Live
 // Activity and Music Haptics keys matter in either look, and their own settings say so too.
@@ -73,14 +73,14 @@ static BOOL withoutAppChanges(void) {
 }
 
 static SGProblem appChanges(void) {
-    return @[SGL(@"settings.environment.app_changes.title", @"Installed without Retrine's app changes"),
-             [NSString stringWithFormat:SGL(@"settings.environment.app_changes.message", @"Some of what Retrine does needs changes to the app that only its IPA build makes. Without them, %@. Build the IPA with Retrine instead of injecting its .deb."),
+    return @[SGL(@"settings.environment.app_changes.title", @"Installed without Spotifix's app changes"),
+             [NSString stringWithFormat:SGL(@"settings.environment.app_changes.message", @"Some of what Spotifix does needs changes to the app that only its IPA build makes. Without them, %@. Build the IPA with Spotifix instead of injecting its .deb."),
                  joined(missingAppChanges(), @"and")]];
 }
 
 static SGProblem fellBack(void) {
     return @[SGL(@"settings.environment.fallback.title", @"The redesign did not start"),
-             [NSString stringWithFormat:SGL(@"settings.environment.fallback.message", @"Spotify did not get going with the redesign on iOS %@, so it is back in Native and Redesigned UI is off. Mod Settings can turn it on again."),
+             [NSString stringWithFormat:SGL(@"settings.environment.fallback.message", @"Spotify did not get going with the redesign on iOS %@, so it is back in Native and Redesigned UI is off. Turn it on again in Spotifix settings."),
                  UIDevice.currentDevice.systemVersion]];
 }
 
@@ -99,7 +99,7 @@ static void tell(NSArray<SGProblem> *list) {
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
-// What another tweak, installed over the same Spotify before Retrine, left in the app's storage that Retrine
+// What another tweak, installed over the same Spotify before Spotifix, left in the app's storage that Spotifix
 // never reads: its Karaoke voice model (about 470 MB) and its saved lock screen videos. Its listening history
 // and audio effects are the person's own and stay (AudioEffectsFiles.m moves the effects over).
 static NSArray<NSURL *> *previousTweakLeftovers(void) {
@@ -131,7 +131,7 @@ static NSUInteger sg_cleanupGeneration;
 static NSHashTable<SGModRow *> *sg_waitingCleanupRows; // weak; a settings visit may already have ended
 
 static NSString *cleanupSubtitle(NSString *size) {
-    return [NSString stringWithFormat:SGL(@"settings.environment.leftovers.subtitle", @"%@ Retrine never uses. Tap to delete"), size];
+    return [NSString stringWithFormat:SGL(@"settings.environment.leftovers.subtitle", @"%@ Spotifix never uses. Tap to delete"), size];
 }
 
 static void publishCleanupSize(NSString *size) {
@@ -142,7 +142,7 @@ static void publishCleanupSize(NSString *size) {
 
 static void showCleanup(NSArray<NSURL *> *leftovers, NSString *size) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"settings.environment.leftovers.alert.title", @"A previous tweak left %@ on this iPhone"), size]
-                                                                  message:SGL(@"settings.environment.leftovers.alert.message", @"Its Karaoke voice model and its saved lock screen videos are still in Spotify's storage, and Retrine uses neither. Your listening history and audio effects stay.")
+                                                                  message:SGL(@"settings.environment.leftovers.alert.message", @"Its Karaoke voice model and its saved lock screen videos are still in Spotify's storage, and Spotifix uses neither. Your listening history and audio effects stay.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.delete", @"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         sg_leftoverSize = nil;

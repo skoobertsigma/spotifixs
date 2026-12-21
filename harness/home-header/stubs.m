@@ -1,5 +1,5 @@
 // What HomeHeader.x links against and the header's layout does not use: the glass, the title's font, the edge effect,
-// Top picks' Show all, the probes and the digits Kit/SGRRestyle.m rolls. The Home look is on, so the pill is laid out.
+// the settings page, the probes and the digits Kit/SGRRestyle.m rolls. The Home look is on, so the pill is laid out.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGUIMode.h"
@@ -14,6 +14,7 @@
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]; }
 BOOL SGRHomeLook(void) { return YES; }
+BOOL SGRHomeShowcase(void) { return NO; }
 BOOL harnessFridaySection;
 NSArray<NSURL *> *harnessItemURIs;
 NSURL *harnessCampaignTarget;
@@ -51,6 +52,13 @@ void SGRGlassGroupSetAlpha(UIView *control, CGFloat alpha) { control.alpha = alp
 void SGRHardTopEdge(UIScrollView *scrollView) {
     if (@available(iOS 26.0, *)) scrollView.topEdgeEffect.style = UIScrollEdgeEffectStyle.hardStyle;
 }
+UIViewController *SGTopController(void) { return nil; }
+UIViewController *SGRHomeSettingsPage(void) { return nil; }
+void SGShowPage(UIViewController *owner, UIViewController *page) {}
+NSArray<NSString *> *SGRHomeShelvesSeen(void) { return @[]; }
+NSString *SGRHomeShelfHideKey(NSString *identity) { return [SGRKeyHomeShelfHidePrefix stringByAppendingString:identity]; }
+void SGRHomeRefreshShelves(UICollectionView *list) {}
+BOOL SGRHomeCanEditShelves(UICollectionView *list) { return YES; }
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
@@ -58,10 +66,11 @@ void SGRRollingDigitsMovedToWindow(UIView *view) {}
 void SGRRollingDigitsTextChanged(UIView *view) {}
 BOOL SGRRollingDigitsWatched(UIView *view) { return NO; }
 UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
-// What HomeCards.x and HomeHeadings.x link against beyond the Kit: no shortcut glass, no shelf named or hidden.
+// Only the Focus heading fixture names a shelf.
 BOOL SGRHomeShortcutGlass(void) { return NO; }
 const CGFloat SGRHomeTileRadius = 14;
-NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
+NSString *harnessShelfIdentity;
+NSString *SGRHomeShelfIdentity(UIView *shelf) { return harnessShelfIdentity; }
 char SGRHomeHeadingAsideKey;
 void SGRHomeNoteShelf(NSString *identity) {}
 BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }

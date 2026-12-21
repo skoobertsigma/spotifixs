@@ -238,6 +238,7 @@ static id skipForward(SPTPlayerTrack *to) {
     sAdvancing = YES;
     @try {
         id<SPTPlayer> p = queuePlayer();
+        if (p) SGPlaybackCause(@"the AI DJ queue");
         return to ? [p skipToNextTrackWithOptions:nil track:to] : [p skipToNextTrackWithOptions:nil];
     } @finally { sAdvancing = NO; }
 }

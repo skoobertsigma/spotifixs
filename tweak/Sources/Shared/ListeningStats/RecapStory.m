@@ -723,7 +723,7 @@ static UIButton *storyButton(NSString *symbol, NSString *label) {
     card.insetsLayoutMarginsFromSafeArea = NO;
     card.layoutMargins = UIEdgeInsetsMake(size.height * 0.12, 28, 64, 28);
     UILabel *mark = [UILabel new];
-    mark.text = [NSString stringWithFormat:SGL(@"settings.stats.recap.share.mark", @"Retrine · %@ Recap"), SGRecapYearTitle(_recap.year, NSCalendar.currentCalendar)];
+    mark.text = [NSString stringWithFormat:SGL(@"settings.stats.recap.share.mark", @"Spotifix · %@ Recap"), SGRecapYearTitle(_recap.year, NSCalendar.currentCalendar)];
     mark.font = cardFont(12, 12, YES, YES);
     mark.textColor = [UIColor colorWithWhite:1 alpha:0.7];
     [mark sizeToFit];
@@ -735,7 +735,7 @@ static UIButton *storyButton(NSString *symbol, NSString *label) {
     UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [card.layer renderInContext:context.CGContext];
     }];
-    NSString *name = [NSString stringWithFormat:@"Retrine-Recap-%@-%lu.png", SGRecapYearTitle(_recap.year, NSCalendar.currentCalendar), (unsigned long)index + 1];
+    NSString *name = [NSString stringWithFormat:@"Spotifix-Recap-%@-%lu.png", SGRecapYearTitle(_recap.year, NSCalendar.currentCalendar), (unsigned long)index + 1];
     __weak SGRecapStoryController *weakSelf = self;
     dispatch_async(recapQueue(), ^{
         NSURL *directory = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
@@ -919,7 +919,7 @@ UIViewController *SGRecapYearsPage(void (^importHistory)(void)) {
     SGModSection *years = SGNotedSection(nil, @[SGStatRow(SGL(@"settings.stats.status.loading", @"Loading…"), nil)],
         [NSString stringWithFormat:SGL(@"settings.stats.recap.years.footer", @"A year has a recap once it has %lu days with plays. Recaps are made on this phone from your listening history; sharing a card shares only that picture."),
          (unsigned long)SGRecapActiveDaysNeeded]);
-    NSArray<NSString *> *choices = @[SGL(@"settings.stats.recap.announce.launch", @"When Spotify opens"), SGL(@"settings.stats.recap.announce.settings", @"In Retrine Settings"),
+    NSArray<NSString *> *choices = @[SGL(@"settings.stats.recap.announce.launch", @"When Spotify opens"), SGL(@"settings.stats.recap.announce.settings", @"In Spotifix Settings"),
                                      SGL(@"settings.stats.recap.announce.off", @"Off")];
     SGModRow *announce = SGMenuRow(SGL(@"settings.stats.recap.announce.title", @"Announce new recaps"), choices,
         ^NSString *{ return choices[(NSUInteger)announcement()]; },
@@ -954,7 +954,7 @@ static void promptWhenClear(SGRecap *recap, NSInteger tries) {
     }
     NSString *year = SGRecapYearTitle(recap.year, calendar);
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"settings.stats.recap.prompt.title", @"Your %@ Recap is ready"), year]
-        message:[NSString stringWithFormat:SGL(@"settings.stats.recap.prompt.message", @"%@ of music on %@. Play it now, or later from Listening stats in Retrine Settings."),
+        message:[NSString stringWithFormat:SGL(@"settings.stats.recap.prompt.message", @"%@ of music on %@. Play it now, or later from Listening stats in Spotifix Settings."),
                  SGStatsDuration(recap.ms), SGStatsDays(recap.activeDays)]
         preferredStyle:UIAlertControllerStyleAlert];
     // Either answer announces the year.

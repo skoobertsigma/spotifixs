@@ -378,6 +378,7 @@ static const CGFloat minimumStageHeight = 104;
     [_stack addArrangedSubview:stage];
     _preview = [SGRHeaderInfo new];
     _preview.largeTitle = !self.albumURI;
+    _preview.artistNameColor = self.field;
     _preview.pinnedTop = 16;
     [_preview showTitle:self.albumTitle ?: self.artist creator:nil length:nil about:nil];
     stage.preview = _preview;

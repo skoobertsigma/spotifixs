@@ -39,6 +39,7 @@
 // id=now-playing-minimize-button 48x48 (:103) and id=Context menu 48x48 (:122), the playlist name between them.
 // 9.1.78 also carries mobile-nowplaying-close-button (strings in the binary), so the down arrow is looked for under
 // either name; which view each button was found as is logged once, so a phone where one is missing says why.
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -60,7 +61,7 @@ static void contextVisibility(UIView *header) {
     UIView *context = SGRFindByIdentifier(header, @"now-playing-navigation-unit-title-label", &kContextKey);
     if (!context) return;
     NSArray<NSNumber *> *saved = objc_getAssociatedObject(context, &kContextStateKey);
-    if (SGEnabled(SGRKeyPlayerHideContext)) {
+    if (SGFlag(SGRKeyPlayerHideContext, !SGRFocus())) {
         if (!saved) {
             saved = @[@(context.alpha), @(context.isAccessibilityElement), @(context.accessibilityElementsHidden)];
             objc_setAssociatedObject(context, &kContextStateKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -190,16 +191,16 @@ static UIControl *closeRoute(UIView *close) {
     return SGRControlActionEvents((UIControl *)close) & kCloseEvents ? (UIControl *)close : nil;
 }
 
-// The ⋯ always (the mod's own beside the title stands in); the arrow only with a route to close by, else it stays
+// The ⋯ always (the title row provides it). Focus keeps the arrow. Otherwise hide it only with a close route, else it stays
 // Spotify's, on glass as the setting has it.
 static void putButtonsAway(UIView *header, UIView *close, UIControl *route) {
     UIView *more = buttonIn(header, @[kMoreID], &kMoreKey);
-    if (route) putAway(close);
-    else if (close) glassBehind(close);
+    if (route && !SGRFocus()) putAway(close);
+    else if (close && !SGRFocus()) glassBehind(close);
     putAway(more);
     if (more) SGRPlayerMenuWatch(more);
     static BOOL logged;
-    if (!logged && (close || more)) {
+    if (!SGRFocus() && !logged && (close || more)) {
         logged = YES;
         SGLog(@"redesign player: the header's %@ and %@ put away for the grabber", !close ? @"(no down arrow)" : route ? @"down arrow" : @"(down arrow kept, no action to close by)",
               more ? @"⋯" : @"(no ⋯)");
@@ -515,7 +516,7 @@ static void placeGrabber(UIView *header, UIView *close, UIControl *route, UIView
 // With the arrow and context put away the empty parts of the row can pass touches to the cover.
 // onControl still protects a button Spotify shows beside them.
 static BOOL rowPutAway(UIView *row) {
-    return SGEnabled(SGRKeyPlayerHideContext) && closeRoute(buttonIn(row, closeIDs(), &kCloseKey)) != nil;
+    return !SGRFocus() && SGEnabled(SGRKeyPlayerHideContext) && closeRoute(buttonIn(row, closeIDs(), &kCloseKey)) != nil;
 }
 
 // Whether a touch landing on `view` itself goes on to what is under it in the player, the lifted cover (PlayerArtwork.x):
@@ -587,7 +588,9 @@ static void layOutHeader(UIViewController *unit, BOOL ordinary) {
     UIView *player = playerHolding(header);
     contextVisibility(header);
     SGRPlayerCoverUnderRow(header, !ordinary || !rowPutAway(header) || hasVisibleControl(header), player);
-    placeGrabber(header, close, route, player);
+    // Keep Spotify’s own down arrow beside the source title in Focus. Fall back to
+    // the grabber on units without an arrow, including older player variants.
+    placeGrabber(header, close, route, ordinary && SGRFocus() && route ? nil : player);
     SGRPlayerWatchLook(header);
 }
 

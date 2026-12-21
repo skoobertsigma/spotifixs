@@ -1,0 +1,863 @@
+// Studio.h says what this is.
+#import <QuartzCore/QuartzCore.h>
+#import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
+#import "Core/SGBrand.h"
+#import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
+#import "Native/Appearance/Appearance.h"
+#import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRLayout.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Player/PlayerTransport.h"
+#import "Shared/AppIcon/AppIcon.h"
+#import "Studio.h"
+
+#pragma mark - the accent
+
+typedef struct {
+    const char *name;    // shown beside the swatches while it is the one picked
+    const char *spoken;  // what VoiceOver calls the swatch: the name with its color, where the name alone does not say it
+    NSInteger rgb;       // -1 is Spotify's own green, kept as it is
+} SGStudioAccent;
+
+// Spotifix's violet leads: it is the accent the redesign starts with (SGRDefaultAccent).
+static const SGStudioAccent kAccents[] = {
+    {"Spotifix", "Spotifix violet", SGRDefaultAccent},
+    {"Spotify", "Spotify green", -1},
+    {"Burgundy", "Burgundy", SGRBurgundyAccent},
+    {"Lime", "Lime green", 0x37F200},
+    {"Apple Music", "Apple Music red", SGAppleMusicRed},
+    {"Ocean", "Ocean blue", 0x3AA0FF},
+    {"Aqua", "Aqua", 0x2EE6D6},
+    {"Sunset", "Sunset orange", 0xFF8A3D},
+    {"Rose", "Rose pink", 0xFF5C8A},
+    {"Gold", "Gold", 0xFFC94A},
+    {"Ice", "Ice blue", 0xBFE3FF},
+};
+static const NSInteger kAccentCount = sizeof(kAccents) / sizeof(kAccents[0]);
+
+static BOOL redesign(void) { return SGRedesignedUIStored(); }
+static NSString *accentKey(void) { return redesign() ? SGRKeyAccent : SGKeyAccent; }
+static NSString *customKey(void) { return redesign() ? SGRKeyAccentCustom : SGKeyAccentCustom; }
+
+// What is stored for the stored look, -1 for Spotify's green: the redesign's own colour while nothing is.
+static NSInteger storedAccent(void) {
+    NSInteger rgb = SGInt(accentKey(), redesign() ? SGRDefaultAccent : -1);
+    return rgb < 0 || rgb > 0xFFFFFF ? -1 : rgb;
+}
+
+static NSInteger shownRGB(void) {
+    NSInteger rgb = storedAccent();
+    return rgb < 0 ? SGSpotifyGreen : rgb;
+}
+
+static NSInteger presetIndex(void) {
+    NSInteger rgb = storedAccent();
+    for (NSInteger i = 0; i < kAccentCount; i++) if (kAccents[i].rgb == rgb) return i;
+    return -1;
+}
+
+static NSInteger customRGB(void) {
+    NSInteger rgb = SGInt(customKey(), -1);
+    return rgb < 0 || rgb > 0xFFFFFF ? -1 : rgb;
+}
+
+// A custom colour is put aside before a preset takes its place, so Custom brings it back, as the old menu did.
+static void storeAccent(NSInteger rgb, BOOL custom) {
+    if (presetIndex() < 0 && storedAccent() >= 0) SGSetInt(customKey(), storedAccent());
+    // A deliberate choice of the Burgundy palette should not be hidden by a temporary cover accent.
+    if (redesign() && rgb == SGRBurgundyAccent && SGFlag(SGRKeyAccentAuto, NO)) SGSetEnabled(SGRKeyAccentAuto, NO);
+    SGSetInt(accentKey(), rgb);
+    if (custom) SGSetInt(customKey(), rgb);
+    SGRefreshAccentWash();
+}
+
+static UIColor *inkOn(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if (![color getRed:&r green:&g blue:&b alpha:&a]) return UIColor.whiteColor;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
+}
+
+// SGColorRGB preserves the original components, but both looks also recolour green
+// layer backgrounds. Render the sample once and let its view clip it to shape.
+static UIImage *colorSample(UIColor *color) {
+    if (!color) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)];
+    UIImage *sample = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextSetFillColorWithColor(context.CGContext, color.CGColor);
+        CGContextFillRect(context.CGContext, CGRectMake(0, 0, 1, 1));
+    }];
+    return [sample imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+static void tick(void) {
+    UISelectionFeedbackGenerator *feedback = [UISelectionFeedbackGenerator new];
+    [feedback selectionChanged];
+}
+
+static UIImage *symbol(NSString *name, CGFloat size, UIImageSymbolWeight weight) {
+    return [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight]];
+}
+
+// What a row of swatches or icons is, over its leading end: sentence case, in the face and color of the headers of
+// the sections under it (Settings/SGPageStyle.h). The header is laid out at fixed sizes, so the font stops at 15pt.
+static UILabel *caption(NSString *text) {
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = SGCappedFont(SGSectionHeaderFont(), 15);
+    label.textColor = SGQuietText();
+    return label;
+}
+
+// The smaller gray words over the row's trailing end.
+#pragma mark - a swatch
+
+@interface SGStudioSwatch : UIControl
+@property (nonatomic) NSInteger index;   // into kAccents, or -1 for Custom
+@property (nonatomic, strong) UIColor *color;
+@property (nonatomic) BOOL chosen;
+- (void)makeBurgundy;
+- (void)makeCustom;   // a colour wheel with a plus, for a colour of one's own
+@end
+
+@implementation SGStudioSwatch {
+    UIImageView *_dot;
+    CAGradientLayer *_wheel;
+    UIImageView *_plus;
+    CAShapeLayer *_ring;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _dot = [UIImageView new];
+    _dot.userInteractionEnabled = NO;
+    [self addSubview:_dot];
+    _ring = [CAShapeLayer layer];
+    _ring.fillColor = UIColor.clearColor.CGColor;
+    _ring.lineWidth = 2.5;
+    [self.layer addSublayer:_ring];
+    // A bare control is not something VoiceOver stops on; the header names each one by its color.
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    return self;
+}
+
+- (void)makeBurgundy {
+    _wheel = [CAGradientLayer layer];
+    _wheel.startPoint = CGPointMake(0.15, 0);
+    _wheel.endPoint = CGPointMake(0.85, 1);
+    _wheel.colors = @[(id)SGColorRGB(SGRBurgundyAccent).CGColor, (id)SGColorRGB(0xB3244C).CGColor,
+                      (id)SGColorRGB(SGRBurgundySurface).CGColor];
+    [_dot.layer addSublayer:_wheel];
+}
+
+- (void)makeCustom {
+    _wheel = [CAGradientLayer layer];
+    _wheel.type = kCAGradientLayerConic;
+    _wheel.startPoint = CGPointMake(0.5, 0.5);
+    _wheel.endPoint = CGPointMake(0.5, 0);
+    NSMutableArray *colors = [NSMutableArray array];
+    for (NSInteger i = 0; i <= 6; i++) [colors addObject:(id)[UIColor colorWithHue:i / 6.0 saturation:0.85 brightness:1 alpha:1].CGColor];
+    _wheel.colors = colors;
+    [_dot.layer addSublayer:_wheel];
+    _plus = [[UIImageView alloc] initWithImage:symbol(@"plus", 15, UIImageSymbolWeightBold)];
+    _plus.tintColor = UIColor.whiteColor;
+    _plus.layer.shadowColor = UIColor.blackColor.CGColor;
+    _plus.layer.shadowOpacity = 0.45;
+    _plus.layer.shadowRadius = 2;
+    _plus.layer.shadowOffset = CGSizeZero;
+    [self addSubview:_plus];
+}
+
+- (void)setColor:(UIColor *)color {
+    _color = color;
+    _dot.image = colorSample(color);
+    if (_plus) _wheel.hidden = color != nil;
+    _plus.tintColor = color ? inkOn(color) : UIColor.whiteColor;
+    [self setNeedsLayout];
+}
+
+- (void)setChosen:(BOOL)chosen {
+    _chosen = chosen;
+    _ring.strokeColor = chosen ? UIColor.whiteColor.CGColor : UIColor.clearColor.CGColor;
+    self.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.bounds;
+    CGFloat inner = 6;
+    _dot.frame = CGRectInset(bounds, inner, inner);
+    _dot.layer.cornerRadius = _dot.bounds.size.width / 2;
+    _dot.clipsToBounds = YES;
+    _wheel.frame = _dot.bounds;
+    _plus.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    _ring.frame = bounds;
+    _ring.path = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(bounds, 1.5, 1.5)].CGPath;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    [UIView animateWithDuration:0.15 animations:^{ self.transform = highlighted ? CGAffineTransformMakeScale(0.9, 0.9) : CGAffineTransformIdentity; }];
+}
+@end
+
+#pragma mark - an icon in the gallery
+
+@interface SGStudioIconTile : UIControl
+@property (nonatomic, copy) NSString *name;   // nil for the app's own icon
+@property (nonatomic) BOOL chosen;
+@end
+
+@implementation SGStudioIconTile {
+    UIImageView *_image;
+    UILabel *_label;
+    UIView *_ring;
+    UIImageView *_check;
+}
+
+- (instancetype)initWithName:(NSString *)name {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _name = [name copy];
+    _ring = [UIView new];
+    _ring.userInteractionEnabled = NO;
+    _ring.layer.cornerCurve = kCACornerCurveContinuous;
+    _ring.layer.borderWidth = 2.5;
+    [self addSubview:_ring];
+    _image = [UIImageView new];
+    _image.userInteractionEnabled = NO;
+    _image.contentMode = UIViewContentModeScaleAspectFill;
+    _image.clipsToBounds = YES;
+    _image.layer.cornerCurve = kCACornerCurveContinuous;
+    _image.backgroundColor = SGCardBackground();
+    UIImage *picture = SGAppIconImage(name);
+    if (picture) {
+        _image.image = picture;
+    } else {
+        _image.image = symbol(@"app.dashed", 26, UIImageSymbolWeightRegular);
+        _image.contentMode = UIViewContentModeCenter;
+        _image.tintColor = SGGrey();
+    }
+    [self addSubview:_image];
+    _label = [UILabel new];
+    _label.text = SGAppIconLabel(name);
+    _label.numberOfLines = 2;
+    _label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    _label.textAlignment = NSTextAlignmentCenter;
+    _label.adjustsFontSizeToFitWidth = YES;
+    _label.minimumScaleFactor = 0.8;
+    [self addSubview:_label];
+    _check = [[UIImageView alloc] initWithImage:symbol(@"checkmark.circle.fill", 18, UIImageSymbolWeightBold)];
+    _check.userInteractionEnabled = NO;
+    _check.clipsToBounds = YES;   // its black backing is a circle under the tick, not a square
+    [self addSubview:_check];
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = [NSString stringWithFormat:@"%@ icon", SGAppIconLabel(name)];
+    return self;
+}
+
+- (void)setChosen:(BOOL)chosen {
+    _chosen = chosen;
+    UIColor *accent = SGColorRGB(shownRGB());
+    _ring.layer.borderColor = chosen ? accent.CGColor : UIColor.clearColor.CGColor;
+    _check.hidden = !chosen;
+    _check.tintColor = accent;
+    _check.backgroundColor = UIColor.blackColor;
+    _label.textColor = chosen ? UIColor.whiteColor : SGGrey();
+    self.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat side = 62, top = 5;
+    CGFloat x = (self.bounds.size.width - side) / 2;
+    _image.frame = CGRectMake(x, top, side, side);
+    _image.layer.cornerRadius = side * 0.225;
+    _ring.frame = CGRectInset(_image.frame, -4.5, -4.5);
+    _ring.layer.cornerRadius = _image.layer.cornerRadius + 4.5;
+    CGFloat labelWidth = self.bounds.size.width - 4;
+    CGFloat height = MIN(28, ceil([_label sizeThatFits:CGSizeMake(labelWidth, CGFLOAT_MAX)].height));
+    _label.frame = CGRectMake(2, CGRectGetMaxY(_ring.frame) + 4, labelWidth, height);
+    CGSize check = _check.image.size;
+    _check.frame = CGRectMake(CGRectGetMaxX(_image.frame) - check.width + 4, top - 4, check.width, check.height);
+    _check.layer.cornerRadius = check.width / 2;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    [UIView animateWithDuration:0.15 animations:^{ self->_image.transform = highlighted ? CGAffineTransformMakeScale(0.92, 0.92) : CGAffineTransformIdentity; }];
+}
+@end
+
+#pragma mark - the preview
+
+// Follow the live Focus bar's Create placement, including an explicitly hidden action.
+static NSUInteger previewCreateGroup(void) {
+    if (!redesign() || !SGRLayoutWithFilters(SGInt(SGRKeyHomeLayout, SGRLayoutClassic)) ||
+        UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return 0;
+    NSArray *stock = SGRCurrentNavbarStock(NO);
+    if (!SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs())) return NSNotFound;
+    SGRNavbarGroups *groups = SGRReadNavbarGroups(NSUserDefaults.standardUserDefaults, stock);
+    NSArray *visible = SGRVisibleNavbarGroups(groups, stock, SGEnabled(SGRKeyNavbar), NULL);
+    for (NSUInteger i = 0; i < visible.count; i++)
+        for (NSDictionary *entry in visible[i])
+            if ([entry[SGRNavbarID] isEqual:stock.lastObject]) return i;
+    return NSNotFound;
+}
+
+// A small player in the accent: the Spotifix cover, a progress bar, the play button and a tab bar, so a pick is seen
+// on what it changes before any screen of Spotify's draws again. Burgundy also previews its wine field.
+@interface SGStudioPreview : UIView
+- (void)showAccent:(UIColor *)accent;
+@end
+
+@implementation SGStudioPreview {
+    CAGradientLayer *_wash;
+    UIImageView *_cover;
+    UILabel *_title, *_subtitle;
+    UIView *_track;
+    UIImageView *_fill, *_back, *_forward, *_heart, *_play, *_playGlyph;
+    UIVisualEffectView *_tabs, *_create;
+    NSArray<UIImageView *> *_tabIcons;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.backgroundColor = SGCardBackground();
+    self.layer.cornerRadius = 26;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.clipsToBounds = YES;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = SGL(@"settings.appearance.accent_preview", @"Preview of the accent color");
+
+    _wash = [CAGradientLayer layer];
+    [self.layer addSublayer:_wash];
+
+    _cover = [[UIImageView alloc] initWithImage:SGBrandLogo(76)];
+    _cover.contentMode = UIViewContentModeScaleAspectFit;
+    [self addSubview:_cover];
+
+    _title = [UILabel new];
+    _title.text = @"Spotifix";
+    // The name, set wide. It grows with the text size, and shrinks rather than lose its end beside the cover.
+    _title.font = SGBrandDisplayFont(20, UIFontTextStyleTitle3);
+    _title.adjustsFontSizeToFitWidth = YES;
+    _title.minimumScaleFactor = 0.6;
+    _title.textColor = UIColor.whiteColor;
+    [self addSubview:_title];
+    _subtitle = [UILabel new];
+    _subtitle.text = SGL(@"settings.appearance.preview_note", @"Changes show here as you make them.");
+    _subtitle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    _subtitle.textColor = SGQuietText();
+    _subtitle.numberOfLines = 2;
+    [self addSubview:_subtitle];
+    _heart = [[UIImageView alloc] initWithImage:symbol(@"checkmark.circle.fill", 22, UIImageSymbolWeightSemibold)];
+    [self addSubview:_heart];
+
+    _track = [UIView new];
+    _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
+    _track.layer.cornerRadius = 2;
+    [self addSubview:_track];
+    _fill = [UIImageView new];
+    _fill.layer.cornerRadius = 2;
+    _fill.clipsToBounds = YES;
+    [_track addSubview:_fill];
+
+    _back = [[UIImageView alloc] initWithImage:symbol(SGRTransportSkipSymbol(NO), 22, UIImageSymbolWeightSemibold)];
+    _forward = [[UIImageView alloc] initWithImage:symbol(SGRTransportSkipSymbol(YES), 22, UIImageSymbolWeightSemibold)];
+    _back.tintColor = _forward.tintColor = UIColor.whiteColor;
+    [self addSubview:_back];
+    [self addSubview:_forward];
+    _play = [UIImageView new];
+    _play.layer.cornerRadius = 27;
+    _play.clipsToBounds = YES;
+    [self addSubview:_play];
+    _playGlyph = [[UIImageView alloc] initWithImage:symbol(SGRTransportPlaySymbol(YES), redesign() ? 34 : 22, UIImageSymbolWeightBold)];
+    [_play addSubview:_playGlyph];
+
+    _tabs = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    _tabs.clipsToBounds = YES;
+    [self addSubview:_tabs];
+    NSMutableArray<UIImageView *> *icons = [NSMutableArray array];
+    NSArray *names = @[@"house.fill", @"magnifyingglass", @"books.vertical.fill"];
+    NSUInteger create = previewCreateGroup();
+    if (create == 0) names = [names arrayByAddingObject:@"plus"];
+    if (create == 1) {
+        _create = [[UIVisualEffectView alloc] initWithEffect:_tabs.effect];
+        _create.clipsToBounds = YES;
+        _create.layer.cornerRadius = 21;
+        UIImageView *plus = [[UIImageView alloc] initWithImage:symbol(@"plus", 19, UIImageSymbolWeightSemibold)];
+        plus.tintColor = UIColor.whiteColor;
+        plus.center = CGPointMake(21, 21);
+        [_create.contentView addSubview:plus];
+        [self addSubview:_create];
+    }
+    for (NSString *name in names) {
+        UIImageView *icon = [[UIImageView alloc] initWithImage:symbol(name, 19, UIImageSymbolWeightSemibold)];
+        icon.contentMode = UIViewContentModeCenter;
+        [_tabs.contentView addSubview:icon];
+        [icons addObject:icon];
+    }
+    _tabIcons = icons;
+    return self;
+}
+
+- (void)showAccent:(UIColor *)accent {
+    UIColor *wash = SGAccentWashForRGB(shownRGB(), 0.14);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _wash.colors = wash ? @[(id)wash.CGColor, (id)[wash colorWithAlphaComponent:0].CGColor] : nil;
+    [CATransaction commit];
+    UIImage *sample = colorSample(accent);
+    _fill.image = sample;
+    _play.image = redesign() ? nil : sample;
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.22 animations:^{
+        self.backgroundColor = redesign() && shownRGB() == SGRBurgundyAccent ? SGColorRGB(SGRBurgundySurface) : SGCardBackground();
+        self->_playGlyph.tintColor = redesign() ? UIColor.whiteColor : inkOn(accent);
+        self->_heart.tintColor = accent;
+        for (NSUInteger i = 0; i < self->_tabIcons.count; i++) self->_tabIcons[i].tintColor = i == 0 ? accent : [UIColor colorWithWhite:1 alpha:0.7];
+    }];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width, pad = 18;
+    _wash.frame = self.bounds;
+    CGFloat art = w < 330 ? 60 : 76;
+    _cover.frame = CGRectMake(pad, pad + (76 - art) / 2, art, art);
+    CGFloat textX = CGRectGetMaxX(_cover.frame) + 14;
+    _heart.frame = CGRectMake(w - pad - 24, pad + 26, 24, 24);
+    // The name over its line, the pair centered beside the cover whatever the text size makes the name.
+    CGFloat textWidth = MAX(0, CGRectGetMinX(_heart.frame) - textX - 8);
+    CGFloat titleHeight = ceil(_title.font.lineHeight);
+    CGFloat lineHeight = ceil([_subtitle sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height);
+    CGFloat textY = pad + MAX(0, floor((76 - titleHeight - 2 - lineHeight) / 2));
+    _title.frame = CGRectMake(textX, textY, textWidth, titleHeight);
+    _subtitle.frame = CGRectMake(textX, textY + titleHeight + 2, textWidth, lineHeight);
+    _track.frame = CGRectMake(pad, 116, w - 2 * pad, 4);
+    _fill.frame = CGRectMake(0, 0, round(_track.bounds.size.width * 0.62), 4);
+    CGFloat mid = w / 2, row = 158;
+    _play.frame = CGRectMake(mid - 27, row - 27, 54, 54);
+    _playGlyph.center = CGPointMake(29, 27);
+    _back.center = CGPointMake(mid - 78, row);
+    _forward.center = CGPointMake(mid + 78, row);
+    CGFloat tabsWidth = MIN(w - 2 * pad, 300);
+    _tabs.frame = CGRectMake((w - tabsWidth) / 2, 202, tabsWidth - (_create ? 50 : 0), 42);
+    _create.frame = CGRectMake(CGRectGetMaxX(_tabs.frame) + 8, 202, 42, 42);
+    _tabs.layer.cornerRadius = 21;
+    CGFloat slot = _tabs.bounds.size.width / _tabIcons.count;
+    for (NSUInteger i = 0; i < _tabIcons.count; i++) _tabIcons[i].frame = CGRectMake(i * slot, 0, slot, 42);
+}
+@end
+
+static const CGFloat kPreviewHeight = 262;
+
+#pragma mark - the header
+
+// Let swipes start on a thumbnail, including while editing the collection.
+@interface SGStudioIconScroll : UIScrollView
+@end
+
+@implementation SGStudioIconScroll
+- (BOOL)touchesShouldCancelInContentView:(UIView *)view {
+    return [view isKindOfClass:SGStudioIconTile.class] || [super touchesShouldCancelInContentView:view];
+}
+@end
+
+@interface SGStudioHeader : UIView
+@property (nonatomic, copy) void (^changed)(void);
+@property (nonatomic, weak) UIViewController *owner;
+- (CGFloat)layoutForWidth:(CGFloat)width inset:(CGFloat)inset;
+- (void)refresh;
+@end
+
+@implementation SGStudioHeader {
+    SGStudioPreview *_preview;
+    UILabel *_accentCaption, *_accentName, *_iconCaption;
+    UIButton *_editIcons, *_collectionButton;
+    NSArray<NSArray<NSString *> *> *_collections;
+    NSUInteger _collectionIndex;
+    BOOL _revealIcon;
+    NSString *_lastActiveIcon;
+    NSMutableSet<NSString *> *_hiddenIcons;
+    BOOL _editingIcons;
+    UIScrollView *_swatches, *_icons;
+    NSArray<SGStudioSwatch *> *_swatchViews;
+    NSArray<SGStudioIconTile *> *_tiles;
+    BOOL _hasIcons;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _preview = [SGStudioPreview new];
+    [self addSubview:_preview];
+
+    _accentCaption = caption(@"Accent");
+    [self addSubview:_accentCaption];
+    _accentName = [UILabel new];
+    _accentName.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    _accentName.textAlignment = NSTextAlignmentRight;
+    [self addSubview:_accentName];
+    _swatches = [UIScrollView new];
+    _swatches.showsHorizontalScrollIndicator = NO;
+    _swatches.alwaysBounceHorizontal = YES;
+    _swatches.clipsToBounds = NO;
+    [self addSubview:_swatches];
+    NSMutableArray<SGStudioSwatch *> *swatches = [NSMutableArray array];
+    for (NSInteger i = -1; i < kAccentCount; i++) {
+        SGStudioSwatch *swatch = [SGStudioSwatch new];
+        swatch.index = i;
+        if (i < 0) {
+            [swatch makeCustom];
+            swatch.accessibilityLabel = SGL(@"settings.appearance.custom_color", @"Custom color");
+        } else {
+            swatch.color = SGColorRGB(kAccents[i].rgb < 0 ? SGSpotifyGreen : kAccents[i].rgb);
+            if (kAccents[i].rgb == SGRBurgundyAccent) [swatch makeBurgundy];
+            swatch.accessibilityLabel = @(kAccents[i].spoken);
+        }
+        [swatch addTarget:self action:@selector(swatchTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [_swatches addSubview:swatch];
+        [swatches addObject:swatch];
+    }
+    // Custom goes last, after the presets.
+    SGStudioSwatch *custom = swatches.firstObject;
+    [swatches removeObjectAtIndex:0];
+    [swatches addObject:custom];
+    _swatchViews = swatches;
+
+    NSArray<NSString *> *names = SGAppIconNames();
+    _hasIcons = names.count && UIApplication.sharedApplication.supportsAlternateIcons;
+    if (_hasIcons) {
+        _iconCaption = caption(@"App icon");
+        [self addSubview:_iconCaption];
+        _hiddenIcons = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"SGHiddenAppIcons"] ?: @[]];
+        _editIcons = [UIButton buttonWithType:UIButtonTypeSystem];
+        _editIcons.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        _editIcons.contentHorizontalAlignment = UIControlContentHorizontalAlignmentTrailing;
+        [_editIcons addTarget:self action:@selector(editIcons) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_editIcons];
+        _collections = SGAppIconCollections(names);
+        UIButtonConfiguration *style = UIButtonConfiguration.grayButtonConfiguration;
+        style.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        style.background.backgroundInsets = NSDirectionalEdgeInsetsMake(7, 0, 7, 0);
+        style.baseForegroundColor = UIColor.whiteColor;
+        style.image = symbol(@"chevron.down", 10, UIImageSymbolWeightBold);
+        style.imagePlacement = NSDirectionalRectEdgeTrailing;
+        style.imagePadding = 6;
+        style.contentInsets = NSDirectionalEdgeInsetsMake(0, 12, 0, 12);
+        style.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attrs) {
+            NSMutableDictionary *text = [attrs mutableCopy];
+            text[NSFontAttributeName] = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            return text;
+        };
+        _collectionButton = [UIButton buttonWithConfiguration:style primaryAction:nil];
+        _collectionButton.showsMenuAsPrimaryAction = YES;
+        _collectionButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+        _collectionButton.titleLabel.minimumScaleFactor = 0.8;
+        [self addSubview:_collectionButton];
+        _icons = [SGStudioIconScroll new];
+        _icons.showsHorizontalScrollIndicator = NO;
+        _icons.alwaysBounceHorizontal = YES;
+        _icons.clipsToBounds = NO;
+        [self addSubview:_icons];
+        NSString *current = SGAppIconCurrent();
+        NSUInteger selected = 0;
+        for (NSUInteger i = 0; current && i < _collections.count; i++) {
+            if ([_collections[i] containsObject:current]) selected = i;
+        }
+        _lastActiveIcon = [current copy];
+        [self loadCollection:selected];
+    }
+    [self refresh];
+    return self;
+}
+
+// Only instantiate the selected collection. A large icon pack should not
+// decode every thumbnail when the Appearance page opens.
+- (void)loadCollection:(NSUInteger)index {
+    _collectionIndex = index;
+    _revealIcon = YES;
+    for (SGStudioIconTile *tile in _tiles) [tile removeFromSuperview];
+    NSMutableArray *tiles = [NSMutableArray array];
+    NSArray *names = _collections[index];
+    if (index == 0) names = [@[NSNull.null] arrayByAddingObjectsFromArray:names];
+    for (id name in names) {
+        SGStudioIconTile *tile = [[SGStudioIconTile alloc] initWithName:name == NSNull.null ? nil : name];
+        [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [_icons addSubview:tile];
+        [tiles addObject:tile];
+    }
+    _tiles = tiles;
+    [_icons setContentOffset:CGPointZero animated:NO];
+}
+
+- (void)chooseCollection:(NSUInteger)index {
+    if (index == _collectionIndex) return;
+    tick();
+    [self loadCollection:index];
+    [self refresh];
+    [self layoutForWidth:self.bounds.size.width inset:CGRectGetMinX(_preview.frame)];
+}
+
+- (void)updateCollections:(NSString *)current {
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    UIAction *selected = nil;
+    __weak typeof(self) weakSelf = self;
+    for (NSUInteger i = 0; i < _collections.count; i++) {
+        NSArray *group = _collections[i];
+        NSUInteger count = i == 0 ? 1 : 0;  // Default is always available.
+        for (NSString *name in group) {
+            if (_editingIcons || [name isEqual:current] || ![_hiddenIcons containsObject:name]) count++;
+        }
+        if (!count) {
+            if (_collectionIndex == i) [self loadCollection:0];
+            continue;
+        }
+        NSString *title = [NSString stringWithFormat:@"%@ (%lu)", SGAppIconCollectionTitle(group), (unsigned long)count];
+        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__unused UIAction *sender) {
+            [weakSelf chooseCollection:i];
+        }];
+        if (_collectionIndex == i) selected = action;
+        [actions addObject:action];
+    }
+    // The first collection is never filtered out. A fully hidden collection
+    // comes back in Edit so the listener can restore any of its icons.
+    (selected ?: actions.firstObject).state = UIMenuElementStateOn;
+    // Keep Edit about visibility only. Search uses the same visible set as the gallery.
+    UIMenu *menu;
+    if (_editingIcons) menu = [UIMenu menuWithChildren:actions];
+    else {
+        UIAction *find = [UIAction actionWithTitle:SGL(@"settings.appicon.find", @"Search icons")
+            image:[UIImage systemImageNamed:@"magnifyingglass"] identifier:nil handler:^(UIAction *sender) {
+                SGStudioHeader *header = weakSelf;
+                if (header.owner && !header->_editingIcons) SGShowPage(header.owner, SGAppIconSearchPage(header->_hiddenIcons));
+            }];
+        UIMenu *collections = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:actions];
+        menu = [UIMenu menuWithChildren:@[find, collections]];
+    }
+    _collectionButton.menu = menu;
+    _collectionButton.hidden = actions.count < 2 && _editingIcons;
+    UIButtonConfiguration *style = _collectionButton.configuration;
+    style.title = SGAppIconCollectionTitle(_collections[_collectionIndex]);
+    _collectionButton.configuration = style;
+}
+
+- (void)refresh {
+    NSInteger preset = presetIndex();
+    UIColor *accent = SGColorRGB(shownRGB());
+    for (SGStudioSwatch *swatch in _swatchViews) {
+        if (swatch.index < 0) {
+            NSInteger custom = preset < 0 ? storedAccent() : customRGB();
+            swatch.color = custom >= 0 && preset < 0 ? SGColorRGB(custom) : nil;
+            swatch.chosen = preset < 0;
+        } else {
+            swatch.chosen = swatch.index == preset;
+        }
+    }
+    _accentName.text = preset >= 0 ? @(kAccents[preset].name) : [NSString stringWithFormat:@"Custom #%06lX", (long)shownRGB()];
+    _accentName.textColor = accent;
+    [_preview showAccent:accent];
+    NSString *current = SGAppIconCurrent();
+    if (!_hasIcons) return;
+    // A selection made on the search page can belong to a different collection.
+    if (_lastActiveIcon != current && ![_lastActiveIcon isEqualToString:current]) {
+        _lastActiveIcon = [current copy];
+        NSUInteger target = 0;
+        for (NSUInteger i = 0; current && i < _collections.count; i++)
+            if ([_collections[i] containsObject:current]) { target = i; break; }
+        if (target != _collectionIndex) [self loadCollection:target];
+        _revealIcon = YES;
+    }
+    [self updateCollections:current];
+    NSUInteger visible = 0;
+    for (SGStudioIconTile *tile in _tiles) {
+        BOOL active = tile.name ? [tile.name isEqualToString:current] : current == nil;
+        BOOL required = !tile.name || active;
+        BOOL included = required || ![_hiddenIcons containsObject:tile.name];
+        tile.hidden = !_editingIcons && !included;
+        tile.enabled = !_editingIcons || !required;
+        tile.alpha = included ? 1 : 0.38;
+        tile.chosen = _editingIcons ? included : active;
+        if (!tile.enabled) tile.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
+        if (included) visible++;
+    }
+    _iconCaption.text = _editingIcons ? SGL(@"settings.appicon.visible", @"Choose visible icons") :
+        [NSString stringWithFormat:@"%@ (%ld)", SGL(@"settings.appicon.title", @"App icon"), (long)visible];
+    _editIcons.tintColor = SGBrandAccentText();
+    [_editIcons setTitle:_editingIcons ? SGL(@"common.done", @"Done") : SGL(@"settings.appicon.edit", @"Edit")
+               forState:UIControlStateNormal];
+}
+
+- (CGFloat)layoutForWidth:(CGFloat)width inset:(CGFloat)inset {
+    CGFloat y = 12, inner = width - 2 * inset;
+    _preview.frame = CGRectMake(inset, y, inner, kPreviewHeight);
+    y += kPreviewHeight + 24;
+
+    _accentCaption.frame = CGRectMake(inset + 4, y - 3, inner / 2, 20);
+    _accentName.frame = CGRectMake(inset + inner / 2, y, inner / 2 - 4, 16);
+    y += 22;
+    CGFloat side = 46, gap = 8;
+    _swatches.frame = CGRectMake(0, y, width, side);
+    for (NSUInteger i = 0; i < _swatchViews.count; i++) _swatchViews[i].frame = CGRectMake(inset + i * (side + gap), 0, side, side);
+    _swatches.contentSize = CGSizeMake(2 * inset + _swatchViews.count * (side + gap) - gap, side);
+    y += side + 22;
+
+    if (_hasIcons) {
+        CGFloat editWidth = MIN(inner * 0.4, MAX(56, _editIcons.intrinsicContentSize.width + 8));
+        CGFloat available = inner - editWidth - 12;
+        CGFloat menuWidth = _collectionButton.hidden ? 0 : MIN(available * 0.6, _collectionButton.intrinsicContentSize.width + 4);
+        CGFloat captionWidth = MIN(available - menuWidth - 8, _iconCaption.intrinsicContentSize.width + 1);
+        _iconCaption.frame = CGRectMake(inset + 4, y, captionWidth, 32);
+        _iconCaption.adjustsFontSizeToFitWidth = YES;
+        _collectionButton.frame = CGRectMake(inset + captionWidth + 12, y - 6, menuWidth, 44);
+        _editIcons.frame = CGRectMake(inset + inner - editWidth, y - 6, editWidth, 44);
+        y += 44;
+        CGFloat tileWidth = 84, tileHeight = 108;
+        _icons.frame = CGRectMake(0, y, width, tileHeight);
+        CGRect selected = CGRectZero;
+        NSUInteger count = 0;
+        for (SGStudioIconTile *tile in _tiles) {
+            if (tile.hidden) continue;
+            tile.frame = CGRectMake(inset - 11 + count * tileWidth, 0, tileWidth, tileHeight);
+            if (tile.chosen && !_editingIcons) selected = tile.frame;
+            count++;
+        }
+        _icons.contentSize = CGSizeMake(2 * inset - 22 + count * tileWidth, tileHeight);
+        if (_revealIcon && width > 0) {
+            _revealIcon = NO;
+            if (!CGRectIsEmpty(selected)) [_icons scrollRectToVisible:CGRectInset(selected, -5, 0) animated:NO];
+        }
+        y += tileHeight + 6;
+    }
+    return y;
+}
+
+- (void)swatchTapped:(SGStudioSwatch *)swatch {
+    tick();
+    if (swatch.index >= 0) {
+        storeAccent(kAccents[swatch.index].rgb, NO);
+        [self refresh];
+        if (self.changed) self.changed();
+        return;
+    }
+    // Custom: the colour kept from before when another preset is on, else the picker.
+    NSInteger custom = customRGB();
+    if (presetIndex() >= 0 && custom >= 0) {
+        storeAccent(custom, YES);
+        [self refresh];
+        if (self.changed) self.changed();
+        return;
+    }
+    __weak SGStudioHeader *weakSelf = self;
+    SGPickColor(SGL(@"settings.appearance.accent_color.title", @"Accent color"), shownRGB(), ^(NSInteger rgb) {
+        storeAccent(rgb, YES);
+        SGStudioHeader *strongSelf = weakSelf;
+        [strongSelf refresh];
+        if (strongSelf.changed) strongSelf.changed();
+    });
+}
+
+- (void)editIcons {
+    _editingIcons = !_editingIcons;
+    _revealIcon = !_editingIcons;
+    [self refresh];
+    [self layoutForWidth:self.bounds.size.width inset:CGRectGetMinX(_preview.frame)];
+}
+
+- (void)tileTapped:(SGStudioIconTile *)tile {
+    NSString *current = SGAppIconCurrent();
+    if (_editingIcons) {
+        if (!tile.name || [tile.name isEqualToString:current]) return;
+        tick();
+        if ([_hiddenIcons containsObject:tile.name]) [_hiddenIcons removeObject:tile.name];
+        else [_hiddenIcons addObject:tile.name];
+        [NSUserDefaults.standardUserDefaults setObject:_hiddenIcons.allObjects forKey:@"SGHiddenAppIcons"];
+        [self refresh];
+        return;
+    }
+    if (tile.name ? [tile.name isEqualToString:current] : current == nil) return;
+    tick();
+    __weak SGStudioHeader *weakSelf = self;
+    SGAppIconSet(tile.name, ^(BOOL ok) { [weakSelf refresh]; });
+}
+
+// Long press on Custom always opens the picker, even while a kept colour would be applied by a tap.
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) return;
+    SGStudioSwatch *custom = _swatchViews.lastObject;
+    if (custom.gestureRecognizers.count) return;
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(customHeld:)];
+    [custom addGestureRecognizer:hold];
+}
+
+- (void)customHeld:(UILongPressGestureRecognizer *)hold {
+    if (hold.state != UIGestureRecognizerStateBegan) return;
+    tick();
+    __weak SGStudioHeader *weakSelf = self;
+    SGPickColor(SGL(@"settings.appearance.accent_color.title", @"Accent color"), shownRGB(), ^(NSInteger rgb) {
+        storeAccent(rgb, YES);
+        SGStudioHeader *strongSelf = weakSelf;
+        [strongSelf refresh];
+        if (strongSelf.changed) strongSelf.changed();
+    });
+}
+@end
+
+#pragma mark - the page
+
+@interface SGStudioPage : SGModPage
+- (void)refreshPreview;
+@end
+
+@implementation SGStudioPage {
+    SGStudioHeader *_header;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _header = [SGStudioHeader new];
+    _header.owner = self;
+    __weak SGStudioPage *weakSelf = self;
+    _header.changed = ^{ [weakSelf.tableView reloadData]; };
+    self.tableView.tableHeaderView = _header;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(washChanged:)
+        name:SGAccentWashDidChangeNotification object:nil];
+}
+
+- (void)washChanged:(NSNotification *)note { [self refreshPreview]; }
+- (void)refreshPreview { [_header refresh]; }
+
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    UITableView *table = self.tableView;
+    CGFloat width = table.bounds.size.width;
+    if (width <= 0) return;
+    CGFloat height = [_header layoutForWidth:width inset:MAX(16, table.layoutMargins.left)];
+    if (CGSizeEqualToSize(_header.bounds.size, CGSizeMake(width, height))) return;
+    _header.frame = CGRectMake(0, 0, width, height);
+    table.tableHeaderView = _header;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [_header refresh];
+}
+@end
+
+UIViewController *SGStudioAppearancePage(NSArray<SGModSection *> *sections) {
+    SGModRow *wash = SGBlockSwitchRow(SGL(@"settings.appearance.tint.title", @"Tint backgrounds"),
+        SGL(@"settings.appearance.tint.detail", @"Add a soft tint to Spotify. Each colour remembers its own setting."),
+        ^BOOL{ return SGAccentWashEnabled(shownRGB()); },
+        ^(BOOL on) { SGSetAccentWashEnabled(shownRGB(), on); });
+    SGWithSymbol(SGSearchIdentified(wash, @"appearance.tint"), @"paintbrush.pointed");
+    if (sections.count) sections.firstObject.rows = [@[wash] arrayByAddingObjectsFromArray:sections.firstObject.rows];
+    else sections = @[SGSection(nil, @[wash])];
+    SGStudioPage *page = [[SGStudioPage alloc] initWithTitle:SGL(@"settings.main.appearance.title", @"Appearance")
+        intro:nil sections:sections footer:SGRestartNote];
+    // A pending change of look can edit a different colour from the one currently on screen.
+    __weak SGStudioPage *weakPage = page;
+    wash.changed = ^(BOOL on) { [weakPage refreshPreview]; };
+    return page;
+}

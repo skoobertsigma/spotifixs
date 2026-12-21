@@ -125,20 +125,17 @@ static void drawDJButton(UIView *host, UIView *djHolder) {
 #pragma mark the row
 
 // What the footer's pass found, for placing the row again when PlayerTitle.x's auxiliary slot changes.
-@interface SGRDJFooterParts : NSObject
+@interface SGRDJFooterParts : NSObject <SGRDJFooterPlacement>
 @property (nonatomic, weak) UIView *djHolder, *connectHolder, *connectGlyph, *shareHolder;
 @property (nonatomic, weak) SGRGlyphButton *lyrics, *queue;
 @end
 @implementation SGRDJFooterParts
-@end
-static char kPartsKey;
 
 // The row's places: the ordinary player's three while the DJ button stands in PlayerTitle.x's auxiliary slot, else the
 // four. Positions and the DJ button's drawing only, never the footer's rhythm, so PlayerTitle.x may ask for it from
 // inside a layout pass without moving what it measured.
-static void placeSlots(UIView *host) {
-    SGRDJFooterParts *parts = objc_getAssociatedObject(host, &kPartsKey);
-    if (!parts) return;
+- (void)sgr_placeDJSlotsIn:(UIView *)host {
+    SGRDJFooterParts *parts = self;
     CGFloat width = host.bounds.size.width, middleY = CGRectGetMidY(host.bounds);
     BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UIView *djHolder = parts.djHolder;
@@ -181,6 +178,7 @@ static void placeSlots(UIView *host) {
     }
     drawDJButton(host, djHolder);
 }
+@end
 
 static void styleFooter(UIViewController *unit) {
     UIView *host = unit.viewIfLoaded;
@@ -188,28 +186,20 @@ static void styleFooter(UIViewController *unit) {
     // Laid out again when Music app icons is flipped on the Player page (SGRKeyPlayerMusicIcons): Connect follows it
     // through SGRPlayerConnectGlyphIn, Lyrics and Queue through SGRPlayerFooterGlyph, the DJ button through drawDJButton.
     SGRPlayerWatchLook(host);
-    SGRDJFooterParts *parts = objc_getAssociatedObject(host, &kPartsKey);
+    SGRDJFooterParts *parts = objc_getAssociatedObject(host, @selector(sgr_placeDJSlotsIn:));
     if (!parts) {
         parts = [SGRDJFooterParts new];
-        objc_setAssociatedObject(host, &kPartsKey, parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(host, @selector(sgr_placeDJSlotsIn:), parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
     UIView *dj = SGRFindByIdentifier(host, @"Components.UI.NeffleButtonNowPlayingContainerView", &kDJKey);
     UIView *djHolder = holderIn(host, dj);
     parts.djHolder = djHolder;
-    __weak UIView *weakHost = host;
-    if (djHolder) {
-        SGRPlayerTitleBindDJ(host, djHolder, ^{
-            UIView *strongHost = weakHost;
-            if (strongHost) placeSlots(strongHost);
-        });
-    } else {
-        SGRPlayerTitleBindDJ(nil, nil, nil);
-    }
+    SGRPlayerTitleBindDJ(djHolder ? host : nil, djHolder);
 
     // No share button; its holder goes too, since a view that takes touches swallows them with nothing on it. Spotify
     // gives both their alpha back after the footer lays out, which the disc over them hid and the waveform does not, so
-    // both are masked away too (SGRBlankView), and the DJ button goes above the holder (placeSlots).
+    // both are masked away too (SGRBlankView), and the DJ button goes above the holder.
     UIView *share = SGRFindByIdentifier(host, @"ShareButtonNowPlayingView", &kShareKey);
     UIView *shareHolder = holderIn(host, share);
     parts.shareHolder = shareHolder;
@@ -237,7 +227,6 @@ static void styleFooter(UIViewController *unit) {
 
     // Lowered first, so the DJ slot is measured against where the row is drawn.
     SGRPlayerLowerRow(host);
-    placeSlots(host);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

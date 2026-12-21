@@ -1,17 +1,15 @@
-// Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
-// grouped by purpose under six headings, below any signing or environment warnings. The
-// same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
-// Home, and holding Home on the tab bar opens it too. The tweaks read the switches when they run, so a
-// change shows after Spotify restarts; the tab editor on the Tab bar page applies as soon as the bar lays
-// out again.
+// Spotifix opens from the Spotify settings list, the drawer or a hold on Home.
+// Signing and environment warnings come first, followed by DJ and AutoMix and the six settings groups.
 //
 // Tree (trees/settings.txt): SettingsListViewController.view > SettingsListCollectionView of
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import <os/lock.h>
+#import "Core/SGPowerMode.h"
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGBrand.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
@@ -25,15 +23,18 @@
 #import "Shared/Flags/Flags.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/AutoMixMark.h"
+#import "Shared/MixDJ/MixDJ.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
+#import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Sing/Sing.h"
-#if SG_CLOVER
-#import "Shared/ShaderPort/SGShaderPort.h"
-#endif
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
@@ -54,6 +55,7 @@
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Playlist/Playlist.h"
 #import "Pages.h"
+#import "RootHeader.h"
 
 static atomic_bool sg_flagOverrideCountDirty = true;
 static _Atomic(NSUInteger) sg_flagOverrideCount;
@@ -105,6 +107,16 @@ static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIVi
     return SGWithTile(SGPageRow(title, page), symbol, color);
 }
 
+// iOS may notify on a background thread. All visual changes, including a switch
+// flipped while the phone is already conserving power, arrive on main together.
+static BOOL lastOptimized;
+static void refreshOptimizedMode(void) {
+    BOOL active = SGOptimizedModeActive();
+    if (lastOptimized == active) return;
+    lastOptimized = active;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGOptimizedModeDidChange object:nil];
+}
+
 // A page row of the main page as the search sees it: the words it is found by besides its title (SGModRow's
 // searchKeywords), and the name the search remembers it as when its results lead there (its searchIdentifier), which
 // never changes with the language. A page row has no switch key to be named by, so it is named here.
@@ -143,12 +155,11 @@ static NSArray *canonicalPlace(NSArray *place) {
     BOOL player = [root isEqual:@"page.player.native"] || [root isEqual:@"page.player.redesigned"];
     NSArray *prefix = nil;
     if ([root isEqual:@"page.library.redesigned"]) prefix = @[@"page.search.redesigned"];
-    else if ((player && [@[SGKeyDJQueue, SGKeyDJQueuePickButton, SGKeyDJQueueSetMode] containsObject:child]) ||
-             (([root isEqual:@"page.home.native"] || [root isEqual:@"page.home.redesigned"]) &&
-              [@[SGHideHomeDJ, SGRKeyHomeHideDJ, @"ios-home-evopage-impl.idj_show_dj_button", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"] containsObject:child]))
-        prefix = [root hasSuffix:@".native"] ? @[@"page.dj.native"] : @[@"page.dj.redesigned"];
-    else if ([root isEqual:@"page.labs"] && [@[@"ios-playlistcuration-mats.auto_mix_enabled_for_dj", @"ios-playlistcuration-mats.dj_auto_mix_context_menu_enabled"] containsObject:child])
-        prefix = @[namedForLook(@"dj")];
+    // Retrine 1.0.2 gave Spotify's own DJ a page, which Spotifix leaves out: its Home rows are Home's again, under the
+    // look they were stored for. Its queue rows and Labs flags have no row any more, so a place of theirs finds nothing.
+    else if (([root isEqual:@"page.dj.native"] || [root isEqual:@"page.dj.redesigned"]) &&
+             [@[SGHideHomeDJ, SGRKeyHomeHideDJ, @"ios-home-evopage-impl.idj_show_dj_button", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"] containsObject:child])
+        prefix = [root hasSuffix:@".native"] ? @[@"page.home.native"] : @[@"page.home.redesigned"];
     else if (([root isEqual:@"page.albums.redesigned"] || [root isEqual:@"page.playlists.redesigned"]) && [child isEqual:SGRKeyCoverBeside])
         prefix = @[@"page.appearance.redesigned"];
     else if (([root isEqual:@"page.albums.redesigned"] || [root isEqual:@"page.player.redesigned"] || [root isEqual:@"page.lockscreen"]) && [child isEqual:SGKeyMotionLowData])
@@ -163,6 +174,7 @@ static NSArray *canonicalPlace(NSArray *place) {
     else if (lyrics && [child isEqual:SGKeyLockScreenLyrics]) prefix = @[@"page.lockscreen"];
     else if (lyrics && [child isEqual:@"page.lyrics.sing"])
         return [@[@"page.sing"] arrayByAddingObjectsFromArray:[place subarrayWithRange:NSMakeRange(2, place.count - 2)]];
+    else if ([root isEqual:@"page.mod"] && [child isEqual:SGKeyLanguage]) return [place subarrayWithRange:NSMakeRange(1, place.count - 1)];
     else if ([root isEqual:@"page.mod"] && [child isEqual:SGKeyUpdateBetas]) prefix = @[@"page.mod", @"page.mod.updates"];
     else if ([root isEqual:@"page.mod"] && ([child isEqual:SGKeyShowCacheLimit] || [child isEqual:@"action.spotifyStorage"]))
         prefix = @[@"page.mod", @"page.mod.storage"];
@@ -206,13 +218,33 @@ static NSArray *canonicalPlace(NSArray *place) {
 @end
 #endif
 
+static SGModSection *category(NSString *name, NSString *title, NSString *hint, NSString *symbol, UIColor *color,
+                              NSArray<SGModRow *> *rows, NSString *footer) {
+    SGModSection *group = SGNotedSection(title, rows, footer);
+    group.category = SGSearchIdentified(pageRow(title, symbol, color, nil), [@"category." stringByAppendingString:name]);
+    group.category.subtitle = hint;
+    return group;
+}
+
 static UIViewController *modSettingsPage(void) {
-    // Opening the page is the only thing that asks; the cache keeps it to once every six hours.
-    SGCheckForUpdate(NO);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     NSMutableArray<NSArray *> *looked = [NSMutableArray array];
-    // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
-    // that no switch can put right, and it is worth reading before anything else.
+    // A dedicated first group keeps both playback tools within reach in either layout.
+    SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
+                           namedFor(@"dj"),
+                           SGL(@"settings.search.mixdj.keywords", @"echo dj mix disco voice host talk next song vibe"));
+    dj.tileGlyph = SGMixDJBadge(YES, 20);
+    dj.value = ^NSString *{ return SGMixDJSummary(); };
+    SGWithNew(dj, @"djPage");
+    SGModRow *autoMix = foundBy(pageRow(SGL(@"settings.main.automix.title", @"AutoMix"), @"arrow.triangle.merge", UIColor.systemIndigoColor, ^UIViewController *{ return SGAutoMixSettingsPage(); }),
+                                namedFor(@"automix"),
+                                SGL(@"settings.search.automix.keywords", @"automix crossfade gapless transition mix"));
+    autoMix.tileGlyph = SGAutoMixMark(14);
+    autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
+    SGWithNew(autoMix, @"autoMixPage");
+    [sections addObject:SGSection(nil, @[dj, autoMix])];
+
+    // Keep device and signing warnings visible directly below the two primary controls.
     SGModRow *signing = SGSigningWarningRow();
     NSMutableArray<SGModRow *> *warnings = [NSMutableArray arrayWithArray:SGEnvironmentWarningRows()];
     if (signing) [warnings insertObject:signing atIndex:0];
@@ -220,12 +252,54 @@ static UIViewController *modSettingsPage(void) {
     if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
     if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
+    NSArray<NSString *> *layouts = SGLayoutChoiceNames();
+    SGModRow *layout = SGChoiceRow(SGL(@"settings.home.layout.title", @"App layout"), nil, SGRKeyHomeLayout, layouts, SGRLayoutClassic);
+    layout.page = ^UIViewController *{ return SGLayoutChoicePage(NO); };
+    layout.visible = ^BOOL { return SGRedesignedUIStored(); };
+    SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
+
+    SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
+        @[SGL(@"settings.mod.language.system", @"System"),
+          SGL(@"settings.mod.language.english", @"English"),
+          SGL(@"settings.mod.language.korean", @"한국어"),
+          SGL(@"settings.mod.language.spanish", @"Español"),
+          SGL(@"settings.mod.language.french", @"Français"),
+          SGL(@"settings.mod.language.russian", @"Русский"),
+          SGL(@"settings.mod.language.vietnamese", @"Tiếng Việt"),
+          SGL(@"settings.mod.language.chinese", @"简体中文")], 0);
+    language.choiceFooter = SGL(@"settings.mod.language.footer", @"Changes the Spotifix menu only. Restart Spotify to apply.");
+    SGWithTile(language, @"globe", UIColor.systemBlueColor);
+
+    SGModRow *power = SGSwitchRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
+        SGL(@"settings.main.optimized.detail", @"Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing."),
+        SGKeyOptimizeLowPower);
+    SGWithTile(power, @"battery.75percent", UIColor.systemYellowColor);
+    power.changed = ^(BOOL on) { refreshOptimizedMode(); };
+
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
-    [sections addObject:SGNotedSection(SGL(@"settings.main.look.header", @"Look & navigation"), @[
+    // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
+#if SG_CLOVER
+    NSString *cloverTitle = SGL(@"clover.settings.title", @"Clover");
+    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemGreenColor, ^UIViewController *{
+        SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
+        page.tiles = YES;
+        return page;
+    }), SGKeyShaderPort, SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
+    clover.tileImage = SGCloverTile();
+    clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
+#endif
+    [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),
+        SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
-        foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemPurpleColor, ^UIViewController *{ return SGAppearancePage(); }),
+        foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
+        foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
+#if SG_CLOVER
+        clover,
+#endif
+        foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
+        foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
                 @"tabbar",
                 SGBelowiOS26() && SGRedesignedUIStored() ?
@@ -241,16 +315,6 @@ static UIViewController *modSettingsPage(void) {
                                @"search",
                                SGL(@"settings.search.search_library.keywords", @"browse categories chips sort grid compact carousel"));
     SGWithNew(search, @"searchPage");
-#if SG_CLOVER
-    NSString *cloverTitle = SGL(@"clover.settings.title", @"Clover");
-    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemGreenColor, ^UIViewController *{
-        SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
-        page.tiles = YES;
-        return page;
-    }), namedFor(@"clover"), SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
-    clover.tileImage = SGCloverTile();
-    clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
-#endif
     SGModRow *albums = foundByLook(looked, pageRow(SGL(@"settings.main.albums.title", @"Albums"), @"square.stack.fill", SGColorRGB(0x34C759), ^UIViewController *{ return SGRedesignedUIStored() ? SGRAlbumSettingsPage() : SGAlbumSettingsPage(); }),
                                @"albums",
                                SGL(@"settings.search.albums.keywords", @"album cover notes credits"));
@@ -260,7 +324,8 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *home = foundByLook(looked, pageRow(SGL(@"settings.main.home.title", @"Home"), @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRedesignedUIStored() ? SGRHomeSettingsPage() : SGHomeSettingsPage(); }),
                                        @"home",
                                        SGL(@"settings.search.home.keywords", @"home page gradient"));
-    [sections addObject:SGSection(SGL(@"settings.main.screens.header", @"Screens"), @[
+    [sections addObject:category(@"screens", SGL(@"settings.main.screens.header", @"Screens"),
+        SGL(@"settings.main.screens.summary", @"Home, Player, Lyrics and Library"), @"square.grid.2x2.fill", UIColor.systemBlueColor, @[
         home, search,
         foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
                 @"player",
@@ -268,16 +333,13 @@ static UIViewController *modSettingsPage(void) {
         foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
                 @"lyrics",
                 SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay")),
-#if SG_CLOVER
-        clover,
-#endif
         albums,
         artists,
         playlists,
-    ])];
+    ], nil)];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
-    SGModRow *sing = foundBy(pageRow(SGL(@"settings.main.sing.title", @"Karaoke"), @"mic.fill", SGColorRGB(0x8C42B3), ^UIViewController *{ return SGSingSettingsPage(); }),
+    SGModRow *sing = foundBy(pageRow(SGL(@"settings.main.sing.title", @"Karaoke"), @"mic.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGSingSettingsPage(); }),
                              namedFor(@"sing"),
                              SGL(@"settings.search.sing.keywords", @"sing karaoke vocals voice remove spatial headphones"));
     sing.value = ^NSString *{ return SGSingSummary(); };
@@ -285,12 +347,7 @@ static UIViewController *modSettingsPage(void) {
                                      namedFor(@"audioeffects"),
                                      SGL(@"settings.search.audio_effects.keywords", @"equalizer eq bass treble crossfeed reverb compressor limiter"));
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
-    // AutoMix sets Spotify's own Automix and Crossfade, which its player does under either look.
-    SGModRow *autoMix = foundBy(pageRow(SGL(@"settings.main.automix.title", @"AutoMix"), @"arrow.triangle.merge", SGColorRGB(0xF05D6C), ^UIViewController *{ return SGAutoMixSettingsPage(); }),
-                                namedFor(@"automix"),
-                                SGL(@"settings.search.automix.keywords", @"automix crossfade gapless transition mix"));
-    autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
-    SGModRow *playback = foundBy(pageRow(SGL(@"settings.playback.title", @"Playback & local files"), @"play.square.stack.fill", UIColor.systemIndigoColor,
+    SGModRow *playback = foundBy(pageRow(SGL(@"settings.playback.title", @"Playback & local files"), @"play.square.stack.fill", UIColor.systemGreenColor,
         ^UIViewController *{ return SGPlaybackSettingsPage(); }), namedFor(@"playback"),
         SGL(@"settings.search.playback.keywords", @"sleep timer blocked artists songs lossless import load ahead prefetch"));
     playback.value = ^NSString *{
@@ -302,11 +359,16 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *stats = foundBy(pageRow(SGL(@"settings.main.listening_stats.title", @"Listening stats"), @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
         namedFor(@"listeningstats"), SGL(@"settings.search.listening_stats.keywords", @"statistics history top songs streaks charts"));
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
-    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[audioEffects, sing, autoMix, playback, stats])];
+    [sections addObject:category(@"audio", SGL(@"settings.main.audio.header", @"Audio & playback"),
+        SGL(@"settings.main.audio.summary", @"Effects, karaoke, local files and stats"), @"waveform", UIColor.systemPinkColor,
+        @[audioEffects, sing, playback, stats], nil)];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
     lock.value = ^NSString *{
+#if SG_CLOVER
+        if (SGShaderPortLockOverride()) return SGL(@"settings.clover.name", @"Clover");
+#endif
         switch (SGLockScreenArtwork()) {
             case SGLockArtworkMotion: return SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork");
             case SGLockArtworkEverySong: return SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song");
@@ -324,7 +386,7 @@ static UIViewController *modSettingsPage(void) {
         liveActivity.value = ^NSString *{ return SGLiveActivitySummary(); };
         [outside addObject:liveActivity];
     }
-    SGModRow *pip = SGWithTile(SGLyricsPiPRow(), @"pip", UIColor.systemIndigoColor);
+    SGModRow *pip = SGWithTile(SGLyricsPiPRow(), @"pip", UIColor.systemBlueColor);
     pip.title = SGL(@"settings.main.pip.title", @"Picture in Picture");
     foundBy(pip, namedFor(@"lyricspip"), SGL(@"settings.search.pip.keywords", @"PiP floating lyrics video"));
     pip.value = ^NSString *{ return onOff(SGFlag(SGKeyLyricsPiP, NO)); };
@@ -341,7 +403,8 @@ static UIViewController *modSettingsPage(void) {
         return controls ? SGL(@"settings.vibrations.controls.title", @"Controls") : onOff(NO);
     };
     [outside addObjectsFromArray:@[pip, airpods, vibrations]];
-    [sections addObject:SGSection(SGL(@"settings.main.outside.header", @"Outside Spotify & devices"), outside)];
+    [sections addObject:category(@"outside", SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
+        SGL(@"settings.main.outside.summary", @"Lock screen, AirPods and vibrations"), @"iphone", UIColor.systemIndigoColor, outside, nil)];
     NSMutableArray *privacy = [NSMutableArray arrayWithObject:
         foundBy(pageRow(SGL(@"settings.main.premium_ads_privacy.title", @"Premium, ads & privacy"), @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
                 namedFor(@"ads"), SGL(@"settings.search.premium_ads_privacy.keywords", @"ads adverts block telemetry tracking privacy sponsors"))];
@@ -367,12 +430,17 @@ static UIViewController *modSettingsPage(void) {
     };
     [privacy addObject:wireguard];
 #endif
-    [sections addObject:SGSection(SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), privacy)];
+    [sections addObject:category(@"privacy", SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"),
+        nil, @"hand.raised.fill", UIColor.systemGreenColor, privacy, nil)];
 
-    SGModRow *mod = foundBy(pageRow(SGL(@"settings.main.mod.title", @"Mod"), @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); }),
-                            namedFor(@"mod"),
-                            SGL(@"settings.search.mod.keywords", @"about version update export import backup diagnostics"));
-    mod.value = ^NSString *{ return @(SG_VERSION); };
+    // About keeps the Mod page's search name so recent places under it still open.
+    SGModRow *about = foundBy(pageRow(SGL(@"settings.main.about.title", @"About"), @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); }),
+                              namedFor(@"mod"),
+                              SGL(@"settings.search.about.keywords", @"about version licenses storage"));
+    about.value = ^NSString *{ return @(SG_VERSION); };
+    SGModRow *backup = foundBy(pageRow(SGL(@"settings.main.backup.title", @"Backup & reset"), @"externaldrive.fill", SGColorRGB(0x636366), ^UIViewController *{ return SGBackupPage(); }),
+                               namedFor(@"backup"),
+                               SGL(@"settings.search.backup.keywords", @"export import backup restore reset keychain diagnostics report"));
     SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
                               namedFor(@"allflags"),
                               SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides"));
@@ -380,20 +448,31 @@ static UIViewController *modSettingsPage(void) {
         NSUInteger forced = cachedFlagOverrideCount();
         return forced ? @(forced).stringValue : nil;
     };
-    [sections addObject:SGSection(SGL(@"settings.main.advanced.header", @"Advanced & about"), @[
+    [sections addObject:category(@"advanced", SGL(@"settings.main.advanced.header", @"Advanced & about"),
+        SGL(@"settings.main.advanced.summary", @"Labs, flags, backups and version"), @"gearshape.fill", UIColor.systemGrayColor, @[
             foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                     namedFor(@"labs"),
                     SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
-            foundByLook(looked, pageRow(SGL(@"settings.dj.section", @"DJ"), @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); }),
-                        @"dj", SGL(@"settings.search.dj.keywords", @"AI DJ queue next set home card button beta badge auto mix")),
+            // No page for Spotify's own DJ, which Retrine 1.0.2 has here: the one DJ in these settings is Spotifix's, above.
             flags,
-            mod,
-    ])];
-    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Retrine" intro:nil sections:sections footer:nil];
+            about,
+            backup,
+    ], nil)];
+    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:sections footer:nil];
+    // The wordmark under the bar says the name, so the bar does not say it again: the page keeps its title (what reads
+    // the controller's still finds it) and only the bar's is empty. Pages pushed from here still go back to "Spotifix".
+    page.navigationItem.title = @"";
+    page.navigationItem.backButtonTitle = @"Spotifix";
     page.tiles = YES;
     page.searchable = YES;
     // Read once, as the rows are: a switch flipped while the page is open does not move it.
     page.searchStartsHidden = SGRedesignedUIStored();
+    // The logo and live playback status sit under the search field.
+    // The header reads the DJ by itself; AutoMix's switch reaches it with the tick that reads the rows' values.
+    SGRootHeader *header = [SGRootHeader new];
+    page.banner = header;
+    __weak SGRootHeader *weakHeader = header;
+    page.ticked = ^{ [weakHeader refresh]; };
     SGSettingsIndexMovesWith(page, ^NSArray *(NSArray *place) { return canonicalPlace(place); });
     // The page can stay open as Redesigned UI is flipped and the root is not rebuilt (the restart can be put off), so
     // the search names these rows again whenever it reads the page, with the page each of them opens.
@@ -406,7 +485,7 @@ static UIViewController *modSettingsPage(void) {
 #pragma mark - row in the settings list and the side drawer
 
 // The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
-// drawn like the drawer's own rows: no chevron, icon and title 4pt further in.
+// drawn like the drawer's own rows: no chevron, icon and title 4pt further in. Both use the white mixer outline.
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
 - (void)trackForList:(UICollectionView *)list;
@@ -424,10 +503,15 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
+    _icon = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(24)];
+    _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
-    _title.text = SGL(@"settings.main.entry.title", @"Mod Settings");
+    _title.text = SGL(@"settings.main.entry.title", @"Spotifix");
     _title.textColor = UIColor.whiteColor;
+    // One button for VoiceOver, saying where it leads; the title alone reads as a name.
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = SGL(@"settings.main.entry.a11y", @"Spotifix settings");
+    self.accessibilityTraits = UIAccessibilityTraitButton;
     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
@@ -479,10 +563,14 @@ static UIViewController *modSettingsPage(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     _title.font = SGSpotifyListFont();
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
-    _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
-    _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
-    _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    CGFloat inset = self.drawer ? 16 : 12, start = inset + 36, end = self.drawer ? 16 : 40;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _icon.frame = CGRectMake(rtl ? width - inset - 24 : inset, floor((height - 24) / 2), 24, 24);
+    _title.frame = CGRectMake(rtl ? end : start, 0, MAX(0, width - start - end), height);
+    _chevron.bounds = CGRectMake(0, 0, 12, 12);
+    _chevron.center = CGPointMake(rtl ? 18 : width - 18, height / 2);
+    _chevron.transform = CGAffineTransformMakeScale(rtl ? -1 : 1, 1);
     _chevron.hidden = self.drawer;
 }
 
@@ -638,11 +726,16 @@ static void attachDrawerRow(UICollectionView *list) {
 %end
 
 %ctor {
+    lastOptimized = SGOptimizedModeActive();
+    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ refreshOptimizedMode(); });
+        }];
+    }
     SGWarmSigningProfile();
     sg_drawerList = SGFileprivateViewClass("_TtC23SideDrawer_ListPageImplP33_EC26843CE7F7B34D401C435D0D00839328SideDrawerListCollectionView", UICollectionView.class);
     %init;
     SGRequireClasses(@[@"_TtC21Settings_PlatformImpl26SettingsListViewController", @"_TtC23SideDrawer_ListPageImpl18ListViewController"]);
     SGRegisterPages();
     SGCheckSigningOnce();
-    SGWatchForUpdates();
 }

@@ -13,6 +13,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverCD.h"
 
 static const CGFloat kScreenRadiusFallback = 55;
@@ -21,8 +22,10 @@ NSString *const SGRKeyPlayerMusicClose = @"spotifyglass.redesign.player.musicClo
 static BOOL sMusicCloseEnabled;
 static char kMorphOwner, kEnteredTransitions;
 static __weak UIView *sLeavingPage;
+static BOOL (^sCoverReplaced)(void);
 
 void SGRPlayerMorphLeavingPage(UIView *player) { sLeavingPage = player; }
+void SGRPlayerMorphSetCoverProvider(BOOL (^replaced)(void)) { sCoverReplaced = [replaced copy]; }
 
 static CGFloat lerp(CGFloat a, CGFloat b, CGFloat t) {
     return a + (b - a) * t;
@@ -60,6 +63,7 @@ static CGFloat screenRadius(void) {
 @property (nonatomic, weak) SGRPlayerMorph *morph;
 @property (nonatomic, weak) UIView *overlay;
 @property (nonatomic) BOOL leavingPage;
+@property (nonatomic) BOOL replacesCover;
 @property (nonatomic, strong) UIImage *stage;
 @property (nonatomic) BOOL coverHeld;
 @property (nonatomic) BOOL closing, drag, staged, live;
@@ -234,7 +238,13 @@ static CGFloat screenRadius(void) {
         if (_miniGlass) [container insertSubview:_miniGlass belowSubview:_sheet];
     }
 
-    UIImage *artwork = SGRNowPlayingArtwork(NULL, NULL);
+    // A flying sleeve lives outside the player's masked carousel. Keep the
+    // thumbnail in the bar and conceal the carousel until the effect takes over.
+    if (route.replacesCover) {
+        SGRPlayerSetCoverHidden(YES);
+        _coverHidden = YES;
+    }
+    UIImage *artwork = route.replacesCover ? nil : SGRNowPlayingArtwork(NULL, NULL);
     if (artwork && !CGRectIsNull(_barArtwork)) {
         _cover = [UIImageView new];
         SGAlbumCoverMarkOwnedImageView(_cover);
@@ -467,7 +477,7 @@ static CGFloat screenRadius(void) {
                 self->_cover.hidden = NO;
                 self->_cover.frame = CGRectOffset(lerpRect(from, to, t), sheet.origin.x, sheet.origin.y);
                 // The cover's corners are drawn under its paused shrink too.
-                self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
+                self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, (SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale() * scale, t);
                 // The field itself carries full-bleed art. Only fly to a real sleeve.
                 self->_cover.alpha = [self fliesSleeve] ? 1 : 0;
             }
@@ -771,13 +781,16 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
     route.drag = !opening && interactive;
     route.staged = !opening && !interactive && sMusicCloseEnabled;
     route.leavingPage = !opening && [sLeavingPage isDescendantOfView:overlay];
+    // Keep one decision through re-entry, interactive reversals and cancellation.
+    route.replacesCover = sCoverReplaced && sCoverReplaced();
     sLeavingPage = nil;
     // A still cannot carry the player's clocks or the video and GPU surfaces.
     // A dismissed page on a tap has already been put away and needs its last frame.
     if (route.closing) {
+        BOOL fullBleed = route.replacesCover || SGRPlayerCoverHidden();
         route.live = route.drag ? (route.leavingPage || [SGRPlayerField() isDescendantOfView:overlay])
-                                : (!route.leavingPage && SGRPlayerCoverHidden());
-        route.leavingPage |= SGRPlayerCoverHidden();
+                                : (!route.leavingPage && fullBleed);
+        route.leavingPage |= fullBleed;
     }
     NSObject *setup = [NSObject new];
     UIView *presented = nil;

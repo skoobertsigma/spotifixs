@@ -87,7 +87,9 @@ static UIImage *discMask(UIView *drawn, UIView *disc, UIImage *shape, CGRect rec
     [drawn.traitCollection performAsCurrentTraitCollection:^{
         mask = [[[UIGraphicsImageRenderer alloc] initWithSize:round.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [UIColor.blackColor setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:round] fill];
+            UIBezierPath *plate = SGRFocus() ? [UIBezierPath bezierPathWithRoundedRect:round cornerRadius:9]
+                                           : [UIBezierPath bezierPathWithOvalInRect:round];
+            [plate fill];
             // drawInRect: alone draws in the normal blend mode, whatever the context was set to, which filled the hole
             // back in: the glyph is taken out of the disc with the blend given here.
             [shape drawInRect:cut blendMode:kCGBlendModeDestinationOut alpha:punch];
@@ -184,7 +186,7 @@ static void markActive(SGRGlyphButton *button, UIView *drawn, BOOL on, BOOL anim
                 mask.contents = contents;
                 // Under Increase Contrast the disc is whole and the glyph itself provides the contrast.
                 mask.backgroundColor = contrast ? UIColor.blackColor.CGColor : nil;
-                mask.cornerRadius = contrast ? kActiveDisc / 2 : 0;
+                mask.cornerRadius = contrast ? (SGRFocus() ? 9 : kActiveDisc / 2) : 0;
                 if (newSymbol && animated && disc.alpha > 0.5 && !SGRReduceMotion()) {
                     CATransition *fade = [CATransition animation];
                     fade.type = kCATransitionFade;

@@ -20,6 +20,7 @@
 // A stationary lease blends the rendered outgoing cover into the prefetched next cover using the playing song's
 // clock. Opaque incoming artwork stays until the expected page settles or the handback deadline expires.
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/LocalFiles/LocalFiles.h"
@@ -38,7 +39,8 @@ static void artworkCommand(uint64_t epoch, uint64_t serial);
 static void readOptions(void) {
     sg_progressOn = SGFlag(SGKeyAutoMixShowProgress, NO);
     sg_queueOn = SGFlag(SGKeyAutoMixShowQueue, NO);
-    sg_artworkOn = SGFlag(SGKeyAutoMixArtwork, NO);
+    // Also suspend prefetch and the artwork stage's timers. The mix and its timing indicators stay independent.
+    sg_artworkOn = SGFlag(SGKeyAutoMixArtwork, NO) && !SGOptimizedModeActive();
     atomic_store(&sg_mixEnabled, sg_progressOn || sg_queueOn || sg_artworkOn);
     SGTransitionWatchArtworkCommands(atomic_load(&sg_mixEnabled) ? artworkCommand : NULL);
 }
@@ -1086,14 +1088,16 @@ static void artworkCommand(uint64_t epoch, uint64_t serial) {
     sg_mixWatcher = [SGRMixWatcher new];
     SGAddPlayerStateObserver(sg_mixWatcher);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    // Both are posted on the main thread.
+    // Posted on the main thread.
     [center addObserverForName:SGAutoMixTransitionDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!atomic_load(&sg_mixEnabled)) return;
         reconcile(NO);
     }];
-    [center addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+    void (^optionsChanged)(NSNotification *) = ^(NSNotification *note) {
         BOOL wasEnabled = atomic_load(&sg_mixEnabled);
+        BOOL wasArtworkOn = sg_artworkOn;
         readOptions();
+        if ([note.name isEqual:SGOptimizedModeDidChange] && wasArtworkOn == sg_artworkOn) return;
         if (!wasEnabled && atomic_load(&sg_mixEnabled)) {
             sg_facts = sg_arrived = nil;
             sg_fromReport = nil;
@@ -1102,5 +1106,7 @@ static void artworkCommand(uint64_t epoch, uint64_t serial) {
         }
         bandsChanged();
         [sg_mixStage restart];
-    }];
+    };
+    [center addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:optionsChanged];
+    [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:optionsChanged];
 }

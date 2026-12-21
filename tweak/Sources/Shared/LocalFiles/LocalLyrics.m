@@ -75,10 +75,15 @@ static NSString *directory(void);
 
 // What is kept goes under the extension of the kind its content turned out to be, so a file in
 // Documents says what it holds. What it holds is read again on every load, never taken from the name.
-static NSArray<NSString *> *const kLyricsExtensions = @[@"ttml", @"lrc", @"txt"];
+static NSArray<NSString *> *lyricsExtensions(void) {
+    static NSArray<NSString *> *extensions;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ extensions = @[@"ttml", @"lrc", @"txt"]; });
+    return extensions;
+}
 
 static NSString *extensionOfKind(SGLyricsImportKind kind) {
-    return kLyricsExtensions[(NSUInteger)kind];
+    return lyricsExtensions()[(NSUInteger)kind];
 }
 
 static NSString *directory(void) {
@@ -112,7 +117,7 @@ static dispatch_queue_t importQueue(void) {
 NSArray<NSString *> *SGImportedLRCFiles(void) {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory() error:nil]) {
-        if ([kLyricsExtensions containsObject:name.pathExtension.lowercaseString]) [names addObject:name];
+        if ([lyricsExtensions() containsObject:name.pathExtension.lowercaseString]) [names addObject:name];
     }
     return [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
 }
@@ -679,7 +684,7 @@ static NSString *storeLyrics(SGImportedLyrics *lyrics, NSString *given, NSString
 
 void SGImportLRC(NSURL *url, NSString *uri, void (^completion)(NSString *, NSError *)) {
     NSString *ext = url.pathExtension.lowercaseString;
-    if (![kLyricsExtensions containsObject:ext] && ![ext isEqual:@"xml"]) {
+    if (![lyricsExtensions() containsObject:ext] && ![ext isEqual:@"xml"]) {
         completion(nil, refusal(SGLyricsImportErrorType));
         return;
     }

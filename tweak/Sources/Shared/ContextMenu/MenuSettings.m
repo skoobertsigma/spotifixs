@@ -40,6 +40,8 @@
         @"blockSong": SGL(@"settings.songblock.block", @"Block This Song"),
         @"lyricsPiP": SGL(@"menu.lyrics_pip", @"Lyrics Picture in Picture"),
         @"queue": SGL(@"settings.player.queue.menu", @"Playing Next"),
+        @"autoMixTransition": SGL(@"menu.automix_transition", @"AutoMix transition"),
+        @"dj": SGL(@"menu.dj", @"DJ"),
         @"lyricsSearch": SGL(@"settings.lyricstools.player.search", @"Search Lyrics"),
         @"lyricsStyle": SGL(@"settings.lyricsstyle.menu", @"Lyrics Style"),
         @"customVideo": SGL(@"player.video.title", @"Music Video"),

@@ -672,7 +672,9 @@ static void checkInlineArtist(void) {
         SGSetEnabled(SGRKeyBarInlineArtist, on.boolValue);
         for (NSNumber *height in @[@56, @(fits - 1)]) {
             SGRBarText *full = placeAt(plainPage(), height.doubleValue, NO);
-            expectTwoLines(@"full card", full, height.doubleValue, -2);
+            // The 56pt card separates the baselines. The shorter fixture has only five points
+            // beyond the two line heights, so it needs the compact two-point overlap.
+            expectTwoLines(@"full card", full, height.doubleValue, height.doubleValue == 56 ? 1 : -2);
         }
     }
     SGSetEnabled(SGRKeyBarInlineArtist, NO);
@@ -1044,6 +1046,42 @@ static void checkDurationTracking(UIWindow *window) {
     sg_durationFollower = nil;
     [slot removeFromSuperview];
     [pane removeFromSuperview];
+}
+
+// Changing the saved preset updates an existing pane and leaves its contrast gradient alone.
+static void checkBarWash(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *key = SGRedesignedUI() ? SGRKeyAccent : SGKeyAccent;
+    NSInteger rgb = 0x842443;
+    BOOL enabled = SGAccentWashEnabled(rgb);
+    id accent = [defaults objectForKey:key], tint = [defaults objectForKey:SGRKeyGlassTint], material = [defaults objectForKey:SGRKeyGlassMaterial];
+    unset(SGRKeyGlassTint);
+    unset(SGRKeyGlassMaterial);
+    SGSetInt(key, rgb);
+    SGSetAccentWashEnabled(rgb, NO);
+    UIVisualEffectView *pane = [[UIVisualEffectView alloc] initWithEffect:nil];
+    addBarShade(pane);
+    UIView *shade = pane.contentView.subviews.firstObject;
+    HARNESS_CHECK([shade isKindOfClass:SGRBarShade.class] && !shade.userInteractionEnabled);
+    CAGradientLayer *ink = (CAGradientLayer *)shade.layer;
+    NSArray *original = ink.colors;
+    HARNESS_CHECK(!ink.backgroundColor || CGColorGetAlpha(ink.backgroundColor) == 0);
+    SGSetAccentWashEnabled(rgb, YES);
+    UIColor *wash = SGAccentWash(0.10);
+    HARNESS_CHECK(wash && ink.backgroundColor && CGColorEqualToColor(ink.backgroundColor, wash.CGColor));
+    HARNESS_CHECK([ink.colors isEqualToArray:original]);
+    SGSetInt(SGRKeyGlassTint, SGRGlassTintLight);
+    UIVisualEffectView *tinted = [[UIVisualEffectView alloc] initWithEffect:nil];
+    addBarShade(tinted);
+    HARNESS_CHECK(![tinted.contentView.subviews.firstObject isKindOfClass:SGRBarShade.class]);
+    SGSetAccentWashEnabled(rgb, NO);
+    HARNESS_CHECK(!ink.backgroundColor || CGColorGetAlpha(ink.backgroundColor) == 0);
+    HARNESS_CHECK([ink.colors isEqualToArray:original]);
+    [defaults setObject:accent forKey:key];
+    [defaults setObject:tint forKey:SGRKeyGlassTint];
+    [defaults setObject:material forKey:SGRKeyGlassMaterial];
+    SGSetAccentWashEnabled(rgb, enabled);
+    sg_checks++;
 }
 
 // The cover's two views of Spotify's, the outer one plain and the image's own with Spotify's 4pt corners, as rounded
@@ -1483,6 +1521,7 @@ static void runDisabled(void) {
     checkSwipes();
     checkNextButton();
     checkConnectButton();
+    checkBarWash();
     checkListeningBanner(NO);
     checkListeningBanner(YES);
     checkArtworkShape();

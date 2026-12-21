@@ -2,6 +2,7 @@
 #import "SGPageTheme.h"
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
+#import "Core/SGBrand.h"
 #import <objc/runtime.h>
 
 static UIFont *sg_spotifyFont;
@@ -62,6 +63,47 @@ UIFont *SGSubtitleFont(void) {
     static BOOL custom;
     return cachedScaledFont(UIFontTextStyleFootnote, 11, &cached, &category, &custom);
 }
+
+// The title's face a step heavier, at the title's 13pt. Where the app font of Shared/Fonts stands in for Spotify's
+// (the title's face is then no longer Spotify's), it is asked for the way Spotify's text components ask, by family
+// and weight, which that feature answers with the chosen font's semibold. Spotify's own typeface has a Regular and
+// a Bold and nothing between, so there it is the Bold; before Spotify has registered either, the system's semibold.
+static UIFont *semiboldTitleBase(CGFloat size) {
+    UIFont *regular = [UIFont fontWithName:@"SpotifyMixUI-Regular" size:size];
+    if (!regular) return [UIFont systemFontOfSize:size weight:UIFontWeightSemibold];
+    if (![regular.fontName hasPrefix:@"SpotifyMix"]) {
+        UIFontDescriptor *asked = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
+            UIFontDescriptorFamilyAttribute: @"Spotify Mix UI",
+            UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(UIFontWeightSemibold)},
+        }];
+        UIFont *made = [UIFont fontWithDescriptor:asked size:size];
+        // Anything but the title's own family is a fallback face, not the page's.
+        if (made && [made.familyName isEqualToString:regular.familyName]) return made;
+    }
+    return [UIFont fontWithName:@"SpotifyMixUI-Bold" size:size] ?: [UIFont systemFontOfSize:size weight:UIFontWeightSemibold];
+}
+
+// Made again whenever the title's font is: at another Dynamic Type size, or once Spotify's typeface is there.
+UIFont *SGSectionHeaderFont(void) {
+    static UIFont *cached, *madeFor;
+    UIFont *title = SGTitleFont();
+    if (cached && madeFor == title) return cached;
+    // Capped: a header is one line, and past 28pt the longest of them is cut short even at its smallest scale.
+    cached = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:semiboldTitleBase(14) maximumPointSize:28];
+    madeFor = title;
+    return cached;
+}
+
+// Made again whenever the title's font is, like the section header's.
+UIFont *SGStatusFont(void) {
+    static UIFont *cached, *madeFor;
+    UIFont *title = SGTitleFont();
+    if (cached && madeFor == title) return cached;
+    cached = [title fontWithSize:round(title.pointSize * 15 / 13)];
+    madeFor = title;
+    return cached;
+}
+
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -111,15 +153,26 @@ static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
                                 attributes:@{NSFontAttributeName: font} context:nil].size.height);
 }
 
+// Use the same width test for measurement and placement. Reserve enough space for the changing number
+// so dragging a slider never pushes its title onto another line.
+static BOOL stackSlider(NSString *title, UIFont *font, CGFloat width) {
+    CGFloat valueColumn = MAX(60, ceil(font.pointSize * 4.5));
+    return SGAccessibilityTextSize() || [title sizeWithAttributes:@{NSFontAttributeName:font}].width + valueColumn + 8 > width;
+}
+
+CGFloat SGSliderTextHeightWithFonts(NSString *title, NSString *subtitle, CGFloat width, UIFont *titleFont, UIFont *detailFont) {
+    CGFloat height = ceil(titleFont.lineHeight);
+    if (stackSlider(title, titleFont, width)) height += textHeight(title, titleFont, width);
+    return height + textHeight(subtitle, detailFont, width);
+}
+
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width) {
-    CGFloat line = ceil(SGTitleFont().lineHeight);
-    CGFloat height = SGAccessibilityTextSize() ? textHeight(title, SGTitleFont(), width) + line : line;
-    return height + textHeight(subtitle, SGSubtitleFont(), width);
+    return SGSliderTextHeightWithFonts(title, subtitle, width, SGTitleFont(), SGSubtitleFont());
 }
 
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width) {
     CGFloat line = ceil(title.font.lineHeight);
-    BOOL stacked = SGAccessibilityTextSize();
+    BOOL stacked = stackSlider(title.text, title.font, width);
     // Right to left, the value sits at the left end of the line and the title at the right.
     BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     title.numberOfLines = stacked ? 0 : 1;
@@ -161,7 +214,7 @@ UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weig
 UIView *SGNote(NSString *text) {
     UILabel *label = [UILabel new];
     label.text = text;
-    label.font = SGSubtitleFont();
+    label.font = SGTitleFont();
     label.adjustsFontForContentSizeCategory = YES;
     label.textColor = SGGrey();
     label.numberOfLines = 0;
@@ -178,7 +231,7 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
     label.textColor = SGGrey();
     label.font = SGSubtitleFont();
     CGFloat inset = table.layoutMargins.left;
-    CGFloat width = table.bounds.size.width - 2 * inset;
+    CGFloat width = MAX(1, table.bounds.size.width - inset - table.layoutMargins.right);
     CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     label.frame = CGRectMake(inset, top, width, height);
     CGSize size = CGSizeMake(table.bounds.size.width, top + height + bottom);
@@ -287,8 +340,11 @@ void SGInsetForBars(UITableView *table) {
 static NSString *const kAccentKey = @"spotifyglass.accent";
 static NSString *const kRedesignAccentKey = @"spotifyglass.redesign.accent";
 
+// The redesign's own colour while nothing is stored (SGRDefaultAccent, Spotifix's violet); the native look keeps Spotify's.
+static const NSInteger kRedesignDefault = 0x8B5CF6;
+
 static UIColor *lookAccent(void) {
-    NSInteger rgb = SGInt(SGRedesignedUI() ? kRedesignAccentKey : kAccentKey, -1);
+    NSInteger rgb = SGRedesignedUI() ? SGInt(kRedesignAccentKey, kRedesignDefault) : SGInt(kAccentKey, -1);
     if (rgb < 0 || rgb > 0xFFFFFF) return nil;
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
 }
@@ -313,6 +369,16 @@ UIColor *SGAccentMark(void) {
     return contrast >= (UIAccessibilityDarkerSystemColorsEnabled() ? 4.5 : 3) ? SGGreen() : UIColor.whiteColor;
 }
 
+// The accent may be darker than the card on a light theme.
+UIColor *SGAccentText(void) {
+    CGFloat ink = luminance(SGGreen()) + 0.05, card = luminance(SGCardBackground()) + 0.05;
+    if (MAX(ink, card) / MIN(ink, card) >= 4.5) return SGGreen();
+    return SGPageColors.primary ?: SGBrandAccentText();
+}
+
+UIColor *SGQuietText(void) { return SGPageColors.secondary ?: [UIColor colorWithWhite:1 alpha:0.72]; }
+
+// The dark appearance's system red, and its grouped background and the cards on it, whichever look runs.
 UIColor *SGRed(void) {
     if (SGPageColors.style == UIUserInterfaceStyleLight) return [UIColor colorWithRed:0.64 green:0.03 blue:0.06 alpha:1];
     return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 255.0 blue:0x3A / 255.0 alpha:1];
@@ -320,12 +386,48 @@ UIColor *SGRed(void) {
 UIColor *SGPageBackground(void) { return SGPageColors.canvas ?: UIColor.blackColor; }
 UIColor *SGCardBackground(void) { return SGPageColors.card ?: [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1]; }
 
-// 29pt with a 7pt continuous corner and the glyph at 16pt, the size Settings draws its own; a row's title
-// starts 13pt after it, as before the tiles grew, so the pages' own separator insets still line up.
-const CGFloat SGTileRowInset = 16 + 29 + 13;
+// Shared icon geometry keeps search, feature pages and separators on the same text column.
+static const CGFloat kTileGap = 12;
+const CGFloat SGTileSide = 32;
+const CGFloat SGTileRowInset = 16 + SGTileSide + kTileGap;
 
-UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
-    if (!symbol || !color) return nil;
+void SGApplyTile(UIListContentConfiguration *content, NSString *symbol, UIImage *glyph, UIColor *tint) {
+    content.image = glyph ? SGTileImageWithGlyph(glyph, tint ?: UIColor.systemGrayColor)
+                          : tint ? SGTileImageTinted(symbol, tint) : SGTileImage(symbol);
+    if (!content.image) return;
+    content.imageProperties.reservedLayoutSize = CGSizeMake(SGTileSide, SGTileSide);
+    content.imageProperties.maximumSize = content.imageProperties.reservedLayoutSize;
+    content.imageToTextPadding = kTileGap;
+}
+
+// Keep white artwork distinct on bright mint, cyan and orange without changing the hue.
+static UIImage *drawTile(UIImage *glyph, UIColor *color, UIGraphicsImageRendererFormat *format) {
+    if (!glyph || glyph.size.width <= 0 || glyph.size.height <= 0) return nil;
+    glyph = [glyph imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGRect box = CGRectMake(0, 0, SGTileSide, SGTileSide);
+    UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        UIBezierPath *shape = [UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8];
+        [color setFill];
+        [shape fill];
+        CGFloat light = luminance(color);
+        if (light > 0.28) {
+            [[UIColor colorWithWhite:0 alpha:1 - sqrt(0.28 / light)] setFill];
+            [shape fill];
+        }
+        // Allow a little extra width for paired rings and other wide marks.
+        CGSize size = glyph.size;
+        CGFloat fit = MIN(23 / size.width, 20 / size.height);
+        size = CGSizeMake(round(size.width * fit * format.scale) / format.scale,
+                          round(size.height * fit * format.scale) / format.scale);
+        CGFloat x = round((SGTileSide - size.width) * format.scale / 2) / format.scale;
+        CGFloat y = round((SGTileSide - size.height) * format.scale / 2) / format.scale;
+        [glyph drawInRect:(CGRect){CGPointMake(x, y), size}];
+    }];
+    return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+static UIImage *cachedTile(NSString *symbol, UIImage *glyph, UIColor *color) {
+    if ((!symbol && !glyph) || !color) return nil;
     static NSCache<NSArray *, UIImage *> *tiles;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -337,24 +439,26 @@ UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
     UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
     CGFloat red, green, blue, alpha;
     NSArray *key = [color getRed:&red green:&green blue:&blue alpha:&alpha]
-        ? @[[symbol copy], @(red), @(green), @(blue), @(alpha), @(format.scale)] : nil;
+        ? @[(id)glyph ?: [symbol copy], @(red), @(green), @(blue), @(alpha), @(format.scale)] : nil;
     UIImage *cached = key ? [tiles objectForKey:key] : nil;
     if (cached) return cached;
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
-    UIImage *glyph = [[UIImage systemImageNamed:symbol withConfiguration:config] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
-    CGRect box = CGRectMake(0, 0, 29, 29);
-    UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [color setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
-        // A wide glyph is fitted inside the square's padding rather than over its edge.
-        CGSize size = glyph.size;
-        CGFloat fit = MIN(1, MIN(21 / size.width, 21 / size.height));
-        size = CGSizeMake(size.width * fit, size.height * fit);
-        [glyph drawInRect:CGRectMake((box.size.width - size.width) / 2, (box.size.height - size.height) / 2, size.width, size.height)];
-    }];
-    tile = [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
-    if (key) [tiles setObject:tile forKey:key];
+    if (!glyph) {
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium];
+        glyph = [UIImage systemImageNamed:symbol withConfiguration:config]
+                ?: [UIImage systemImageNamed:@"slider.horizontal.3" withConfiguration:config];
+    }
+    UIImage *tile = drawTile(glyph, color, format);
+    if (tile && key) [tiles setObject:tile forKey:key];
     return tile;
+}
+
+UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
+    return cachedTile(symbol, nil, color);
+}
+
+// Custom artwork is supplied by the feature itself.
+UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *color) {
+    return cachedTile(nil, glyph, color);
 }
 
 UIImage *SGTileImage(NSString *symbol) {
@@ -365,24 +469,27 @@ UIImageView *SGChevronView(void) {
     UIImageView *chevron = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightBold, 16);
     // Points the way the page goes: to the left in a right-to-left layout.
     chevron.image = chevron.image.imageFlippedForRightToLeftLayoutDirection;
+    chevron.tintColor = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.75 : 0.48];
     return chevron;
 }
 
-CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
+CGFloat SGSectionHeaderHeight(void) { return MAX(44, ceil(SGSectionHeaderFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
-// Every page below draws the same row: a 13pt white title over an 11pt gray subtitle in Spotify's typeface,
+// A 15pt white title over a 13pt gray subtitle in the selected typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
     content.text = title;
     content.secondaryText = subtitle;
-    content.textProperties.font = SGTitleFont();
+    content.textProperties.font = SGStatusFont();
+    content.textProperties.numberOfLines = 0;
     content.textProperties.color = color ?: SGPagePrimary();
-    content.secondaryTextProperties.font = SGSubtitleFont();
+    content.secondaryTextProperties.font = SGTitleFont();
+    content.secondaryTextProperties.numberOfLines = 0;
     content.secondaryTextProperties.color = SGGrey();
-    content.textToSecondaryTextVerticalPadding = 2;
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(11, 16, 11, 16);
+    content.textToSecondaryTextVerticalPadding = 3;
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(13, 16, 13, 16);
     if (symbolName) {
         content.image = [UIImage systemImageNamed:symbolName withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular]];
         content.imageProperties.tintColor = content.textProperties.color;
@@ -394,12 +501,17 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 }
 
+// The words as their owner wrote them, in sentence case: a heading, not a label in capitals.
 UIView *SGSectionHeader(UITableView *table, NSString *title) {
     UILabel *label = [UILabel new];
-    label.text = title.uppercaseString;
-    label.font = SGSubtitleFont();
+    label.text = title;
+    label.font = SGSectionHeaderFont();
     label.adjustsFontForContentSizeCategory = YES;
-    label.textColor = SGGrey();
+    label.textColor = SGQuietText();
+    // One line: a long heading at the largest text sizes is set smaller before it is cut short.
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = 0.7;
+    label.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
     // On the header's foot, 7pt over the card, however tall Dynamic Type makes the line.
     CGFloat height = ceil(label.font.lineHeight);
     label.frame = CGRectMake(16, SGSectionHeaderHeight() - 7 - height, table.bounds.size.width - 32, height);
@@ -417,14 +529,14 @@ static CGFloat footerTextHeight(UITableView *table, NSString *text) {
     CGFloat width = MAX(table.bounds.size.width - inset - 32, 100);
     return ceil([text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX)
                                    options:NSStringDrawingUsesLineFragmentOrigin
-                                attributes:@{NSFontAttributeName: SGSubtitleFont()}
+                                attributes:@{NSFontAttributeName: SGTitleFont()}
                                    context:nil].size.height);
 }
 
 UIView *SGSectionFooter(UITableView *table, NSString *text) {
     UILabel *label = [UILabel new];
     label.text = text;
-    label.font = SGSubtitleFont();
+    label.font = SGTitleFont();
     label.adjustsFontForContentSizeCategory = YES;
     label.textColor = SGGrey();
     label.numberOfLines = 0;
@@ -507,7 +619,8 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
 }
 
 // The fork's repo. Its links stay hidden while this is nil.
-NSString *const SGRepoURL = @"https://github.com/oneulddu/Retrine";
+// None: Spotifix is a private fork, so upstream's issues and releases are not its own.
+NSString *const SGRepoURL = nil;
 
 void SGOpenURL(NSString *url) {
     NSURL *target = url ? [NSURL URLWithString:url] : nil;

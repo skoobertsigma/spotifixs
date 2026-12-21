@@ -1,0 +1,82 @@
+{
+  "shader": {
+    "id": "spotifix.lyrics.levels",
+    "name": "Levels",
+    "description": "A segmented meter for each frequency band.",
+    "author": "Spoti-fix",
+    "version": 1,
+    "manifest": {
+      "name": "Levels",
+      "description": "A segmented meter for each frequency band.",
+      "kind": "lyrics",
+      "contract": 1,
+      "fps": 30,
+      "scale": 1,
+      "backgroundScale": 0.2,
+      "font": {
+        "system": true,
+        "weight": 700
+      },
+      "layout": {
+        "pad": 0.32,
+        "align": "start"
+      },
+      "uses": [
+        "audio"
+      ],
+      "animated": true,
+      "background": "optional",
+      "params": [
+        {
+          "id": "light",
+          "type": "color",
+          "slot": 0,
+          "label": "Accent",
+          "default": "#D46242"
+        },
+        {
+          "id": "atmosphere",
+          "type": "float",
+          "slot": 3,
+          "label": "Brightness",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.9
+        },
+        {
+          "id": "response",
+          "type": "float",
+          "slot": 4,
+          "label": "Response",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        {
+          "id": "tint",
+          "type": "float",
+          "label": "Cover tint",
+          "slot": 5,
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.8
+        },
+        {
+          "id": "visualiser",
+          "type": "toggle",
+          "label": "Visualiser",
+          "slot": 6,
+          "default": 1
+        }
+      ],
+      "smoothAudio": true
+    },
+    "passes": {
+      "background": true
+    },
+    "msl": "#include <metal_stdlib>\nusing namespace metal;\n\n// Spotifix lyrics. Geometry in points. Keep the line record in sync with SGPortLine.h.\nstruct ChromaLine {\n    float4 rect;\n    float2 size;\n    float scale, fade;\n    float4 texRect;\n    float texelsPerPoint, em, index, kind, distance, state, singing, opacity;\n    float start, end, duration, now, progress, sungEnd, seed, side, align, blur;\n    float wordCount, rowCount, activeWord, lineTiming, parts, pad;\n    float2 velocity;\n    float nextStart, prevEnd;\n};\nstruct Frame {\n    float2 viewSize;\n    float time, progress;\n    float beat, bass, mid, treble;\n    float reduceMotion, trackSeed, aspect, inBreak;\n    float4 paramSlots[2];\n    float4 color0, color1, color2;\n    float artworkReady, pixelRatio, anchor, em;\n};\nstruct Surface {\n    float4 position [[position]];\n    float2 point [[user(loc0)]];\n};\nvertex Surface chromaLineVertex(uint id [[vertex_id]], constant Frame& f [[buffer(0)]],\n                                constant ChromaLine& line [[buffer(1)]]) {\n    float2 p = line.texRect.xy + line.texRect.zw * float2(float(id & 1u), float(id >> 1u));\n    float2 clip = (line.rect.xy + p * line.scale) / f.viewSize * 2.f - 1.f;\n    return Surface{float4(clip.x, -clip.y, 0.f, 1.f), p};\n}\nvertex Surface chromaBackgroundVertex(uint id [[vertex_id]]) {\n    float2 uv = float2(float((id << 1u) & 2u), float(id & 2u));\n    return Surface{float4(uv.x * 2.f - 1.f, 1.f - uv.y * 2.f, 0.f, 1.f), uv};\n}\n// Match the lyric view's resting position, including its inset in the player.\nfloat centre(constant Frame& f) {\n    float top = f.anchor > 0.f ? f.anchor + .62f*f.em : .42f*f.viewSize.y;\n    return saturate(top / max(1.f,f.viewSize.y));\n}\nfloat bell(float x) { return exp2(-x*x); }\nfloat response(constant Frame& f) {\n    return (1.f - f.reduceMotion) * f.paramSlots[1].x;\n}\nfloat chromaRange(float3 c) {\n    return max(c.x,max(c.y,c.z)) - min(c.x,min(c.y,c.z));\n}\nfloat3 sleeve(constant Frame& f, float3 base, float amount, bool text) {\n    // One hue from the existing sleeve palette. Keep the base ink on neutral covers.\n    float3 a = f.color0.rgb, b = f.color1.rgb, c = f.color2.rgb;\n    float3 pick = chromaRange(a) > chromaRange(b) ? a : b;\n    if (chromaRange(c) > chromaRange(pick)) pick = c;\n    float vivid = chromaRange(pick);\n    float3 hue = (pick - min(pick.x,min(pick.y,pick.z))) / max(.001f,vivid);\n    float weight = f.artworkReady * f.paramSlots[1].y * smoothstep(.025f,.22f,vivid);\n    return mix(base,text ? hue : .34f+.53f*hue,weight*amount);\n}\nfragment float4 chromaLineFragment(Surface in [[stage_in]], constant Frame& f [[buffer(0)]],\n            constant ChromaLine& line [[buffer(1)]],\n            texture2d<float> chromaGlyphTexture [[texture(0)]],\n            texture2d<uint> chromaWordTexture [[texture(1)]],\n            texture2d<float> chromaLineDataTexture [[texture(2)]]) {\n    constexpr sampler s(filter::linear, address::clamp_to_edge);\n    float2 uv = saturate((in.point - line.texRect.xy) / line.texRect.zw);\n    uint2 size = uint2(chromaWordTexture.get_width(), chromaWordTexture.get_height());\n    uint id = chromaWordTexture.read(min(uint2(uv * float2(size)), size - 1u)).x;\n    float4 bounds = chromaLineDataTexture.read(uint2(id, 0u));\n    uint flags = uint(chromaLineDataTexture.read(uint2(id, 1u)).z);\n    // The vocal timestamps control the sweep. Keep every word on its baseline.\n    bool plain = line.lineTiming < .5f;\n    bool timed = !plain && id < 255u && bounds.w > bounds.z + .001f;\n    bool still = f.reduceMotion > .5f;\n    bool browsing = line.opacity > .99f && line.singing < .5f;\n    bool reading = plain || browsing;\n    // Carry the last word across a breath. The new phrase starts to\n    // sharpen before the stack moves, and the old one recedes with it.\n    float focus = plain ? 0.f : line.singing * (1.f - f.inBreak);\n    float elapsed = line.now - line.duration;\n    if (!reading && !still && line.duration > 0.f && elapsed >= 0.f) {\n        float gap = line.nextStart - line.end;\n        float hold = gap > 0.f && gap <= 1.25f ? gap : 0.f;\n        focus = 1.f - smoothstep(hold, hold + .36f, elapsed);\n    }\n    float age = line.now - bounds.z;\n    float span = max(.001f, bounds.w - bounds.z);\n    float fill = timed ? step(0.f,age) : 1.f;\n    if (timed && !still && focus > 0.f) {\n        float x = saturate((in.point.x - bounds.x) / max(.001f, bounds.y - bounds.x));\n        if ((flags & 4u) != 0u) x = 1.f - x;\n        // Keep the leading edge soft at a consistent width for short\n        // syllables and wide words alike.\n        float feather = clamp(.24f * line.em / max(1.f, bounds.y - bounds.x), .055f, .32f);\n        float head = mix(-feather, 1.f + feather, saturate(age/span));\n        float sweep = smoothstep(-feather, feather, head - x);\n        fill = mix(smoothstep(0.f,min(.075f,span*.65f),age), sweep, smoothstep(.08f,.22f,span));\n    }\n    // Use the presentation position, not the changing index of the current\n    // line. The entire active phrase stays clear even if it wraps below the band.\n    float height = max(1.f,f.viewSize.y);\n    // Use one fade for the whole phrase, including wrapped rows.\n    float midY = line.rect.y + .5f*line.rect.w;\n    float offset = abs(midY - centre(f)*height);\n    offset = max(0.f,offset - .5f*max(0.f,line.rect.w - 1.24f*line.em));\n    float reach = max(4.3f*line.em,.17f*height);\n    float proximity = 1.f-smoothstep(.06f,1.32f,offset/reach);\n    float incoming = (!reading && !still && f.inBreak < .5f && line.now < 0.f)\n        ? smoothstep(-.40f,0.f,line.now) : 0.f;\n    // Fade white ink itself. A dark opaque glyph or a shadow leaves a rim\n    // against the cover colour. Bring the next line into focus just before it starts.\n    float waiting = line.now < 0.f ? .405f : .19f;\n    float ink = reading ? (plain ? .95f : .83f) : waiting*proximity;\n    float diffuse = (still || reading) ? 0.f : (1.f-focus)*(1.f-incoming);\n    float4 mask = chromaGlyphTexture.sample(s,uv);\n    float softInk = mix(mask.y,mask.z,.23f+.77f*(1.f-proximity));\n    float coverage = mix(mask.x,softInk,diffuse);\n    float active = mix(.56f,1.f,fill);\n    float ready = timed ? .56f : .83f;\n    float opacity = mix(mix(ink,ready,incoming),active,focus);\n    float alpha = coverage*opacity*line.fade;\n    // Keep a near-white point on coloured sleeves. Neutral covers and a\n    // disabled Cover tint leave the lyric neutral too.\n    float3 white = float3(1.f);\n    float3 color = white;\n    if (focus > 0.f && alpha > .001f)\n        color = sleeve(f,white, .13f*focus*(.45f+.55f*fill), true);\n    return float4(color*alpha,alpha);\n}\n\nfragment float4 chromaBackgroundFragment(Surface in [[stage_in]], constant Frame& f [[buffer(0)]],\n                                         texture2d<float> chromaSoundTexture [[texture(3)]]) {\n    constexpr sampler linearTap(filter::linear, address::clamp_to_edge);\n    float2 uv = in.point;\n    float drive = response(f);\n    float power = f.paramSlots[0].w;\n    float3 accent = sleeve(f,f.paramSlots[0].rgb,1.f,false);\n    // Fall to black on both sides of the vocal band. Leave room for the\n    // controls when the host positions the lyrics higher on a short page.\n    float middle = centre(f);\n    float delta = uv.y-middle;\n    float extent = delta < 0.f ? middle : 1.f-middle;\n    float distanceY = delta / max(.2f,extent);\n    float fade = 1.f-smoothstep(.06f,1.f,abs(distanceY));\n    float side = abs(2.f*uv.x-1.f);\n    float3 floorColor = float3(.008f,.009f,.011f);\n    float3 base = floorColor + power*accent*.21f*fade;\n    power *= f.paramSlots[1].z;\n    if (power < .001f || fade < .001f) return float4(base,1.f);\n    // Broad, out-of-focus columns. Overlap adjacent frequency bands and\n    // feather the top of each meter instead of switching individual LEDs.\n    float x = uv.x*16.f-.5f;\n    float light = 0.f;\n    for (int i=-2; i<=2; ++i) {\n        float slot = floor(x)+float(i);\n        float bin = (2.f + 122.f*saturate((slot+.5f)/16.f))/256.f;\n        float band = chromaSoundTexture.sample(linearTap,float2(bin,.25f)).x*drive;\n        float peak = .31f-.45f*band;\n        float d = distanceY-peak;\n        float bar = smoothstep(-.086f,.105f,d)*(1.f-smoothstep(.25f,.67f,distanceY));\n        float scatter = bell((x-slot)/.61f);\n        light += scatter*((.083f+.18f*band)*bar + (.066f+.105f*band)*bell(d/.071f));\n    }\n    float3 ink = mix(accent,float3(.98f,.90f,.79f),.14f);\n    return float4(base + power*ink*light*fade*(.66f+.34f*side),1.f);\n}\n"
+  }
+}

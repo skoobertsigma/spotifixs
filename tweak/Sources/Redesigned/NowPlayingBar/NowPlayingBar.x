@@ -22,7 +22,9 @@
 // (386x100, the track card at y = 44). It paints the strip, or a view around the strip and the track, as
 // well, so the card is the painted view that holds the track and has no strip in it. The strip stays out
 // of the card's glass and gets a pane of its own above it, since its own paint goes clear with the rest.
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -124,11 +126,55 @@ static void settleCard(void) {
     pressCard(NO, NO);
 }
 
+// A hold on the title or cover exposes playback shortcuts and the sleep timer. Keep
+// swipes available to Spotify and leave the Jam strip and button presses alone.
+@interface SGRFocusCardActions : NSObject <UIContextMenuInteractionDelegate>
+@end
+
+@implementation SGRFocusCardActions
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                        configurationForMenuAtLocation:(CGPoint)point {
+    UIView *host = interaction.view;
+    if (!SGRFocus() || sg_capsule || sg_inline || !host.window || SGRBarInSheet(host) || sg_cardGlass.superview != host ||
+        !CGRectContainsPoint(sg_cardGlass.frame, point)) return nil;
+    for (UIView *v = [host hitTest:point withEvent:nil]; v && v != host; v = v.superview)
+        if ([v isKindOfClass:UIControl.class] && v.bounds.size.width <= 80) return nil;
+    settleCard();
+    __weak UIView *weakHost = host;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+        actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+            UIAction *queue = [UIAction actionWithTitle:SGL(@"settings.player.ipad.queue", @"Queue")
+                image:[UIImage systemImageNamed:@"list.bullet"] identifier:nil handler:^(UIAction *sender) {
+                    UIView *source = weakHost;
+                    if (source.window) SGRPlayerShowQueue(source, YES);
+                }];
+            UIAction *lyrics = [UIAction actionWithTitle:SGL(@"settings.main.lyrics.title", @"Lyrics")
+                image:[UIImage systemImageNamed:@"quote.bubble"] identifier:nil handler:^(UIAction *sender) {
+                    if (!weakHost.window) return;
+                    SGRPlayerShowLyricsOnOpen();
+                    SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing"]);
+                }];
+            UIAction *next = [UIAction actionWithTitle:SGL(@"settings.gestures.action.next", @"Next track")
+                image:[UIImage systemImageNamed:@"forward.end.fill"] identifier:nil handler:^(UIAction *sender) {
+                    if (weakHost.window) [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
+                }];
+            UIMenu *menu = [UIMenu menuWithTitle:@"" children:@[queue, lyrics, next, SGRPlayerSleepMenu()]];
+            if (@available(iOS 16.0, *)) menu.preferredElementSize = UIMenuElementSizeMedium;
+            return menu;
+        }];
+}
+@end
+
 // Touches on the card press it; the card's own buttons (play, devices, add) and the Jam strip do not. Spotify's
 // tap still opens the player and its swipes still turn the page: the watcher takes nothing from them.
 static void watchCard(UIView *host, CGRect card, CGFloat radius) {
     UIView *dim = objc_getAssociatedObject(host, &kDimKey);
     if (!dim) {
+        if (SGRFocus() && !sg_capsule) {
+            static SGRFocusCardActions *actions;
+            if (!actions) actions = [SGRFocusCardActions new];
+            [host addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:actions]];
+        }
         dim = [UIView new];
         dim.userInteractionEnabled = NO;
         dim.isAccessibilityElement = NO;
@@ -295,7 +341,7 @@ static CGFloat capsuleSquareRadius(CGFloat radius, CGFloat inset) {
 
 // The cover's corners for the Player page's Artwork shape (SGRKeyBarArtworkShape), on a card `cardHeight` high.
 static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
-    if (SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
+    if (SGInt(SGRKeyBarArtworkShape, SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
     return sg_capsule ? capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2) : kArtworkSquareRadius;
 }
 
@@ -395,6 +441,12 @@ static void restyleCardContent(UIView *card) {
         if (shown) shownArtwork = outer;
         return NO;
     });
+    // A single fine keyline separates a dark sleeve from the glass. Keep Spotify's own borders and
+    // video masks intact, and edge only the outer wrapper when the cover has nested image views.
+    if (shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) && !shownArtwork.layer.borderWidth) {
+        shownArtwork.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        shownArtwork.layer.borderWidth = 1 / MAX(1, shownArtwork.traitCollection.displayScale);
+    }
     SGRAnimatedCovers *arbiter = SGRExtraCovers();
     UIView *video = squareCover ? nil : videoCoverIn(card);
     __weak UIView *weakCard = card;
@@ -418,7 +470,7 @@ static CGRect progressFrame(CGRect frame, CGFloat stroke, CGFloat radius) {
                       CGRectGetWidth(frame) - 2 * inset, stroke);
 }
 
-static void placeUnnamedProgress(UIView *card, UIView *host, CGRect frame) {
+static void placeUnnamedProgress(UIView *card, UIView *marker, CGFloat trim) {
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
         progress = nil;
@@ -429,7 +481,21 @@ static void placeUnnamedProgress(UIView *card, UIView *host, CGRect frame) {
         });
         sg_progress = progress;
     }
-    CGRect target = [progress.superview convertRect:progressFrame(frame, 2, cardRadius(frame.size.height)) fromView:host];
+    // Under the text, keeping the line off the capsule's round ends.
+    CGSize cardSize = card.bounds.size;
+    CGRect target = sg_capsule ? CGRectMake(cardSize.height, cardSize.height - 6, MAX(0, cardSize.width - 2 * cardSize.height), 2)
+                               : CGRectMake(52, cardSize.height - 6, MAX(0, cardSize.width - 160), 2);
+    if (trim > 0) {
+        // Use the room Spotify gives the title. The trailing controls can be Play alone.
+        CGRect info = SGClassNamed(marker.class, @"InformationContainer") ? SGFrameIn(marker, card) : CGRectZero;
+        CGFloat left = MAX(52, CGRectGetMinX(info));
+        CGFloat right = cardSize.width - 52;
+        if (CGRectGetMaxX(info) > left) right = MIN(right, CGRectGetMaxX(info));
+        target = CGRectMake(left, cardSize.height - trim - 4, MAX(0, right - left), 2);
+    }
+    if (progress.superview) target = [progress.superview convertRect:target fromView:card];
+    // Let the native progress view keep its own timing, fill color and seek handling.
+    if (progress && !progress.layer.cornerRadius) progress.layer.cornerRadius = target.size.height / 2;
     if (progress && !CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
@@ -653,7 +719,7 @@ static void placeNextButton(UIView *bar, SGRBarButtons layout) {
     SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextKey);
     UIStackView *buttons = layout.buttons, *row = layout.row;
     UIView *item = layout.item;
-    if (!SGEnabled(SGRKeyBarNextButton) || !row) {
+    if (!SGFlag(SGRKeyBarNextButton, !SGRFocus()) || !row) {
         // A Next placed before Spotify changed its bar goes with it, so no button is left where it no longer belongs.
         [next removeFromSuperview];
         return;
@@ -850,6 +916,7 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
 @property(nonatomic, strong) CADisplayLink *link;
 @property(nonatomic) CGRect lastPane, lastBounds;
 @property(nonatomic) CGPoint lastCenter;
+@property(nonatomic) CGAffineTransform originalTransform;
 @property(nonatomic) CFTimeInterval until;
 @end
 
@@ -893,6 +960,13 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
 }
 - (void)follow:(UIView *)duration glass:(UIView *)glass {
     UIView *track = duration.subviews.firstObject;
+    // An iPad window can switch between a compact card and the regular capsule.
+    UIView *previous = self.track;
+    if (previous && previous != track) {
+        [UIView performWithoutAnimation:^{ previous.transform = self.originalTransform; }];
+        self.track = nil;
+        self.duration = nil;
+    }
     if (duration.window && !barIsActiveForView(duration)) {
         sg_barNeedsStyle = YES;
         [self stop];
@@ -908,9 +982,10 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
     BOOL first = self.duration != duration || self.glass != glass || self.track != track || CGRectIsNull(self.lastPane);
     BOOL changed = !CGRectEqualToRect(frame, self.lastPane) || !CGRectEqualToRect(track.bounds, self.lastBounds) ||
         !CGPointEqualToPoint(track.center, self.lastCenter);
+    if (previous != track) self.originalTransform = track.transform;
     self.duration = duration; self.glass = glass; self.track = track;
     self.lastPane = frame; self.lastBounds = track.bounds; self.lastCenter = track.center;
-    if (first || SGRReduceMotion()) [self stop];
+    if (first || SGRReduceMotion() || !UIView.areAnimationsEnabled) [self stop];
     else if (changed) {
         self.until = CACurrentMediaTime() + MAX(0.85, UIView.inheritedAnimationDuration + 0.2);
         if (!self.link) {
@@ -1479,12 +1554,11 @@ static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *fam
     BOOL has = _artists.text.length > 0;
     // In the row the artists come under the title only when both lines fit the bar's height with room to spare.
     BOOL two = _inRow ? has && _artistInRow && titleHeight + artistsHeight + kRowLinesMargin <= size.height : has;
-    // The full card's lines share 2pt of their leading, set as close as the Music app sets its card's; the row's
-    // are parted by a point.
-    CGFloat overlap = _inRow ? -kRowLinesGap : 2;
-    CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - overlap : 0)) / 2);
+    // Let the two baselines breathe, retaining the compact leading for unusually tall custom fonts.
+    CGFloat gap = _inRow ? kRowLinesGap : MIN(1, MAX(-2, size.height - titleHeight - artistsHeight - 8));
+    CGFloat top = round((size.height - titleHeight - (two ? artistsHeight + gap : 0)) / 2);
     _title.frame = CGRectMake(0, top, size.width, titleHeight);
-    _artists.frame = CGRectMake(0, top + titleHeight - overlap, size.width, artistsHeight);
+    _artists.frame = CGRectMake(0, top + titleHeight + gap, size.width, artistsHeight);
     _artists.alpha = two ? 1 : 0;
     [self updateScrolling];
 }
@@ -1799,20 +1873,31 @@ CGFloat SGRNowPlayingInlineHeight(UIWindow *window) {
     return bar.bounds.size.height;
 }
 
-static void placeInline(UIViewController *container, SGRBarButtons layout) {
+static CGFloat placeInline(UIViewController *container, SGRBarButtons layout, UIView *strip) {
     UIView *view = container.view;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
-    CGRect slot = SGRTabBarInlineSlot(view.superview, bar.bounds.size.height);
+    BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
+    CGRect slot = !bar || bar.superview != view || jam ? CGRectNull : SGRTabBarInlineSlot(view.superview, bar.bounds.size.height);
     // Where the view stands untransformed, in the slot's coordinates.
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
         sg_inline = nil;
         if (bar) tuckExtras(bar, layout, sg_capsule ? SGRBarTuckCapsule : SGRBarTuckNone);
-        if (!CGAffineTransformIsIdentity(view.transform)) view.transform = CGAffineTransformIdentity;
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
-        if (!edgesTo(bar, row, origin) && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
+        BOOL aligned = edgesTo(bar, row, origin);
+        if (!aligned && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
+        // Take up to 4 pt off the top and bottom of the 56 pt pane, keeping Spotify's content
+        // and hit areas at full size. Lower the group by the same inset so the gap
+        // above the tabs stays fixed. Leave the Jam strip and accessibility sizes alone.
+        CGFloat trim = 0;
+        if (aligned && !jam && !sg_capsule && !SGBelowiOS26() &&
+            !UIContentSizeCategoryIsAccessibilityCategory(bar.traitCollection.preferredContentSizeCategory)) {
+            trim = MAX(0, MIN(4, (sg_card.bounds.size.height - 48) / 2));
+        }
+        CGAffineTransform move = CGAffineTransformMakeTranslation(0, trim);
+        if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
         if (bar) placeTexts(bar);
-        return;
+        return trim;
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(bar.frame));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
@@ -1825,6 +1910,7 @@ static void placeInline(UIViewController *container, SGRBarButtons layout) {
         for (UIView *v = view.superview; v; v = v.superview) if (v.clipsToBounds) [clips appendFormat:@" %@", v.class];
         SGLog(@"now playing bar in the tab bar's row at %@, clipped by:%@", NSStringFromCGRect(slot), clips.length ? clips : @" nothing");
     });
+    return 0;
 }
 
 void SGRNowPlayingBarFollowTabBar(void) {
@@ -1835,7 +1921,7 @@ void SGRNowPlayingBarFollowTabBar(void) {
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
-    placeInline(container, bar ? buttonRow(bar) : (SGRBarButtons){0});
+    placeInline(container, bar ? buttonRow(bar) : (SGRBarButtons){0}, bar ? stripIn(bar) : nil);
     [container.view setNeedsLayout];
     [container.view layoutIfNeeded];
 }
@@ -1850,6 +1936,53 @@ BOOL SGRBarInSheet(UIView *view) {
         if ([v.accessibilityIdentifier isEqualToString:@"sheet-view"] || [NSStringFromClass(v.class) containsString:@"SheetImpl"]) return YES;
     }
     return NO;
+}
+
+// The default glass sits over passing shelf titles and bright cover art. Put a smoke wash inside the
+// pane, densest under the two text lines. The rim, material, press animation and controls remain native.
+@interface SGRBarShade : UIView
+@end
+@implementation SGRBarShade
++ (Class)layerClass { return CAGradientLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshWash:) name:SGAccentWashDidChangeNotification object:nil];
+    [self refreshWash:nil];
+    return self;
+}
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+- (void)refreshWash:(NSNotification *)note {
+    // The gradient draws over its background, so the smoke stays strongest under the text.
+    self.backgroundColor = SGAccentWash(0.10);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat half = self.bounds.size.height / 2;
+    self.layer.cornerRadius = sg_capsule ? half : MIN(kCardRadius, half);
+}
+@end
+
+static void addBarShade(UIVisualEffectView *pane) {
+    // Explicit material or tint choices already set the contrast. Legacy glass has its own treatment.
+    if (SGInt(SGRKeyGlassMaterial, SGRGlassMaterialRegular) == SGRGlassMaterialClear ||
+        SGInt(SGRKeyGlassTint, SGRGlassTintNone) != SGRGlassTintNone) return;
+    UIView *content = pane.contentView;
+    SGRBarShade *shade = [[SGRBarShade alloc] initWithFrame:content.bounds];
+    shade.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    shade.layer.cornerCurve = kCACornerCurveContinuous;
+    shade.clipsToBounds = YES;
+    shade.userInteractionEnabled = NO;
+    shade.accessibilityElementsHidden = YES;
+    CAGradientLayer *ink = (CAGradientLayer *)shade.layer;
+    ink.startPoint = CGPointMake(0, 0.5);
+    ink.endPoint = CGPointMake(1, 0.5);
+    ink.colors = @[(id)[UIColor colorWithWhite:0.035 alpha:0.30].CGColor,
+                   (id)[UIColor colorWithWhite:0.035 alpha:0.48].CGColor,
+                   (id)[UIColor colorWithWhite:0.035 alpha:0.32].CGColor];
+    ink.locations = @[@0, @0.38, @1];
+    [content insertSubview:shade atIndex:0];
 }
 
 static void styleNowPlayingBar(UIViewController *container) {
@@ -1903,7 +2036,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     SGRBarButtons layout = buttonRow(bar);
     placeNextButton(bar, layout);
     placeCapsuleButtons(bar, layout, capsule);
-    placeInline(container, layout);
+    CGFloat trim = placeInline(container, layout, strip);
 
     // A Jam's autoresizing host can have its new width before its constrained card has it.
     if (card.superview != bar && [card isDescendantOfView:bar]) [card.superview layoutIfNeeded];
@@ -1926,10 +2059,13 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (compact) {
         frame.origin.y = CGRectGetMidY(frame) - kCardRadius;
         frame.size.height = 2*kCardRadius;
-    }
+    } else if (trim > 0) frame = CGRectInset(frame, 0, trim);
     static char durationKey;
-    UIView *duration = SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey);
-    if (!duration.subviews.count) duration = nil;
+    UIView *duration = (legacy || !capsule) ? SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey) : nil;
+    // Some versions expose the line itself under this name. Move that view directly
+    // instead of shifting its fill out of a clipping two-point container.
+    if (!legacy && (duration.bounds.size.height <= 3 || !duration.subviews.count ||
+                    duration.subviews.firstObject.bounds.size.height > 4)) duration = nil;
     BOOL roundCard = capsule || compact;
     CGFloat radius = cardRadius(frame.size.height);
     if (card) {
@@ -1937,15 +2073,16 @@ static void styleNowPlayingBar(UIViewController *container) {
         restyleCardContent(card);
         if (compact) card.layer.cornerCurve = kCACornerCurveCircular;
         if (duration) sg_progress = nil;
-        else placeUnnamedProgress(card, container.view, frame);
+        else placeUnnamedProgress(card, marker, trim);
     }
     Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
     UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
     [sg_swipe followPager:pager artwork:sg_cardArtwork];
 
-    BOOL made = objc_getAssociatedObject(container.view, &kGlassKey) != nil;
+    UIView *previousGlass = objc_getAssociatedObject(container.view, &kGlassKey);
     UIView *glass = SGGlassFor(container.view, &kGlassKey);
-    if (!made && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26()) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
+    BOOL fresh = glass != previousGlass && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26();
+    if (fresh) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
     // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
     // took the system's light glass on a phone in light mode (TabBar.x).
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -1953,6 +2090,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     glass.frame = frame;
     placeListeningBanner();
     SGShapeGlass(glass, radius, roundCard);
+    if (fresh) addBarShade((UIVisualEffectView *)glass);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);
@@ -2059,7 +2197,7 @@ static void styleNowPlayingBar(UIViewController *container) {
 
 static SGRBarOptionsWatcher *sg_optionsWatcher;
 
-%group SGRLegacyDuration
+%group SGRBarDuration
 %hook _TtC18NowPlaying_BarImpl22DurationViewController
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -2090,8 +2228,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
         usingBlock:^(NSNotification *note) { settleCard(); }];
     Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
-    if (SGBelowiOS26() && duration) {
-        %init(SGRLegacyDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);
+    if (duration) {
+        %init(SGRBarDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);
     }
     Class touch = SGFileprivateViewClass("_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView", UIView.class);
     if (touch) {

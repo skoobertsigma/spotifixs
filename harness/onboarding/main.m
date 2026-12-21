@@ -1,7 +1,8 @@
 // The welcome tour and the What's new sheet on the simulator, over a plain screen standing in for Home:
 // Tour.m and WhatsNew.m as the tweak builds them, the notes being a CHANGELOG.md section build.sh wrote.
 //
-//   tour        the tour, as on a first launch (the default)
+//   tour        the manual welcome tour (the default)
+//   layout-check  the first Home layout picker and all four settings mark states
 //   old         the tour as below iOS 26: the redesign card untested, Legacy picked
 //   whatsnew    the What's new sheet
 //   pick        taps the other look's card once it appears, to see the note change
@@ -13,6 +14,9 @@
 #import "App/Onboarding/Onboarding.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGViewTree.h"
+#import "Core/SGBrand.h"
+#import "Redesigned/Home/Home.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
@@ -102,6 +106,114 @@ static int checkInstallWarnings(void) {
     return result;
 }
 
+// HomeHeader keeps a weak reference to the feed. Top picks makes the Spotify
+// holder transparent and adds its own labels, leaving the originals in place.
+static __weak UIView *sg_fixtureFeed;
+static NSUInteger sg_feedReads;
+UIView *SGRHomePreviewFeed(void) {
+    sg_feedReads++;
+    return sg_fixtureFeed;
+}
+
+static UIView *sampleCard(UIImage *image, NSString *name, BOOL tile) {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 186)];
+    card.accessibilityIdentifier = tile ? @"Shortcut.Card.Home" : @"Components.UI.HomeCard";
+    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 140)];
+    holder.accessibilityIdentifier = @"Encore.ImageView";
+    holder.alpha = 0;
+    [holder addSubview:[[UIImageView alloc] initWithImage:image]];
+    [card addSubview:holder];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 142, 140, 20)];
+    title.text = name;
+    title.alpha = 0;
+    [card addSubview:title];
+    if (!tile) {
+        UILabel *kind = [[UILabel alloc] initWithFrame:CGRectMake(0, 120, 140, 20)];
+        kind.text = @"Single";
+        [card addSubview:kind];
+        UILabel *artist = [[UILabel alloc] initWithFrame:CGRectMake(0, 164, 140, 20)];
+        artist.text = @"Fixture artist";
+        [card addSubview:artist];
+        UILabel *duplicate = [UILabel new];
+        duplicate.text = @"Overlay";
+        duplicate.accessibilityElementsHidden = YES;
+        [card addSubview:duplicate];
+    }
+    return card;
+}
+
+// Use the real picker and exercise each preview without restarting the harness.
+static void checkLayoutChoice(UIViewController *home) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs removeObjectForKey:SGRKeyHomeLayout];
+    [prefs setObject:@"fixture" forKey:SGKeyLayoutChoicePending];
+    UIImage *cover = SGBrandStatusMark(YES, NO);
+    UIView *feed = [[UIView alloc] initWithFrame:home.view.bounds];
+    [feed addSubview:sampleCard(SGBrandStatusMark(NO, YES), @"Shortcut", YES)];
+    [feed addSubview:sampleCard(cover, @"Same cover", YES)];
+    [feed addSubview:sampleCard(cover, @"Record", NO)];
+    UIView *hidden = sampleCard(SGBrandStatusMark(YES, YES), @"Hidden", NO);
+    hidden.hidden = YES;
+    [feed addSubview:hidden];
+    [home.view addSubview:feed];
+    sg_fixtureFeed = feed;
+    HARNESS_CHECK(SGShowLayoutChoice(home));
+    HarnessWhen(@"first Home picker on screen", ^BOOL {
+        return home.presentedViewController.viewIfLoaded.window && ![prefs objectForKey:SGKeyLayoutChoicePending];
+    }, ^{
+        HARNESS_CHECK(SGOnboardingShowing() && !SGShowLayoutChoice(home));
+        UIViewController *picker = home.presentedViewController;
+        NSArray *samples = [picker valueForKey:@"samples"];
+        HARNESS_CHECK(samples.count == 2 && [samples[0] valueForKey:@"image"] == cover);
+        HARNESS_CHECK([[samples[0] valueForKey:@"kind"] isEqual:@"Single"]);
+        HARNESS_CHECK([[samples[0] valueForKey:@"title"] isEqual:@"Record"]);
+        HARNESS_CHECK([[samples[0] valueForKey:@"detail"] isEqual:@"Fixture artist"]);
+        HARNESS_CHECK([[samples[1] valueForKey:@"title"] isEqual:@"Shortcut"]);
+        [feed removeFromSuperview];
+        sg_fixtureFeed = nil;
+        NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+        UIButton *confirm = [picker valueForKey:@"confirm"];
+        HARNESS_CHECK(cards.count == 4 && cards[SGRLayoutClassic].selected);
+        HARNESS_CHECK(cards[SGRLayoutGallery].tag == 3 && SGRLayoutWithFilters(SGRLayoutGallery));
+        HARNESS_CHECK(SGRLayoutWithFilters(SGRLayoutFocus) && !SGRLayoutWithFilters(SGRLayoutShowcase));
+        HARNESS_CHECK(!SGRLayoutWithFilters(SGRLayoutClassic) && !SGRLayoutWithFilters(99));
+        NSString *start = confirm.configuration.attributedTitle.string;
+        UIImageView *preview = [picker valueForKey:@"preview"];
+        UILabel *note = [picker valueForKey:@"note"];
+        HARNESS_CHECK(preview.window && preview.isAccessibilityElement && preview.accessibilityLabel.length);
+        HARNESS_CHECK(preview.bounds.size.width > 160 && preview.bounds.size.height > 240);
+        NSMutableSet *previews = [NSMutableSet set];
+        for (UIControl *card in cards) {
+            HARNESS_CHECK(card.bounds.size.height >= 44 && card.accessibilityLabel.length && card.accessibilityValue.length);
+            [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_CHECK([preview.accessibilityValue isEqual:card.accessibilityLabel]);
+            HARNESS_CHECK([note.text isEqual:card.accessibilityValue]);
+            HARNESS_CHECK(preview.image && confirm.accessibilityHint.length);
+            [previews addObject:UIImagePNGRepresentation(preview.image)];
+            for (UIControl *other in cards) {
+                HARNESS_CHECK(other.selected == (other == card));
+                HARNESS_CHECK(((other.accessibilityTraits & UIAccessibilityTraitSelected) != 0) == other.selected);
+            }
+            HARNESS_CHECK([start isEqual:confirm.configuration.attributedTitle.string] == (card.tag == SGRLayoutClassic));
+            HARNESS_CHECK(![prefs objectForKey:SGRKeyHomeLayout]);
+        }
+        HARNESS_CHECK(previews.count == 4 && sg_feedReads == 1);
+        NSMutableSet *states = [NSMutableSet set];
+        for (int i = 0; i < 4; i++) {
+            [states addObject:UIImagePNGRepresentation(SGBrandStatusMark((i & 1) != 0, (i & 2) != 0))];
+        }
+        HARNESS_CHECK(states.count == 4);
+        [cards[SGRLayoutClassic] sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [confirm sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HarnessWhen(@"picker dismissed", ^BOOL { return !home.presentedViewController; }, ^{
+            HARNESS_CHECK([[prefs objectForKey:SGRKeyHomeLayout] isEqual:@(SGRLayoutClassic)]);
+            HARNESS_CHECK(![prefs objectForKey:SGKeyLayoutChoicePending]);
+            NSLog(@"PASS: first Home picker, previews and playback marks");
+            exit(0);
+        });
+    });
+}
+
 @interface Delegate : UIResponder <UIApplicationDelegate>
 @end
 @implementation Delegate
@@ -144,7 +256,8 @@ static int checkInstallWarnings(void) {
     BOOL whatsNew = [arguments containsObject:@"whatsnew"];
     HarnessWhen(@"active tour host", ^BOOL { return scene.activationState == UISceneActivationStateForegroundActive; }, ^{
         NSLog(@"harness: %lu changes in the notes", (unsigned long)SGWhatsNewChanges().count);
-        if (whatsNew) SGShowWhatsNew();
+        if ([arguments containsObject:@"layout-check"]) checkLayoutChoice(home);
+        else if (whatsNew) SGShowWhatsNew();
         else SGShowOnboarding();
     });
     if ([arguments containsObject:@"pick"]) {

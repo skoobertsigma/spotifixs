@@ -61,6 +61,7 @@ static UIImage *mixGlyph(void) {
 
 @implementation SGRQueueToggle {
     UIImageView *_plate;
+    UILabel *_caption;
     SGRGlyphView *_glyph;
     NSArray *_drawn;
 }
@@ -75,6 +76,14 @@ static UIImage *mixGlyph(void) {
     _glyph.tintColor = SGRPrimary();
     [self addSubview:_plate];
     [self addSubview:_glyph];
+    if (SGRFocus()) {
+        _caption = [UILabel new];
+        _caption.text = title;
+        _caption.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        _caption.textAlignment = NSTextAlignmentNatural;
+        _caption.isAccessibilityElement = NO;
+        [self addSubview:_caption];
+    }
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = title;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -169,23 +178,37 @@ static UIImage *mixGlyph(void) {
     [_glyph sizeToFit];
     _glyph.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
     BOOL on = _on && self.enabled;
+    if (_caption) {
+        // Keep a glyph-only control in a narrow split or with long translations.
+        CGSize size = [_caption sizeThatFits:bounds.size];
+        CGFloat glyphWidth = _glyph.bounds.size.width, gap = 8;
+        CGFloat leading = floor((bounds.size.width - glyphWidth - gap - ceil(size.width)) / 2);
+        _caption.hidden = leading < 10 || size.height > bounds.size.height;
+        if (!_caption.hidden) {
+            BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+            _glyph.center = CGPointMake(rtl ? bounds.size.width - leading - glyphWidth / 2 : leading + glyphWidth / 2,
+                                        CGRectGetMidY(bounds));
+            _caption.frame = CGRectMake(rtl ? leading : leading + glyphWidth + gap, 0, ceil(size.width), bounds.size.height);
+            _caption.textColor = on ? UIColor.blackColor : SGRPrimary();
+        }
+    }
     UIColor *label = SGRPrimary();
     _glyph.tintColor = on ? UIColor.clearColor
                      : self.enabled ? label
                      : [label colorWithAlphaComponent:SGRIncreaseContrast() ? kToggleDisabledGlyphContrast : kToggleDisabledGlyph];
-    CGFloat alpha = on ? kToggleOnAlpha : kToggleOffAlpha;
-    NSArray *drawn = @[NSStringFromCGSize(bounds.size), _symbol ?: @"", @(on), @(alpha), @(self.traitCollection.displayScale)];
+    CGFloat alpha = on ? (SGRFocus() ? 0.90 : kToggleOnAlpha) : kToggleOffAlpha;
+    NSArray *drawn = @[NSStringFromCGPoint(_glyph.center), NSStringFromCGSize(bounds.size), _symbol ?: @"", @(on), @(alpha), @(self.traitCollection.displayScale)];
     if ([drawn isEqual:_drawn] || bounds.size.width < 1 || bounds.size.height < 1) return;
     _drawn = drawn;
     UIImage *glyph = on ? [_glyph.image imageWithTintColor:UIColor.blackColor renderingMode:UIImageRenderingModeAlwaysOriginal] : nil;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:self.traitCollection];
     _plate.image = [[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [[label colorWithAlphaComponent:alpha] setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, bounds.size} cornerRadius:bounds.size.height / 2] fill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, bounds.size} cornerRadius:SGRFocus() ? MIN(9, bounds.size.height / 2) : bounds.size.height / 2] fill];
         if (!glyph) return;
         // drawInRect:blendMode:alpha:, not drawInRect:, which draws in the normal mode whatever the context's is.
         CGSize size = glyph.size;
-        [glyph drawInRect:CGRectMake((bounds.size.width - size.width) / 2, (bounds.size.height - size.height) / 2, size.width, size.height)
+        [glyph drawInRect:CGRectMake(self->_glyph.center.x - size.width / 2, (bounds.size.height - size.height) / 2, size.width, size.height)
                 blendMode:kCGBlendModeDestinationOut alpha:1];
     }];
 }
@@ -201,11 +224,9 @@ static UIImage *mixGlyph(void) {
 
 // Global AutoMix toggle state: reflects Spotify's own Playback transitions once read, so turning both Automix and
 // Crossfade off in Spotify's Playback settings turns the queue's toggle off too.
+// Spotifix's AutoMix is its own engine and turns Spotify's Automix and Crossfade off, so its switch alone says it is on.
 static BOOL mixToggleActive(void) {
-    if (!SGFlag(SGKeyAutoMix, NO)) return NO;
-    SGTransitionSettings settings;
-    if (!SGTransitionSettingsRead(&settings)) return YES;
-    return settings.automix || (settings.crossfade && settings.milliseconds > 0);
+    return SGFlag(SGKeyAutoMix, NO);
 }
 
 @interface SGRQueuePageView : UIView
@@ -273,7 +294,7 @@ static BOOL mixToggleActive(void) {
     // (player.autoplay, read and written only inside its Swift settings). In its place Retrine's own control of what plays
     // on: the sleep timer (Shared/Player/SleepTimer.h), on while one is set, its choices in a menu.
     _sleep = [[SGRQueueToggle alloc] initWithSymbol:@"moon.zzz" title:SGL(@"settings.player.queue.sleep", @"Sleep Timer")];
-    _sleep.menu = ^UIMenu *{ return [weakSelf sleepMenu]; };
+    _sleep.menu = ^UIMenu *{ return SGRPlayerSleepMenu(); };
     // The Music app's fourth, its transitions button: AutoMix, the switch Mod Settings > AutoMix has.
     _mix = [[SGRQueueToggle alloc] initWithSymbol:@"automix" title:SGL(@"settings.automix.title", @"AutoMix")];
     _mix.drawnGlyph = mixGlyph();
@@ -284,6 +305,12 @@ static BOOL mixToggleActive(void) {
         [weakSelf showOptions:YES];
     };
     _toggles = [[UIStackView alloc] initWithArrangedSubviews:@[_shuffle, _repeat, _sleep, _mix]];
+    // The transport remains visible below the inline queue. Retain the extra
+    // toggles only when the corresponding main control was explicitly hidden.
+    if (SGRFocus()) {
+        _shuffle.hidden = !SGHidden(SGRKeyPlayerHideShuffle);
+        _repeat.hidden = !SGHidden(SGRKeyPlayerHideRepeat);
+    }
     _toggles.axis = UILayoutConstraintAxisHorizontal;
     _toggles.distribution = UIStackViewDistributionFillEqually;
     _toggles.spacing = kToggleGap;
@@ -307,6 +334,7 @@ static BOOL mixToggleActive(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(transitionsChanged) name:SGTransitionSettingsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(resumeOptions) name:SGSleepTimerChangedNotification object:nil];
     [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillHideNotification object:nil];
 }
@@ -339,59 +367,6 @@ static BOOL mixToggleActive(void) {
 
 - (void)transitionsChanged {
     [self showOptions:YES];
-}
-
-// The sleep timer's choices, the one set checked: the Live Activity's (Shared/LiveActivity), Off while one is set.
-- (UIMenu *)sleepMenu {
-    SGSleepTimerMode mode = SGSleepTimerCurrentMode();
-    NSUInteger revision = SGSleepTimerRevision();
-    NSDate *end = SGSleepTimerEnd();
-    __weak typeof(self) weakSelf = self;
-    UIAction *(^choice)(NSString *, BOOL, dispatch_block_t) = ^UIAction *(NSString *title, BOOL on, dispatch_block_t apply) {
-        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *a) {
-            if (revision == SGSleepTimerRevision() && (mode != SGSleepTimerAtTime || SGSleepTimerEnd().timeIntervalSinceNow > 0))
-                apply();
-            [weakSelf showOptions:YES];
-        }];
-        action.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
-        return action;
-    };
-    NSMutableArray<UIMenuElement *> *times = [NSMutableArray array];
-    for (NSNumber *minutes in @[@15, @30, @45, @60]) {
-        NSString *title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.minutes", @"%ld min"), (long)minutes.integerValue];
-        [times addObject:choice(title, NO, ^{ SGSetSleepTimer(SGSleepTimerAtTime, minutes.integerValue * 60); })];
-    }
-    NSArray<UIMenuElement *> *ends = @[
-        choice(SGL(@"settings.player.queue.sleep.track", @"End of Song"), mode == SGSleepTimerEndOfTrack, ^{ SGSetSleepTimer(SGSleepTimerEndOfTrack, 0); }),
-        choice(SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist"), mode == SGSleepTimerEndOfAlbum, ^{ SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0); }),
-    ];
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    if (mode != SGSleepTimerOff) {
-        UIAction *off = choice(SGL(@"common.off", @"Off"), NO, ^{ SGSetSleepTimer(SGSleepTimerOff, 0); });
-        off.attributes = UIMenuElementAttributesDestructive;
-        NSMutableArray *active = [NSMutableArray array];
-        if (end.timeIntervalSinceNow > 0) {
-            NSInteger minutes = 15;
-            NSString *label = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.extend", @"+%ld min"), (long)minutes];
-            UIAction *extend = choice(label, NO, ^{ SGSleepTimerAdd(minutes * 60); });
-            NSString *time = [NSDateFormatter localizedStringFromDate:end dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
-            extend.subtitle = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.deadline", @"Stops at %@"), time];
-            [active addObject:extend];
-        }
-        [active addObject:off];
-        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:active]];
-    }
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:ends]];
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:times]];
-    NSString *title = SGL(@"settings.player.queue.sleep", @"Sleep Timer");
-    if (mode == SGSleepTimerAtTime && end) {
-        NSDateComponentsFormatter *left = [NSDateComponentsFormatter new];
-        left.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute;
-        left.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
-        NSString *remaining = [left stringFromTimeInterval:MAX(60, end.timeIntervalSinceNow)];
-        if (remaining) title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.left", @"Sleep Timer, %@ left"), remaining];
-    }
-    return [UIMenu menuWithTitle:title children:children];
 }
 
 - (void)viewDidLayoutSubviews {

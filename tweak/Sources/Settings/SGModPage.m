@@ -425,10 +425,22 @@ static void dropNew(UITableViewCell *cell, SGModRow *row) {
     speakNew(cell, row, content);
 }
 
-// What a page row carrying a value shows on the right: the value, then the chevron, the same
-// distance apart as Spotify's own rows keep them.
-// A value never takes more than this much of the row, so a long one ends in "…" and leaves the title its room.
-static const CGFloat kValueMaxWidth = 170;
+// Keep a long value from squeezing a title into a column of single words on a compact screen.
+static CGFloat valueLimit(UITableView *table, SGModRow *row, BOOL tiles) {
+    CGFloat width = table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right;
+    width -= tiles && row.symbol ? SGTileRowInset : 16;
+    width -= 16 + 12;  // trailing margin and space between the title and accessory
+    if (row.info) width -= 44;
+    if (row.page) width -= 22;
+    else if (row.swatch) width -= 24;
+    return MAX(54, MIN(170, floor(width * 0.45)));
+}
+
+static void sizeValue(UILabel *label, CGFloat limit) {
+    [label sizeToFit];
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.bounds = CGRectMake(0, 0, MIN(limit, label.bounds.size.width), label.bounds.size.height);
+}
 
 // At the accessibility sizes a row's value goes under its title (stackedValue), and the accessories that
 // would carry it beside the title show none.
@@ -466,26 +478,24 @@ static NSString *stackedValue(SGModRow *row) {
 }
 @end
 
-static UIView *valueAndChevron(NSString *text) {
+static UIView *valueAndChevron(NSString *text, CGFloat limit) {
     UILabel *label = [UILabel new];
     label.font = SGTitleFont();
     label.textColor = SGGrey();
     label.text = text;
-    label.lineBreakMode = NSLineBreakByTruncatingTail;
-    [label sizeToFit];
-    if (label.bounds.size.width > kValueMaxWidth) label.bounds = CGRectMake(0, 0, kValueMaxWidth, label.bounds.size.height);
+    sizeValue(label, limit);
     return [[SGReadingPairView alloc] initWithFirst:label second:SGChevronView() gap:6];
 }
 
 // What a row with a value and no page shows on the right: the value, after a swatch of the row's color
 // when it has one, rounded like the cards and edged with a hairline so a dark color still shows on them.
 // The swatch is drawn into an image, past the accent hooks on layer backgrounds (see SGColorRGB).
-static UIView *valueView(SGModRow *row) {
+static UIView *valueView(SGModRow *row, CGFloat limit) {
     UILabel *label = [UILabel new];
     label.font = SGTitleFont();
     label.textColor = SGGrey();
     label.text = row.value();
-    [label sizeToFit];
+    sizeValue(label, limit);
     if (!row.swatch) return label;
     CGFloat side = 16;
     UIColor *fill = row.swatch();
@@ -553,8 +563,8 @@ static double snapped(SGModRow *row, double value) {
 // value over a slider in the accent color, a subtitle between them when there is one, each step stored
 // as the thumb reaches it.
 @interface SGModSliderCell : UITableViewCell
-+ (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width;
-- (void)showRow:(SGModRow *)row;
++ (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width tiled:(BOOL)tiled;
+- (void)showRow:(SGModRow *)row tiled:(BOOL)tiled;
 // The number again, after something else on the page changed it (a Reset row); never under a finger.
 - (void)readNumber;
 @end
@@ -563,15 +573,18 @@ static double snapped(SGModRow *row, double value) {
     SGModRow *_row;
     UILabel *_title, *_subtitle, *_value;
     SGModSlider *_slider;
+    UIImageView *_tile;
     double _shown;
     BOOL _detents;   // few enough steps that the thumb jumps between them as it is dragged
 }
 
-static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10;
+static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSliderBottom = 5;
 
-// The text is as tall as Dynamic Type makes it at the cell's width, less its 16pt sides.
-+ (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
-    return kSliderTop + SGSliderTextHeight(row.title, row.subtitle, width - 32) + kSliderGap + kSliderHeight + kSliderBottom;
+// Only the description shares its width with the tile. The finger can travel across the whole card.
++ (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width tiled:(BOOL)tiled {
+    CGFloat leading = tiled ? SGTileRowInset : 16;
+    CGFloat height = SGSliderTextHeightWithFonts(row.title, row.subtitle, MAX(1, width - leading - 16), SGStatusFont(), SGTitleFont());
+    return kSliderTop + MAX(height, tiled ? SGTileSide : 0) + kSliderGap + kSliderHeight + kSliderBottom;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -584,6 +597,9 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _value = [UILabel new];
     _value.textAlignment = NSTextAlignmentRight;
     _value.isAccessibilityElement = NO;
+    _tile = [UIImageView new];
+    _tile.isAccessibilityElement = NO;
+    [self.contentView addSubview:_tile];
     _slider = [SGModSlider new];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
@@ -591,8 +607,10 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     return self;
 }
 
-- (void)showRow:(SGModRow *)row {
+- (void)showRow:(SGModRow *)row tiled:(BOOL)tiled {
     _row = row;
+    _tile.image = tiled ? (row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol)) : nil;
+    self.separatorInset = UIEdgeInsetsMake(0, tiled ? SGTileRowInset : 16, 0, 0);
     _title.textColor = SGPagePrimary();
     _subtitle.textColor = _value.textColor = SGGrey();
     _slider.maximumTrackTintColor = SGPageTrack();
@@ -600,9 +618,9 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _slider.userInteractionEnabled = YES;
     NSInteger count = row.step > 0 ? (NSInteger)lround((row.maximum - row.minimum) / row.step) : 0;
     _detents = count > 0 && count <= 24;
-    _title.font = SGTitleFont();
-    _subtitle.font = SGSubtitleFont();
-    _value.font = SGMonospacedDigitsFont(SGTitleFont());
+    _title.font = SGStatusFont();
+    _subtitle.font = SGTitleFont();
+    _value.font = SGMonospacedDigitsFont(SGStatusFont());
     _title.text = row.title;
     _subtitle.text = row.subtitle;
     _subtitle.hidden = !row.subtitle;
@@ -626,8 +644,14 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.contentView.bounds.size.width, side = 16;
-    CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, side, kSliderTop, width - 2 * side);
-    _slider.frame = CGRectMake(side, y + kSliderGap, width - 2 * side, kSliderHeight);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat leading = _tile.image ? SGTileRowInset : side;
+    CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, rtl ? side : leading, kSliderTop, MAX(1, width - leading - side));
+    if (_tile.image) {
+        _tile.frame = CGRectMake(rtl ? width - side - SGTileSide : side, kSliderTop, SGTileSide, SGTileSide);
+        y = MAX(y, kSliderTop + SGTileSide);
+    }
+    _slider.frame = CGRectMake(side, y + kSliderGap, MAX(1, width - 2 * side), kSliderHeight);
 }
 
 - (void)moved {
@@ -705,10 +729,43 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
     NSString *_reveal;                // the title of the row to light once the page appears (-revealRowTitled:)
     NSIndexPath *_revealed;           // that row, scrolled to as the page appeared, lit once it has
     BOOL _appeared;                   // the page has shown once: the field is hidden at most then (searchStartsHidden)
+    UIView *_head;                    // the table's header while the page has a banner: _headTop, then the banner
+    UIView *_headTop;                 // the search field's own header, nil without one
 }
 
 - (NSArray<SGModSection *> *)sections {
     return _sections;
+}
+
+static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *sections) {
+    // Keep ungrouped sections (including warnings) in place. Consecutive categories
+    // share a card. Build their pages on demand, after Pixie has attached its row.
+    NSMutableArray<SGModSection *> *directory = nil;
+    NSMutableArray<SGModRow *> *links = nil;
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        SGModSection *section = sections[i];
+        SGModRow *link = section.category;
+        if (!link) {
+            if (links) [directory addObject:SGSection(nil, links)];
+            links = nil;
+            [directory addObject:section];
+            continue;
+        }
+        if (!directory) directory = [[sections subarrayWithRange:NSMakeRange(0, i)] mutableCopy];
+        if (!links) links = [NSMutableArray array];
+        if (!link.subtitle.length) link.subtitle = [[section.rows valueForKey:@"title"] componentsJoinedByString:@" · "];
+        NSString *name = section.title;
+        SGModSection *contents = SGNotedSection(nil, section.rows, section.footer);
+        link.categoryContents = contents;
+        link.page = ^UIViewController *{
+            SGModPage *child = [[SGModPage alloc] initWithTitle:name intro:nil sections:@[contents] footer:nil];
+            child.tiles = YES;
+            return child;
+        };
+        [links addObject:link];
+    }
+    if (links) [directory addObject:SGSection(nil, links)];
+    return directory ?: sections;
 }
 
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
@@ -720,14 +777,14 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 }
 
 - (void)updateIntro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections {
-    _sections = sections;
+    _sections = groupedSections(sections);
     _shown = [self rowsToShow];
     _intro = intro ? SGNote(intro) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
     _live = NO;
-    for (SGModSection *s in sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
+    for (SGModSection *s in _sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
     if (self.isViewLoaded) {
         if (!self.searchable) self.tableView.tableHeaderView = _intro;
         self.refreshSelector = _live ? @selector(tick) : NULL;
@@ -922,6 +979,36 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
         _intro = nil;
         SGSettingsSearchAttach(self);
     }
+    if (self.banner) [self headWithBanner];
+}
+
+// The banner under the search field, in one header view, or the header by itself. The field's header leaves the
+// table before it joins the new one: a table takes the header it is losing out of whatever holds it.
+- (void)headWithBanner {
+    UITableView *table = self.tableView;
+    _intro = nil;
+    _headTop = self.searchable ? table.tableHeaderView : nil;
+    table.tableHeaderView = nil;
+    _head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, _headTop.bounds.size.height)];
+    if (_headTop) [_head addSubview:_headTop];
+    _head.preservesSuperviewLayoutMargins = YES;
+    [_head addSubview:self.banner];
+    table.tableHeaderView = _head;
+}
+
+// A table's header keeps the height it is given, so it is sized to the field and to what the banner asks for at
+// the table's width. Only the size is compared, as in SGFitNote: the table moves the header itself.
+- (void)fitHead {
+    UITableView *table = self.tableView;
+    UIView *banner = self.banner;
+    CGFloat width = table.bounds.size.width, top = _headTop.bounds.size.height;
+    CGFloat height = ceil([banner sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+    _headTop.frame = CGRectMake(0, 0, width, top);
+    banner.frame = CGRectMake(0, top, width, height);
+    CGSize size = CGSizeMake(width, top + height);
+    if (CGSizeEqualToSize(_head.bounds.size, size)) return;
+    _head.frame = (CGRect){_head.frame.origin, size};
+    table.tableHeaderView = _head;
 }
 
 - (void)revealRowTitled:(NSString *)title {
@@ -978,8 +1065,9 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
     [table layoutIfNeeded];
     CGFloat top = -table.adjustedContentInset.top;
     if (table.contentOffset.y > top + 0.5) return;
-    CGFloat edge = CGRectGetMaxY(table.tableHeaderView.frame);
-    if (!_sections.firstObject.title && _shown.firstObject.count)
+    // A banner stays in sight under the hidden field, the gap over a first section with no heading with it.
+    CGFloat edge = _head ? CGRectGetMinY(_head.frame) + _headTop.bounds.size.height : CGRectGetMaxY(table.tableHeaderView.frame);
+    if (!_head && !_sections.firstObject.title && _shown.firstObject.count)
         edge += [self tableView:table heightForHeaderInSection:0];
     table.contentOffset = CGPointMake(table.contentOffset.x, top + edge);
 }
@@ -987,6 +1075,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     if (_intro) SGFitNote(self.tableView, _intro, 24, 0);
+    if (_head) [self fitHead];
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
 }
 
@@ -1004,7 +1093,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
     [self scrollToReveal];
     // The counters climb while the page is open; the labels are written straight into the cells so
     // that a reload never lands under a switch being dragged. SGPage owns their foreground clock.
-    self.refreshSelector = _live ? @selector(tick) : NULL;
+    self.refreshSelector = _live || self.ticked ? @selector(tick) : NULL;
 }
 
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
@@ -1021,6 +1110,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
             cell.accessoryView = [self menuButtonFor:row];
         }
     }
+    if (self.ticked) self.ticked();
 }
 
 static BOOL sameText(NSString *a, NSString *b) {
@@ -1047,13 +1137,13 @@ static BOOL sameText(NSString *a, NSString *b) {
             NSString *text = row.value();
             UILabel *shown = (UILabel *)cell.accessoryView.subviews.firstObject;
             if (![shown isKindOfClass:UILabel.class] || sameText(shown.text, text)) continue;
-            cell.accessoryView = valueAndChevron(text);
+            cell.accessoryView = valueAndChevron(text, valueLimit(self.tableView, row, self.tiles));
             continue;
         }
         if (row.swatch) {
             UILabel *shown = (UILabel *)cell.accessoryView.subviews.lastObject;
             NSString *text = row.value ? row.value() : nil;
-            if ([shown isKindOfClass:UILabel.class] && !sameText(shown.text, text)) cell.accessoryView = valueView(row);
+            if ([shown isKindOfClass:UILabel.class] && !sameText(shown.text, text)) cell.accessoryView = valueView(row, valueLimit(self.tableView, row, self.tiles));
             continue;
         }
         UILabel *label = (UILabel *)cell.accessoryView;
@@ -1061,7 +1151,7 @@ static BOOL sameText(NSString *a, NSString *b) {
         NSString *text = row.value();
         if (sameText(label.text, text)) continue;
         label.text = text;
-        [label sizeToFit];
+        sizeValue(label, valueLimit(self.tableView, row, self.tiles));
         [cell setNeedsLayout];
     }
 }
@@ -1081,7 +1171,8 @@ static BOOL sameText(NSString *a, NSString *b) {
 // A slider row is laid out by hand; every other row sizes itself.
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
-    return row.number ? [SGModSliderCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right] : UITableViewAutomaticDimension;
+    return row.number ? [SGModSliderCell heightFor:row width:table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right
+                                               tiled:self.tiles && row.symbol] : UITableViewAutomaticDimension;
 }
 
 // A section with no row showing has no heading, note or gap: they would sit over no card.
@@ -1114,18 +1205,20 @@ static BOOL sameText(NSString *a, NSString *b) {
     if (row.number) {
         SGModSliderCell *cell = [table dequeueReusableCellWithIdentifier:@"slider"] ?: [[SGModSliderCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"slider"];
         cell.backgroundColor = SGCardBackground();
-        [cell showRow:row];
+        [cell showRow:row tiled:self.tiles && row.symbol];
         showWaiting(cell, [self isWaiting:row], [self blockingSwitchFor:row].title);
         return cell;
     }
     // A checked row's cells set their own accessory and traits, which no other row resets.
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
-    SGFillCell(cell, row.title, row.subtitle, row.color, row.symbol);
+    SGFillCell(cell, row.title, row.subtitle, row.color, row.color ? row.symbol : nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    if (row.categoryContents) content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
     BOOL tile = row.symbol && !row.color && self.tiles;
-    if (tile) content.image = row.tileImage ?: (row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol));
+    if (tile && row.tileImage) content.image = row.tileImage;
+    else if (tile) SGApplyTile(content, row.symbol, row.tileGlyph, row.tint);
     else if (!row.color) content.image = nil;
     showNew(cell, row, content);
     cell.contentConfiguration = content;
@@ -1158,13 +1251,13 @@ static BOOL sameText(NSString *a, NSString *b) {
         cell.accessoryView = row.info ? [self infoButtonBeside:toggle] : toggle;
         cell.selectionStyle = locked ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     } else if (row.page) {
-        UIView *link = row.value && !SGAccessibilityTextSize() ? valueAndChevron(row.value()) : SGChevronView();
+        UIView *link = row.value && !SGAccessibilityTextSize() ? valueAndChevron(row.value(), valueLimit(table, row, self.tiles)) : SGChevronView();
         cell.accessoryView = row.info ? [self infoButtonBeside:link] : link;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.menu) {
         cell.accessoryView = [self menuButtonFor:row];
     } else if (row.value) {
-        cell.accessoryView = SGAccessibilityTextSize() ? nil : valueView(row);
+        cell.accessoryView = SGAccessibilityTextSize() ? nil : valueView(row, valueLimit(self.tableView, row, self.tiles));
         cell.selectionStyle = row.action ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     } else if (row.action) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -1234,11 +1327,13 @@ static BOOL sameText(NSString *a, NSString *b) {
     button.accessibilityLabel = spokenTitle(row);
     button.accessibilityValue = current;
     [button sizeToFit];
+    CGFloat limit = valueLimit(self.tableView, row, self.tiles);
+    button.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    button.bounds = CGRectMake(0, 0, MAX(44, MIN(button.bounds.size.width, limit)), MAX(44, button.bounds.size.height));
     return button;
 }
 
-// The ⓘ to the left of the switch (or of a choice's name and chevron), the gray of a subtitle, 30pt across
-// so it is easy to hit next to it.
+// Give the information button a 44pt target while keeping its visible glyph clear of the switch.
 - (UIView *)infoButtonBeside:(UIView *)toggle {
     UIButton *info = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
@@ -1247,13 +1342,8 @@ static BOOL sameText(NSString *a, NSString *b) {
     info.accessibilityLabel = SGL(@"settings.page.info.a11y", @"About this setting");
     [info addTarget:self action:@selector(infoTapped:) forControlEvents:UIControlEventTouchUpInside];
     [toggle sizeToFit];
-    CGFloat side = 30, gap = 8, height = MAX(side, toggle.bounds.size.height);
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side + gap + toggle.bounds.size.width, height)];
-    info.frame = CGRectMake(0, (height - side) / 2, side, side);
-    toggle.frame = CGRectMake(side + gap, (height - toggle.bounds.size.height) / 2, toggle.bounds.size.width, toggle.bounds.size.height);
-    [box addSubview:info];
-    [box addSubview:toggle];
-    return box;
+    info.frame = CGRectMake(0, 0, 44, 44);
+    return [[SGReadingPairView alloc] initWithFirst:info second:toggle gap:0];
 }
 
 - (void)infoTapped:(UIButton *)button {

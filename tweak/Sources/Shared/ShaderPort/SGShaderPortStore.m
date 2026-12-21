@@ -3,12 +3,17 @@
 // Plain Foundation; no Metal here, so the settings page can list files the engine never compiled.
 #import "SGShaderPort.h"
 #import "SGPortContract.h"
+#import "Core/SGFileHash.h"
 #import "Core/SGCore.h"
 #import "Headers/SPTPlayer.h"
 
 @implementation SGPortShaderParam
 @end
 @implementation SGPortShader
+- (BOOL)usesSceneVideo {
+    return self.spot == SGShaderPortSpotPlayer && self.workshop && [self.manifest[@"sceneClip"] isEqual:@YES];
+}
+
 - (NSString *)source {
     return _workshop ? SGPortContractSource(_source, NO) : _source;
 }
@@ -46,6 +51,7 @@
 static NSArray<SGPortShader *> *sg_library;
 static NSUInteger sg_generation;
 static NSMutableArray<dispatch_block_t> *sg_waiters;
+NSNotificationName const SGShaderPortRenderFailedNotification = @"SGShaderPortRenderFailed";
 NSNotificationName const SGShaderPortDidChangeNotification = @"SGShaderPortDidChange";
 NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPaletteReady";
 
@@ -54,9 +60,31 @@ BOOL SGShaderPortOn(void) {
 }
 
 SGPortShader *SGShaderPortLockPick(void) {
-    if (@available(iOS 26.0, *))
-        return SGShaderPortOn() ? SGShaderPortPick(SGShaderPortSpotLockScreen) : nil;
+    if (@available(iOS 26.0, *)) {
+        SGPortShader *pick = SGShaderPortOn() ? SGShaderPortPick(SGShaderPortSpotLockScreen) : nil;
+        // Keep the checkmark on Match Player even as the active card changes.
+        if ([pick.identifier isEqual:@"builtin:match"]) {
+            SGPortShader *player = SGShaderPortPick(SGShaderPortSpotPlayer);
+            NSString *target = nil;
+            if (player.cinemaPoster) target = [@"cinema:" stringByAppendingString:player.identifier];
+            else if (player.builtInPrism) target = player.identifier;
+            else if (player.collection.length) target = [@"album:" stringByAppendingString:player.collection];
+            // Return a stable library object. Pending artwork requests check
+            // identity before publishing after a track or style change.
+            if (target) for (SGPortShader *card in SGShaderPortLibrary()) {
+                if (card.spot == SGShaderPortSpotLockScreen && !card.problem &&
+                    [card.identifier isEqual:target]) return card;
+            }
+        }
+        return pick;
+    }
     return nil;
+}
+
+BOOL SGPortUsesWebLayout(SGPortShader *pick) {
+    NSString *css = pick.lockStyle[@"css"];
+    return [css isKindOfClass:NSString.class] && css.length && pick.webLayoutPreference.length &&
+        SGFlag(pick.webLayoutPreference, NO);
 }
 
 void SGShaderPortChanged(void) {
@@ -84,9 +112,8 @@ NSString *SGShaderPortImportDir(void) {
     return dir;
 }
 
-static NSArray<NSURL *> *shaderRoots(void) {
+static NSArray<NSURL *> *shaderRoots(NSURL *resources) {
     NSMutableOrderedSet *roots = [NSMutableOrderedSet orderedSet];
-    NSURL *resources = SGResourceBundle().resourceURL;
     NSURL *app = NSBundle.mainBundle.resourceURL;
     NSArray *names = @[legacyFolder, currentFolder];
     for (NSString *name in names) {
@@ -99,7 +126,7 @@ static NSArray<NSURL *> *shaderRoots(void) {
 
 NSArray<NSURL *> *SGShaderPortFontFiles(void) {
     NSMutableDictionary *files = [NSMutableDictionary dictionary];
-    for (NSURL *root in shaderRoots()) {
+    for (NSURL *root in shaderRoots(SGResourceBundle().resourceURL)) {
         NSURL *fonts = [root URLByAppendingPathComponent:@"Fonts" isDirectory:YES];
         for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:fonts includingPropertiesForKeys:nil
             options:NSDirectoryEnumerationSkipsHiddenFiles errorHandler:nil]) {
@@ -213,6 +240,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             shader.identifier = [@"style:" stringByAppendingString:style[@"id"]];
             shader.name = [style[@"name"] description] ?: stem;
             shader.lockStyle = style;
+            shader.webLayoutPreference = [@"spotifyglass.shaderport.lockscreen.web." stringByAppendingString:SGDataSHA256(metaData)];
             return shader;
         }
         if (![body[@"msl"] isKindOfClass:NSString.class]) {
@@ -350,13 +378,48 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
+NSString *SGShaderPortCollectionTitle(NSString *folder) {
+    if ([folder isEqual:@"Messages"]) return SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages");
+    if ([folder isEqual:@"Newspaper"]) return SGL(@"settings.clover.newspaper", @"Newspaper");
+    if ([folder isEqual:@"Duotone"]) return SGL(@"settings.clover.duotone", @"Duotone");
+    if ([folder isEqual:@"Sci-Fi"]) return SGL(@"settings.clover.scifi", @"Sci-Fi");
+    if ([folder isEqual:@"After Dark"]) return SGL(@"settings.clover.after_dark", @"After Dark");
+    if ([folder isEqual:@"Drama & Suspense"]) return SGL(@"settings.clover.drama", @"Drama & Suspense");
+    if ([folder isEqual:@"Animation"]) return SGL(@"settings.clover.animation", @"Animation");
+    if ([folder isEqual:@"Listening Room"]) return SGL(@"settings.clover.listening_room", @"Listening Room");
+    if ([folder isEqual:@"Atmospheres"]) return SGL(@"settings.clover.atmospheres", @"Atmospheres");
+    if ([folder isEqual:@"Typography"]) return SGL(@"settings.clover.typography", @"Typography");
+    if ([folder isEqual:@"Visualizers"]) return SGL(@"settings.clover.visualizers", @"Visualizers");
+    return folder;
+}
+
+static SGPortShader *lyricsCard(void) {
+    SGPortShader *card = [SGPortShader new];
+    card.name = SGL(@"settings.clover.sleeve", @"Sleeve");
+    card.cinemaCard = YES;
+    card.identifier = @"album:Sleeve";
+    card.spot = SGShaderPortSpotLockScreen;
+    card.lockStyle = @{@"album":@"Sleeve", @"font":@"AvenirNext-Bold", @"align":@"center"};
+    return card;
+}
+
+static SGPortShader *albumCard(NSString *collection, NSString *font, NSString *align) {
+    SGPortShader *card = lyricsCard();
+    card.name = SGShaderPortCollectionTitle(collection);
+    card.identifier = [@"album:" stringByAppendingString:collection];
+    card.collection = SGL(@"settings.clover.card", @"Synced lyrics card");
+    card.lockStyle = @{@"album":collection, @"font":font, @"align":align};
+    return card;
+}
+
+static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
+                    NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -364,7 +427,63 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
         if ([ext isEqual:@"json"] && [NSFileManager.defaultManager fileExistsAtPath:
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
-        if (shader) byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+        if (!shader) continue;
+        // Keep both the native Spotifix edition and the matching Workshop original.
+        // The old style ID still selects the edition after an upgrade.
+        if (shader.lockStyle && bundleFolder) {
+            NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
+            if (byID[key].cinemaCard) shader.identifier = [@"workshop:" stringByAppendingString:shader.identifier];
+            shader.webLayoutPreference = nil;
+            shader.collection = @"Workshop";
+        }
+        NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
+        // Existing Workshop imports keep their settings and update the bundled
+        // entry in place. Never list the same scene twice or lose its grouping.
+        SGPortShader *previous = byID[key];
+        if (previous && !previous.problem && shader.problem) continue;
+        // An older manual import shouldn't hide a revised bundled scene.
+        // Unversioned effects still follow the ordinary local override rule.
+        if (previous.film && !previous.problem && sidecarFloat(previous.manifest, @"revision", 0) >
+            sidecarFloat(shader.manifest, @"revision", 0)) continue;
+        BOOL cinema = [bundleFolder isEqual:legacyFolder] && !root && shader.spot == SGShaderPortSpotPlayer;
+        BOOL workshop = [bundleFolder isEqual:currentFolder] && shader.spot == SGShaderPortSpotPlayer;
+        shader.collection = cinema ? folder.lastPathComponent : workshop ? @"Workshop" : shader.collection ?: previous.collection;
+        if (shader.spot == SGShaderPortSpotLyrics) {
+            if ([bundleFolder isEqual:@"SpotifixLyrics"]) {
+                shader.collection = @"Spotifix";
+                shader.bundledLyricVisualiser = YES;
+            }
+            else if ([bundleFolder isEqual:currentFolder]) shader.collection = @"Workshop";
+        }
+        if (shader.lockStyle && !bundleFolder) shader.collection = nil;
+        shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
+        byID[key] = shader;
+    }
+}
+
+// The catalog and its poster paths come exclusively from the resource bundle.
+// Resolve after collecting imports so a newer copy keeps the same card.
+static void addCinemaCards(NSMutableArray<SGPortShader *> *library, NSURL *folder, NSDictionary *catalog) {
+    for (SGPortShader *player in library.copy) {
+        if (player.spot != SGShaderPortSpotPlayer) continue;
+        if ([player.collection isEqual:@"Workshop"])
+            player.collection = catalog[@"workshop"][player.identifier] ?: player.collection;
+        if (!player.film) continue;
+        NSMutableDictionary *style = [catalog[@"cinema"][player.identifier] mutableCopy];
+        NSString *file = style[@"poster"];
+        if (!file.length) continue;
+        NSURL *poster = [folder URLByAppendingPathComponent:file];
+        if (![poster checkResourceIsReachableAndReturnError:nil]) continue;
+        player.cinemaPoster = poster;
+        style[@"poster"] = poster;
+        SGPortShader *card = lyricsCard();
+        card.identifier = [@"cinema:" stringByAppendingString:player.identifier];
+        card.collection = player.collection;
+        card.name = player.name;
+        card.film = player.film;
+        card.cinemaPoster = poster;
+        card.lockStyle = style;
+        [library addObject:card];
     }
 }
 
@@ -386,8 +505,43 @@ static NSArray<SGPortShader *> *builtins(void) {
 static NSArray<SGPortShader *> *scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     NSString *dir = SGShaderPortImportDir();
-    for (NSURL *folder in shaderRoots()) collect(folder, YES, byID);
+    NSURL *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath;
+    NSURL *folder = [resources URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
+    NSData *data = folder ? [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]] : nil;
+    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![catalog isKindOfClass:NSDictionary.class]) catalog = @{};
+    NSDictionary *editions = catalog[@"editions"];
+    for (NSString *identifier in editions) {
+        NSDictionary *style = editions[identifier];
+        SGPortShader *card = lyricsCard();
+        card.identifier = identifier;
+        card.name = SGShaderPortCollectionTitle(style[@"album"]);
+        card.collection = SGL(@"settings.clover.classics", @"Classics");
+        card.lockStyle = style;
+        byID[[NSString stringWithFormat:@"%ld:%@", (long)card.spot, identifier]] = card;
+    }
+    collect([resources URLByAppendingPathComponent:@"SpotifixLyrics" isDirectory:YES],
+            YES, @"SpotifixLyrics", byID);
+    // Bundle roots can be symlinks. Identify them after the same resolution
+    // used to deduplicate roots, so local imports never gain bundle privileges.
+    NSURL *cinema = [resources URLByAppendingPathComponent:legacyFolder isDirectory:YES].URLByResolvingSymlinksInPath;
+    NSURL *workshop = [resources URLByAppendingPathComponent:currentFolder isDirectory:YES].URLByResolvingSymlinksInPath;
+    for (NSURL *root in shaderRoots(resources)) {
+        NSString *bundleFolder = [root.path isEqual:cinema.path] ? legacyFolder :
+                                 [root.path isEqual:workshop.path] ? currentFolder : nil;
+        collect(root, YES, bundleFolder, byID);
+    }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
+    addCinemaCards(library, folder, catalog);
+    if (catalog.count) {
+        SGPortShader *match = lyricsCard();
+        match.name = SGL(@"settings.clover.match", @"Match Player");
+        match.identifier = @"builtin:match";
+        [library addObjectsFromArray:@[match, lyricsCard(), albumCard(@"Listening Room", @"AvenirNext-Bold", @"left"),
+                                   albumCard(@"Atmospheres", @"Georgia-Bold", @"center"),
+                                   albumCard(@"Typography", @"HelveticaNeue-Bold", @"left"),
+                                   albumCard(@"Visualizers", @"AvenirNext-DemiBold", @"center")]];
+    }
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];
     }];

@@ -371,8 +371,13 @@ void SGRHarnessPlatformCallback(id player, id state, dispatch_block_t original) 
 static SGPlayerObserver *sg_ownObserver;
 static __weak id sg_player;
 
+// Falls back to the player the reports last came from (sg_reportingPlayer, weak, set under sg_sourceLock): the one
+// playing, whichever the app made first, so SGPlayer() is not nil in the gap after Spotify replaces its first player.
 id SGPlayer(void) {
-    return sg_player;
+    id player = sg_player;
+    if (player) return player;
+    id reporting = sg_reportingPlayer;
+    return [reporting isKindOfClass:objc_getClass("SPTEsperantoPlayer")] ? reporting : nil;
 }
 
 %hook _TtC23NowPlaying_PlatformImpl28StatefulPlayerImplementation
@@ -389,19 +394,25 @@ id SGPlayer(void) {
 %end
 
 // Observers are added from several threads as the app starts; the first player seen is the one
-// watched, the way KaraokeSource.x takes the first player the app asks.
+// watched, the way KaraokeSource.x takes the first player the app asks. The reference is weak: when Spotify lets
+// that player go (a fresh install makes one before sign-in and another after), the next player to take an
+// observer is watched instead, so SGPlayer() does not stay nil for the rest of the launch.
 %hook SPTEsperantoPlayer
 - (void)addPlayerObserver:(id)observer {
     %orig;
     id player = self;
+    // The mod's own observer going on below comes back through here.
+    if (observer && observer == sg_ownObserver) return;
     static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
     os_unfair_lock_lock(&lock);
     if (!sg_playerInstance) {
         sg_playerInstance = player;
         dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL again = sg_ownObserver != nil;
             sg_player = player;
             sg_ownObserver = [SGPlayerObserver new];
             [(id<SPTPlayer>)player addPlayerObserver:sg_ownObserver];
+            if (again) SGLog(@"player: the first one went away; now watching %p", player);
             id state = [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
             if (state) report(player, state, NO);
         });

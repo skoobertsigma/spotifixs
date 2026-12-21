@@ -382,6 +382,7 @@ public final class SGLiveActivityBridge: NSObject {
                                   tint: String?, trackStart: Date?, trackEnd: Date?, pausedAt: NSNumber?, translation: String?,
                                   cover: Data?, textSize: Int, alignment: Int, noLyrics: Bool, withoutLyrics: Int,
                                   colors: Int, accent: String?, progressBar: Bool, explicitBadge: Bool,
+                                  automixNext: String?, automixStart: Date?, automixEnd: Date?,
                                   staleAfter: TimeInterval, showing id: String?) -> Bool {
         let tracks = titles.indices.map {
             SGLyricsAttributes.Track(title: titles[$0], artist: artists[$0], uri: uris[$0])
@@ -394,7 +395,8 @@ public final class SGLiveActivityBridge: NSObject {
             tint: tint, trackStart: trackStart, trackEnd: trackEnd, pausedAt: pausedAt?.doubleValue,
             translation: translation, cover: cover, textSize: textSize, timerEndOfAlbum: timerEndOfAlbum,
             alignment: alignment, noLyrics: noLyrics, withoutLyrics: withoutLyrics, colors: colors, accent: accent,
-            progressBar: progressBar, explicitBadge: explicitBadge ? true : nil)
+            progressBar: progressBar, explicitBadge: explicitBadge ? true : nil,
+            automixNext: automixNext, automixStart: automixStart, automixEnd: automixEnd)
         guard let state = MainActor.assumeIsolated({ fittedState(initialState) }) else { return false }
         let effectiveStaleAfter = staleAfter > 0 ? staleAfter : Self.staleAfter
         let content = ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: effectiveStaleAfter))

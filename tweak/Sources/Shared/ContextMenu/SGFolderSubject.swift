@@ -5,7 +5,7 @@ final class SGFolderSubject: NSObject {
     @objc let uri: String
     @objc let title: String?
 
-    private init?(_ value: String?, title: String?) {
+    @objc(initWithURI:title:) init?(_ value: String?, title: String?) {
         guard let value, SGValidFolderURI(value) else { return nil }
         uri = value
         self.title = title

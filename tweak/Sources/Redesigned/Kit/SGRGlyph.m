@@ -118,6 +118,25 @@ static const CGFloat kMinTouch = 44, kPressAlpha = 0.5, kPressScale = 0.9, kDisa
     }, nil);
 }
 
+- (void)setMenuProvider:(UIMenu *(^)(void))menuProvider {
+    _menuProvider = [menuProvider copy];
+    self.contextMenuInteractionEnabled = menuProvider != nil;
+}
+
+// UIControl's own context menu interaction asks the control itself for the menu.
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
+    if (!self.menuProvider || !self.enabled) return nil;
+    __weak typeof(self) weak = self;
+    UIContextMenuConfiguration *configuration = [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+                                                                                         actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        UIMenu *(^provider)(void) = weak.menuProvider;
+        return provider ? provider() : nil;
+    }];
+    // In the order given, whichever way the menu opens from the glyph.
+    configuration.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
+    return configuration;
+}
+
 - (void)setEnabled:(BOOL)enabled {
     [super setEnabled:enabled];
     self.alpha = enabled ? 1 : kDisabledAlpha;

@@ -70,7 +70,7 @@ static const NSUInteger OIRMaximumItemProviders = 8;
     void (^finished)(BOOL) = ^(BOOL success) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (success) [self.extensionContext completeRequestReturningItems:@[] completionHandler:nil];
-            else [self fail:@"iOS didn't let the share sheet open Retrine."];
+            else [self fail:@"iOS didn't let the share sheet open Spotifix."];
         });
     };
     // Action extensions cannot use UIApplication.sharedApplication. Sideloaded hosts may expose it

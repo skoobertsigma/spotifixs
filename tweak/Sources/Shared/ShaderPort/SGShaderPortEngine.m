@@ -3,6 +3,9 @@
 // Lock Screen movie in SGShaderPortClip.m. All view and library access stays on main.
 #import "SGPortHost.h"
 #import "SGPortPerformance.h"
+#import "SGPortLyricAudio.h"
+#import "SGPortLyricMotion.h"
+
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
@@ -115,6 +118,18 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CMMotionManager *_tilt;
     AVPlayerItemVideoOutput *_output;
     __weak AVPlayerItem *_item;
+    AVQueuePlayer *_scenePlayer;
+    AVPlayerLooper *_sceneLoop;
+    BOOL _sceneChecked;
+    AVURLAsset *_loadingScene;
+    NSMapTable<AVPlayerItem *, AVPlayerItemVideoOutput *> *_replicaOutputs;
+    CFTimeInterval _lastSceneSample;
+    BOOL _retriedScene;
+    NSMutableData *_lyricEnvelope;
+    SGPortShaderParam *_lyricVisualiser, *_lyricResponse, *_lyricBrightness;
+    CFTimeInterval _lastLyricBackground;
+    float _keys[12], _lyricHz;
+    BOOL _audioActive;
     CVMetalTextureCacheRef _cache;
     CVMetalTextureRef _video;
     __weak id<SGPortLyricsHost> _page;
@@ -138,8 +153,18 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     self.userInteractionEnabled = NO;
     self.opaque = NO;
     self.backgroundColor = UIColor.clearColor;
+    if (shader.linePass && [shader.manifest[@"smoothAudio"] isEqual:@YES]) {
+        _lyricEnvelope = [NSMutableData dataWithLength:sizeof(SGPortLyricAudio)];
+        for (SGPortShaderParam *param in shader.params) {
+            if (param.toggle && [param.identifier isEqual:@"visualiser"]) _lyricVisualiser = param;
+            if ([param.identifier isEqual:@"response"]) _lyricResponse = param;
+            if ([param.identifier isEqual:@"atmosphere"]) _lyricBrightness = param;
+        }
+    }
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    if (shader.usesSceneVideo)
+        [center addObserver:self selector:@selector(sceneVideoChanged:) name:SGPortSceneVideoChanged object:nil];
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                              UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
                              NSProcessInfoPowerStateDidChangeNotification,
@@ -174,6 +199,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)fail:(NSString *)message {
     _shader.problem = message ?: SGL(@"clover.metal.render", @"Metal failed to render this shader.");
+    _shader.canRetry = YES;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortRenderFailedNotification object:_shader];
     SGLog(@"shader port: %@ failed: %@", _shader.identifier, _shader.problem);
     for (UIView *host in hosts.allObjects) {
         SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
@@ -281,9 +308,20 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _newTaps++;
 }
 
+- (void)updateAudioInput {
+    BOOL needed = _reading && _renderer.wantsAudio;
+    if (_shader.bundledLyricVisualiser && _lyricVisualiser && _lyricResponse && _lyricBrightness)
+        needed &= SGPortLyricNeedsAudio(UIAccessibilityIsReduceMotionEnabled(), _lyricVisualiser.value,
+                                         _lyricResponse.value, _lyricBrightness.value);
+    if (needed == _audioActive) return;
+    _audioActive = needed;
+    SGRNeedSpectrumReader(needed);
+    if (_renderer.wantsDetailedAudio) SGRShaderDetailReader(needed);
+}
+
 - (void)stopInputs {
-    if (_reading && _renderer.wantsAudio) SGRNeedSpectrumReader(NO);
     _reading = NO;
+    [self updateAudioInput];
     [_tap.view removeGestureRecognizer:_tap];
     _tap = nil;
     [_tilt stopDeviceMotionUpdates];
@@ -292,7 +330,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)startInputs {
     _reading = YES;
-    if (_renderer.wantsAudio) SGRNeedSpectrumReader(YES);
+    [self updateAudioInput];
     if (_shader.spot == SGShaderPortSpotPlayer &&
         [_shader.manifest[@"uses"] isKindOfClass:NSArray.class] && [_shader.manifest[@"uses"] containsObject:@"touch"]) {
         _tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(recordTap:)];
@@ -355,7 +393,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (SGShaderPortCoverage)coverageOf:(UIView *)field {
     if (!_ownsField || (_shader.backgroundPass ? _canvas : self.superview) != field) return SGShaderPortUncovered;
-    if (_renderer.wantsClip) return SGShaderPortVideo;
+    if (_renderer.wantsClip && !_shader.usesSceneVideo) return SGShaderPortVideo;
     return _replacesCover ? SGShaderPortFieldAndCover : SGShaderPortFieldOnly;
 }
 
@@ -450,6 +488,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         return;
     }
     float rate = MIN(self.window.screen.maximumFramesPerSecond, MIN(_limits.fps, _shader.fps ?: 60));
+    if (_reading) [self updateAudioInput];
+    if (_shader.bundledLyricVisualiser) rate = MIN(_limits.fps, MAX(rate, _lyricHz));
     if (_link && _frameRate == rate) return;
     BOOL fresh = !_link;
     if (fresh) {
@@ -495,13 +535,39 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     [self updateMotion];
 }
 
-- (void)detachVideo {
+- (void)detachOutput {
     if (_output && [_item.outputs containsObject:_output]) [_item removeOutput:_output];
     _output = nil;
     _item = nil;
+}
+
+- (void)detachVideo {
+    [_loadingScene cancelLoading];
+    _loadingScene = nil;
+    [_scenePlayer pause];
+    for (AVPlayerItem *replica in _replicaOutputs.keyEnumerator) {
+        AVPlayerItemVideoOutput *output = [_replicaOutputs objectForKey:replica];
+        if ([replica.outputs containsObject:output]) [replica removeOutput:output];
+    }
+    _replicaOutputs = nil;
+    _lastSceneSample = 0;
+    [self detachOutput];
+    [_sceneLoop disableLooping];
+    _sceneLoop = nil;
+    _scenePlayer = nil;
+    _sceneChecked = NO;
     _renderer.clip = nil;
     if (_video) { CFRelease(_video); _video = NULL; }
     if (_cache) { CFRelease(_cache); _cache = NULL; }
+}
+
+- (void)sceneVideoChanged:(NSNotification *)note {
+    // A library rescan during export may have replaced the shader instance.
+    SGPortShader *changed = note.object;
+    if (![changed.identifier isEqual:_shader.identifier]) return;
+    _retriedScene = NO;
+    [self detachVideo];
+    [self requestFrame];
 }
 
 // The stage is between the title and scrubber. Its background belongs behind
@@ -584,25 +650,104 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     }
 }
 
-- (void)videoAt:(CFTimeInterval)time {
-    AVPlayerItem *item = SGRShaderMotionItem();
-    if (_item != item || (!item && _output)) {
+static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
+    AVPlayerItemVideoOutput *output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
+        (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
+    [item addOutput:output];
+    return output;
+}
+
+// AVPlayerLooper queues copies, each of which needs its own output. Prepare
+// the upcoming copies before the first frame and again at item changes.
+- (void)prepareReplicas {
+    for (AVPlayerItem *replica in _sceneLoop.loopingPlayerItems) {
+        if (![_replicaOutputs objectForKey:replica])
+            [_replicaOutputs setObject:newVideoOutput(replica) forKey:replica];
+    }
+}
+
+- (void)loadScene:(NSURL *)url {
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:nil];
+    _loadingScene = asset;
+    __weak typeof(self) weak = self;
+    NSArray *keys = @[@"duration", @"playable", @"tracks"];
+    [asset loadValuesAsynchronouslyForKeys:keys completionHandler:^{
+        BOOL ready = YES;
+        for (NSString *key in keys)
+            if ([asset statusOfValueForKey:key error:nil] != AVKeyValueStatusLoaded) ready = NO;
+        ready = ready && asset.playable && CMTIME_IS_NUMERIC(asset.duration) &&
+            CMTimeGetSeconds(asset.duration) > 0 && [asset tracksWithMediaType:AVMediaTypeVideo].count;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGShaderPortView *view = weak;
+            if (!view || view->_loadingScene != asset) return;
+            view->_loadingScene = nil;
+            if (!ready || !view.window || SGCloverPaused() || UIAccessibilityIsReduceMotionEnabled()) return;
+            AVQueuePlayer *player = [AVQueuePlayer new];
+            player.muted = YES;
+            player.preventsDisplaySleepDuringVideoPlayback = NO;
+            player.allowsExternalPlayback = NO;
+            view->_scenePlayer = player;
+            view->_replicaOutputs = [NSMapTable weakToStrongObjectsMapTable];
+            view->_sceneLoop = [AVPlayerLooper playerLooperWithPlayer:player templateItem:[AVPlayerItem playerItemWithAsset:asset]];
+            [view prepareReplicas];
+            view->_lastSceneSample = CACurrentMediaTime();
+            if (view->_reading) [player play];
+        });
+    }];
+}
+
+- (AVPlayerItem *)sceneItem {
+    if (!_sceneChecked) {
+        _sceneChecked = YES;
+        NSURL *url = SGPortSceneVideoURL(_shader);
+        if (url) [self loadScene:url];
+    }
+    if (!_scenePlayer) return nil;
+    AVPlayerItem *item = _scenePlayer.currentItem;
+    if (_sceneLoop.status == AVPlayerLooperStatusFailed || _scenePlayer.status == AVPlayerStatusFailed ||
+        item.status == AVPlayerItemStatusFailed || CACurrentMediaTime() - _lastSceneSample > 3.0) {
+        // Recover once from a stalled decoder, then keep the built-in scene.
+        // A normal Spotify pause resets the sample clock on resume.
         [self detachVideo];
-        if (!item || CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) return;
+        _sceneChecked = _retriedScene;
+        _retriedScene = YES;
+        return nil;
+    }
+    return item;
+}
+
+- (void)videoAt:(CFTimeInterval)time {
+    BOOL local = _shader.usesSceneVideo;
+    AVPlayerItem *item = local ? [self sceneItem] : SGRShaderMotionItem();
+    if (local && !item) return;
+    if (_item != item || (!item && _output)) {
+        if (!local) [self detachVideo];
+        if (!item) return;
+        if (!_cache && CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) {
+            [self detachVideo];
+            _sceneChecked = local;
+            return;
+        }
         _item = item;
-        _output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
-            (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
-        [item addOutput:_output];
+        if (local) {
+            [self prepareReplicas];
+            _output = [_replicaOutputs objectForKey:item];
+            if (!_output) {
+                _output = newVideoOutput(item);
+                [_replicaOutputs setObject:_output forKey:item];
+            }
+        } else _output = newVideoOutput(item);
     }
     if (!_output) return;
     CMTime when = [_output itemTimeForHostTime:time];
-    if (![_output hasNewPixelBufferForItemTime:when]) return;
+    if (!CMTIME_IS_NUMERIC(when) || ![_output hasNewPixelBufferForItemTime:when]) return;
     CVPixelBufferRef pixels = [_output copyPixelBufferForItemTime:when itemTimeForDisplay:NULL];
     if (!pixels) return;
     CVMetalTextureRef next = NULL;
     if (CVMetalTextureCacheCreateTextureFromImage(NULL,_cache,pixels,NULL,MTLPixelFormatBGRA8Unorm,
         CVPixelBufferGetWidth(pixels),CVPixelBufferGetHeight(pixels),0,&next) == kCVReturnSuccess) {
         if (_video) CFRelease(_video);
+        if (local) _lastSceneSample = CACurrentMediaTime();
         _video = next;
         _renderer.clip = CVMetalTextureGetTexture(next);
     }
@@ -611,7 +756,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
 
 - (void)audio:(SGPortFrame *)frame at:(CFTimeInterval)now {
     float bands[SGPortBands];
-    uint64_t analysis = frame->playing ? SGRShaderSound(_analysis, bands, _renderer.wantsSound ? _spectrum : NULL, _wave) : 0;
+    uint64_t analysis = frame->playing ? SGRShaderSound(_analysis, bands, NULL, NULL) : 0;
     if (_shader.builtInPrism) {
         if (analysis > _analysis) {
             _analysis = analysis;
@@ -625,6 +770,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     if (analysis > _analysis) {
         _analysis = analysis;
         _sampleAt = now;
+        if (_renderer.wantsDetailedAudio) SGRSpectrumShaderRead(_spectrum,_wave,_keys);
         memset(_levels,0,sizeof(_levels));
         for (int i=0; i<SGPortBands; i++) _levels[i/8] += fmaxf(0,(bands[i]+60)/60)/8;
         float kick = _levels[0];
@@ -640,6 +786,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         for (int i=0; i<3; i++) _levels[i] *= .88f;
         for (int i=0; i<128; i++) _spectrum[i] *= .88f;
         memset(_wave,0,sizeof(_wave));
+        memset(_keys,0,sizeof(_keys));
     }
     frame->bass = MIN(1,_levels[0]);
     frame->mid = MIN(1,_levels[1]);
@@ -650,7 +797,19 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     frame->beatPhase = fmin(1,(now-_beatAt)*_bpm/60);
     frame->beatConfidence = _bpm && frame->playing ? fmax(0,1-fmax(0,now-_beatAt-60/_bpm)) : 0;
     _pulse *= expf(-frame->delta*6);
-    [_renderer takeSound:_spectrum wave:_wave];
+    if (_renderer.wantsDetailedAudio) {
+        memcpy(frame->keys,_keys,sizeof(_keys));
+        if (_lyricEnvelope) {
+            SGPortLyricAudio *light = _lyricEnvelope.mutableBytes;
+            if (!frame->index) memset(light, 0, sizeof(*light));
+            SGPortSmoothLyrics(light, frame->delta, frame->bass, frame->mid, _spectrum, _wave);
+            frame->bass = light->bass;
+            frame->mid = light->mid;
+            [_renderer takeSound:light->spectrum wave:light->wave];
+        } else {
+            [_renderer takeSound:_spectrum wave:_wave];
+        }
+    }
 }
 
 - (void)playerLyrics:(SGPortFrame *)frame at:(CFTimeInterval)now {
@@ -736,6 +895,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         _lyricFocus = NSIntegerMin;
         _trackAt = now;
         _beatAt = _average = _bpm = _pulse = _beats = _sampleAt = 0;
+        memset(_keys, 0, sizeof(_keys));
+        if (_lyricEnvelope) memset(_lyricEnvelope.mutableBytes, 0, _lyricEnvelope.length);
         memset(_spectrum, 0, sizeof(_spectrum));
         memset(_wave, 0, sizeof(_wave));
         memset(_levels, 0, sizeof(_levels));
@@ -769,9 +930,19 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         frame.gyro = (simd_float4){rate.x,rate.y,rate.z,0};
     }
     if (!_shader.builtInPrism) [_renderer takeFeed:feed];
-    if (link && _renderer.wantsClip) [self videoAt:link.targetTimestamp];
-    if (!_shader.builtInPrism && (_renderer.wantsLyrics || _shader.spot == SGShaderPortSpotLyrics)) [self playerLyrics:&frame at:now];
-    if (_renderer.wantsAudio) [self audio:&frame at:now];
+    if (link && _renderer.wantsClip) {
+        if (_shader.usesSceneVideo && frame.reduceMotion) {
+            if (_scenePlayer || _loadingScene) [self detachVideo];
+        } else [self videoAt:link.targetTimestamp];
+    }
+    if (!_shader.builtInPrism && (_renderer.wantsLyrics || (_shader.spot == SGShaderPortSpotLyrics && !_shader.bundledLyricVisualiser))) [self playerLyrics:&frame at:now];
+    frame.displayTarget = link.targetTimestamp;
+    // The word overlay may run faster than the background on high refresh displays.
+    frame.lyricTextOnly = link && _shader.bundledLyricVisualiser && !_renderer.feedback &&
+        _ownsField && _index && !_backdrop.hidden && _backdrop.superlayer && _canvas.window == self.window &&
+        CGSizeEqualToSize(_backdrop.drawableSize, metal.drawableSize) &&
+        SGPortReuseLyricBackground(_lastLyricBackground, frame.displayTarget, _shader.fps);
+    if (_audioActive && !frame.lyricTextOnly) [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
         if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", _shader.identifier);
@@ -780,10 +951,10 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         return;
     }
     _noDrawable = NO;
-    id<CAMetalDrawable> background = [self backdropFor:&frame];
+    id<CAMetalDrawable> background = frame.lyricTextOnly ? nil : [self backdropFor:&frame];
     // The full-size opaque pass must never land in front of the player controls,
     // even during presentation when the background field has not attached yet.
-    if (_shader.backgroundPass && !background) {
+    if (_shader.backgroundPass && !background && !frame.lyricTextOnly) {
         [_renderer cancelFrame];
         if (!_backdrop.superlayer) {
             [_page sg_restoreWords];
@@ -795,7 +966,11 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         _page = (id)self.superview;
         [self maskLines];
         _renderer.lines = [_page sg_shaderLines:_shader device:_renderer.device frame:&frame];
-        if (background) [self placeLinesInWindow:&frame];
+        if (background || frame.lyricTextOnly) [self placeLinesInWindow:&frame];
+        if (link && _lyricHz != frame.lyricHz) {
+            _lyricHz = frame.lyricHz;
+            [self updateMotion];
+        }
     }
     _renderer.backdrop = background.texture;
     id<MTLCommandBuffer> command = [_renderer draw:frame into:drawable.texture opaque:NO];
@@ -809,6 +984,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         }
         return;
     }
+    if (background) _lastLyricBackground = frame.displayTarget;
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
     BOOL first = _index++ == 0;
     BOOL takeField = !_ownsField && _shader.drawsBackground;

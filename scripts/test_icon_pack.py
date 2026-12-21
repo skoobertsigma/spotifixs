@@ -1,0 +1,112 @@
+import plistlib
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from icon_pack import ROOT, install, install_prebuilt, select_icons
+
+
+class IconPackTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.stage = self.root / "stage"
+        self.stage.mkdir()
+        self.one = (ROOT / "Chrome.png").read_bytes()
+        self.two = (ROOT / "Disco_Rose.png").read_bytes()
+        (self.root / "BuiltIn.png").write_bytes(self.one)
+
+    def choose(self, primary=None):
+        return select_icons(self.root, None, primary, self.stage)
+
+    def test_folder_and_skip(self):
+        pack = self.root / "Custom"
+        pack.mkdir()
+        (pack / "New design.PNG").write_bytes(self.two)
+        (self.root / "omit.txt").write_text("# skip this one\nBuiltIn.png\n")
+        icons, replace = self.choose()
+        self.assertFalse(replace)
+        self.assertEqual(list(icons), ["Custom_New_design"])
+        self.assertEqual(icons["Custom_New_design"].read_bytes(), self.two)
+        self.assertEqual(self.choose(pack / "New design.PNG")[0], {})
+
+    def test_archive_and_plist(self):
+        (self.root / "omit.txt").write_text("*")
+        with zipfile.ZipFile(self.root / "Custom.zip", "w") as archive:
+            archive.writestr("A/A B.png", self.one)
+            archive.writestr("B/A_B.png", self.two)
+            archive.writestr("C/Duplicate.png", self.one)
+            archive.writestr("__MACOSX/._x.png", b"ignored")
+        icons, replace = self.choose()
+        self.assertTrue(replace)
+        self.assertEqual(list(icons), ["Custom_A_B", "Custom_A_B_2"])
+        section = {"CFBundlePrimaryIcon": {"CFBundleIconName": "Default"}, "CFBundleAlternateIcons": {"old": {}}}
+        path = self.root / "Info.plist"
+        path.write_bytes(plistlib.dumps({"CFBundleIcons": section, "CFBundleIcons~ipad": section}))
+        with patch("icon_pack.shutil.which", return_value="sips"), patch("icon_pack.subprocess.run") as scale:
+            install(self.root, icons, replace)
+            self.assertEqual(scale.call_count, 6)
+        for result in plistlib.loads(path.read_bytes()).values():
+            self.assertEqual(result["CFBundlePrimaryIcon"], section["CFBundlePrimaryIcon"])
+            self.assertEqual(set(result["CFBundleAlternateIcons"]), set(icons))
+
+    def test_rejects_unsafe_or_invalid_entries(self):
+        for name, data in [("../unsafe.png", self.one), ("bad.png", b"oops"),
+                           ("tall.png", self.two[:16] + b"\0\0\0\xfe" + self.two[20:])]:
+            with zipfile.ZipFile(self.root / "Custom.zip", "w") as archive:
+                archive.writestr(name, data)
+            with self.assertRaises(ValueError):
+                self.choose()
+        self.assertEqual(list(self.stage.iterdir()), [])
+
+    def test_collections_preserve_ids_and_deduplicate(self):
+        group = self.root / "Collections" / "Finishes"
+        group.mkdir(parents=True)
+        (group / "BuiltIn.png").write_bytes(self.two)
+        (group / "Same.png").write_bytes(self.one)
+        icons, _ = self.choose()
+        self.assertEqual(list(icons), ["BuiltIn", "SGIcon_Finishes_BuiltIn"])
+        self.assertEqual(icons["SGIcon_Finishes_BuiltIn"], group / "BuiltIn.png")
+        (self.root / "omit.txt").write_text("SGIcon_Finishes_BuiltIn.png")
+        self.assertEqual(list(self.choose()[0]), ["BuiltIn"])
+        (self.root / "omit.txt").write_text("*")
+        self.assertEqual(self.choose(), ({}, True))
+
+    def test_collection_name_is_unambiguous(self):
+        group = self.root / "Collections" / "Two_Parts"
+        group.mkdir(parents=True)
+        (group / "Blue.png").write_bytes(self.two)
+        with self.assertRaisesRegex(ValueError, "collection"):
+            self.choose()
+
+    def test_unknown_exclusion(self):
+        (self.root / "omit.txt").write_text("BultIn.png")
+        with self.assertRaises(ValueError):
+            self.choose()
+
+    def test_prebuilt_collections(self):
+        app = self.root / "App"
+        app.mkdir()
+        old = {"CFBundleAlternateIcons": {"Existing": {}}}
+        original = plistlib.dumps({"CFBundleIcons": old, "CFBundleIcons~ipad": old}, fmt=plistlib.FMT_BINARY)
+        name = "SGIcon_Light_Blue"
+        for suffix in ("@2x.png", "@3x.png", "@2x~ipad.png"):
+            (self.stage / (name + suffix)).write_bytes(self.one)
+        for replace in (False, True):
+            if replace:
+                (self.stage / ".replace").touch()
+            (app / "Info.plist").write_bytes(original)
+            install_prebuilt(app, self.stage)
+            data = (app / "Info.plist").read_bytes()
+            self.assertTrue(data.startswith(b"bplist00"))
+            for details in plistlib.loads(data).values():
+                self.assertEqual(set(details["CFBundleAlternateIcons"]), {name} if replace else {name, "Existing"})
+            self.assertEqual((app / (name + "@2x~ipad.png")).read_bytes(), self.one)
+
+    def test_prebuilt_incomplete(self):
+        (self.stage / "Missing@2x.png").write_bytes(self.one)
+        with self.assertRaises(FileNotFoundError):
+            install_prebuilt(self.root, self.stage)
