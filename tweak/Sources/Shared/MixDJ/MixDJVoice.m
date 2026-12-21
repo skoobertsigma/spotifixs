@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlaybackLog.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -1501,6 +1502,7 @@ static NSTimeInterval lengthOf(NSArray<NSString *> *parts, NSArray *clips) {
 static void speakLine(NSArray<NSString *> *parts, NSArray *clips) {
     sg_waiting = NO;
     if (SGSleepTimerIsFading()) return;
+    if (SGAutoMixEngineOn()) SGPlaybackTransition(SGEchoVoiceVenue() ? @"DJ preparing spatial speech" : @"DJ preparing speech");
     BOOL queues = YES;
     NSTimeInterval quiet = dropAsides(&queues);
     NSDictionary *persona = personaFor(SGMixDJVibeURI(), SGMixDJVibeName());
@@ -2064,6 +2066,7 @@ void SGMixDJTalkOverPick(NSDictionary *pick) {
     sg_waiting = YES;
     sg_waitingCue = cue.generation;
     if (SGAutoMixEngineOn()) {
+        SGPlaybackTransition(@"DJ waiting for the blend");
         waitForBlend(cue);
         return;
     }

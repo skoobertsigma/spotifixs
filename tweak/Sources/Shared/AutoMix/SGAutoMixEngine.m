@@ -311,7 +311,8 @@ static void publish(void) {
     atomic_store_explicit(&sg_pubFresh, fresh, memory_order_relaxed);
     atomic_store_explicit(&sg_pubBoundary, (int64_t)R.boundary, memory_order_relaxed);
     atomic_store_explicit(&sg_pubLead, R.mode == kPass ? 0 : R.write - R.read, memory_order_relaxed);
-    atomic_store_explicit(&sg_pubPhase, phase(), memory_order_relaxed);
+    // A driver that observes lookahead may now use this boundary and its audible positions.
+    atomic_store_explicit(&sg_pubPhase, phase(), memory_order_release);
     double progress = -1;
     if (R.mode == kMix) {
         uint64_t total = mixTotal(&R.plan);
@@ -1339,7 +1340,7 @@ void SGAutoMixEngineSetLookaheadPaused(bool paused) { atomic_store(&sg_aheadPaus
 
 bool SGAutoMixEngineCopyMono(uint64_t from, uint32_t count, float *mono) {
     uint64_t write = (uint64_t)atomic_load_explicit(&sg_pubWrite, memory_order_acquire);
-    if (!atomic_load(&sg_ready) || from + count > write || write - from > kCapacity - kSlack) return false;
+    if (!mono || !atomic_load(&sg_ready) || from > write || count > write - from || write - from > kCapacity - kSlack) return false;
     for (uint32_t i = 0; i < count; i++) mono[i] = 0.5f * (*slot(0, from + i) + *slot(1, from + i));
     // Written over while it was read: the render thread got more than a ring ahead.
     uint64_t now = (uint64_t)atomic_load_explicit(&sg_pubWrite, memory_order_acquire);

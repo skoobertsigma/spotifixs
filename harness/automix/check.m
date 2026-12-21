@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/SGAutoMixQueue.h"
 #import "Shared/AutoMix/SGTransitionFactsInternal.h"
 #import "Shared/Player/PlayerState.h"
 
@@ -67,6 +68,18 @@ int main(void) {
                 changes++;
             }];
         SGAutoMixStartTransitionObserver();
+        SPTPlayerTrack *pick = track(@"spotify:track:pick", @"p1", @{});
+        SPTPlayerTrack *normal = track(@"spotify:track:normal", @"n1", @{});
+        state = [SPTPlayerState new];
+        state.future = (id)NSNull.null;
+        require(!SGPlayerFuture(state), @"unavailable queue has no tracks");
+        state.future = (id)@[NSNull.null, pick];
+        NSArray *refreshing = SGPlayerFuture(state);
+        require(!SGAutoMixNextIn(refreshing, nil).URI, @"placeholder is never sent URI");
+        require(!SGAutoMixNextIn(refreshing, @"spotify:track:missing"), @"missing DJ target preserves the empty slot");
+        require(SGAutoMixNextIn(refreshing, pick.URI) == pick, @"find a DJ pick after a placeholder");
+        require(SGAutoMixNextIn(@[normal, pick], nil) == normal, @"preserve Spotify's next track");
+        require(SGAutoMixNextIn(@[normal, pick], @"spotify:track:missing") == normal, @"valid head remains the fallback");
         fixture();
         SGTransitionFacts *facts = SGAutoMixCurrentTransition();
         require(facts.kind == SGTransitionKindCrossfade && facts.timesKnown &&

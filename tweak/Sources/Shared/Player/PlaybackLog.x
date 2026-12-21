@@ -27,7 +27,7 @@ static void onMain(dispatch_block_t block) {
     else dispatch_async(dispatch_get_main_queue(), block);
 }
 
-static void keep(NSString *line, NSDate *at) {
+static NSString *keep(NSString *line, NSDate *at) {
     static NSDateFormatter *clock;
     if (!clock) {
         clock = [NSDateFormatter new];
@@ -37,6 +37,42 @@ static void keep(NSString *line, NSDate *at) {
     if (!sg_lines) sg_lines = [NSMutableArray arrayWithCapacity:kLines + 1];
     [sg_lines addObject:[NSString stringWithFormat:@"%@ %@", [clock stringFromDate:at], line]];
     if (sg_lines.count > kLines) [sg_lines removeObjectsInRange:NSMakeRange(0, sg_lines.count - kLines)];
+    return sg_lines.lastObject;
+}
+
+// Only fixed AutoMix/DJ steps go to disk. The serial queue reads the previous launch before its first write.
+static NSString *sg_previousMix;
+static dispatch_queue_t mixLogQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("spotifix.playback.transitions", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
+}
+
+static void mixLog(NSString *step) {
+    static NSURL *file;
+    static NSMutableArray<NSString *> *steps;
+    if (!steps) {
+        steps = [NSMutableArray array];
+        NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+        file = [base URLByAppendingPathComponent:@"spotifix-transition.log"];
+        NSString *previous = file ? [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil] : nil;
+        if (previous.length && previous.length <= 2048) dispatch_async(dispatch_get_main_queue(), ^{ sg_previousMix = previous; });
+    }
+    if (!step || !file) return;
+    [steps addObject:step];
+    if (steps.count > 12) [steps removeObjectAtIndex:0];
+    NSData *data = [[steps componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+    [data writeToURL:file options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+}
+
+void SGPlaybackTransition(NSString *step) {
+    onMain(^{
+        NSString *line = keep(step, NSDate.date);
+        dispatch_async(mixLogQueue(), ^{ mixLog(line); });
+    });
 }
 
 void SGPlaybackNote(NSString *line) {
@@ -56,7 +92,7 @@ void SGPlaybackCause(NSString *who) {
 static NSString *titleOf(id track) {
     if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) return nil;
     NSString *title = ((SPTPlayerTrack *)track).trackTitle;
-    return title.length ? [NSString stringWithFormat:@"\"%@\"", title] : SGURIString(((SPTPlayerTrack *)track).URI);
+    return [title isKindOfClass:NSString.class] && title.length ? [NSString stringWithFormat:@"\"%@\"", title] : SGURIString(((SPTPlayerTrack *)track).URI);
 }
 
 // A command sent to the player, and who sent it: a cause named just before (SGPlaybackCause), else the listener (or
@@ -94,12 +130,19 @@ static NSString *networkText(void) {
     SPTPlayerState *_last;
     NSString *_track;
     BOOL _paused, _playing, _loading, _buffering;
+    SGAutoMixPhase _phase;
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    SGAutoMixPhase phase = SGAutoMixEnginePhase();
+    if (phase != _phase) {
+        if (phase == SGAutoMixMixing) SGPlaybackTransition(@"AutoMix is blending");
+        if (_phase == SGAutoMixMixing) SGPlaybackTransition(@"AutoMix left the blend");
+        _phase = phase;
+    }
     NSString *track = SGURIString(state.track.URI);
     BOOL buffering = [state respondsToSelector:@selector(isBuffering)] && state.isBuffering;
     NSDate *date = NSDate.date;
@@ -147,7 +190,10 @@ NSString *SGPlaybackLog(void) {
     NSString *head = [NSString stringWithFormat:@"Spotifix playback log: the last %d events this session. Now %@; AutoMix %@. A pause "
                       "or skip with \"nothing asked for it\" was Spotify's own; \"asked by the listener or Spotify's app\" came through "
                       "Spotify's player; \"Spotifix: …\" names the mod's feature.\n", kLines, now, SGAutoMixEngineOn() ? @"on" : @"off"];
-    return [head stringByAppendingString:sg_lines.count ? [sg_lines componentsJoinedByString:@"\n"] : @"(nothing yet)"];
+    NSString *report = [head stringByAppendingString:sg_lines.count ? [sg_lines componentsJoinedByString:@"\n"] : @"(nothing yet)"];
+    if (sg_previousMix.length)
+        report = [report stringByAppendingFormat:@"\n\nLast saved transition steps from an earlier launch (times from that launch)\n%@", sg_previousMix];
+    return report;
 }
 
 // The commands, as they come in: passed on as they are.
@@ -182,6 +228,7 @@ NSString *SGPlaybackLog(void) {
 %ctor {
     %init;
     SGRequireClasses(@[@"SPTEsperantoPlayer"]);
+    dispatch_async(mixLogQueue(), ^{ mixLog(nil); });
     dispatch_async(dispatch_get_main_queue(), ^{
         static SGPlaybackLogObserver *observer;
         observer = [SGPlaybackLogObserver new];

@@ -656,6 +656,10 @@ double SGAutoMixMapZero(const float *mono, uint32_t frames, double rate, const S
     // The sound's hits: how far the loudness of its changes (each frame less the one before, so a hit's attack counts
     // and a pad's hum hardly does) rises over each 5 ms past the 15 ms before (dB), spread as the map's are.
     double *level = malloc(sizeof(double) * windows), *heard = calloc(windows, sizeof(double)), *mapped = malloc(sizeof(double) * points);
+    if (!level || !heard || !mapped) {
+        free(level); free(heard); free(mapped);
+        return lo;
+    }
     for (long w = 0; w < windows; w++) {
         double sum = 0;
         for (long i = w * hop; i < (w + 1) * hop; i++) {

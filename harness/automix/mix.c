@@ -364,6 +364,10 @@ int main(int argc, char **argv) {
         // Spotify reports B once its first frames are pulled.
         if (gathered && !bounded && sg_spotify > sg_aEnd + 2205) {
             int64_t boundary = SGAutoMixEnginePulled() - (int64_t)(sg_spotify - sg_aEnd);
+            if (boundary > 0 && SGAutoMixEngineCopyMono(boundary - 1, 1, NULL)) {
+                fprintf(stderr, "analysis copied to a missing buffer\n");
+                return 1;
+            }
             SGAutoMixEngineBoundary(boundary, 3, lookAheadSeconds);
             bounded = true;
             printf("boundary at %.2f s of output, %.1f s of A held\n", written / kRate, SGAutoMixEngineLeadSeconds());

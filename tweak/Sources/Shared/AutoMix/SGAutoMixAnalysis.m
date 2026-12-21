@@ -53,6 +53,11 @@ static int spectra(const float *mono, uint32_t frames, double rate, float **flux
     *kick = calloc(count, sizeof(float));
     *low = calloc(count, sizeof(float));
     *all = calloc(count, sizeof(float));
+    // The caller releases all four output buffers, including a partially allocated set.
+    if (!re || !im || !hann || !previous || !magnitude || !*flux || !*kick || !*low || !*all) {
+        free(re); free(im); free(hann); free(previous); free(magnitude);
+        return 0;
+    }
     for (int i = 0; i < kWindow; i++) hann[i] = 0.5 - 0.5 * cos(2 * M_PI * i / kWindow);
     int lowFrom = (int)ceil(30.0 * kWindow / rate), lowTo = (int)floor(150.0 * kWindow / rate);
     int fluxTo = (int)fmin(bins, 8000.0 * kWindow / rate);
@@ -90,8 +95,7 @@ static double autocorrelation(const float *x, int n, int lag) {
 }
 
 // The onset envelope with its local mean taken off, half-wave rectified: a steady loud passage reads as no onsets.
-static void whiten(float *flux, int n, int radius) {
-    float *mean = malloc(sizeof(float) * n);
+static void whiten(float *flux, int n, int radius, float *mean) {
     double running = 0;
     int from = 0, to = 0;
     for (int i = 0; i < n; i++) {
@@ -100,7 +104,6 @@ static void whiten(float *flux, int n, int radius) {
         mean[i] = (float)(running / (to - from));
     }
     for (int i = 0; i < n; i++) flux[i] = fmaxf(0, flux[i] - mean[i]);
-    free(mean);
 }
 
 // The grid's phase from the waveform itself: the spectrum's windows are 46 ms long and its log scale hears a hit as it
@@ -180,16 +183,20 @@ static float level(double energy) {
 }
 
 bool SGAutoMixAnalyze(const float *mono, uint32_t frames, double rate, double near, SGAutoMixBeats *out) {
+    if (!out) return false;
     memset(out, 0, sizeof *out);
+    if (!mono || !isfinite(rate) || rate < kHop * kFastest / 60 || !isfinite(near)) return false;
     float *flux = NULL, *kick = NULL, *low = NULL, *all = NULL;
     int n = spectra(mono, frames, rate, &flux, &kick, &low, &all);
-    if (n < 64) {
+    // Reuse the broadband buffer as scratch for both passes.
+    float *broad = n >= 64 ? malloc(sizeof(float) * n) : NULL;
+    if (!broad) {
         free(flux); free(kick); free(low); free(all);
         return false;
     }
     double hopsPerSecond = rate / kHop;
-    whiten(flux, n, (int)(hopsPerSecond / 2));
-    whiten(kick, n, (int)(hopsPerSecond / 2));
+    whiten(flux, n, (int)(hopsPerSecond / 2), broad);
+    whiten(kick, n, (int)(hopsPerSecond / 2), broad);
     // One onset envelope: the broadband changes and the kick's, each scaled to a mean of 1, the kick counted twice,
     // as it is what marks the beat in most songs a DJ mixes, where hi-hats and syncopation fill the rest.
     // The beat's phase is read from the broadband changes alone: in hip-hop the kick is syncopated and the snare on
@@ -197,7 +204,6 @@ bool SGAutoMixAnalyze(const float *mono, uint32_t frames, double rate, double ne
     double fluxMean = 0, kickMean = 0;
     for (int i = 0; i < n; i++) { fluxMean += flux[i]; kickMean += kick[i]; }
     fluxMean = fluxMean / n + 1e-9; kickMean = kickMean / n + 1e-9;
-    float *broad = malloc(sizeof(float) * n);
     for (int i = 0; i < n; i++) {
         broad[i] = (float)(flux[i] / fluxMean);
         flux[i] = (float)(broad[i] + 2 * kick[i] / kickMean);
@@ -218,6 +224,12 @@ bool SGAutoMixAnalyze(const float *mono, uint32_t frames, double rate, double ne
         return false;
     }
     double *score = calloc(longest + 2, sizeof(double));
+    double *sorted = malloc(sizeof(double) * (longest - shortest + 1));
+    if (!score || !sorted) {
+        free(score); free(sorted);
+        free(flux); free(broad); free(low); free(all);
+        return false;
+    }
     double best = -1;
     int bestLag = shortest;
     for (int lag = shortest; lag <= longest + 1; lag++) {
@@ -233,7 +245,6 @@ bool SGAutoMixAnalyze(const float *mono, uint32_t frames, double rate, double ne
         if (lag <= longest && score[lag] > best) { best = score[lag]; bestLag = lag; }
     }
     // How clearly the beat stands out: the best score against the typical one over the range.
-    double *sorted = malloc(sizeof(double) * (longest - shortest + 1));
     for (int lag = shortest; lag <= longest; lag++) sorted[lag - shortest] = score[lag];
     int count = longest - shortest + 1;
     for (int i = 1; i < count; i++) for (int j = i; j > 0 && sorted[j - 1] > sorted[j]; j--) {

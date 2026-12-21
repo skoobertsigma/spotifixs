@@ -14,7 +14,7 @@ static NSData *monoSamples(AVAudioPCMBuffer *buffer) {
     float *const *f = buffer.floatChannelData;
     int16_t *const *s = buffer.int16ChannelData;
     int32_t *const *i = buffer.int32ChannelData;
-    if (!f && !s && !i) return nil;
+    if (!mono || (!f && !s && !i)) return nil;
     for (unsigned channel = 0; channel < channels; channel++) {
         for (unsigned frame = 0; frame < count; frame++) {
             unsigned j = frame * buffer.stride;
@@ -94,7 +94,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
 - (void)begin:(NSData *)pcm rate:(double)rate {
     if (!_done || _engine) return;
     int venue = SGEchoVoiceVenue();
-    if (!venue || !pcm.length || _fadeTime || !(rate >= 8000 && rate <= 96000)) {
+    if (!venue || !pcm.length || pcm.length % sizeof(float) || _fadeTime || !(rate >= 8000 && rate <= 96000)) {
         [self finish:_fadeTime > 0];
         return;
     }
@@ -102,7 +102,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
         AVAudioFormat *mono = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:1];
         AVAudioFrameCount frames = (AVAudioFrameCount)(pcm.length / sizeof(float));
         AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:mono frameCapacity:frames];
-        if (!buffer) { [self finish:NO]; return; }
+        if (!buffer.floatChannelData || !buffer.floatChannelData[0]) { [self finish:NO]; return; }
         buffer.frameLength = frames;
         memcpy(buffer.floatChannelData[0], pcm.bytes, pcm.length);
         _engine = [AVAudioEngine new];
@@ -125,8 +125,11 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
               completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
             dispatch_async(dispatch_get_main_queue(), ^{ [weak finish:YES]; });
         }];
-        NSTimeInterval wait = _ready();
+        // Starting the audio session can synchronously stop this announcement.
+        NSTimeInterval (^ready)(void) = _ready;
+        if (!_done || !ready) return;
         _ready = nil;
+        NSTimeInterval wait = ready();
         if (!_done) return;
         _end = CACurrentMediaTime() + wait + frames / rate;
         _motion = [NSTimer scheduledTimerWithTimeInterval:1.0 / 40 repeats:YES block:^(NSTimer *tick) {

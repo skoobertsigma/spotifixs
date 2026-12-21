@@ -20,6 +20,12 @@ static inline NSString *SGTrackAlbumURI(SPTPlayerTrack *track) {
     return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
+// Preserve positions, including delimiters and temporary placeholders. Check each item before reading track fields.
+static inline NSArray *SGPlayerFuture(SPTPlayerState *state) {
+    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
+    return [future isKindOfClass:NSArray.class] ? future : nil;
+}
+
 // Upcoming tracks with a title and a nonnil string/URL URI, in order, including duplicates.
 // Stops as soon as `limit` tracks qualify; pass NSUIntegerMax for the full list.
 NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInteger limit);

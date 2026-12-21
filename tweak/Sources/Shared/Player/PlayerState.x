@@ -50,8 +50,7 @@ NSString *SGURIString(id uri) {
 
 NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInteger limit) {
     NSMutableArray<SPTPlayerTrack *> *tracks = [NSMutableArray array];
-    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
-    for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
+    for (id track in SGPlayerFuture(state)) {
         if (![track isKindOfClass:objc_getClass("SPTPlayerTrack")]) continue;
         if (![(SPTPlayerTrack *)track trackTitle].length || !SGURIString([(SPTPlayerTrack *)track URI])) continue;
         [tracks addObject:track];
@@ -61,8 +60,7 @@ NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInte
 }
 
 SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) {
-    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
-    id next = [future isKindOfClass:NSArray.class] ? [future firstObject] : nil;
+    id next = SGPlayerFuture(state).firstObject;
     if (![next isKindOfClass:objc_getClass("SPTPlayerTrack")]) return nil;
     NSString *uri = SGURIString([next URI]);
     return uri.length && ![uri isEqualToString:SGURIString(state.track.URI)] ? next : nil;

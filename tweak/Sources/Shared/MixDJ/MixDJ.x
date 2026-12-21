@@ -454,7 +454,7 @@ static BOOL queuedByHand(SPTPlayerTrack *track) {
 }
 
 static SPTPlayerTrack *nextOf(SPTPlayerState *state) {
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         NSString *uri = trackURIOf(track);
         if ([uri isEqualToString:@"spotify:delimiter"]) continue;
@@ -587,7 +587,7 @@ static const NSUInteger kLookAhead = 30;
 // Spotify's track of it.
 static NSUInteger placeOf(SPTPlayerState *state, NSString *uri, SPTPlayerTrack **found) {
     NSUInteger place = 0, looked = 0;
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (++looked > kLookAhead) break;
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         NSString *each = trackURIOf(track);
@@ -628,7 +628,7 @@ static void pruneSuperseded(SPTPlayerState *state) {
 // mix's own queued songs, since the listener's Add to queue lands behind them.
 static SPTPlayerTrack *handQueuedAhead(SPTPlayerState *state, NSString *uri) {
     NSUInteger looked = 0;
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (++looked > kLookAhead) break;
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         NSString *each = trackURIOf(track);
@@ -643,7 +643,7 @@ static SPTPlayerTrack *handQueuedAhead(SPTPlayerState *state, NSString *uri) {
 // be one the listener queued, so the DJ does not skip past it.
 static SPTPlayerTrack *unsureAhead(SPTPlayerState *state, NSString *uri) {
     NSUInteger looked = 0;
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (++looked > kLookAhead) break;
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         NSString *each = trackURIOf(track);
@@ -667,7 +667,7 @@ static NSString *labelOf(SPTPlayerTrack *track) {
 // Spotify's next `most` songs, for the log.
 static NSString *aheadText(SPTPlayerState *state, NSUInteger most) {
     NSMutableArray<NSString *> *said = [NSMutableArray array];
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (said.count >= most) break;
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         if ([trackURIOf(track) isEqualToString:@"spotify:delimiter"]) continue;
@@ -677,7 +677,9 @@ static NSString *aheadText(SPTPlayerState *state, NSUInteger most) {
 }
 
 static BOOL spotifyDJPlaying(SPTPlayerState *state) {
-    return [SGURIString(state.contextURI) isEqualToString:kSpotifyDJ] || state.track.metadata[@"segment"] != nil;
+    if ([SGURIString(state.contextURI) isEqualToString:kSpotifyDJ]) return YES;
+    NSDictionary *metadata = [state.track respondsToSelector:@selector(metadata)] ? state.track.metadata : nil;
+    return [metadata isKindOfClass:NSDictionary.class] && metadata[@"segment"] != nil;
 }
 
 // Why the DJ leaves this song alone, or nil.
@@ -2066,7 +2068,7 @@ static NSString *queuedStatus(void) {
 static NSMutableSet<NSString *> *futureURIs(SPTPlayerState *state) {
     NSMutableSet<NSString *> *uris = [NSMutableSet set];
     NSUInteger looked = 0;
-    for (id track in state.future) {
+    for (id track in SGPlayerFuture(state)) {
         if (++looked > kLookAhead) break;
         NSString *uri = trackURIOf(track);
         if (uri) [uris addObject:uri];

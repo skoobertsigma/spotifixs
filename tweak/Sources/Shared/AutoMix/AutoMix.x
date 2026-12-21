@@ -87,12 +87,13 @@ static NSString *automixKeys(id track) {
     NSDictionary *metadata = ((SPTPlayerTrack *)track).metadata;
     if (![metadata isKindOfClass:NSDictionary.class]) return @"no metadata";
     NSMutableArray<NSString *> *found = [NSMutableArray array];
-    for (NSString *key in [metadata.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+    for (NSString *key in metadata) {
         if (![key isKindOfClass:NSString.class] || !([key hasPrefix:@"automix."] || [key hasPrefix:@"md_"])) continue;
         NSString *value = [metadata[key] description];
         if (value.length > 160) value = [[value substringToIndex:160] stringByAppendingString:@"…"];
         [found addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
     }
+    [found sortUsingSelector:@selector(compare:)];
     return [NSString stringWithFormat:@"%lu keys, {%@}", (unsigned long)metadata.count, [found componentsJoinedByString:@", "]];
 }
 
@@ -100,6 +101,7 @@ static NSString *trackLine(id track) {
     if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) return @"none";
     SPTPlayerTrack *t = track;
     NSDictionary *metadata = t.metadata;
+    if (![metadata isKindOfClass:NSDictionary.class]) metadata = nil;
     return [NSString stringWithFormat:@"%@ \"%@\" album \"%@\" provider %@, %@", SGURIString(t.URI), t.trackTitle ?: metadata[@"title"],
             metadata[@"album_title"], t.provider, automixKeys(t)];
 }
@@ -124,7 +126,7 @@ static NSUInteger metadataCount(id track) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (!SGFlag(SGKeyAutoMix, NO)) return;
     NSString *uri = SGURIString(state.track.URI);
-    id next = state.future.firstObject;
+    id next = SGPlayerFuture(state).firstObject;
     // Counted rather than formatted, since this runs on every report; a new count is metadata that came after its track.
     NSUInteger count = metadataCount(state.track) + metadataCount(next);
     if (uri && ![uri isEqualToString:_uri]) {
@@ -133,7 +135,9 @@ static NSUInteger metadataCount(id track) {
         double left = 0;
         if (_last) {
             // Where the old track stood at this report's time, not at now, which comes later.
-            double elapsed = [state.timestamp timeIntervalSinceDate:_last.timestamp] * (_last.isPaused ? 0 : _last.playbackSpeed);
+            double elapsed = 0;
+            if (!_last.isPaused && state.timestamp && _last.timestamp)
+                elapsed = [state.timestamp timeIntervalSinceDate:_last.timestamp] * _last.playbackSpeed;
             left = MAX(0, _last.duration - (_last.positionAsOfTimestamp + elapsed));
         }
         SGLog(@"automix probe: change, %.2f s of the last track left; context %@; now %@; next %@; Spotify %@", left,
@@ -204,7 +208,7 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         if (p[@"ms"]) s.milliseconds = [p[@"ms"] integerValue];
         if (p[@"automix"] || p[@"crossfade"] || p[@"ms"]) SGTransitionSettingsWrite(s);
         SGTransitionSettingsRead(&s);
-        id next = SGPlayerState().future.firstObject;
+        id next = SGPlayerFuture(SGPlayerState()).firstObject;
         SGTransitionFacts *facts = SGAutoMixCurrentTransition();
         SGTransitionActivity *activity = SGAutoMixCurrentActivity();
         NSMutableDictionary *details = [@{
