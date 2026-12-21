@@ -1,11 +1,14 @@
 name: Build IPA from your own Spotify IPA
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: "Decrypted Spotify IPA URL (Dropbox share links accepted)"
-        required: true
+        description: "Source IPA link (leave blank for the configured test build)"
+        required: false
         type: string
       upload_method:
         description: "Where to put the result"
@@ -64,7 +67,7 @@ jobs:
   # never built against) and macOS 14 (no Xcode 26, retired). The two take turns up to MAX_HOPS moves, then the
   # build waits where it is. 30 s: a healthy pool hands a macOS runner over in about 5 s (runs 1 to 35).
   runner-watchdog:
-    if: ${{ !cancelled() && inputs.runner_hops < 5 }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || vars.SPOTIFIX_AUTO_BUILD == 'true') && (inputs.runner_hops || 0) < 5 }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,6 +75,7 @@ jobs:
     steps:
       # GitHub prints a step's env before the step runs, so mask the inputs first (run 36 showed the IPA URL).
       - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
+        if: inputs.ipa_url != ''
 
       - name: Move a build that got no runner to the next macOS version
         env:
@@ -94,7 +98,7 @@ jobs:
         shell: bash
         run: |
           # The IPA URL can carry a private share token.
-          echo "::add-mask::$IN_IPA_URL"
+          if [[ -n "$IN_IPA_URL" ]]; then echo "::add-mask::$IN_IPA_URL"; fi
           python3 -B - <<'PY'
           import json
           import os
@@ -167,12 +171,14 @@ jobs:
           PY
 
   build:
+    if: github.event_name == 'workflow_dispatch' || vars.SPOTIFIX_AUTO_BUILD == 'true'
     runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
+        if: inputs.ipa_url != ''
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -182,7 +188,7 @@ jobs:
       - name: Download IPA
         timeout-minutes: 10
         env:
-          IPA_URL: ${{ inputs.ipa_url }}
+          IPA_URL: ${{ inputs.ipa_url || (vars.SPOTIFIX_AUTO_BUILD == 'true' && secrets.SPOTIFIX_SOURCE_IPA_URL) || '' }}
         run: python3 -B scripts/download-ipa.py
 
       - name: Validate Spotify IPA
@@ -214,13 +220,13 @@ jobs:
           } | shasum -a 256 | awk '{print "toolchain=" $1}' >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
-        if: inputs.enable_wireguard
+        if: github.event_name == 'push' || inputs.enable_wireguard
         with:
           go-version-file: WireGuard/go.mod
           cache-dependency-path: WireGuard/go.sum
 
       - name: Verify pinned Go release
-        if: inputs.enable_wireguard
+        if: github.event_name == 'push' || inputs.enable_wireguard
         env:
           GOTOOLCHAIN: local
         run: test "$(go env GOVERSION)" = "go$(awk '$1 == "go" {print $2}' WireGuard/go.mod)"
@@ -277,8 +283,8 @@ jobs:
           # A cleared field is the default again, never Spotify's ID: a free Apple ID registers the
           # ID it signs under with Apple, so Spotify's has to be asked for by name.
           BUNDLE_ID: ${{ inputs.bundle_id || 'app.retrine.player' }}
-          WIREGUARD: ${{ inputs.enable_wireguard && '1' || '0' }}
-          PIXIE: ${{ inputs.enable_pixie && '1' || '0' }}
+          WIREGUARD: ${{ (github.event_name == 'push' || inputs.enable_wireguard) && '1' || '0' }}
+          PIXIE: ${{ (github.event_name == 'push' || inputs.enable_pixie) && '1' || '0' }}
         run: |
           set -o pipefail
           # The pipeline keeps Spotify's ID when it is given none.
@@ -312,7 +318,40 @@ jobs:
       - run: ccache --show-stats
         if: ${{ !cancelled() && env.CCACHE_DIR != '' }}
 
+      # A test build can publish only its encrypted ZIP. Failure never selects the clear IPA path.
+      - name: Install archive tools
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        shell: bash
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes \
+            --target "$RUNNER_TEMP/zip-tools" -r scripts/archive-requirements.txt
+
+      - name: Protect test build
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        env:
+          ZIP_PASSWORD: ${{ secrets.SPOTIFIX_ZIP_PASSWORD }}
+          PYTHONPATH: ${{ runner.temp }}/zip-tools
+          REMOVE_PLUGINS: ${{ inputs.remove_plugins }}
+        run: python3 -B scripts/protect-ipa.py
+
+      - name: Upload protected download
+        id: protected
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: out/Spotifix.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Link test build
+        if: steps.protected.outputs.artifact-url != ''
+        env:
+          BUILD_LINK: ${{ steps.protected.outputs.artifact-url }}
+        run: echo "[Download Spotifix (encrypted ZIP)]($BUILD_LINK)" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: ./.github/actions/publish-ipa
+        if: github.event_name == 'workflow_dispatch' && inputs.ipa_url != '' && vars.SPOTIFIX_AUTO_BUILD != 'true'
         with:
           upload_method: ${{ inputs.upload_method }}
           remove_plugins: ${{ inputs.remove_plugins }}

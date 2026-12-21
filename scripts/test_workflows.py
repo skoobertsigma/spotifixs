@@ -21,17 +21,35 @@ class IPABuildTests(unittest.TestCase):
         cls.jobs = cls.workflow["jobs"]
         cls.steps = cls.jobs["build"]["steps"]
 
-    def test_manual_build_queues_mac_and_watchdog_together(self):
-        self.assertEqual(set(self.workflow[True]), {"workflow_dispatch"})
+    def test_opted_in_main_build_queues_mac_and_watchdog_together(self):
+        self.assertEqual(set(self.workflow[True]), {"workflow_dispatch", "push"})
+        self.assertEqual(self.workflow[True]["push"]["branches"], ["main"])
         self.assertEqual(set(self.jobs), {"build", "runner-watchdog"})
         for job in self.jobs.values():
             self.assertNotIn("needs", job)
+            self.assertIn("vars.SPOTIFIX_AUTO_BUILD == 'true'", job["if"])
         self.assertIn("macos-latest", self.jobs["build"]["runs-on"])
-        self.assertIn("inputs.runner_hops < 5", self.jobs["runner-watchdog"]["if"])
+        self.assertIn("(inputs.runner_hops || 0) < 5", self.jobs["runner-watchdog"]["if"])
         self.assertEqual(sum("scripts/download-ipa.py" in s.get("run", "") for s in self.steps), 1)
         validate = next(i for i, s in enumerate(self.steps) if s.get("id") == "spotify")
         setup = next(i for i, s in enumerate(self.steps) if s.get("uses") == "./.github/actions/setup-theos")
         self.assertLess(validate, setup)
+
+    def test_test_build_never_publishes_a_raw_ipa(self):
+        upload, = [s for s in self.steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(upload["with"]["path"], "out/Spotifix.zip")
+        self.assertIs(upload["with"]["archive"], False)
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+        protect = next(s for s in self.steps if "scripts/protect-ipa.py" in s.get("run", ""))
+        self.assertLess(self.steps.index(protect), self.steps.index(upload))
+        self.assertEqual(protect["if"], upload["if"])
+        self.assertNotIn("continue-on-error", protect)
+        self.assertNotIn("continue-on-error", upload)
+        manual = next(s for s in self.steps if s.get("uses") == "./.github/actions/publish-ipa")
+        self.assertIn("github.event_name == 'workflow_dispatch'", manual["if"])
+        self.assertIn("vars.SPOTIFIX_AUTO_BUILD != 'true'", manual["if"])
+        self.assertIn("inputs.ipa_url != ''", manual["if"])
+        self.assertNotIn("secrets.", str(self.jobs["runner-watchdog"]))
 
     def test_clover_reuse_requires_matching_sources_and_tools(self):
         restore = next(s for s in self.steps if s.get("id") == "clover")

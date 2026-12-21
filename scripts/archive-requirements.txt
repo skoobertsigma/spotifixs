@@ -1,0 +1,9 @@
+# macOS runner wheels for the encrypted test download.
+pyzipper==0.4.0 --hash=sha256:aa7b8a0fe741d67aac36ead85f6e735af107b72f84e0775f2ed565fc0d3a2f02
+pycryptodomex==3.24.2 \
+    --hash=sha256:18a41772bae7b876d84c768bdec6afb95c3d16da50200956ddcc5fccd2d84549 \
+    --hash=sha256:3d8997bd78eb64f8ec708c556c7cefe0ea90423c05e9c64da6f532c0c7f38695 \
+    --hash=sha256:7fced127a92e56b1978af03fe7a4d68f201032be01b3d9a024470e08e85c84da \
+    --hash=sha256:0353efc8016e7390db51f434e877f1ac363b14470cbaaf3e5f49b5aa7ca38fda \
+    --hash=sha256:af7ae2850fa3aefbd9afe24c1568dd2e57be3fad4d357d34255fae850102c53d \
+    --hash=sha256:7a4b957ebbadba2b93aeae4f127aa7850a11ee93e30b6f1c433c462544b27f7d
