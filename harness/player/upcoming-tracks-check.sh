@@ -11,10 +11,10 @@ import re
 import sys
 
 path = pathlib.Path(sys.argv[1])
-source = path.with_suffix(".h").read_text() + "\n" + path.read_text()
 functions = []
 for name in ("SGPlayerFuture", "SGURIString", "SGPlayerUpcomingTracks"):
-    matches = re.findall(r"^[^\n]*\b" + name + r"\([^\n]*\) \{\n.*?^\}", source, re.M | re.S)
+    source = path.with_suffix(".h").read_text() if name == "SGPlayerFuture" else path.read_text()
+    matches = re.findall(r"^[A-Za-z][^\n]*\b" + name + r"\([^\n]*\) \{\n.*?^\}", source, re.M | re.S)
     if len(matches) != 1:
         raise SystemExit(f"expected one complete definition of {name}, found {len(matches)}")
     functions.append(matches[0])
