@@ -76,6 +76,7 @@ static BOOL sg_foreground;
 // Core ML loads cannot be cancelled. An abandoned live load must return
 // before another one can use the same memory and compile the same model.
 static BOOL sg_stemLoadOutstanding;
+static BOOL sg_gpuInterruptedByLock;
 static NSUInteger sg_keepToken;                 // counts the mic's releases and wants, so a stale minute drops nothing
 static BOOL sg_wanted;                          // the mic is on: the Neural Engine copy is worth loading
 
@@ -147,7 +148,15 @@ static SGSingLoad *startLoad(NSURL *url, BOOL neural, double deadline, void (^do
         if (load.abandoned) model = nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             sg_outstanding--;
-            if (stems) sg_stemLoadOutstanding = NO;
+            if (stems) {
+                sg_stemLoadOutstanding = NO;
+                if (sg_gpuInterruptedByLock) {
+                    sg_gpuInterruptedByLock = NO;
+                    // Re-evaluate demand on main. The song may now be paused,
+                    // the screen locked again, or AutoMix in a transition.
+                    changed();
+                }
+            }
             load.finished = YES;
             NSString *outcome = load.abandoned ? @"returned after abandonment"
                               : !model ? [NSString stringWithFormat:@"did not load after %.1f s: %@", loaded, error.localizedDescription]
@@ -311,7 +320,7 @@ static void purge(NSString *why, BOOL dropIndependentPrepare);
 void SGSingLoaderWant(NSURL *url, BOOL accelerate) {
     BOOL neural = accelerate && SGSingDevicePolicy() == SGSingStandard;
     BOOL gpu = accelerate && SGSingDevicePolicy() == SGSingForegroundGPU && SGSingStemModel(url);
-    if (gpu && !sg_foreground) return;
+    if (gpu && (!sg_foreground || sg_gpuInterruptedByLock)) return;
     // Another model (its update in): the copies of the one before go, a failure with them, and this one loads.
     if (sg_url && url && (![url isEqual:sg_url] || gpu != sg_gpu)) {
         purge([NSString stringWithFormat:@"the model is now %@", url.lastPathComponent], ![sg_prepareLoad.url isEqual:url]);
@@ -367,7 +376,10 @@ void SGSingLoaderSetForeground(BOOL foreground) {
     sg_foreground = foreground;
     // A compile already in Core ML cannot be cancelled. Discard its result
     // before warm-up. An already warm model can stay parked for a quick resume.
-    if (!foreground && sg_gpu && sg_firstLoad) SGSingLoaderPurge(@"Spotify left the foreground during GPU setup");
+    if (!foreground && sg_gpu && sg_firstLoad) {
+        sg_gpuInterruptedByLock = YES;
+        SGSingLoaderPurge(@"Spotify left the foreground during GPU setup");
+    }
     if (foreground) startFast();
     else if (sg_prepareLoad && sg_prepareLoad != sg_fastLoad) {
         abandon(sg_prepareLoad);

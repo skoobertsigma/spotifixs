@@ -3,6 +3,7 @@
 #import "EchoStageBus.h"
 #import "EchoStageMap.h"
 #import "EchoStageMixer.h"
+#import "EchoStemPower.h"
 #import "EchoSixJob.h"
 #import "MixDJ.h"
 #import "Core/SGCore.h"
@@ -85,6 +86,7 @@ static void SGEchoStageRefresh(void);
 
 SGEchoStemState SGEchoStemStatus(void) { return stemState; }
 static BOOL installed, audible, listening, trackingVoice, playing, systemSpatial;
+static BOOL stageForeground, lightBands;
 static unsigned generation, voices;
 static BOOL editing;
 static SGEchoScene previewScene;
@@ -138,6 +140,8 @@ static void endStems(void) { publishMeters(&stemRoom); }
 static const SGSingStemMixer stemMixer = {beginStems, mixStems, endStems};
 
 static BOOL deferStems(void) {
+    // The existing half-second separation watch also drives task progress.
+    SGEchoStemJobProgress();
     SGAutoMixPhase phase = SGAutoMixEnginePhase();
     return phase == SGAutoMixLookahead || phase == SGAutoMixMixing;
 }
@@ -188,7 +192,8 @@ static void moved(CMDeviceMotion *motion) {
 static void applyScene(SGEchoScene scene) {
     BOOL local = scene.venue && SGMixDJOn() && !SGPlayerPlaybackIsRemote();
     BOOL ai = SGEchoStemsRequested();
-    BOOL active = !ai && local && playing && scene.amount;
+    BOOL gpu = ai && SGSingGPUStems();
+    NSProcessInfo *info = NSProcessInfo.processInfo;
     BOOL needsMix = scene.amount > 0;
     for (int b = 0; b < SGEchoBands; ++b) needsMix |= scene.point[b].level != 100;
     SGEchoStemState previous = stemState;
@@ -196,7 +201,6 @@ static void applyScene(SGEchoScene scene) {
     BOOL attach = NO;
     if (ai && !stemModel()) stemState = SGEchoStemUnavailable;
     else if (ai && local && needsMix) {
-        NSProcessInfo *info = NSProcessInfo.processInfo;
         if (info.lowPowerModeEnabled) stemState = SGEchoStemLowPower;
         else if (info.thermalState >= NSProcessInfoThermalStateSerious) stemState = SGEchoStemHot;
         else {
@@ -205,11 +209,26 @@ static void applyScene(SGEchoScene scene) {
             if (playing) stemState = stemsAttached ? engineState : SGEchoStemPreparing;
         }
     }
+    BOOL failed = stemState == SGEchoStemBehind || stemState == SGEchoStemUnavailable || stemState == SGEchoStemStopped;
+    BOOL granted = SGEchoUpdateStemJob(gpu && attach && playing && !failed, stemState == SGEchoStemPlaying);
+    SGEchoPowerRoute power = SGEchoStemRoute(gpu, stageForeground, granted,
+        info.thermalState >= NSProcessInfoThermalStateFair, info.thermalState >= NSProcessInfoThermalStateSerious,
+        info.lowPowerModeEnabled);
+    // Reuse the live scene without writing its controls into the Bands preset.
+    // Keep the worker parked and its timeline intact until the app returns.
+    BOOL light = gpu && local && playing && scene.amount && power == SGEchoLightBands;
+    BOOL active = light || (!ai && local && playing && scene.amount);
+    if (light != lightBands) {
+        lightBands = light;
+        if (light) SGPlaybackNote(@"Echo Stage: using Bands in the background to save power");
+        else if (gpu && stageForeground && playing) SGPlaybackNote(@"Echo Stage: back in the foreground, resuming live stems");
+    }
+    if (light) stemState = SGEchoStemIdle;
     // The audio callback must still render the mute or dry portion with all
     // faders down, but the stage then has no source to light or track.
     BOOL hasSound = (active || stemState == SGEchoStemPlaying) && SGEchoHasLevels(scene);
     BOOL hasVoice = voices > 0 && SGEnabled(voiceKey);
-    BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, hasSound && scene.amount, hasVoice);
+    BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, !light && hasSound && scene.amount, hasVoice);
     BOOL changed = previous != stemState || listening != track || audible != hasSound || trackingVoice != (track && hasVoice);
     trackingVoice = track && hasVoice;
     audible = hasSound;
@@ -224,7 +243,7 @@ static void applyScene(SGEchoScene scene) {
     }
     SGEchoScene off = {0};
     SGEchoPublish(&bus, active ? scene : off, generation);
-    SGEchoPublish(&stemBus, attach && playing ? scene : off, generation);
+    SGEchoPublish(&stemBus, attach && playing && !light ? scene : off, generation);
     if (installed && !active) SGPlayerSetSceneEffects(NULL);
     if (attach != stemsAttached) {
         stemsAttached = attach;
@@ -261,6 +280,7 @@ void SGEchoSetStemsRequested(BOOL enabled) {
     editing = NO;
     if (SGSingDevicePolicy() != SGSingStandard) sessionStems = enabled;
     else SGSetEnabled(stemsKey, enabled);
+    if (enabled && playing && SGSingGPUStems()) SGEchoArmStemJob(SGEchoStageRefresh);
     SGEchoStageRefresh();
 }
 
@@ -286,6 +306,14 @@ static void route(void) {
 }
 
 void SGEchoStageStart(void) {
+    stageForeground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) {
+                stageForeground = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
+                if (SGEchoStemsRequested() && SGSingGPUStems()) SGEchoStageRefresh();
+            }];
+    }
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerPlaybackLocationDidChangeNotification object:nil
         queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ SGEchoStagePlayback(SGPlayerState()); });

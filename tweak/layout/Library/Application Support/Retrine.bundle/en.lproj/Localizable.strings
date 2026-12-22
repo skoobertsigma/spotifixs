@@ -1261,7 +1261,7 @@
 "settings.echostage.festivalnote" = "A wider stage with a longer echo.";
 "settings.echostage.front" = "Front Row";
 "settings.echostage.frontnote" = "Bring the lead forward and spread the backing music.";
-"settings.echostage.gpu_auto" = "Allow GPU use for live stems while Spotify is active";
+"settings.echostage.gpu_auto" = "Allow the GPU for live stems and switch to Bands when needed in the background";
 "settings.echostage.gpu_cpu" = "Use the CPU only, including in the background";
 "settings.echostage.gpu_note" = "On this iPhone, Karaoke always uses the CPU. This choice affects live AI stems in Echo Stage. Both modes keep the Neural Engine off.";
 "settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread.";
@@ -1271,6 +1271,9 @@
 "settings.echostage.instructions" = "How to use Echo Stage";
 "settings.echostage.lead" = "Lead";
 "settings.echostage.listener" = "Listener";
+"settings.echostage.lock_device" = "iOS doesn’t offer background GPU access on this device.";
+"settings.echostage.lock_permission" = "This installation doesn’t have background GPU permission.";
+"settings.echostage.lock_ready" = "Select AI stems during playback to request background GPU access for this song. iOS can end it early.";
 "settings.echostage.loop" = "Beat loop";
 "settings.echostage.mix" = "Music effect";
 "settings.echostage.mixer" = "Spatial mixer";
@@ -1288,7 +1291,7 @@
 "settings.echostage.stem_behind" = "Original mix · Separation fell behind";
 "settings.echostage.stem_cpu" = "For AI stems, change Runs on to Automatic in Karaoke settings.";
 "settings.echostage.stem_deferred" = "AutoMix is blending · Live stems will resume after the transition";
-"settings.echostage.stem_gpu" = "Live stems can use the CPU and GPU while Spotify is active. Locking the screen or switching apps restores the original mix. Each launch starts on Bands.";
+"settings.echostage.stem_gpu" = "When locked, Echo uses lighter Bands if GPU access ends or the phone warms up. Low Power Mode or high heat restores the original mix. Live stems resume when you return.";
 "settings.echostage.stem_help" = "Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.";
 "settings.echostage.stem_hot" = "Original mix · Waiting for the device to cool";
 "settings.echostage.stem_idle" = "Original mix · AI stems idle";

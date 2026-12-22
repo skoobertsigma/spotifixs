@@ -3,6 +3,7 @@
 #import "EchoStage.h"
 #import "EchoStageFaders.h"
 #import "EchoStageLayout.h"
+#import "EchoStemPower.h"
 #import "MixDJ.h"
 #import "Core/SGCore.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
@@ -281,8 +282,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         SGL(@"settings.echostage.stem_help", @"Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.") :
         SGL(@"settings.echostage.bands", @"Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.");
     if (SGSingGPUStems()) {
-        NSString *gpu = SGL(@"settings.echostage.stem_gpu", @"Live stems can use the CPU and GPU while Spotify is active. Locking the screen or switching apps restores the original mix. Each launch starts on Bands.");
-        mix = [NSString stringWithFormat:@"%@\n\n%@", gpu, mix];
+        NSString *gpu = SGL(@"settings.echostage.stem_gpu", @"When locked, Echo uses lighter Bands if GPU access ends or the phone warms up. Low Power Mode or high heat restores the original mix. Live stems resume when you return.");
+        mix = [NSString stringWithFormat:@"%@\n\n%@\n\n%@", SGEchoLockHelp(), gpu, mix];
     } else if (SGSingDevicePolicy() != SGSingStandard) {
         NSString *cpu = SGL(@"settings.echostage.stem_session", @"Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.");
         mix = [NSString stringWithFormat:@"%@\n\n%@", cpu, mix];

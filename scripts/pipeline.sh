@@ -224,7 +224,7 @@ FILES+=("$GROUPS_DYLIB")
 OVERLAY="$WORK/overlay.plist"
 python3 -B "$ROOT/scripts/merge-overlay.py" "$ROOT/plist/liquid-glass.plist" "$HOST_INFO_PLIST" "$OVERLAY"
 # WireGuard's runtime admission accepts only the Spotify images the transport preflight checked.
-WIREGUARD_SCAN="${WIREGUARD_SCAN:-}" python3 -B - "$HOST_INFO_PLIST" "$OVERLAY" <<'PY'
+WIREGUARD_SCAN="${WIREGUARD_SCAN:-}" python3 -B - "$HOST_INFO_PLIST" "$OVERLAY" "$BUNDLE_ID" <<'PY'
 import json, os, plistlib, sys
 with open(sys.argv[1], 'rb') as f:
     host = plistlib.load(f)
@@ -235,6 +235,16 @@ for scheme in ('vitrine', 'retrine'):
     if not any(scheme in item.get('CFBundleURLSchemes', []) for item in types):
         types.append({'CFBundleURLName': scheme, 'CFBundleURLSchemes': [scheme]})
 overlay['CFBundleURLTypes'] = types
+# Allow one user-started Echo job per song. Preserve Spotify's identifiers.
+# Introducing a scheduler list would disable legacy fetch on an older host.
+bundle = sys.argv[3] or host.get('CFBundleIdentifier')
+key = 'BGTaskSchedulerPermittedIdentifiers'
+if bundle and (key in host or 'fetch' not in host.get('UIBackgroundModes', [])):
+    jobs = list(host.get(key, []))
+    echo = bundle + '.echo.stems.*'
+    if echo not in jobs:
+        jobs.append(echo)
+    overlay[key] = jobs
 if os.environ['WIREGUARD_SCAN']:
     overlay['RetrineWireGuardTarget'] = json.loads(os.environ['WIREGUARD_SCAN'])['wireguard_target']
 with open(sys.argv[2], 'wb') as f:

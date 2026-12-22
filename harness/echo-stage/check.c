@@ -6,6 +6,7 @@
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageBus.h"
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageDSP.h"
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageLayout.h"
+#include "../../tweak/Sources/Shared/MixDJ/EchoStemPower.h"
 #include "../../tweak/Sources/Shared/AutoMix/SGEchoTransition.h"
 #include "../../tweak/Sources/Shared/Sing/SGSingComputePolicy.h"
 
@@ -405,7 +406,27 @@ static void layout(void) {
     puts("PASS paused, loading and remote playback states, compact and expanded mixer bounds");
 }
 
+static void backgroundStems(void) {
+    for (int bits = 0; bits < 64; ++bits) {
+        bool gpu = bits & 1, active = bits & 2, permission = bits & 4;
+        bool warm = bits & 8, hot = bits & 16, saver = bits & 32;
+        SGEchoPowerRoute route = SGEchoStemRoute(gpu, active, permission, warm, hot, saver);
+        if (hot || saver) assert(route == SGEchoOriginal);
+        else if (gpu && !active && (!permission || warm)) assert(route == SGEchoLightBands);
+        else assert(route == SGEchoLive);
+    }
+    assert(SGEchoSongProgress(37, 237, 37, 0) == 0);
+    assert(SGEchoSongProgress(37, 237, 137, 0) == 500);
+    assert(SGEchoSongProgress(37, 237, 80, 500) == 500);
+    assert(SGEchoSongProgress(37, 237, 2, 500) == 500);
+    assert(SGEchoSongProgress(37, 237, 250, 500) == 1000);
+    assert(SGEchoSongProgress(37, 37, 37, 0) < 0);
+    assert(SGEchoSongProgress(37, 237, NAN, 0) < 0);
+    puts("PASS lock-screen routing, GPU consent, temperature, Low Power Mode and bounded song progress");
+}
+
 int main(void) {
+    backgroundStems();
     assert(SGSingRouteForMachine("iPhone15,2") == SGSingForegroundGPU);
     assert(SGSingRouteForMachine(NULL) == SGSingCPUOnly && SGSingRouteForMachine("") == SGSingCPUOnly);
     assert(SGSingRouteForMachine("iPhone15,20") == SGSingStandard && SGSingRouteForMachine("iPhone16,1") == SGSingStandard);

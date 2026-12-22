@@ -1298,6 +1298,19 @@ static void checkStemDeadline(void) {
     CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && SGSingLoaderCurrentState() == SGSingLoaderIdle &&
           dispatch_semaphore_wait(warmed, DISPATCH_TIME_NOW) && !SGSingLoaderSeparator(),
           "leaving the foreground discards late GPU results before warm-up");
+    SGSingLoaderSetForeground(YES);
+    SGSingLoaderWant(url, YES);
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)),
+          "another foreground GPU setup can start after the prior load finishes");
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderSetForeground(YES);
+    before = SGSingLoaderAttempts();
+    SGSingLoaderWant(url, YES);
+    CHECK(SGSingLoaderAttempts() == before && !SGSingLoaderError(),
+          "quick unlock waits without failing or starting a duplicate GPU compile");
+    dispatch_semaphore_signal(finish);
+    CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && !SGSingLoaderSeparator() &&
+          dispatch_semaphore_wait(warmed, DISPATCH_TIME_NOW), "an interrupted compile cannot warm after unlock");
     hold = NO;
     SGSingLoaderSetForeground(YES);
     for (NSURL *item in @[url, karaoke]) {

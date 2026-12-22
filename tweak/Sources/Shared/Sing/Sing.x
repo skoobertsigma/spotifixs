@@ -118,6 +118,7 @@ static NSURL *sg_stemURL;
 static void (*sg_stemChanged)(SGSingStemState);
 static BOOL (*sg_stemDefer)(void);
 static BOOL sg_stemDeferred;
+static BOOL sg_stemGPUGrant;
 static SGSingStemState sg_stemState;
 static BOOL sg_stemFailed, sg_stemBehind, sg_stemTimedOut, sg_switching;
 static double sg_stemWait;
@@ -362,7 +363,7 @@ BOOL SGSingGPUStems(void) {
 }
 
 static BOOL parkGPU(void) {
-    return sg_stemMixer && !sg_active && SGSingGPUStems();
+    return sg_stemMixer && !sg_active && !sg_stemGPUGrant && SGSingGPUStems();
 }
 
 static NSString *runsOnName(void) {
@@ -431,6 +432,8 @@ static void loaderChanged(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetSeparator(engine, separatorNow());
     if (sg_stemMixer || SGSingStemModel(SGSingLoaderURL())) {
+        if (sg_active && sg_stemMixer && SGSingGPUStems() && !sg_stemFailed && !sg_stemBehind &&
+            SGSingLoaderCurrentState() == SGSingLoaderIdle) apply();
         holdBudget(engine);
         reconcileWatch();
         return;
@@ -657,8 +660,8 @@ static void apply(void) {
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
     else if (!sg_stemDeferred && sg_active && (sg_stemMixer ? !SGPlayerState().isPaused : !standIn())) wantModel();
     if (!engine) return;
-    // Stop scheduling windows on resign-active. Keep the timeline so the
-    // original mix can play with the phone locked, without loading a CPU copy.
+    // Without a continued-processing grant, park the worker on resign-active.
+    // Keep the lead intact and never load a CPU copy for the handoff.
     BOOL paused = held || rest || sg_interrupted || sg_stemDeferred || parkGPU();
     if (paused) SGSingEngineSetPaused(engine, YES);
     SGSingEngineSetSeparator(engine, separatorNow());
@@ -699,6 +702,16 @@ static void publishStemState(void) {
     sg_stemChanged(state);
 }
 
+BOOL SGSingSetStemGPUGrant(BOOL granted) {
+    if (sg_stemGPUGrant == granted) return granted;
+    sg_stemGPUGrant = granted && sg_active && sg_stemMixer && SGSingGPUStems() && separatorNow();
+    if (!sg_stemGPUGrant && parkGPU()) {
+        sg_stemWait = 0;
+        apply();
+    }
+    return sg_stemGPUGrant;
+}
+
 void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState), BOOL (*defer)(void)) {
     if (sg_stemMixer == mixer && (!mixer || [sg_stemURL isEqual:url])) return;
     if (mixer && (!SGSingStemModel(url) || !SGSingOSSupported() || (SGSingDevicePolicy() == SGSingStandard && !hasNeuralEngine()))) {
@@ -706,6 +719,7 @@ void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SG
         return;
     }
     sg_switching = YES;
+    sg_stemGPUGrant = NO;
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetSeparator(engine, nil);
     NSProcessInfo *info = NSProcessInfo.processInfo;
@@ -794,6 +808,7 @@ void SGSetSingLevel(float level) {
 }
 
 void SGSingComputeUnitsChanged(void) {
+    SGSingSetStemGPUGrant(NO);
     // A choice made is a new try, the Neural Engine's included.
     sg_neuralFailed = nil;
     SGLog(@"sing: Runs on is now %@", runsOnName());

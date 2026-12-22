@@ -1261,7 +1261,7 @@
 "settings.echostage.festivalnote" = "Sân khấu rộng với tiếng vang dài hơn.";
 "settings.echostage.front" = "Hàng đầu";
 "settings.echostage.frontnote" = "Đưa giai điệu chính lại gần và mở rộng phần đệm.";
-"settings.echostage.gpu_auto" = "Cho phép dùng GPU để tách âm trực tiếp khi Spotify ở phía trước";
+"settings.echostage.gpu_auto" = "Cho phép dùng GPU để tách âm trực tiếp và chuyển sang Dải tần khi cần trong nền";
 "settings.echostage.gpu_cpu" = "Chỉ dùng CPU, kể cả khi chạy nền";
 "settings.echostage.gpu_note" = "Trên iPhone này, Karaoke luôn dùng CPU. Lựa chọn này áp dụng cho tính năng tách âm trực tiếp bằng AI trong Echo Stage. Cả hai chế độ đều không dùng Neural Engine.";
 "settings.echostage.guide" = "Kéo nguồn âm hoặc chấm xanh biểu thị người nghe. Kéo hai đầu cung để thay đổi độ rộng.";
@@ -1271,6 +1271,9 @@
 "settings.echostage.instructions" = "Cách dùng Echo Stage";
 "settings.echostage.lead" = "Giai điệu chính";
 "settings.echostage.listener" = "Người nghe";
+"settings.echostage.lock_device" = "iOS không hỗ trợ dùng GPU trong nền trên thiết bị này.";
+"settings.echostage.lock_permission" = "Bản cài đặt này không có quyền dùng GPU trong nền.";
+"settings.echostage.lock_ready" = "Chọn tách âm bằng AI khi đang phát để yêu cầu dùng GPU trong nền cho bài hát này. iOS có thể thu hồi quyền trước khi bài hát kết thúc.";
 "settings.echostage.loop" = "Lặp nhịp";
 "settings.echostage.mix" = "Mức hiệu ứng";
 "settings.echostage.mixer" = "Bộ trộn không gian";
@@ -1288,7 +1291,7 @@
 "settings.echostage.stem_behind" = "Bản phối gốc · Tốc độ tách không theo kịp nhạc";
 "settings.echostage.stem_cpu" = "Để dùng Tách nhạc AI, hãy chọn chế độ xử lý tự động trong cài đặt Karaoke.";
 "settings.echostage.stem_deferred" = "AutoMix đang phối · Tách nhạc trực tiếp sẽ tiếp tục sau khi chuyển bài";
-"settings.echostage.stem_gpu" = "Khi Spotify ở phía trước, tính năng tách âm trực tiếp có thể dùng CPU và GPU. Khi khóa màn hình hoặc đổi ứng dụng, bạn sẽ nghe lại bản phối gốc. Mỗi lần khởi động, ứng dụng đều bắt đầu ở chế độ Dải tần.";
+"settings.echostage.stem_gpu" = "Khi khóa màn hình, Echo chuyển sang Dải tần để tiết kiệm pin nếu quyền dùng GPU kết thúc hoặc máy ấm lên. Khi bật chế độ nguồn điện thấp hoặc máy quá nóng, bạn sẽ nghe bản phối gốc. Tính năng tách âm trực tiếp tiếp tục khi bạn quay lại.";
 "settings.echostage.stem_help" = "Echo tách các phần của bài hát ngay trên thiết bị này. Quá trình này có thể mất vài giây. Các thanh trượt vẫn hoạt động khi mức hiệu ứng là 0%. Ở mức này, hãy tăng cả bốn thanh trượt lên 100% để tạm dừng tách nhạc.";
 "settings.echostage.stem_hot" = "Bản phối gốc · Đang chờ thiết bị nguội";
 "settings.echostage.stem_idle" = "Bản phối gốc · Tính năng tách nhạc bằng AI đang chờ";

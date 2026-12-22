@@ -279,7 +279,7 @@ UIViewController *SGSingSettingsPage(void) {
     if (SGSingDevicePolicy() != SGSingStandard) {
         prepare.visible = ^BOOL { return NO; };
         units.visible = ^BOOL { return SGSingDevicePolicy() == SGSingForegroundGPU; };
-        units.choiceNotes = @[SGL(@"settings.echostage.gpu_auto", @"Allow GPU use for live stems while Spotify is active"),
+        units.choiceNotes = @[SGL(@"settings.echostage.gpu_auto", @"Allow the GPU for live stems and switch to Bands when needed in the background"),
                               SGL(@"settings.echostage.gpu_cpu", @"Use the CPU only, including in the background")];
         units.choiceFooter = SGL(@"settings.echostage.gpu_note", @"On this iPhone, Karaoke always uses the CPU. This choice affects live AI stems in Echo Stage. Both modes keep the Neural Engine off.");
     }
