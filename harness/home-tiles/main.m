@@ -9,6 +9,11 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "../harness-fail.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
+
+static SGBackgroundMode backgroundMode;
+SGBackgroundMode SGBackgroundEffectiveMode(void) { return backgroundMode; }
+NSNotificationName const SGAppBackgroundChanged = @"SGAppBackgroundChanged";
 
 @interface SGRThemePalette ()
 @property (nonatomic) UIUserInterfaceStyle style;
@@ -73,11 +78,9 @@ static UIColor *tintFor(UIImage *image, BOOL strong) {
 
 // One cover asked for at both strengths: Top picks' strong tint is not the shortcuts' weak one cached first, nor the
 // other way round.
+static UIImage *greenCover(void);
 static void checkTintStrengths(void) {
-    UIImage *cover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [UIColor.greenColor setFill];
-        [context fillRect:CGRectMake(0, 0, 8, 8)];
-    }];
+    UIImage *cover = greenCover();
     HARNESS_CHECK([tintFor(cover, NO) isEqual:weakTint()]);
     HARNESS_CHECK([tintFor(cover, YES) isEqual:strongTint()]);
     HARNESS_CHECK([tintFor(cover, NO) isEqual:weakTint()]);
@@ -145,7 +148,9 @@ static UIView *surfaceOf(Tile parts) {
 }
 
 static UIImage *greenCover(void) {
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+    format.scale = 1;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8) format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [UIColor.greenColor setFill];
         [context fillRect:CGRectMake(0, 0, 8, 8)];
     }];
@@ -228,6 +233,18 @@ static void checkShortcutLight(UIView *surface) {
 static void checkGlass(UIView *host) {
     Tile parts = styledButtonTile(host);
     UIView *surface = surfaceOf(parts);
+    UIColor *original = surface.backgroundColor;
+    backgroundMode = SGBackgroundSolid;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAppBackgroundChanged object:nil];
+    if (!UIAccessibilityIsReduceTransparencyEnabled() && !UIAccessibilityDarkerSystemColorsEnabled()) {
+        CGFloat opacity = CGColorGetAlpha(surface.backgroundColor.CGColor);
+        HARNESS_CHECK(opacity > 0 && opacity < 0.5);
+        parts.cover.image = greenCover();
+        HARNESS_CHECK(CGColorGetAlpha(surface.backgroundColor.CGColor) < 0.5);
+    }
+    backgroundMode = SGBackgroundDefault;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAppBackgroundChanged object:nil];
+    HARNESS_CHECK([surface.backgroundColor isEqual:original]);
     SGRHomeStyleTile(parts.tile);
     HARNESS_CHECK(surfaceOf(parts) == surface && CGRectEqualToRect(surface.frame, parts.tile.bounds));
     if (SGRHomeShortcutGlass()) {
@@ -434,6 +451,7 @@ static void checkShowcaseReuse(BOOL measured) {
 @implementation HomeTilesDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 1;
     self.window.rootViewController = [HomeTilesController new];
     [self.window makeKeyAndVisible];
     return YES;

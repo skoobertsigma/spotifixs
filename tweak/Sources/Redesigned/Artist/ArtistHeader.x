@@ -39,6 +39,7 @@ static char kBoundHeroKey;
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Redesigned/Theme/SGRTheme.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 #import "Shared/Navigation/Links.h"
@@ -303,6 +304,7 @@ static void blurReflection(CAReplicatorLayer *layer, CGFloat title) {
 // The same view again only re-reads it.
 - (void)followArtwork:(UIImageView *)source;
 - (void)updateAppleArtwork:(UIView *)header name:(NSString *)name;
+- (void)updateAppleArtwork:(UIView *)header name:(NSString *)name cell:(UICollectionViewCell *)cell;
 // The scroll veil over the photo (Kit/SGRHeroVeil.h); nil while it is off.
 @property (nonatomic, readonly) SGRHeroVeil *veil;
 @end
@@ -363,6 +365,8 @@ static BOOL adaptivePhotoOn(void) {
     [reflection addSubview:_stage];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:SGPageThemeDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
+                                               name:SGAppBackgroundChanged object:nil];
     _titleShade = [CAGradientLayer layer];
     _titleShade.zPosition = 2;
     [self.content.layer addSublayer:_titleShade];
@@ -462,9 +466,14 @@ static BOOL adaptivePhotoOn(void) {
     static const CGFloat fittedShade = 0.32, lightShade = 0.82;
     CGRect shade = media;
     shade.size.height += _reflectionHeight;
+    // Finish the dissolve before the title so it reads on the custom page itself, without a second tint.
+    BOOL custom = SGBackgroundEffectiveMode() != SGBackgroundDefault;
+    CAGradientLayer *mask = (CAGradientLayer *)self.content.layer.mask;
+    CGFloat title = photo.size.height - SGRHeaderInfoTitleRise;
+    mask.endPoint = CGPointMake(0.5, custom && title > 0 ? title / bounds.size.height : 1);
     SGRHeroTitleScrim(_titleShade, shade, SGRHeaderInfoTitleRise + _reflectionHeight,
                       light ? palette.canvas : UIColor.blackColor,
-                      light ? lightShade : _fitHeight ? fittedShade : SGRHeroTitleShade);
+                      custom ? 0 : light ? lightShade : _fitHeight ? fittedShade : SGRHeroTitleShade);
     _picture.frame = media;
     _motion.frame = media;
     [_veil artDidLayOut];
@@ -546,6 +555,11 @@ static BOOL adaptivePhotoOn(void) {
 
 #endif
 - (void)updateAppleArtwork:(UIView *)header name:(NSString *)name {
+    [self updateAppleArtwork:header name:name cell:nil];
+}
+- (void)updateAppleArtwork:(UIView *)header name:(NSString *)name cell:(UICollectionViewCell *)cell {
+    UIView *page = SGRArtistPageOf(header);
+    if (cell && (!page || SGRArtistPageOf(cell) != page)) return;
     UIView *previous = _profileHeader;
     if (previous && previous != header && objc_getAssociatedObject(previous, &kBoundHeroKey) == self) {
         SGArtistProfileBind(previous, nil, nil, nil, nil);
@@ -596,7 +610,6 @@ static BOOL adaptivePhotoOn(void) {
     NSString *identifier = more.accessibilityIdentifier;
     // A generic identifier is not a page identity.
     if (![identifier hasPrefix:@"Components.UI.ContextMenuButton-"]) return;
-    UIView *page = SGRArtistPageOf(header);
     NSString *identity = SGRArtistURI(page, identifier);
     if (!identity) return; // a transient missing button must not erase displayed artwork
     if (![_artistIdentity isEqual:identity]) {
@@ -629,7 +642,10 @@ static BOOL adaptivePhotoOn(void) {
     NSMutableArray *titles = [NSMutableArray array], *tracks = [NSMutableArray array];
     if (SGMotionArtistHasMatch(identity, name)) {
         if (motion && !_motion.visiblePoster) SGRArtistField(self).awaitingArtwork = YES;
-    } else SGRArtistCollectTitles(page, titles, tracks);
+    } else {
+        UIView *root = cell && [_request.identity isEqual:identity] ? cell : page;
+        SGRArtistCollectTitles(root, titles, tracks);
+    }
     [_request updateIdentity:identity name:name titles:titles tracks:tracks photo:photo
         motion:motion currentIdentity:^NSString *{
             SGRArtistHero *hero = weakSelf;
@@ -967,17 +983,21 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
 
 // Release rows can land after the header's last pass. Read their evidence then,
 // rather than a timer which either guesses too early or keeps a page alive.
-%hook _TtC12Element_List18CollectionViewCell
-- (void)layoutSubviews {
-    %orig;
-    UIView *page = SGRArtistPageOf((UIView *)self);
+void SGRArtistSupplyCellEvidence(UICollectionViewCell *cell) {
+    UIView *page = SGRArtistPageOf(cell);
     SGRArtistHeaderReference *reference = objc_getAssociatedObject(page, &kPageHeaderKey);
     UIView *header = reference.header;
     if (!header) return;
     UIView *container = containerOf(header);
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
     NSString *name = SGRFirstLabelText(title) ?: SGRFirstLabelText(keepBar(header));
-    [(SGRArtistHero *)objc_getAssociatedObject(container, &kHeroKey) updateAppleArtwork:header name:name];
+    [(SGRArtistHero *)objc_getAssociatedObject(container, &kHeroKey) updateAppleArtwork:header name:name cell:cell];
+}
+
+%hook _TtC12Element_List18CollectionViewCell
+- (void)layoutSubviews {
+    %orig;
+    SGRArtistSupplyCellEvidence((UICollectionViewCell *)self);
 }
 %end
 

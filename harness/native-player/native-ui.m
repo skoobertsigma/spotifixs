@@ -2,6 +2,7 @@
 #import "../shared/no-artist-profile.h"
 #import <objc/runtime.h>
 #import "Core/SGViewTree.h"
+#import "Core/SGPrefs.h"
 #import "Native/Appearance/Repaint.h"
 #import "Native/Appearance/Appearance.h"
 #import "Native/Album/Album.h"
@@ -166,7 +167,10 @@ static void checkAppearance(void) {
     HARNESS_CHECK(badge.layer.mask == original);
 }
 
+extern NSMutableArray<NSMutableDictionary *> *SGNavbarEditorEntries(void);
+
 static void checkTabLabels(void) {
+    SGSetEnabled(SGKeyNavbar, NO);
     SGSetNavbarStock(@[@"Previous", @"Library"]);
     SGSetNavbarLayout(@[]);
     UIView *bar = [UIView new];
@@ -182,6 +186,12 @@ static void checkTabLabels(void) {
     UIView *slot = first.superview;
     SPTEncoreIconView *icon = [[SPTEncoreIconView alloc] initWithFrame:CGRectMake(0, 0, 24, 24)];
     [slot addSubview:icon];
+    UIView *library = second.superview;
+    library.hidden = YES;
+    slot.frame = CGRectMake(8, 2, 94, 45);
+    slot.transform = CGAffineTransformMakeTranslation(2, 3);
+    CGRect nativeFrame = slot.frame;
+    first.center = CGPointMake(7, 14);
     first.text = @"Home";
     SGComposeTabBar(bar);
     HARNESS_CHECK(([SGNavbarStock() isEqual:@[@"Previous", @"Library"]]));
@@ -191,6 +201,38 @@ static void checkTabLabels(void) {
     second.text = @"Library";
     SGComposeTabBar(bar);
     HARNESS_CHECK(([SGNavbarStock() isEqual:@[@"Home", @"Library"]]));
+    HARNESS_CHECK(library.hidden && CGRectEqualToRect(slot.frame, nativeFrame) &&
+                  slot.transform.tx == 2 && first.center.x == 7);
+    first.center = CGPointMake(4, 20);
+    HARNESS_CHECK(first.center.x == 4);
+    NSDictionary *custom = @{SGNavbarID:@"saved", SGNavbarURI:@"spotify:home", SGNavbarTitle:@"Custom"};
+    NSDictionary *old = @{SGNavbarID:@"Accueil", SGNavbarTitle:@"Accueil", SGNavbarHidden:@YES};
+    SGSetNavbarLayout(@[old, custom]);
+    SGSetNavbarSplit(@[@"Accueil", @"saved", @"Missing"]);
+    NSMutableArray<NSMutableDictionary *> *entries = SGNavbarEditorEntries();
+    entries[2][SGNavbarHidden] = @YES;
+    SGSetNavbarLayout(entries);
+    HARNESS_CHECK([SGNavbarLayout()[0] isEqual:old] && [SGNavbarLayout()[1] isEqual:custom] &&
+                  ([SGNavbarSplit() isEqual:@[@"Accueil", @"saved", @"Missing"]]));
+    for (NSUInteger pass = 0; pass < 2; pass++) {
+        SGSetEnabled(SGKeyNavbar, YES);
+        SGComposeTabBar(bar);
+        [stack layoutSubviews];
+        UIView *extra = stack.arrangedSubviews.lastObject;
+        HARNESS_CHECK(stack.arrangedSubviews.count == 3 && stack.arrangedSubviews[0] == slot &&
+                      stack.arrangedSubviews[1] == library && slot.hidden && !library.hidden &&
+                      CGRectGetMinX(extra.frame) == 165 && [[extra valueForKey:@"uri"] isEqual:@"spotify:home"]);
+        SGSetEnabled(SGKeyNavbar, NO);
+        SGComposeTabBar(bar);
+        HARNESS_CHECK(!extra.superview && !slot.hidden && library.hidden);
+    }
+    SGSetNavbarSplit(@[]);
+    SGSetNavbarLayout(@[@{SGNavbarID:@"Home", SGNavbarHidden:@YES}, @{SGNavbarID:@"Library", SGNavbarHidden:@YES}]);
+    SGSetEnabled(SGKeyNavbar, YES);
+    SGComposeTabBar(bar);
+    HARNESS_CHECK(!slot.hidden && !library.hidden);
+    SGSetNavbarLayout(@[]);
+    SGComposeTabBar(bar);
     [stack layoutSubviews];
     first.center = CGPointMake(4, 20);
     HARNESS_CHECK(first.center.x == 80);
@@ -217,6 +259,7 @@ static void checkTabLabels(void) {
     icon.center = CGPointMake(33, 44);
     other.measuring = NO;
     HARNESS_CHECK(first.walks == beforeMove && first.requestedCenter.x == 4 && icon.requestedCenter.x == 33);
+    SGSetEnabled(SGKeyNavbar, NO);
 }
 
 static UICollectionViewCell *newCell(void) {
@@ -244,6 +287,10 @@ static void checkTabPass(void (^done)(void)) {
     }];
     dispatch_async(dispatch_get_main_queue(), ^{
         HARNESS_CHECK([SGNavbarStock() isEqual:titles]);
+        NSUInteger holds = 0;
+        for (UIGestureRecognizer *gesture in stack.arrangedSubviews.firstObject.gestureRecognizers)
+            if ([gesture isKindOfClass:NSClassFromString(@"SGHomeHold")]) holds++;
+        HARNESS_CHECK(holds == 1);
         done();
     });
 }
@@ -440,6 +487,9 @@ static void checkLocalLyrics(void) {
     state.track.URI = @"spotify:local:fixture";
     sheet = [SGLyricsResult new];
     sheet.karaokeLines = SGKaraokeEstimatedLines(@[@60000, @80000], @[@"First", @"Next"]);
+    SGKaraokeLine *lead = sheet.karaokeLines.firstObject;
+    lead.backing = [SGKaraokeLine new];
+    lead.backing.end = 85000;
     UIViewController *viewer = SGLocalLyricsPage();
     [viewer loadViewIfNeeded];
     scheduled = [NSMutableArray array];
@@ -457,6 +507,8 @@ static void checkLocalLyrics(void) {
         return [t.fireDate timeIntervalSinceDate:before] >= 30 && [t.fireDate timeIntervalSinceDate:after] <= 30;
     }]];
     HARNESS_CHECK([boundaryTimers containsObject:timer]);
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(timer.valid && [viewer valueForKey:@"timer"] == timer);
     before = NSDate.date;
     state.playbackSpeed = 2;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
@@ -470,6 +522,19 @@ static void checkLocalLyrics(void) {
     [observer playerStateDidReport:SGPlayerState()];
     HARNESS_CHECK(!timer.valid && lineIn(viewer.view, @"First").alpha == 1);
     timer = [viewer valueForKey:@"timer"];
+    state.position = 72;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!timer.valid && lineIn(viewer.view, @"First").alpha == 1);
+    state.position = 83;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(lineIn(viewer.view, @"First").alpha == 1 && [[viewer valueForKey:@"timer"] isValid]);
+    state.position = 85;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(lineIn(viewer.view, @"Next").alpha == 1 && lineIn(viewer.view, @"First").alpha < 1);
+    state.position = 61;
+    [observer playerStateDidReport:SGPlayerState()];
+    timer = [viewer valueForKey:@"timer"];
+    HARNESS_CHECK(timer.valid);
     [viewer viewDidDisappear:NO];
     HARNESS_CHECK(!timer.valid);
     for (NSTimer *pending in boundaryTimers) HARNESS_CHECK(!pending.valid);

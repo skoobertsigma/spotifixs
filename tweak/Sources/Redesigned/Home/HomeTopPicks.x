@@ -43,7 +43,10 @@ static _Thread_local BOOL sg_enlarging;
 static NSUInteger sg_pinRevision;
 @interface SGRHomeShelfPositions : NSObject
 @property (nonatomic) NSUInteger revision;
-@property (nonatomic) NSInteger gridSection, topIndex;
+@property (nonatomic) NSInteger gridSection, topIndex, sections;
+@property (nonatomic, strong) id receipt;
+@property (nonatomic, weak) UICollectionViewLayout *topLayout;
+@property (nonatomic) CGFloat topHeight;
 @property (nonatomic, strong) NSArray *topFeed, *overruled;
 @property (nonatomic, copy) NSString *overruledFrom;
 @end
@@ -62,6 +65,7 @@ static SGRHomeShelfPositions *positionsFor(UICollectionView *list) {
     // A pin chosen on one filter also changes the source for every retained filter.
     if (positions.revision != sg_pinRevision) {
         positions.revision = sg_pinRevision;
+        positions.topHeight = 0;
         positions.topIndex = NSIntegerMax;
         positions.topFeed = positions.overruled = nil;
         positions.overruledFrom = nil;
@@ -389,11 +393,6 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
 
 #pragma mark - the shelf Cards from names, from the feed
 
-// HomeFeed.swift.
-@interface SGRHomeFeed : NSObject
-+ (NSArray *)headingsOf:(id)page;
-@end
-
 // The model's identities as last read (NSNull for a section with no heading) and the list's section count then.
 // Spotify's feed comes again with a new count nearly always (30 to 31 at launch, 18, 20, 21 through a refresh on
 // 9.1.90); one that keeps the count is caught by the first heading read off a cell that disagrees with it.
@@ -407,13 +406,15 @@ static NSArray *feed(UICollectionView *list) {
     if (sg_feed && sg_feedOwner == list && sg_feedSections == sections) return sg_feed;
     sg_feedOwner = list;
     CFTimeInterval began = SGRHomeProbeBegin();
-    NSArray *headings = [SGRHomeFeed headingsOf:list.delegate];
-    NSMutableArray *identities = [NSMutableArray arrayWithCapacity:headings.count];
-    for (id heading in headings) {
-        [identities addObject:[heading isKindOfClass:NSArray.class] ? SGRHomeShelfIdentityFrom(heading[0], heading[1]) : NSNull.null];
+    NSArray *model = SGRHomeFeedModel(list);
+    NSMutableArray *identities = [NSMutableArray arrayWithCapacity:model.count];
+    for (id entry in model) {
+        NSArray *heading = [entry isKindOfClass:NSArray.class] && [entry count] > 1 &&
+            ([entry[0] isEqual:@"shelf"] || [entry[0] isEqual:@"recents"]) ? entry[1] : nil;
+        [identities addObject:heading.count == 2 ? SGRHomeShelfIdentityFrom(heading[0], heading[1]) : NSNull.null];
     }
     SGRHomeProbeEnd(SGRHomeProbeFeed, began);
-    sg_feed = headings && (NSInteger)headings.count == sections ? identities : nil;
+    sg_feed = model && (NSInteger)model.count == sections ? identities : nil;
     sg_feedSections = sections;
     return sg_feed;
 }
@@ -459,6 +460,7 @@ static void topLost(UICollectionView *list) {
     SGRHomeShelfPositions *positions = positionsFor(list);
     positions.topIndex = NSIntegerMax;
     positions.topFeed = nil;
+    positions.topHeight = 0;
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
     SGRHomeTintForList(list).color = nil;
@@ -507,6 +509,31 @@ static CGFloat resolvedRowEnd(UICollectionViewLayout *layout, CGFloat minimum) {
     return MAX(CGRectGetMaxY(first.frame), CGRectGetMaxY(last.frame));
 }
 
+// Each Home filter owns its feed snapshot. Invalidate sizes even if the new
+// feed has exactly as many sections as the one it replaces.
+static void resetSelection(UICollectionView *list, SGRHomeShelfPositions *positions) {
+    UICollectionView *shelf = sg_largeShelf;
+    if (shelf && SGRHomeShelfList(shelf) == list) {
+        dropLarge(shelf);
+        objc_setAssociatedObject(shelf.collectionViewLayout, &kServedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    positions.topIndex = NSIntegerMax;
+    positions.gridSection = NSNotFound;
+    positions.topHeight = 0;
+    positions.topFeed = positions.overruled = nil;
+    positions.overruledFrom = nil;
+    sg_feedSections = -1;
+    sg_feed = nil;
+    sg_blocksKnown = NO;
+    SGRHomeTintForList(list).color = nil;
+}
+
+CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section) {
+    if (!layout.collectionView) return 0;
+    SGRHomeShelfPositions *positions = positionsFor(layout.collectionView);
+    return positions.topLayout == layout && positions.receipt == receipt && positions.topIndex / 10000 == section ? positions.topHeight : 0;
+}
+
 %hook _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     static Class shelf;
@@ -518,7 +545,15 @@ static CGFloat resolvedRowEnd(UICollectionViewLayout *layout, CGFloat minimum) {
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     UIView *list = ((UIView *)self).superview;
     while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    if (!list) return %orig;
     SGRHomeShelfPositions *positions = positionsFor((UICollectionView *)list);
+    id receipt = SGRHomeFeedReceipt((UICollectionView *)list);
+    NSInteger sections = ((UICollectionView *)list).numberOfSections;
+    if (positions.receipt != receipt || positions.sections != sections) {
+        positions.receipt = receipt;
+        positions.sections = sections;
+        resetSelection((UICollectionView *)list, positions);
+    }
     UICollectionViewLayout *listLayout = ((UICollectionView *)list).collectionViewLayout;
     if (listLayout && !objc_getAssociatedObject(listLayout, &kListKey)) objc_setAssociatedObject(listLayout, &kListKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The heading on screen, read before the measuring sizes the cell; nil while the shelf has none to read, when
@@ -575,7 +610,16 @@ static CGFloat resolvedRowEnd(UICollectionViewLayout *layout, CGFloat minimum) {
         }
         positions.topFeed = nil;
     }
-    if (candidate && index < positions.topIndex) positions.topIndex = index;
+    if (candidate && index < positions.topIndex) {
+        UICollectionView *previous = sg_largeShelf;
+        if (previous && previous != root && SGRHomeShelfList(previous) == list) {
+            dropLarge(previous);
+            SGRHomeMeasureAgain(previous);
+        }
+        positions.topIndex = index;
+        positions.topHeight = 0;
+        sg_blocksKnown = NO;
+    }
     else if (!candidate && index == positions.topIndex) topLost((UICollectionView *)list);
     BOOL large = index == positions.topIndex, was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
     if (large) sg_largeShelf = (UICollectionView *)root;
@@ -615,6 +659,11 @@ static CGFloat resolvedRowEnd(UICollectionViewLayout *layout, CGFloat minimum) {
         if (result.size.height != height) sg_blocksKnown = NO;
         result.size = CGSizeMake(result.size.width, height);
     } else if (natural && was) result.size = CGSizeMake(result.size.width, natural.doubleValue);
+    // The feed's fitting hook can run inside %orig, before the cards have grown.
+    if (large) {
+        positions.topLayout = listLayout;
+        positions.topHeight = result.size.height;
+    }
     return result;
 }
 %end
@@ -1237,6 +1286,12 @@ SGModRow *SGRHomeTopPicksRow(void) {
 %ctor {
     if (!SGRedesignedUI() || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks)) return;
     sg_active = YES;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        sg_pinRevision++;
+        UICollectionView *list = SGRHomeShelfList(sg_largeShelf) ?: sg_feedOwner;
+        if (list) resetSelection(list, positionsFor(list));
+        else sg_blocksKnown = NO;
+    }];
     sg_showHeading = SGFlag(SGRKeyHomeTopPicksHeading, SGRFocus());
     %init;
 }

@@ -15,6 +15,7 @@ import (
 )
 
 const dnsAttemptTimeout = 5 * time.Second
+const dnsFamilyGrace = 200 * time.Millisecond
 
 var (
 	errDNSNoSuchHost    = errors.New("no such host")
@@ -56,24 +57,40 @@ func (e *Engine) lookupHostContext(ctx context.Context, host string) ([]string, 
 	if e.hasV6 {
 		lanes++
 	}
+	queryCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	ch := make(chan laneResult, lanes)
 	if e.hasV4 {
 		go func() {
-			addrs, err := e.queryDNS(ctx, host, fqdn, dnsmessage.TypeA)
+			addrs, err := e.queryDNS(queryCtx, host, fqdn, dnsmessage.TypeA)
 			ch <- laneResult{addrs: addrs, err: err}
 		}()
 	}
 	if e.hasV6 {
 		go func() {
-			addrs, err := e.queryDNS(ctx, host, fqdn, dnsmessage.TypeAAAA)
+			addrs, err := e.queryDNS(queryCtx, host, fqdn, dnsmessage.TypeAAAA)
 			ch <- laneResult{addrs: addrs, err: err}
 		}()
 	}
 
 	var addrsV4, addrsV6 []netip.Addr
 	var lastErr error
-	for range lanes {
-		res := <-ch
+	var grace <-chan time.Time
+collect:
+	for remaining := lanes; remaining > 0; remaining-- {
+		var res laneResult
+		select {
+		case <-ctx.Done():
+			break collect
+		case res = <-ch:
+		case <-grace:
+			// Include a response already buffered when the timer won the select.
+			select {
+			case res = <-ch:
+			default:
+				break collect
+			}
+		}
 		if res.err != nil {
 			if errors.Is(res.err, context.Canceled) {
 				lastErr = res.err
@@ -81,6 +98,9 @@ func (e *Engine) lookupHostContext(ctx context.Context, host string) ([]string, 
 				lastErr = res.err
 			}
 			continue
+		}
+		if len(res.addrs) > 0 && remaining > 1 {
+			grace = time.After(dnsFamilyGrace)
 		}
 		for _, a := range res.addrs {
 			if a.Is4() {
@@ -90,8 +110,8 @@ func (e *Engine) lookupHostContext(ctx context.Context, host string) ([]string, 
 			}
 		}
 	}
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return nil, ctx.Err()
+	if err := ctx.Err(); errors.Is(err, context.Canceled) {
+		return nil, err
 	}
 	var addrs []netip.Addr
 	if e.hasV6 {
@@ -102,6 +122,9 @@ func (e *Engine) lookupHostContext(ctx context.Context, host string) ([]string, 
 	if len(addrs) == 0 {
 		if lastErr != nil {
 			return nil, lastErr
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		return nil, &net.DNSError{Err: errDNSNoSuchHost.Error(), Name: host, IsNotFound: true}
 	}

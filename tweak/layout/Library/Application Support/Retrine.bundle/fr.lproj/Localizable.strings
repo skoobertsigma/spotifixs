@@ -2200,6 +2200,8 @@
 "settings.lyrics.study.setup" = "Set up a service in Lyrics › Translation & AI for meanings and usage notes.";
 "settings.lyrics.study.subtitle" = "See readings on the current line. Hold for context. With AI set up, each line is sent for meanings.";
 "settings.lyrics.study.title" = "Word study";
+"settings.lyrics.tap_highlight.subtitle" = "Afficher un fond derrière la ligne que vous touchez ou maintenez enfoncée";
+"settings.lyrics.tap_highlight.title" = "Surligner au toucher";
 "settings.lyrics.timing.footer" = "Chaque ligne montre cela beaucoup plus tard que la chanson, pour les écouteurs Bluetooth qui jouent un peu derrière les paroles. S'applique immédiatement.";
 "settings.lyrics.timing.footer.redesigned" = "Chaque ligne montre cela beaucoup plus tard que la chanson, pour les écouteurs Bluetooth qui jouent un peu derrière les paroles. Synchroniser dans le menu de coin des paroles ajoute un décalage pour une chanson, et un pour le casque qu'il joue. S'applique immédiatement.";
 "settings.lyrics.timing.header" = "Calendrier";

@@ -9,12 +9,15 @@
 #import "Artist.m"
 
 BOOL SGNativeUI(void) { return YES; }
-static BOOL heartEnabled = YES, hideFollow;
+static BOOL heartEnabled = YES, hideFollow, hideBadge;
 BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqual:SGKeyArtistFollowHeart]) return heartEnabled;
     return [key isEqual:SGKeyArtistPhotoFade] || fallback;
 }
-BOOL SGHidden(NSString *key) { return [key isEqual:SGHideArtistMore] || (hideFollow && [key isEqual:SGHideArtistFollow]); }
+BOOL SGHidden(NSString *key) {
+    return [key isEqual:SGHideArtistMore] || (hideFollow && [key isEqual:SGHideArtistFollow]) ||
+           (hideBadge && [key isEqual:SGHideArtistVerified]);
+}
 NSInteger SGAccentRGB(void) { return 0xFF00FF; }
 UIColor *SGColorRGB(NSInteger rgb) {
     HARNESS_CHECK(rgb == 0xFF00FF);
@@ -67,6 +70,7 @@ static void checkFollow(UIView *header) {
     [header addSubview:stack];
     UIButton *follow = [UIButton buttonWithType:UIButtonTypeCustom];
     follow.accessibilityIdentifier = @"Curation.FollowButtonElementKit.FollowButton";
+    follow.accessibilityLabel = @"아티스트 팔로우";
     [follow setTitle:@"팔로우" forState:UIControlStateNormal];
     [follow addAction:[UIAction actionWithHandler:^(UIAction *action) {
         collection.update(SPTCollectionPlatformState.saved, nil);
@@ -90,7 +94,8 @@ static void checkFollow(UIView *header) {
     HARNESS_CHECK([icon.tintColor isEqual:UIColor.secondaryLabelColor]);
     if (!CGPointEqualToPoint(icon.center, follow.center))
         HARNESS_FAIL(@"heart %@ vs button %@", NSStringFromCGRect(icon.frame), NSStringFromCGRect(follow.frame));
-    HARNESS_CHECK([stack hitTest:icon.center withEvent:nil] == follow && [follow.accessibilityLabel isEqual:@"팔로우"]);
+    HARNESS_CHECK([stack hitTest:icon.center withEvent:nil] == follow);
+    HARNESS_CHECK([follow.accessibilityLabel isEqual:@"아티스트 팔로우"]);
     [follow sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_AWAIT([icon.image isEqual:filled]);
     HARNESS_CHECK([icon.tintColor isEqual:UIColor.magentaColor]);
@@ -118,7 +123,51 @@ static void checkFollow(UIView *header) {
 void checkPhotoHold(UIView *page, UIView *area, UIView *hit, UIScrollView *scroll);
 void rejectPhotoHold(UIView *page, UIView *area, UIView *control);
 
+@interface BadgeProbe : UIView
+@property NSUInteger reads;
+@end
+@implementation BadgeProbe
+- (NSString *)accessibilityIdentifier {
+    self.reads++;
+    return super.accessibilityIdentifier;
+}
+@end
+
+static void checkBadges(void) {
+    UIView *header = [_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView new];
+    UIView *wrapper = [UIView new];
+    BadgeProbe *nested = [BadgeProbe new];
+    [wrapper addSubview:nested];
+    [header addSubview:wrapper];
+    nested.reads = 0;
+    for (int i = 0; i < 10; ++i) closeUpTitle(header);
+    HARNESS_CHECK(nested.reads == 0);
+    nested.accessibilityIdentifier = @"ImageHeaderView.VerifiedBadge.nested";
+    hideBadge = YES;
+    applyHeader(header);
+    HARNESS_CHECK(nested.hidden);
+    [wrapper removeFromSuperview];
+    UIView *title = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 20)];
+    title.accessibilityIdentifier = @"Encore.AdaptiveTitle";
+    UIView *metadata = [[UIView alloc] initWithFrame:CGRectMake(0, 80, 100, 20)];
+    metadata.accessibilityIdentifier = @"Components.Header.UI.Metadata";
+    UIStackView *stack = [UIStackView new];
+    [header addSubview:title];
+    [header addSubview:metadata];
+    [header addSubview:stack];
+    for (NSNumber *y in @[@30, @50]) {
+        UIView *badge = [[UIView alloc] initWithFrame:CGRectMake(0, y.doubleValue, 100, 20)];
+        badge.accessibilityIdentifier = @"ImageHeaderView.VerifiedBadge.direct";
+        [header addSubview:badge];
+        [stack layoutSubviews];
+        HARNESS_CHECK(badge.hidden && title.transform.ty == y.doubleValue);
+        [badge removeFromSuperview];
+    }
+    hideBadge = NO;
+}
+
 void nativeProfile(UIView *parent, UIImage *photo) {
+    checkBadges();
     parent.accessibilityIdentifier = @"creator-page";
     UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:parent.bounds];
     [parent addSubview:scroll];

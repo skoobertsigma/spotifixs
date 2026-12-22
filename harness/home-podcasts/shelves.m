@@ -19,6 +19,7 @@ UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
 // The Friday ring's reading of a page (HomeHeader.x), which these sections do not need.
 void SGRHomeContentChanged(UIView *view) {}
+CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section) { return 0; }
 UIImageView *SGRHomeFridayBannerImage(UIView *root) { return nil; }
 
 @interface ShelfNoIntrinsicContentSizeButton : UIView
@@ -254,6 +255,7 @@ static void finishShelves(void) {
     self.list.traitOverrides.displayScale = 3;
     self.list.delegate = (id<UICollectionViewDelegate>)self;
     [self.list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shelf"];
+    [self.list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shortcuts"];
     if ([NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqual:@"no-transaction"]) {
         self.bareSource = [ShelfSourceWithoutTransaction new];
         self.bareSource.list = self.list;
@@ -267,6 +269,13 @@ static void finishShelves(void) {
         provisions++;
         // Disabled previews must never ask DataElement for its unready data.
         HARNESS_CHECK(self.phase != 1 && self.phase != 4);
+        if (self.phase == 2 && path.section == 0) {
+            UICollectionViewCell *grid = [list dequeueReusableCellWithReuseIdentifier:@"shortcuts" forIndexPath:path];
+            UIView *element = grid.contentView.subviews.firstObject;
+            [element.subviews.firstObject removeFromSuperview];
+            [element addSubview:[[UICollectionView alloc] initWithFrame:element.bounds collectionViewLayout:[UICollectionViewFlowLayout new]]];
+            return grid;
+        }
         _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
         cell.heading.text = self.unavailableCase || self.phase == 3 || (self.phase == 2 && [identifier integerValue] % 2)
             ? @"Visible shelf" : @"Hidden shelf";
@@ -553,10 +562,12 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         finishShelves();
     }
     if (self.phase == 2) {
-        for (NSNumber *offset in @[@0, @224, @448, @544, @448, @224, @0]) {
+        // Rebuild while shortcuts are offscreen, then bring the estimated grid back into view.
+        for (NSNumber *offset in @[@0, @224, @448, @544, @300, @224, @0]) {
             self.list.contentOffset = CGPointMake(0, offset.doubleValue);
             if (offset.integerValue == 544) [self.list.collectionViewLayout invalidateLayout];
             [self.list layoutIfNeeded];
+            HARNESS_CHECK(self.list.contentOffset.y == offset.doubleValue);
             HARNESS_CHECK(self.list.contentSize.height == 1344);
         }
         HARNESS_CHECK([self.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]] != nil);

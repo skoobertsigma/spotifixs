@@ -39,6 +39,23 @@ NSArray<NSString *> *SGNavbarStock(void) {
     return listOfKind(kNavbarStock, NSString.class);
 }
 
+// Discovery may be incomplete or in a different language from the saved layout.
+NSMutableArray<NSMutableDictionary *> *SGNavbarEditorEntries(void) {
+    NSMutableArray<NSMutableDictionary *> *entries = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (NSDictionary *entry in SGNavbarLayout()) {
+        NSString *ident = entry[SGNavbarID];
+        if (![ident isKindOfClass:NSString.class] || [seen containsObject:ident]) continue;
+        [seen addObject:ident];
+        [entries addObject:[entry mutableCopy]];
+    }
+    for (NSString *ident in SGNavbarStock()) {
+        if ([seen containsObject:ident]) continue;
+        [entries addObject:[@{SGNavbarID: ident, SGNavbarTitle: ident} mutableCopy]];
+    }
+    return entries;
+}
+
 void SGSetNavbarStock(NSArray<NSString *> *stock) {
     if (!stock.count || [stock containsObject:@""] || [NSSet setWithArray:stock].count != stock.count ||
         [stock isEqual:SGNavbarStock()]) return;

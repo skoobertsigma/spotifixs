@@ -142,8 +142,14 @@ static UIView *childOfHeader(UIView *view, UIView *header) {
 // the header's stack views crash on anything that changes their layout.
 static void closeUpTitle(UIView *header) {
     // The badge first: an artist without one is left alone before anything else is looked for.
-    UIView *badge = SGFindIdentifier(header, kBadge, &kBadgeKey);
-    if (!badge || badge.superview != header) return;
+    UIView *badge = nil;
+    for (UIView *child in header.subviews) {
+        if ([child.accessibilityIdentifier hasPrefix:kBadge]) {
+            badge = child;
+            break;
+        }
+    }
+    if (!badge) return;
     UIView *title = childOfHeader(SGFindIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey), header);
     UIView *listeners = SGFindIdentifier(header, kMetadata, &kMetadataKey);
     UIView *metadata = childOfHeader(listeners, header);

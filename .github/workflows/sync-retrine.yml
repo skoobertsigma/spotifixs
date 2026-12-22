@@ -1,0 +1,44 @@
+name: Sync Retrine
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency: sync-retrine-main
+
+jobs:
+  sync:
+    # Only the configured test fork may publish updates or request a personal build.
+    if: github.repository_id == '1505971848' && github.ref == 'refs/heads/main' && vars.SPOTIFIX_AUTO_BUILD == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream into the test fork
+        id: merge
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags https://github.com/oneulddu/Retrine.git refs/heads/main
+          bash scripts/sync-retrine.sh
+
+      - name: Publish the merge and build its exact commit
+        if: steps.merge.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ steps.merge.outputs.sha }}
+        run: |
+          # A concurrent push must win. The next scheduled run will retry on the new main.
+          git -c 'credential.helper=!gh auth git-credential' push origin "$MERGE_SHA:refs/heads/main"
+          # A push with GITHUB_TOKEN does not start a push workflow.
+          gh workflow run build-ipa.yml --ref main -f sha="$MERGE_SHA" -f upload_method=artifacts

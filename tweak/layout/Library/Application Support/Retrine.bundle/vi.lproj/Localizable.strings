@@ -2200,6 +2200,8 @@
 "settings.lyrics.study.setup" = "Thiết lập dịch vụ trong Lời bài hát › Dịch và AI để xem nghĩa và cách dùng.";
 "settings.lyrics.study.subtitle" = "Hiện cách đọc ở dòng đang hát. Nhấn giữ để xem ngữ cảnh. Nếu đã thiết lập AI, từng dòng sẽ được gửi đi để tra nghĩa.";
 "settings.lyrics.study.title" = "Học từ vựng";
+"settings.lyrics.tap_highlight.subtitle" = "Hiện nền cho dòng lời bài hát khi bạn nhấn hoặc chạm";
+"settings.lyrics.tap_highlight.title" = "Tô sáng khi chạm";
 "settings.lyrics.timing.footer" = "Mỗi dòng hiển thị trễ hơn bài hát từng này, dành cho tai nghe Bluetooth bị trễ tiếng nhẹ so với lời. Áp dụng ngay.";
 "settings.lyrics.timing.footer.redesigned" = "Mỗi dòng hiển thị trễ hơn bài hát từng này, dành cho tai nghe Bluetooth bị trễ tiếng nhẹ so với lời. Mục Đồng bộ trong menu góc lời bài hát cho phép đặt độ lệch riêng cho từng bài và từng thiết bị nghe. Áp dụng ngay.";
 "settings.lyrics.timing.header" = "Đồng bộ thời gian";

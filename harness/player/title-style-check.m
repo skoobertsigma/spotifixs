@@ -25,7 +25,12 @@ BOOL SGRStarAddOn(void) { return starAdd; }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 static NSInteger badgeStyle = -1;
-NSInteger SGInt(NSString *key, NSInteger fallback) { return [key isEqual:SGRKeyExplicitBadgeStyle] ? badgeStyle : fallback; }
+static NSUInteger badgeReads;
+NSInteger SGInt(NSString *key, NSInteger fallback) {
+    if (![key isEqual:SGRKeyExplicitBadgeStyle]) return fallback;
+    badgeReads++;
+    return badgeStyle;
+}
 static void selectBadge(SGRExplicitBadgeStyle style) {
     badgeStyle = style;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRExplicitBadgeDidChangeNotification object:nil];
@@ -147,10 +152,20 @@ static NSString *const kShapeNames[] = {@"with the ⋯ in the add button's slot"
 // The pill as 9.2.0 draws "건너뛰기": a 16 pt icon, the word and 13 pt insets (design/issue28/IMG_0116.png, 91 pt).
 static const CGFloat kPillWidth = 91;
 
+@interface PhoneTitleRow : UIStackView
+@end
+@implementation PhoneTitleRow
+- (UITraitCollection *)traitCollection {
+    return [[super traitCollection] traitCollectionByModifyingTraits:^(id<UIMutableTraits> traits) {
+        traits.userInterfaceIdiom = UIUserInterfaceIdiomPhone;
+    }];
+}
+@end
+
 static Row buildRow(UIWindow *window, NSString *title, BOOL rtl, RowShape shape, NSString *artistText) {
     Row r = {0};
     r.unit = [[UIView alloc] initWithFrame:CGRectMake(0, 200, 402, 64)];
-    r.row = [[UIStackView alloc] initWithFrame:CGRectMake(32, 8, 338, 48)];
+    r.row = [[PhoneTitleRow alloc] initWithFrame:CGRectMake(32, 8, 338, 48)];
     r.row.spacing = 12;
     r.element = [UIView new];
     [r.element setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
@@ -331,6 +346,25 @@ static BOOL shownWhole(UIView *view) {
     return YES;
 }
 
+static void checkQuietFade(UIView *view, NSArray<NSNumber *> *steps) {
+    settle();
+    NSUInteger before = badgeReads;
+    for (NSNumber *step in steps) {
+        view.alpha = step.doubleValue;
+        settle();
+        check(badgeReads == before, @"same-side opacity changes leave the title row alone");
+    }
+}
+
+static void checkQuietSlide(CGFloat slide) {
+    settle();
+    NSUInteger before = badgeReads;
+    SGRShownTitleSlide(slide);
+    SGRShownTitleSlide(slide);
+    settle();
+    check(badgeReads == before, @"repeating the current slide leaves the title row alone");
+}
+
 static void runRow(UIWindow *window) {
     drawn = SGAppFontSystem;
     lyricsOpen = NO;
@@ -339,6 +373,7 @@ static void runRow(UIWindow *window) {
     cold.thumb.hidden = NO;
     UIView *tilt = [[HeaderCoverArtTiltView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
     tilt.hidden = YES;
+    cold.thumb.alpha = 0;
     [cold.thumb addSubview:tilt];
     cold.ageHolder.hidden = NO;
     [cold.row layoutIfNeeded];
@@ -353,8 +388,14 @@ static void runRow(UIWindow *window) {
           CGRectEqualToRect(markFrame, inRow(cold, drawnMark(cold))), @"collapsing the header after a drag does not move the mark or title");
     cold.thumb.hidden = NO;
     tilt.hidden = NO;
-    SGRShownTitleWatch(cold.unit);
+    settle();
+    checkQuietFade(cold.thumb, @[@0.003, @0.009]);
+    cold.thumb.alpha = 0.011;
+    settle();
     check(CGRectGetMinX(inRow(cold, cold.title)) == 60, @"visible episode cover takes its width and gap again");
+    cold.thumb.alpha = 0.009;
+    settle();
+    check(CGRectGetMinX(inRow(cold, cold.title)) == 0, @"transparent episode cover releases its gap");
     [cold.unit removeFromSuperview];
     // A plain song with a short title: the title's view reaches the ⋯, over Spotify's X and the add button's gap.
     Row r = buildRow(window, @"Whiplash - Remastered", NO, RowAddSlot, @"Metallica");
@@ -365,6 +406,28 @@ static void runRow(UIWindow *window) {
           [NSString stringWithFormat:@"the title's view ends at the ⋯ (%.1f, ⋯ at %.1f; Spotify's ended at 242)",
            CGRectGetMaxX(inRow(r, r.element)), CGRectGetMinX(r.more.frame)]);
     check(marksSeen(r) == 0, @"a song that is not explicit shows no mark");
+    checkQuietSlide(0);
+    CGFloat width = r.element.bounds.size.width;
+    SGRShownTitleSlide(kLyricsSlide);
+    check(r.element.bounds.size.width < width, @"changed slide narrows the title");
+    checkQuietSlide(kLyricsSlide);
+    SGRShownTitleSlide(0);
+    check(r.element.bounds.size.width == width, @"returning to zero restores the title width");
+
+    CGRect bounds = window.bounds;
+    window.bounds = CGRectMake(0, 0, 402, 874);
+    UIControl *control = [UIControl new];
+    [window addSubview:control];
+    check(SGRPlayerTitleSetVideoSwitch(control, NO, ^BOOL { return YES; }), @"title mounts the video switch");
+    r.unit.alpha = 0.01;
+    settle();
+    check(!SGRFindByIdentifier(r.row, SGRTitleVideoSwitchIdentifier, NULL), @"transparent unit releases the auxiliary slot");
+    r.unit.alpha = 1;
+    settle();
+    check(SGRFindByIdentifier(r.row, SGRTitleVideoSwitchIdentifier, NULL) != nil, @"visible unit restores the auxiliary slot");
+    SGRPlayerTitleSetVideoSwitch(nil, NO, nil);
+    [control removeFromSuperview];
+    window.bounds = bounds;
 
     // Explicit: Spotify shows both of its marks, as in IMG_2565.
     r.ageHolder.hidden = NO;
@@ -386,28 +449,37 @@ static void runRow(UIWindow *window) {
     ((UILabel *)e.subviews.firstObject).text = @"E";
     selectBadge(SGRExplicitBadgeSpotify);
     settle();
-    r.ageHolder.alpha = 0;
+    checkQuietFade(age, @[@0.7, @0.2, @1]);
+    checkQuietFade(r.ageHolder, @[@0.6, @0.011]);
+    r.ageHolder.alpha = 0.01;
     settle();
     check(!mark.hidden && [picture.image isEqual:[UIImage systemImageNamed:@"e.square.fill"]] &&
           mark.isAccessibilityElement && [mark.accessibilityLabel isEqual:@"Explicit"],
           @"changing only the age holder's opacity switches both the symbol and VoiceOver source to E");
+    checkQuietFade(r.ageHolder, @[@0.005, @0]);
     r.ageHolder.alpha = 1;
     settle();
     check([picture.image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && [mark.accessibilityLabel isEqual:@"19"],
           @"restoring the age holder's opacity restores its symbol and VoiceOver label");
     for (NSNumber *choice in @[@(SGRExplicitBadgeE), @(SGRExplicitBadge19)]) {
         age.hidden = YES;
+        settle();
+        check([mark.accessibilityLabel isEqual:@"Explicit"], @"hidden glyph yields its VoiceOver label");
         selectBadge((SGRExplicitBadgeStyle)choice.integerValue);
         check(!mark.hidden && [mark.accessibilityLabel isEqual:@"Explicit"], @"VoiceOver uses the visible source when the age icon is hidden");
         e.subviews.firstObject.alpha = 0;
         settle();
         check(mark.hidden, @"shown holders with hidden and transparent glyphs produce no mark");
         e.subviews.firstObject.alpha = 1;
+        settle();
+        check(!mark.hidden, @"restoring glyph opacity restores the mark");
         CGRect bounds = e.bounds;
         e.bounds = CGRectZero;
         settle();
         check(mark.hidden, @"an empty icon contributes no mark even when its holder is shown");
         e.bounds = bounds;
+        settle();
+        check(!mark.hidden, @"restoring icon bounds restores the mark");
         age.hidden = NO;
     }
     selectBadge(SGRExplicitBadgeHidden);

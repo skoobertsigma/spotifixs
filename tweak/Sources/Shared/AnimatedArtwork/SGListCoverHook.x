@@ -74,6 +74,17 @@ BOOL SGAlbumCoverShowsSelection(UIImageView *host, NSString *owner, NSString *al
 NSString *SGAlbumCoverDigest(UIImage *image) {
     return objc_getAssociatedObject(image, &kSGSpotifyImageKey24);
 }
+UIImage *SGAlbumCoverLoadedImage(NSSet<NSString *> *keys) {
+    UIImage *best = nil;
+    for (UIImageView *host in hosts) {
+        UIImage *image = host.image;
+        NSString *key = SGAlbumCoverDigest(image);
+        if (host.window && key && [keys containsObject:key] && image.CGImage &&
+            (!best || CGImageGetWidth(image.CGImage) > CGImageGetWidth(best.CGImage)))
+            best = image;
+    }
+    return best;
+}
 static void tag(UIImage *image, NSString *key) {
     if (key && ![key isEqual:SGAlbumCoverDigest(image)])
         objc_setAssociatedObject(image, &kSGSpotifyImageKey24, key, OBJC_ASSOCIATION_COPY);

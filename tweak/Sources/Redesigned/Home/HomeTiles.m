@@ -12,6 +12,7 @@
 #import "HomeArtwork.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRSurface.h"
 
 // The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
@@ -40,6 +41,8 @@ static BOOL solidShortcuts(void) {
 }
 
 static UIColor *surfaceColor(UIColor *color, BOOL poster) {
+    UIColor *card = poster ? nil : SGRBackgroundCard(@"home");
+    if (card) return card;
     color = color ?: untinted();
     if (!SGRHomeShortcutGlass()) return SGRFocus() ? [color colorWithAlphaComponent:0.60] : color;
     if (solidShortcuts()) return [color colorWithAlphaComponent:1];
@@ -135,12 +138,37 @@ static SGRTileParts *partsOf(UIView *tile) {
 }
 @end
 
+static void refresh(UIView *tile);
+
+// Reused tiles may keep the same image across background and accessibility changes.
+static NSHashTable<UIView *> *surfaces(void) {
+    static NSHashTable *table;
+    if (!table) {
+        table = [NSHashTable weakObjectsHashTable];
+        for (NSString *name in @[SGPageThemeDidChange, SGAppBackgroundChanged,
+                                 UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                                 UIAccessibilityDarkerSystemColorsStatusDidChangeNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                for (UIView *surface in table.allObjects) {
+                    UIView *tile = surface.superview;
+                    if (!tile) continue;
+                    objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    [surface setNeedsLayout];
+                    refresh(tile);
+                }
+            }];
+        }
+    }
+    return table;
+}
+
 static UIView *surfaceIn(UIView *tile, UIView *fill) {
     UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     if (!surface) {
         surface = SGRHomeShortcutGlass() ? [SGRShortcutSurface new] : [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
+        [surfaces() addObject:surface];
         if (!SGRHomeShortcutGlass()) surface.backgroundColor = surfaceColor(nil, NO);
         objc_setAssociatedObject(tile, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -394,7 +422,7 @@ static void refresh(UIView *tile) {
 
     if (SGRThemeStyle) {
         SGRThemePalette *palette = SGRThemeForPage(@"home");
-        SGRThemeStyle(surface, nil, palette.card);
+        SGRThemeStyle(surface, nil, tall ? palette.card : (SGRBackgroundCard(@"home") ?: palette.card));
         UILabel *title = objc_getAssociatedObject(tile, &kMineKey);
         if (title) SGRThemeStyle(title, palette.primary, nil);
         objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

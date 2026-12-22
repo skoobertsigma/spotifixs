@@ -134,7 +134,7 @@ HARNESSES = [
     {"name": "Library and page headers", "dir": "library", "theos": True,
      "run": "sh harness/library/header-check.sh"},
     {"name": "Settings bars inset", "dir": "settings-bars",
-     "run": "sh harness/settings-bars/build.sh"},
+     "run": "sh harness/settings-bars/build.sh && sh harness/report/build.sh"},
     {"name": "Ad block hubs", "dir": "adblock", "theos": True,
      "run": "sh harness/adblock/build.sh"},
     {"name": "Free fonts registration", "dir": "fonts",

@@ -2200,6 +2200,8 @@
 "settings.lyrics.study.setup" = "뜻과 쓰임을 보려면 가사 › 번역 및 AI에서 서비스를 설정하세요.";
 "settings.lyrics.study.subtitle" = "현재 줄에 단어별 발음을 표시해요. 길게 누르면 문맥 해설을 볼 수 있어요. AI를 설정하면 뜻을 찾기 위해 가사를 한 줄씩 전송해요.";
 "settings.lyrics.study.title" = "단어별 뜻·발음 학습";
+"settings.lyrics.tap_highlight.subtitle" = "가사를 누르거나 탭하면 해당 줄에 배경을 표시합니다";
+"settings.lyrics.tap_highlight.title" = "터치한 가사 강조";
 "settings.lyrics.timing.footer" = "가사보다 약간 늦게 재생되는 Bluetooth 헤드폰을 위해 모든 줄이 노래보다 이 시간만큼 늦게 표시됩니다. 즉시 적용됩니다.";
 "settings.lyrics.timing.footer.redesigned" = "Bluetooth 헤드폰처럼 가사보다 조금 늦게 들리는 경우를 위해 모든 줄을 이만큼 늦게 표시합니다. 가사 모서리 메뉴의 싱크에서 곡별 오프셋과 지금 쓰는 헤드폰의 오프셋을 따로 더할 수 있습니다. 바로 적용됩니다.";
 "settings.lyrics.timing.header" = "타이밍";

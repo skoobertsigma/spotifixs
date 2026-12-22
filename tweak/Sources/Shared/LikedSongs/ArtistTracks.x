@@ -403,16 +403,16 @@ BOOL SGArtistSearchBound(UITableView *table, SGArtistControls *controls) {
 SGArtistControls *SGArtistSearch(UITableView *table, SGArtistControls *existing) {
     SGArtistScope *scope = artistScope(table, nil);
     if (!scope && table.dataSource) scope = artistScope(table, [SGLikedTracks artistContextIn:table.dataSource]);
-    // The query belongs to the page, not to a disposable loader subscription.
-    SGArtistList *list = existing.list ?: scope.list;
-    if (!list) return nil;
-    BOOL rebound = scope && scope.list != list;
-    if (rebound) {
+    // The first track identifies the subscription, but the page owns the controls even before it arrives.
+    SGArtistList *list = existing.list ?: scope.list ?: [SGArtistList new];
+    BOOL reordered = [list reloadOrder];
+    BOOL publish = reordered;
+    if (scope && scope.list != list) {
+        publish |= scope.list.order != list.order || list.query.length;
         list.source = scope.list.source;
         scope.list = list;
     }
-    BOOL reordered = [list reloadOrder];
-    if (reordered || (rebound && list.query.length)) [scope publishTracks:list.displayed];
+    if (publish) [scope publishTracks:list.displayed];
     if (!reordered && [existing matchesTable:table]) return existing;
     __weak UITableView *weakTable = table;
     return [[SGArtistControls alloc] initWithList:list changed:^{

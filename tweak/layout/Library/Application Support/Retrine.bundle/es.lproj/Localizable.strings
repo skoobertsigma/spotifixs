@@ -2200,6 +2200,8 @@
 "settings.lyrics.study.setup" = "Configura un servicio en Letras › Traducción e IA para ver los significados y las notas de uso.";
 "settings.lyrics.study.subtitle" = "Muestra la pronunciación del verso actual. Mantén pulsado para ver el contexto. Si configuras la IA, se enviará cada verso para consultar los significados.";
 "settings.lyrics.study.title" = "Estudiar palabras";
+"settings.lyrics.tap_highlight.subtitle" = "Mostrar un fondo en la línea que pulses o toques";
+"settings.lyrics.tap_highlight.title" = "Resaltar al tocar";
 "settings.lyrics.timing.footer" = "Cada línea aparece este tiempo después de la canción, para auriculares Bluetooth que suenan algo retrasados. Se aplica al instante.";
 "settings.lyrics.timing.footer.redesigned" = "Cada línea aparece este tiempo después de la canción, para auriculares Bluetooth que suenan algo retrasados. Sincronizar en el menú de la esquina añade un ajuste por canción y otro por los auriculares usados. Se aplica al instante.";
 "settings.lyrics.timing.header" = "Sincronización";

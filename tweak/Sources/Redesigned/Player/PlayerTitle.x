@@ -504,6 +504,13 @@ static UIView *arrangedHolder(UIView *view, UIView *root) {
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (context != &_layer) { [super observeValueForKeyPath:path ofObject:object change:change context:context]; return; }
+    if ([path isEqual:@"opacity"]) {
+        NSNumber *old = change[NSKeyValueChangeOldKey], *new = change[NSKeyValueChangeNewKey];
+        if ([old isKindOfClass:NSNumber.class] && [new isKindOfClass:NSNumber.class]) {
+            double before = old.doubleValue, after = new.doubleValue;
+            if ((before <= 0.01) == (after <= 0.01) && (before < 0.01) == (after < 0.01)) return;
+        }
+    }
     if ([path isEqual:@"bounds"] && CGRectIsEmpty([change[NSKeyValueChangeOldKey] CGRectValue]) ==
                                     CGRectIsEmpty([change[NSKeyValueChangeNewKey] CGRectValue])) return;
     if (NSThread.isMainThread) placeSoon();
@@ -1076,6 +1083,7 @@ BOOL SGRPlayerTitleDJSlotRectIn(UIView *host, CGRect *rectOut) {
 }
 
 void SGRShownTitleSlide(CGFloat slide) {
+    if (sg_slide == slide) return;
     sg_slide = slide;
     placeRow();
 }

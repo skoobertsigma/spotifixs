@@ -8,6 +8,7 @@ private struct Shelf {
     var sectionID: String?
 }
 private enum Props {
+    case shortcuts([Int])
     case shelf(Shelf)
     case musicPreview(Shelf)
     case fullBleedBanner(FullBleedBannerData)
@@ -106,6 +107,7 @@ final class ShelfFeedFixture: NSObject {
             items: Dictionary(uniqueKeysWithValues: snapshot.itemIdentifiers.map {
                 var itemProps = phase == 2 && $0 % 2 == 0
                     ? Props.shelf(Shelf(heading: .withText(text: "Hidden shelf"))) : props
+                if phase == 2 && $0 == order.first { itemProps = .shortcuts([1, 2]) }
                 if phase == 3 || phase == 5 {
                     switch $0 {
                     case 0: itemProps = .fullBleedBanner(.init(sectionID: phase == 5 ? "campaign-b" : "campaign-a"))

@@ -28,26 +28,7 @@ static NSArray<NSDictionary *> *tabPresets(void) {
     ];
 }
 
-// The list the Navbar page edits: the saved order first, then every tab of Spotify's it does not
-// name, in Spotify's order. Entries for tabs Spotify no longer has drop out.
-static NSMutableArray<NSMutableDictionary *> *navbarEntries(void) {
-    NSArray<NSString *> *stock = SGNavbarStock();
-    NSMutableArray<NSMutableDictionary *> *entries = [NSMutableArray array];
-    NSMutableSet<NSString *> *seen = [NSMutableSet set];
-    for (NSDictionary *entry in SGNavbarLayout()) {
-        NSString *ident = entry[SGNavbarID];
-        if (![ident isKindOfClass:NSString.class] || [seen containsObject:ident]) continue;
-        if (!entry[SGNavbarURI] && ![stock containsObject:ident]) continue;
-        [seen addObject:ident];
-        [entries addObject:[entry mutableCopy]];
-    }
-    for (NSString *ident in stock) {
-        if ([seen containsObject:ident]) continue;
-        [seen addObject:ident];
-        [entries addObject:[@{SGNavbarID: ident, SGNavbarTitle: ident} mutableCopy]];
-    }
-    return entries;
-}
+extern NSMutableArray<NSMutableDictionary *> *SGNavbarEditorEntries(void);
 
 // A tab of the mod's own carries an identity of its own, so the same page can sit on the bar twice
 // and renaming one does not shuffle the order.
@@ -55,7 +36,7 @@ static void appendTab(NSDictionary *tab) {
     NSMutableDictionary *entry = [@{SGNavbarID: NSUUID.UUID.UUIDString, SGNavbarTitle: tab[SGTabTitle],
                                     SGNavbarURI: tab[SGTabURI], SGNavbarIcon: tab[SGTabIcon]} mutableCopy];
     entry[SGNavbarIconSet] = tab[SGTabIconSet];
-    SGSetNavbarLayout([navbarEntries() arrayByAddingObject:entry]);
+    SGSetNavbarLayout([SGNavbarEditorEntries() arrayByAddingObject:entry]);
     SGRefreshTabBar();
 }
 
@@ -80,7 +61,7 @@ static void appendTab(NSDictionary *tab) {
     _intro = SGNote(SGL(@"settings.tabbar.split.intro", @"Tabs switched on here sit apart from the others at the right end of the bar, the way the Music "
                     "app sets Search apart. Hidden tabs stay hidden."));
     self.tableView.tableHeaderView = _intro;
-    _entries = navbarEntries();
+    _entries = SGNavbarEditorEntries();
     _split = [NSMutableSet setWithArray:SGNavbarSplit()];
 }
 
@@ -168,11 +149,11 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     self.tableView.editing = YES;
     _intro = SGNote(SGL(@"settings.tabbar.intro", @"Drag to reorder, tap to show or hide."));
     self.tableView.tableHeaderView = _intro;
-    _entries = navbarEntries();
+    _entries = SGNavbarEditorEntries();
 }
 
 - (void)reload {
-    _entries = navbarEntries();
+    _entries = SGNavbarEditorEntries();
     [self.tableView reloadData];
 }
 
@@ -188,9 +169,6 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 
 - (void)save {
     SGSetNavbarLayout(_entries);
-    // A split tab swiped away leaves the split list with it.
-    NSArray *idents = [_entries valueForKey:SGNavbarID];
-    SGSetNavbarSplit([SGNavbarSplit() filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", idents]]);
     SGRefreshTabBar();
 }
 
@@ -284,6 +262,10 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 
 - (void)tableView:(UITableView *)table commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)path {
     if (style != UITableViewCellEditingStyleDelete) return;
+    NSString *removed = _entries[(NSUInteger)path.row][SGNavbarID];
+    NSMutableArray *split = [SGNavbarSplit() mutableCopy];
+    [split removeObject:removed];
+    SGSetNavbarSplit(split);
     [_entries removeObjectAtIndex:(NSUInteger)path.row];
     [self save];
     [table deleteRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationAutomatic];
@@ -323,7 +305,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
         SGSetNavbarLayout(@[]);
         SGSetNavbarSplit(@[]);
         SGRefreshTabBar();
-        self->_entries = navbarEntries();
+        self->_entries = SGNavbarEditorEntries();
         [self.tableView reloadData];
     }]];
     SGPresentDark(alert);

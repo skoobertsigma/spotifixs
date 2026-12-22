@@ -264,7 +264,12 @@ static BOOL inStrip(UIView *view, UIView *root) {
 }
 
 static UIView *stripIn(UIView *root) {
-    return SGFirstView(root, ^BOOL(UIView *v) { return isStrip(v); });
+    return SGFirstView(root, ^BOOL(UIView *v) {
+        if (!isStrip(v) || !v.window || v.bounds.size.height < 1) return NO;
+        for (UIView *up = v; up && up != root; up = up.superview)
+            if (up.hidden || up.alpha < 0.01) return NO;
+        return YES;
+    });
 }
 
 static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^visit)(UIView *)) {
@@ -1863,14 +1868,21 @@ UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pa
 CGFloat SGRNowPlayingInlineHeight(UIWindow *window) {
     UIView *view = sg_container.viewIfLoaded;
     UIView *bar = sg_container.childViewControllers.firstObject.viewIfLoaded;
-    if (!window || view.window != window || !bar || bar.superview != view || sg_capsule || !barIsActiveForView(view)) return 0;
-    UIView *strip = stripIn(bar);
-    BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
-    if (jam) return 0;
+    NSString *reason = nil;
     CGFloat left, right;
-    if (!bar.translatesAutoresizingMaskIntoConstraints &&
-        (view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft || !spotifyEdges(bar, &left, &right))) return 0;
-    return bar.bounds.size.height;
+    if (!window || view.window != window) reason = @"container off window";
+    else if (!bar || bar.superview != view) reason = @"card not attached";
+    else if (sg_capsule) reason = @"regular width capsule";
+    else if (!barIsActiveForView(view)) reason = @"inactive app or scene";
+    else if (stripIn(bar)) reason = @"visible attachment";
+    else if (!bar.translatesAutoresizingMaskIntoConstraints &&
+             (view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft || !spotifyEdges(bar, &left, &right)))
+        reason = @"card edges unavailable";
+    else if (bar.bounds.size.height <= 0) reason = @"card not sized";
+    if (!reason) return bar.bounds.size.height;
+    static NSMutableSet<NSString *> *logged;
+    SGLogOnce(&logged, reason, @"now playing bar: no inline slot (%@)");
+    return 0;
 }
 
 static CGFloat placeInline(UIViewController *container, SGRBarButtons layout, UIView *strip) {
@@ -2015,7 +2027,6 @@ static void styleNowPlayingBar(UIViewController *container) {
     container.view.layer.backgroundColor = NULL;
     SGStripBackgrounds(bar);
 
-    if (strip && (strip.hidden || strip.alpha < 0.01 || !strip.window)) strip = nil;
     // Spotify lays the strip out after the bar and moves it in, so the bar is styled again a moment after
     // the strip has moved, until it stays put.
     CGRect stripFrame = strip ? SGFrameIn(strip, container.view) : CGRectZero;
@@ -2027,7 +2038,6 @@ static void styleNowPlayingBar(UIViewController *container) {
             else sg_barNeedsStyle = YES;
         });
     }
-    if (strip.bounds.size.height < 1) strip = nil;
     BOOL capsule = SGRPlayerIPadRegular(container.view);
     if (capsule != sg_capsule) {
         sg_capsule = capsule;

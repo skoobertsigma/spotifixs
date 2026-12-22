@@ -2200,6 +2200,8 @@
 "settings.lyrics.study.setup" = "Set up a service in Lyrics › Translation & AI for meanings and usage notes.";
 "settings.lyrics.study.subtitle" = "See readings on the current line. Hold for context. With AI set up, each line is sent for meanings.";
 "settings.lyrics.study.title" = "Word study";
+"settings.lyrics.tap_highlight.subtitle" = "Show a background behind the line you press or tap";
+"settings.lyrics.tap_highlight.title" = "Highlight on tap";
 "settings.lyrics.timing.footer" = "Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Applies at once.";
 "settings.lyrics.timing.footer.redesigned" = "Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Sync in the lyrics' corner menu adds an offset for one song, and one for the headphones it plays through. Applies at once.";
 "settings.lyrics.timing.header" = "Timing";

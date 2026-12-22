@@ -67,6 +67,7 @@ static char kExtrasGlassKey;
     for (NSNotificationName name in @[SGRKeyLyricsFullRate, SGOptimizedModeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frameRateChanged) name:name object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clearBottomRow) name:SGRKeyLyricsBehindMic object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clearTapHighlights) name:SGRKeyLyricsTapHighlight object:nil];
     _fade = karaokeFade();
     _scroll = [[UIScrollView alloc] initWithFrame:self.bounds];
     _scroll.layer.mask = _fade;

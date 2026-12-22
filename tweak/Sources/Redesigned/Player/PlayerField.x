@@ -134,22 +134,11 @@ SGRArtworkField *SGRPlayerField(void) {
 // CompactOverlayTransition's follower can still transform the field after didAppear and
 // the coordinator's completion. Neither applying nor removing a sublayerTransform lays
 // the field out. Only publish coverage after the owner restores its geometry.
-%group SGRFieldMorphCoverage
-%hook SGRPlayerMorph
-- (void)follow {
-    sg_followedMorph = self;
+void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
+    if ((sg_followedMorph == morph) == active) return;
+    sg_followedMorph = active ? morph : nil;
     visibilityChanged();
-    %orig;
 }
-- (void)tearDown {
-    %orig;
-    if (sg_followedMorph == self) {
-        sg_followedMorph = nil;
-        visibilityChanged();
-    }
-}
-%end
-%end
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
     NSInteger kind = SGInt(SGRKeyPlayerBackground, -1);
@@ -727,7 +716,6 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     SGRedesignForceFlags(@"player", flags);
     if (!SGRedesignedUI()) return;
     %init;
-    %init(SGRFieldMorphCoverage);
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             sg_resigned = YES;

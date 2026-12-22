@@ -3,6 +3,7 @@
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/SongMenu.h"
 #import "LikedMarks.h"
+#import "Settings/SGLikedColor.h"
 #import "LikedSearch.h"
 #import "ArtistControls.h"
 
@@ -62,7 +63,8 @@ NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
 
 static char pageKey, selectionKey, markKey, titleKey, listKey;
 
-@interface SGLikedSelection : NSObject
+@interface SGLikedSelection : NSObject <SGEffectiveAccentConsumer>
+@property (nonatomic) SGAccentReader accentReader;
 @property (nonatomic, weak) UIViewController *page;
 @property (nonatomic, weak) UIScrollView *list;
 @property (nonatomic, weak) UINavigationItem *navigation;
@@ -97,10 +99,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)layoutArtistControls {
-    if (SGArtistSearchBound((UITableView *)self.list, self.controls)) {
-        [self.controls position];
-        return;
-    }
+    [self.controls position];
+    if (SGArtistSearchBound((UITableView *)self.list, self.controls)) return;
     // Replacing tableHeaderView during table layout can reenter layoutSubviews.
     if (self.artistBindingPending) return;
     self.artistBindingPending = YES;
@@ -168,7 +168,11 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     self.actions.accessibilityLabel = [NSString stringWithFormat:SGL(@"liked.selected", @"Selected: %lu"), (unsigned long)self.selected.count];
 }
 
+- (void)observeAccent:(SGAccentReader)reader notification:(NSNotificationName)notification {
+    self.accentReader = reader;
+}
 - (void)begin {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGEffectiveAccentRequested object:self];
     [self.search detach];
     self.search = nil;
     self.choices = [[SGLikedMarks alloc] initWithList:self.list];
@@ -257,11 +261,12 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     NSArray *cells;
     if ([list isKindOfClass:UITableView.class]) cells = [(UITableView *)list visibleCells];
     else cells = [(UICollectionView *)list visibleCells];
+    UIColor *selectionColor = nil;
     for (UIView *cell in cells) {
         SGLikedMark *mark = objc_getAssociatedObject(cell, &markKey);
-            NSString *uri = SGLikedTrackURI(list, cell);
+        NSString *uri = SGLikedTrackURI(list, cell);
         if (!uri) {
-            [mark bind:nil selected:NO];
+            if (mark && (mark.uri || !mark.hidden || mark.selected)) [mark bind:nil selected:NO];
             continue;
         }
         if (!mark) {
@@ -271,11 +276,16 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
             objc_setAssociatedObject(cell, &markKey, mark, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [cell addSubview:mark];
         }
+        BOOL selected = [self.selected containsObject:uri];
         if (![mark.uri isEqualToString:uri]) {
             UIView *title = SGFindIdentifier(cell, @"Track.Row.Content.Title", &titleKey);
             mark.accessibilityLabel = title.accessibilityLabel ?: cell.accessibilityLabel ?: self.selectButton.accessibilityLabel;
+        } else if (!mark.hidden && mark.selected == selected) {
+            if (!selected) continue;
+            if (!selectionColor) selectionColor = SGLikedColor(self.accentReader);
+            if ([mark.indicator.tintColor isEqual:selectionColor]) continue;
         }
-        [mark bind:uri selected:[self.selected containsObject:uri]];
+        [mark bind:uri selected:selected];
     }
 }
 
@@ -330,13 +340,10 @@ static void detach(UIViewController *page) {
     objc_setAssociatedObject(page, &pageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void attach(UIViewController *page, BOOL artist) {
+static SGLikedSelection *prepareSelection(UIViewController *page, BOOL artist) {
     SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
-    UINavigationController *nav = page.navigationController;
-    UINavigationItem *item = nav.navigationBar.topItem;
-    if (!item || (!artist && !SGLikedPlaylist(page))) return;
     UIScrollView *list = (id)SGFindIdentifier(page.viewIfLoaded, artist ? @"CollectionArtistView.tableView" : @"SPTFreeTierPlaylistTableView", &listKey);
-    if (![list isKindOfClass:artist ? UITableView.class : UICollectionView.class]) return;
+    if (![list isKindOfClass:artist ? UITableView.class : UICollectionView.class]) return nil;
     SGArtistControls *previous = nil;
     if (selection && selection.list != list) {
         previous = selection.controls;
@@ -350,13 +357,8 @@ static void attach(UIViewController *page, BOOL artist) {
         selection.controls = previous;
         objc_setAssociatedObject(page, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (selection.navigation != item) {
-        if (selection.navigation) [selection showButtons:@[]];
-        selection.selectButton = nil;
-        selection.navigation = item;
-    }
-    [selection install];
     if (artist) {
+        UINavigationController *nav = page.navigationController;
         UIViewController *entry = page;
         while (entry.parentViewController && entry.parentViewController != nav) entry = entry.parentViewController;
         selection.artistNavigation = nav;
@@ -364,6 +366,19 @@ static void attach(UIViewController *page, BOOL artist) {
         objc_setAssociatedObject(selection.list, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [selection bindArtistControls];
     }
+    return selection;
+}
+
+static void attach(UIViewController *page, BOOL artist) {
+    UINavigationItem *item = page.navigationController.navigationBar.topItem;
+    if (!item || (!artist && !SGLikedPlaylist(page))) return;
+    SGLikedSelection *selection = prepareSelection(page, artist);
+    if (selection.navigation != item) {
+        if (selection.navigation) [selection showButtons:@[]];
+        selection.selectButton = nil;
+        selection.navigation = item;
+    }
+    [selection install];
 }
 
 static void artistDidDisappear(UIViewController *page) {
@@ -410,6 +425,11 @@ void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tr
 %end
 
 %hook _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    // The incoming table can draw before the navigation bar belongs to this page.
+    prepareSelection((id)self, YES);
+}
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     attach((id)self, YES);

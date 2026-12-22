@@ -64,7 +64,13 @@ UIColor *SGRAccentTokenColor(CGFloat alpha, CGFloat shade) {
 SGRAccentToken *SGRAccentSource(UIColor *color) { return objc_getAssociatedObject(color, &tokenKey); }
 SGRAccentToken *SGRAccentMarkedCGSource(CGColorRef color) { return objc_getAssociatedObject((__bridge id)color, &cgTokenKey); }
 BOOL SGRAccentIsToken(UIColor *color) { return SGRAccentSource(color) != nil; }
-UIColor *SGRAccentColor(void) { return SGRAccentSubstitutionEnabled() ? SGRAccentTokenColor(1, 1) : nil; }
+UIColor *SGRAccentColor(void) {
+    if (!SGRAccentSubstitutionEnabled()) return nil;
+    static UIColor *live;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ live = SGRAccentTokenColor(1, 1); });
+    return live;
+}
 
 static double linear(double component) {
     return component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4);

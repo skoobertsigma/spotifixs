@@ -61,6 +61,8 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @property (nonatomic, strong) NSMutableIndexSet *known, *dropped;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *shelfHeights;
 @property CGFloat shelfEstimate;
+@property (nonatomic, strong) NSNumber *gridSection;
+@property CGFloat gridHeight;
 @property (nonatomic, strong) NSIndexSet *modelSections;
 @property (nonatomic, copy) NSArray *model;
 @property (nonatomic, strong) NSIndexPath *banner;
@@ -183,6 +185,7 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
     if (changed || state.layout != list.collectionViewLayout) {
         state.shelfHeights = [NSMutableDictionary dictionary];
         state.shelfEstimate = 0;
+        state.gridSection = nil;
     }
     if (state.layout != list.collectionViewLayout) {
         state.layout = list.collectionViewLayout;
@@ -320,8 +323,13 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     // estimate on every scroll would itself invalidate the entire feed again.
     if (!_shelfEstimate && _shelfHeights.count) {
         CGFloat total = 0;
-        for (NSNumber *height in _shelfHeights.objectEnumerator) total += height.doubleValue;
-        _shelfEstimate = total / _shelfHeights.count;
+        NSUInteger samples = 0;
+        for (NSNumber *section in _shelfHeights) {
+            if (SGRHomeTopPicksHeight(_layout, _receipt, section.integerValue)) continue;
+            total += _shelfHeights[section].doubleValue;
+            samples++;
+        }
+        if (samples) _shelfEstimate = total / samples;
     }
 #if SG_DRIVER
     if (_notify || _dirty) {
@@ -449,10 +457,12 @@ static UICollectionViewCompositionalLayoutSectionProvider withoutDroppedSections
             return [NSCollectionLayoutSection sectionWithGroup:
                 [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]]];
         }
-        if (!state.shelfEstimate && !sg_sectionEstimate) return inner(section, environment);
+        CGFloat measured = state.gridSection && state.gridSection.integerValue == section ? state.gridHeight :
+            (state ? SGRHomeTopPicksHeight(owner, state.receipt, section) : 0);
+        if (!measured && !state.shelfEstimate && !sg_sectionEstimate) return inner(section, environment);
         CGFloat previous = sg_sectionEstimate;
-        sg_sectionEstimate = 0;
-        if (state.shelfEstimate) {
+        sg_sectionEstimate = measured;
+        if (!measured && state.shelfEstimate) {
             id entry = (NSUInteger)section < state.model.count ? state.model[section] : nil;
             NSString *kind = [entry isKindOfClass:NSArray.class] ? [entry firstObject] : nil;
             if (!kind || [kind isEqual:@"shelf"] || [kind isEqual:@"recents"])
@@ -772,11 +782,18 @@ void SGRHomeMeasureAgain(UIView *view) {
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
         // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
-        if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
-            state.shelfHeights[@(section)] = @(result.size.height);
-            if (!state.shelfEstimate) {
-                state.dirty = YES;
-                [state requestDrain];
+        if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
+            if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
+                state.shelfHeights[@(section)] = @(result.size.height);
+                if (!state.shelfEstimate && !SGRHomeTopPicksHeight(state.layout, state.receipt, section)) {
+                    state.dirty = YES;
+                    [state requestDrain];
+                }
+            } else if (!root.accessibilityIdentifier.length) {
+                // Rebuilding an offscreen grid at Spotify's estimate shifts the scroll anchor
+                // again when the shortcuts reenter. Its height isn't a sample for shelves.
+                state.gridSection = @(section);
+                state.gridHeight = result.size.height;
             }
         }
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;

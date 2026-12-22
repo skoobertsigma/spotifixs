@@ -653,14 +653,14 @@ static NSString *pendingTrackMotion;
 
 void SGRPlayerCancelTrackMotion(void) {
     pendingTrackMotion = nil;
-    SGRTrackMotion(nil, nil);
+    SGRTrackMotion(nil, nil, NO);
 }
 
 static void showTrackMotion(SGRMixPage *page, UIScrollView *pager) {
     if (!pendingTrackMotion || ![page.configuration.uri isEqual:pendingTrackMotion] || !centeredCell(page.cell, pager)) return;
     pendingTrackMotion = nil;
     if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerMotionShowing()) return;
-    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata());
+    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata(), YES);
 }
 
 static BOOL publishReceipt(SGRMixPage *receipt) {
@@ -1476,7 +1476,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     watchInsets(tilt.window);
     SGRCoverLiftWatch *watch = followTilt(tilt, cell.window && cell.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone
                                                && cell.bounds.size.height > cell.bounds.size.width ? cell : nil);
-    if (sg_coverKeptHidden && !sg_morphPager) sg_morphPager = coverPagerOf(showingTilt());
+    if (sg_coverKeptHidden && !sg_morphPager) sg_morphPager = coverPagerOf(showingTilt() ?: tilt);
     UIImageView *native = nativeHostIn(tilt);
     if (sg_landedCover.superview == cover && !needsOpeningPicture(tilt)) [sg_landedCover removeFromSuperview];
     if (native != settledHost) SGAlbumCoverBindHost(native, nil, nil);

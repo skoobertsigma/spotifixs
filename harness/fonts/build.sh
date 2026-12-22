@@ -46,4 +46,4 @@ xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework CoreText -framework UniformTypeIdentifiers \
     "$SRC/Core/SGDataRoot.m" -o "$OUT/FontsSelection.app/Contents/MacOS/FontsSelection"
 codesign -f -s - "$OUT/FontsSelection.app"
-CFFIXED_USER_HOME="$OUT/selection-home" "$OUT/FontsSelection.app/Contents/MacOS/FontsSelection"
+SPACE_MONO="$SRC/../CloverShaders/Fonts/space-mono" CFFIXED_USER_HOME="$OUT/selection-home" "$OUT/FontsSelection.app/Contents/MacOS/FontsSelection"

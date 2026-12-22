@@ -45,6 +45,16 @@ BOOL SGRNavbarHasCreateAction(NSArray *stock, NSDictionary<NSString *, NSString 
     return YES;
 }
 
+static NSString *uniqueStockID(NSString *page, NSSet *ids) {
+    NSString *match = nil;
+    for (NSString *ident in ids) {
+        if (!SGRNavbarSamePage(page, SGRNavbarStockPage(ident))) continue;
+        if (match) return nil;
+        match = ident;
+    }
+    return match;
+}
+
 SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
     NSMutableArray *main = [NSMutableArray array], *apart = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet set];
@@ -70,6 +80,40 @@ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
     if (!seen.count && !legacy.count && SGRFocus() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
         SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs()))
         [legacy addObject:stock.lastObject];
+    SGRNavbarGroups *groups = @[main, apart];
+    NSMutableSet *available = [NSMutableSet set];
+    for (id ident in stock)
+        if ([ident isKindOfClass:NSString.class] && ![seen containsObject:ident] && ![legacy containsObject:ident])
+            [available addObject:ident];
+    if (available.count) {
+        NSMutableSet *missing = [NSMutableSet setWithArray:legacy.array];
+        for (NSArray *group in groups) for (NSDictionary *entry in group)
+            if (!entry[SGRNavbarURI]) [missing addObject:entry[SGRNavbarID]];
+        [missing minusSet:[NSSet setWithArray:stock]];
+
+        // Require uniqueness in both directions before claiming any label.
+        NSMutableDictionary *aliases = [NSMutableDictionary dictionary];
+        for (NSString *ident in missing) {
+            NSString *page = SGRNavbarStockPage(ident);
+            if (!page || ![uniqueStockID(page, missing) isEqual:ident]) continue;
+            NSString *current = uniqueStockID(page, available);
+            if (current) aliases[ident] = current;
+        }
+        for (NSMutableArray *group in groups) for (NSUInteger i = 0; i < group.count; i++) {
+            NSDictionary *entry = group[i];
+            NSString *ident = entry[SGRNavbarID], *current = aliases[ident];
+            if (!current) continue;
+            NSMutableDictionary *resolved = [entry mutableCopy];
+            resolved[SGRNavbarID] = current;
+            if ([entry[SGRNavbarTitle] isEqual:ident]) resolved[SGRNavbarTitle] = current;
+            group[i] = resolved;
+            [seen addObject:current];
+        }
+        for (NSUInteger i = 0; i < legacy.count; i++) {
+            NSString *current = aliases[legacy[i]];
+            if (current) legacy[i] = current;
+        }
+    }
     for (id ident in stock) {
         if ([seen containsObject:ident]) continue;
         [seen addObject:ident];
@@ -77,7 +121,7 @@ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
         [legacy removeObject:ident];
     }
     for (NSString *ident in legacy) [apart addObject:stockEntry(ident)];
-    return @[main, apart];
+    return groups;
 }
 
 NSArray<NSArray<NSDictionary *> *> *SGRVisibleNavbarGroups(SGRNavbarGroups *groups, NSArray *stock, BOOL custom, BOOL *fallback) {
