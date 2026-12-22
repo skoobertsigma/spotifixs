@@ -116,8 +116,11 @@ static SGSingSeparator *standIn(void) {
 static const SGSingStemMixer *sg_stemMixer;
 static NSURL *sg_stemURL;
 static void (*sg_stemChanged)(SGSingStemState);
+static BOOL (*sg_stemDefer)(void);
+static BOOL sg_stemDeferred;
 static SGSingStemState sg_stemState;
-static BOOL sg_stemFailed, sg_stemBehind, sg_switching;
+static BOOL sg_stemFailed, sg_stemBehind, sg_stemTimedOut, sg_switching;
+static double sg_stemWait;
 
 static BOOL audioWanted(void) {
     return sg_stemMixer || SGSingOn();
@@ -359,6 +362,7 @@ static NSString *runsOnName(void) {
 }
 
 static BOOL hasNeuralEngine(void) {
+    if (SGSingCPUOnlyDevice()) return NO;
     static int has = -1;
     if (has < 0) {
         has = 0;
@@ -383,7 +387,7 @@ static NSString *neuralCompiled(void) {
 }
 
 static void wantModel(void) {
-    if (sg_stemMixer) SGSingLoaderWant(sg_stemURL, YES);
+    if (sg_stemMixer) SGSingLoaderWant(sg_stemURL, !SGSingCPUOnlyDevice());
     else SGSingLoaderWant(SGSingModelURL(), neuralWanted());
 }
 
@@ -598,7 +602,8 @@ static BOOL restful(void) {
 static void apply(void) {
     BOOL mic = SGSingOn() && !SGSingMissing();
     BOOL on = sg_stemMixer ? !sg_stemFailed && !sg_stemBehind : mic;
-    if (sg_stemMixer && (!SGSingOSSupported() || !hasNeuralEngine() || runsOn() == 1 || !sg_stemURL)) {
+    if (sg_stemMixer && (!SGSingOSSupported() || !sg_stemURL ||
+        (!SGSingCPUOnlyDevice() && (!hasNeuralEngine() || runsOn() == 1)))) {
         sg_stemFailed = YES;
         on = NO;
     }
@@ -642,11 +647,11 @@ static void apply(void) {
     else if ((!sg_stemMixer && sg_stopped) || sg_refused) on = NO;
     else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
-    else if (sg_active && (sg_stemMixer || !standIn())) wantModel();
+    else if (!sg_stemDeferred && sg_active && (sg_stemMixer || !standIn())) wantModel();
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
     holdBudget(engine);
-    SGSingEngineSetPaused(engine, held || rest || sg_interrupted);
+    SGSingEngineSetPaused(engine, held || rest || sg_interrupted || sg_stemDeferred);
     SGSingEngineSetPlaybackPaused(engine, SGPlayerState().isPaused);
     os_unfair_lock_lock(&sg_commandAdmission);
     SGSingEngineSetOn(engine, on);
@@ -670,17 +675,21 @@ static void publishStemState(void) {
     if (!sg_stemMixer || !sg_stemChanged) return;
     SGSingEngine *engine = atomic_load(&sg_engine);
     SGSingStemState state = SGSingStemsPreparing;
-    if (sg_stemBehind) state = SGSingStemsBehind;
-    else if (!engine || sg_stemFailed || sg_refused || SGSingLoaderError()) state = SGSingStemsUnavailable;
+    if (runsOn() == 1 && !SGSingCPUOnlyDevice()) state = SGSingStemsCPUOnly;
+    else if (sg_stemBehind) state = SGSingStemsBehind;
+    else if (sg_stemTimedOut) state = SGSingStemsTimedOut;
+    else if (!engine || sg_stemFailed || sg_refused || SGSingLoaderError()) state = SGSingStemsStopped;
+    else if (sg_stemDeferred) state = SGSingStemsDeferred;
+    else if (SGSingLoaderCurrentState() == SGSingLoaderLoading) state = SGSingStemsLoading;
     else if (!sg_interrupted && separatorNow() && SGSingEngineReadStats(engine).mixing) state = SGSingStemsPlaying;
     if (sg_stemState == state) return;
     sg_stemState = state;
     sg_stemChanged(state);
 }
 
-void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState)) {
+void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState), BOOL (*defer)(void)) {
     if (sg_stemMixer == mixer && (!mixer || [sg_stemURL isEqual:url])) return;
-    if (mixer && (!SGSingStemModel(url) || !SGSingOSSupported() || !hasNeuralEngine() || runsOn() == 1)) {
+    if (mixer && (!SGSingStemModel(url) || !SGSingOSSupported() || (!SGSingCPUOnlyDevice() && !hasNeuralEngine()))) {
         if (changed) changed(SGSingStemsUnavailable);
         return;
     }
@@ -693,8 +702,11 @@ void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SG
     sg_stemURL = url;
     sg_stemMixer = mixer;
     sg_stemChanged = changed;
+    sg_stemDefer = mixer ? defer : NULL;
+    sg_stemDeferred = sg_stemDefer && sg_stemDefer();
     sg_stemState = SGSingStemsPreparing;
-    sg_stemFailed = sg_stemBehind = NO;
+    sg_stemFailed = sg_stemBehind = sg_stemTimedOut = NO;
+    sg_stemWait = 0;
     if (audioWanted()) readRefusal();
     apply();
     sg_switching = NO;
@@ -777,8 +789,12 @@ void SGSingComputeUnitsChanged(void) {
     sg_giveUps = 0;
     if (sg_stopKind == SGSingStopForGood) sg_stopKind = SGSingStopBehind;
     retry(@"Runs on changed", NO);
-    if (sg_stemMixer) sg_stemFailed = sg_stemBehind = NO;
+    if (sg_stemMixer) {
+        sg_stemFailed = sg_stemBehind = sg_stemTimedOut = NO;
+        sg_stemWait = 0;
+    }
     if (audioWanted()) apply();
+    publishStemState();
     announce();
 }
 
@@ -1315,10 +1331,29 @@ static void tick(void) {
         // Latch a missed budget or a bad model. No automatic CPU-only retry,
         // repeated reloads, or Karaoke strike while AI separation is selected.
         if (!sg_stemFailed && !sg_stemBehind && engine) {
+            // Park CPU separation around AutoMix's fast read and two-deck render.
+            // Keep the lead and the warm model, then resume on the same timeline.
+            BOOL defer = sg_stemDefer && sg_stemDefer();
+            if (defer != sg_stemDeferred) {
+                sg_stemDeferred = defer;
+                apply();
+                current = SGSingLoaderSeparator();
+            }
+            // The render budget cannot advance when a route never calls the stage.
+            // Count active playback ticks only. A suspended timer must not spend
+            // the budget, nor should the initial Core ML load, a pause or a seek.
+            SGSingEngineStats stats = SGSingEngineReadStats(engine);
+            BOOL waiting = playing && !sg_stemDeferred && !sg_interrupted && !sg_hot && !sg_refused && !SGSingCommandRead().at &&
+                !stats.mixing && SGSingLoaderCurrentState() != SGSingLoaderLoading && (sg_active || current);
+            sg_stemWait = waiting ? sg_stemWait + kWatchEvery : 0;
             sg_stemBehind = SGSingEngineGaveUp(engine);
-            sg_stemFailed = SGSingLoaderError() || (current && [current stats].fastFailed) || SGSingEngineError(engine);
+            sg_stemTimedOut = sg_stemWait >= 15 || SGSingLoaderFastState() == SGSingFastTimedOut;
+            sg_stemFailed = sg_stemTimedOut || SGSingLoaderError() || (current && [current stats].fastFailed) || SGSingEngineError(engine);
             if (sg_stemFailed || sg_stemBehind) {
-                SGLog(@"echo: stems stopped (%@)", sg_stemBehind ? @"missed budget" : @"model unavailable");
+                NSString *why = sg_stemBehind ? @"missed budget" : sg_stemWait >= 15 ? @"no separated audio in 15 s"
+                    : SGSingLoaderError() ?: SGSingEngineError(engine) ?: @"model unavailable";
+                SGLog(@"echo: stems stopped (%@), stage %d, format refused %d, lead %.2f, ready %.2f, windows %llu",
+                      why, atomic_load(&sg_staged), atomic_load(&sg_formatRefused), stats.lead, stats.ready, stats.windows);
                 SGSingLoaderPurge(@"Echo Stage stopped");
                 apply();
             }
@@ -1459,6 +1494,7 @@ static void reconcileWatch(void) {
     if (state.isPaused && !sg_interrupted && !SGSingEngineSeparating(engine)) dropLead(@"paused while not separating", state);
     NSString *track = SGURIString(state.track.URI);
     BOOL another = track && sg_lastTrack && ![track isEqualToString:sg_lastTrack];
+    if (another || state.isPaused) sg_stemWait = 0;
     if (another) setSeekAnchor((SeekAnchor){-1, 0});
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;

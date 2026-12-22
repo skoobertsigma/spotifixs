@@ -585,7 +585,7 @@ bool SGAutoMixChoose(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, const
                 if (rank <= best + 1e-9) continue;
                 best = rank;
                 *out = (SGAutoMixChoice){exit, entry, preset, bars, before, after, true, score, cue, key, energy, tempoScore,
-                                         gridScore, gap, gridA, gridB, "", "", why};
+                                         gridScore, gap, gridA, gridB, "", "", why, false};
                 hintPreset = p == 1;
             }
         }
@@ -631,6 +631,50 @@ bool SGAutoMixChoose(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, const
              : best < 0 ? "no overlap fits the songs and the Transition length"
                         : "the best overlap scored under Spotify's 0.40";
     return true;
+}
+
+// At 4x, reading the first six seconds takes 1.5 s. Leave another 1.5 s for the
+// track change, pinning and adoption. Seeking or gentle reads keep the full 6 s.
+static const double kFromStartRoom = 3, kSeekRoom = 6;
+
+bool SGAutoMixFitGather(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, SGAutoMixChoiceInput in,
+                        double pulled, double held, double target, double ratio, SGAutoMixChoice *choice) {
+    if (in.exit > 0 || !choice->beatmatch || !(ratio > 0) || !(target > 0)) return false;
+    double tail = SGAutoMixTailPast(choice->after, 240 / a->tempo, in.tailLeast);
+    bool seek = SGAutoMixEntrySeek(b, choice->entry, fmax(choice->before, 240 / b->tempo)) > 0;
+    double need = tail + choice->before * (1 + choice->gap) + (seek ? kSeekRoom : kFromStartRoom);
+    // Only the extra fraction of each pull stays in the ring. Leave a little for
+    // polling the exit and the first player report. Never speed up the decoder.
+    double earliest = pulled + fmax(0, need + 0.2 - held) * (1 + ratio) / ratio - tail;
+    if (target < need || choice->exit >= earliest) return false;
+    in.entry = choice->entry;
+    in.longestBefore = fmin(in.longestBefore, choice->before);
+    in.longestAfter = choice->after;
+    for (int i = 0; i < a->bars; ++i) {
+        in.exit = a->bar[i];
+        if (in.exit < earliest) continue;
+        if (in.exit + tail > in.latestEnd) break;
+        SGAutoMixChoice later;
+        if (SGAutoMixChoose(a, b, &in, &later) && later.beatmatch && later.bars == choice->bars &&
+            later.preset == choice->preset) {
+            *choice = later;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SGAutoMixChooseHeld(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, SGAutoMixChoiceInput in,
+                         double untilExit, bool fastLookahead, SGAutoMixChoice *out) {
+    if (fastLookahead && untilExit < in.longestBefore + kSeekRoom) {
+        SGAutoMixChoiceInput direct = in;
+        direct.longestBefore = fmin(in.longestBefore, untilExit - kFromStartRoom);
+        if (SGAutoMixChoose(a, b, &direct, out) && out->beatmatch &&
+            out->before * (1 + out->gap) + kFromStartRoom <= untilExit &&
+            SGAutoMixEntrySeek(b, out->entry, fmax(out->before, 240 / b->tempo)) == 0) return true;
+    }
+    in.longestBefore = fmin(in.longestBefore, untilExit - kSeekRoom);
+    return SGAutoMixChoose(a, b, &in, out);
 }
 
 // The map's hits: at each segment's start, how far its loudness rises to its peak (dB), on a 5 ms grid from `from`

@@ -1,10 +1,12 @@
 // From repo root: cc -std=c11 -Wall -Wextra -Werror harness/echo-stage/check.c -lm -o /tmp/echo-stage
+#undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageBus.h"
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageDSP.h"
 #include "../../tweak/Sources/Shared/AutoMix/SGEchoTransition.h"
+#include "../../tweak/Sources/Shared/Sing/SGSingComputePolicy.h"
 
 static SGEchoRoom room;
 static SGEchoDeck deck;
@@ -374,6 +376,9 @@ static void transitions(void) {
 }
 
 int main(void) {
+    assert(SGSingNeedsCPU("iPhone15,2"));
+    assert(SGSingNeedsCPU(NULL) && SGSingNeedsCPU(""));
+    assert(!SGSingNeedsCPU("iPhone15,20") && !SGSingNeedsCPU("iPhone16,1"));
     coordinates();
     edits();
     snapshots();

@@ -204,6 +204,14 @@ typedef struct {
 // false when either map has no tempo or bars, or no exit is possible (then the song plays to its end).
 bool SGAutoMixChoose(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, const SGAutoMixChoiceInput *in, SGAutoMixChoice *out);
 
+// A late start or a changed next song can leave too little time to build the chosen overlap.
+// Move an automatic exit along the old song's grid only if the same blend still scores there.
+bool SGAutoMixFitGather(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, SGAutoMixChoiceInput in,
+                        double pulled, double held, double target, double ratio, SGAutoMixChoice *choice);
+// Recheck what actually arrived. A blend from the very start needs no seek or landing wait.
+bool SGAutoMixChooseHeld(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, SGAutoMixChoiceInput in,
+                         double untilExit, bool fastLookahead, SGAutoMixChoice *out);
+
 // Whether the two songs' tempos (in the nearest octave) are close enough to beat-match: else the mix is Spotify's
 // fallback crossfade.
 bool SGAutoMixMapsBeatMatch(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, bool canStretch, bool canGlide);

@@ -1236,6 +1236,56 @@ static void checkPreparePurge(NSURL *url, dispatch_semaphore_t predicted) {
           "purged successful prepare does not invoke the install-prepared callback");
 }
 
+// The live model has its own deadline. Hold the main queue until the timeout
+// and retry have run, so even a quick worker cannot publish between them.
+static void checkStemDeadline(void) {
+    extern void HarnessCaptureLoaderDelay(int64_t), HarnessFireLoaderDelay(void);
+    extern void HarnessLoaderMachine(const char *);
+    __block MLComputeUnits requested = MLComputeUnitsAll;
+    NSURL *url = [NSURL fileURLWithPath:@"/EchoStems.mlmodelc"];
+    Method reader = class_getClassMethod(MLModel.class, @selector(modelWithContentsOfURL:configuration:error:));
+    IMP stub = imp_implementationWithBlock(^MLModel *(id cls, NSURL *path, MLModelConfiguration *config, NSError **error) {
+        requested = config.computeUnits;
+        return nil;
+    });
+    IMP original = method_setImplementation(reader, stub);
+    SGSingLoaderSetForeground(YES);
+    unsigned before = SGSingLoaderAttempts();
+    HarnessCaptureLoaderDelay(120 * NSEC_PER_SEC);
+    SGSingLoaderWant(url, YES);
+    SGSingLoaderWant(url, YES);
+    CHECK(SGSingLoaderFastState() == SGSingFastLoading && SGSingLoaderAttempts() == before + 1,
+          "live stems share one load without a CPU copy");
+    HarnessFireLoaderDelay();
+    CHECK(SGSingLoaderFastState() == SGSingFastTimedOut && SGSingLoaderCurrentState() == SGSingLoaderFailed,
+          "live stems stop waiting after two minutes");
+    SGSingLoaderRelease();
+    SGSingLoaderWant(url, YES);
+    CHECK(SGSingLoaderCurrentState() == SGSingLoaderFailed && SGSingLoaderAttempts() == before + 1,
+          "retry cannot overlap the outstanding compile");
+    CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && !SGSingLoaderSeparator(),
+          "late stem result is discarded");
+    SGSingLoaderRelease();
+    SGSingLoaderWant(url, YES);
+    CHECK(SGSingLoaderAttempts() == before + 2 && waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }),
+          "explicit retry works after the old load returns");
+    CHECK(requested == MLComputeUnitsCPUAndNeuralEngine, "ordinary devices keep the accelerated route");
+    SGSingLoaderRelease();
+    HarnessLoaderMachine("iPhone15,2");
+    NSURL *karaoke = [NSURL fileURLWithPath:@"/separator-light.mlmodelc"];
+    CHECK(!SGSingLoaderPrepareNeural(karaoke, ^(BOOL loaded) {}), "no Neural Engine prewarm on restricted hardware");
+    for (NSURL *item in @[url, karaoke]) {
+        requested = MLComputeUnitsAll;
+        SGSingLoaderWant(item, YES);
+        CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && requested == MLComputeUnitsCPUOnly,
+              "restricted hardware only opens %s on the CPU even with acceleration requested", item.lastPathComponent.UTF8String);
+        SGSingLoaderRelease();
+    }
+    HarnessLoaderMachine("Mac");
+    method_setImplementation(reader, original);
+    imp_removeBlock(stub);
+}
+
 // Only replace Core ML's file reader. Exercise the real loader, proof counter, ownership and reload.
 static void checkProvenFallback(void) {
     __block __weak SGMockModel *cpu;
@@ -1634,6 +1684,7 @@ int main(int argc, char **argv) {
             return sg_failures ? 1 : 0;
         }
         if (argc == 2 && !strcmp(argv[1], "spatial")) {
+            checkStemDeadline();
             checkWarmUpErrors();
             sg_clock.enabled = true;
             sg_outDir = NSTemporaryDirectory();

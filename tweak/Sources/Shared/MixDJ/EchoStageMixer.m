@@ -6,6 +6,7 @@
 #import "Core/SGCore.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
 #import "Shared/Player/SGPlayingArtwork.h"
+#import "Shared/Sing/SGSingComputePolicy.h"
 
 static UILabel *caption(CGFloat size, CGFloat weight, CGFloat alpha) {
     UILabel *label = [UILabel new];
@@ -37,7 +38,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UIImageView *_cover, *_backdrop;
     CAGradientLayer *_shade;
     UILabel *_titleLabel, *_artist, *_status, *_effectName, *_effectNumber, *_reading, *_help;
-    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus;
+    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline;
     UISwitch *_dj;
     SGEchoStageMap *_map;
     SGEchoStageFaders *_rack;
@@ -55,10 +56,6 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"settings.echostage.title", @"Echo Stage");
-    if (SGEchoSixAvailable()) {
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(@"settings.echo6.title", @"Offline stems")
-            style:UIBarButtonItemStylePlain target:self action:@selector(openOffline)];
-    }
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor colorWithRed:.047 green:.084 blue:.143 alpha:1];
@@ -99,6 +96,19 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     [_source setTitleTextAttributes:@{NSForegroundColorAttributeName:UIColor.blackColor} forState:UIControlStateSelected];
     _source.selectedSegmentIndex = _stems ? 1 : 0;
     [_source addTarget:self action:@selector(changeSource) forControlEvents:UIControlEventValueChanged];
+    if (SGEchoSixAvailable()) {
+        NSString *title = SGL(@"settings.echo6.title", @"Offline stems");
+        _offline = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_offline setTitle:title forState:UIControlStateNormal];
+        _offline.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        _offline.titleLabel.adjustsFontSizeToFitWidth = YES;
+        _offline.titleLabel.minimumScaleFactor = .75;
+        _offline.titleLabel.numberOfLines = 2;
+        _offline.titleLabel.textAlignment = NSTextAlignmentCenter;
+        _offline.accessibilityIdentifier = @"echo.stage.offline";
+        [_offline addTarget:self action:@selector(openOffline) forControlEvents:UIControlEventTouchUpInside];
+        [_scroll addSubview:_offline];
+    }
     _venue = [UIButton buttonWithType:UIButtonTypeSystem];
     _venue.showsMenuAsPrimaryAction = YES;
     _venue.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -241,6 +251,10 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     NSString *mix = _stems ?
         SGL(@"settings.echostage.stem_help", @"Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.") :
         SGL(@"settings.echostage.bands", @"Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.");
+    if (SGSingCPUOnlyDevice()) {
+        NSString *cpu = SGL(@"settings.echostage.stem_session", @"Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.");
+        mix = [NSString stringWithFormat:@"%@\n\n%@", cpu, mix];
+    }
     _help.text = [NSString stringWithFormat:@"%@\n\n%@", guide, mix];
 }
 
@@ -309,11 +323,14 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     else if (SGPlayerPlaybackIsRemote()) status = SGL(@"settings.echostage.remote", @"Play on this iPhone to hear the stage.");
     else if (_stems) {
         // The player can report a pause before the separation worker stops.
-        if (state == SGEchoStemPlaying || state == SGEchoStemPreparing) {
+        if (state == SGEchoStemPlaying || state == SGEchoStemPreparing || state == SGEchoStemLoading) {
             SPTPlayerState *player = SGPlayerState();
             if (!player.isPlaying || player.isPaused) state = SGEchoStemIdle;
         }
         switch (state) {
+            case SGEchoStemDeferred:
+                status = SGL(@"settings.echostage.stem_deferred", @"AutoMix is blending · Live stems will resume after the transition");
+                break;
             case SGEchoStemLowPower:
                 status = SGL(@"settings.echostage.stem_low_power", @"Original mix · Low Power Mode");
                 break;
@@ -323,12 +340,22 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
             case SGEchoStemBehind:
                 status = SGL(@"settings.echostage.stem_behind", @"Original mix · Separation fell behind");
                 break;
+            case SGEchoStemLoading:
+                status = SGL(@"settings.echostage.stem_loading", @"Original mix · Loading the local model. First use can take up to 2 minutes.");
+                break;
+            case SGEchoStemCPUOnly:
+                status = SGL(@"settings.echostage.stem_cpu", @"For AI stems, change Runs on to Automatic in Karaoke settings.");
+                break;
+            case SGEchoStemStopped:
+                status = SGL(@"settings.echostage.stem_stopped", @"Original mix · Stems couldn’t start. Tap Bands, then AI stems to retry.");
+                break;
             case SGEchoStemPreparing:
-                status = SGL(@"settings.echostage.stem_preparing", @"Original mix · Separating stems…");
+                status = SGL(@"settings.echostage.stem_preparing", @"Original mix · Buffering stems…");
                 break;
             case SGEchoStemPlaying:
                 mixing = YES;
-                status = SGL(@"settings.echostage.stem_playing", @"Mixing four AI stems");
+                status = SGSingCPUOnlyDevice() ? SGL(@"settings.echostage.stem_playing_cpu", @"Mixing four stems · CPU only")
+                                               : SGL(@"settings.echostage.stem_playing", @"Mixing four AI stems");
                 break;
             default:
                 status = SGL(@"settings.echostage.stem_idle", @"Original mix · AI stems idle");
@@ -613,7 +640,9 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _play.frame = CGRectMake(end - 88, y, 44, 46);
     _next.frame = CGRectMake(end - 44, y, 44, 46);
     y += 54;
-    _source.frame = CGRectMake(x, y, inner, 32);
+    CGFloat offlineWidth = _offline ? MIN(inner * .36, ceil([_offline sizeThatFits:CGSizeMake(inner, 44)].width) + 10) : 0;
+    _offline.frame = CGRectMake(end - offlineWidth, y - 6, offlineWidth, 44);
+    _source.frame = CGRectMake(x, y, inner - (offlineWidth ? offlineWidth + 6 : 0), 32);
     y += 40;
     _venue.frame = CGRectMake(x, y, MIN(inner - 132, ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width)), 44);
     _seat.frame = CGRectMake(end - 132, y, 44, 44);

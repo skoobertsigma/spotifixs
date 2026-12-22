@@ -521,7 +521,7 @@ static void matchHistory(NSArray<SGPlay *> *plays, void (^done)(NSArray<NSDictio
         _privacy = brain == SGMixDJBrainClaude ? SGL(@"settings.echo.claude_setup", @"Add your Claude API key to draft a playlist.") :
             brain == SGMixDJBrainOpenAI ? SGL(@"settings.echo.openai_setup", @"Add your OpenAI API key to draft a playlist.") :
             brain == SGMixDJBrainDevice ? SGL(@"settings.echo.device_setup", @"Turn on Apple Intelligence or change the brain in DJ settings.") :
-            SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.");
+            SGL(@"settings.echo.setup", @"Add an OpenAI or Claude key in DJ settings, or enable Apple Intelligence.");
     } else if (brain == SGMixDJBrainOpenAI) {
         _privacy = SGL(@"settings.echo.openai_privacy", @"Echo sends your requests and drafts to OpenAI.");
     } else {

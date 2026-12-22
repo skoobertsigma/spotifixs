@@ -1,5 +1,11 @@
 #import <Foundation/Foundation.h>
 #import "../harness-fail.h"
+#import "Shared/Sing/SGSingComputePolicy.h"
+
+// Exercise the same exclusion as the affected iPhone on either type of Mac runner.
+static const char *testMachine = "Mac";
+void HarnessLoaderMachine(const char *machine) { testMachine = machine; }
+#define SGSingCPUOnlyDevice() SGSingNeedsCPU(testMachine)
 
 // Capture just the deadline being exercised. Slow-load logging and unrelated
 // loads keep their own schedules; the model still loads on its real worker.

@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "Saved as a private playlist in your Library.";
 "settings.echo.saving" = "Saving to your Library…";
 "settings.echo.send" = "Send";
-"settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
+"settings.echo.setup" = "Thêm khóa OpenAI hoặc Claude trong cài đặt DJ hoặc bật Apple Intelligence.";
 "settings.echo.share" = "Share playlist link";
 "settings.echo.share_draft" = "Share draft";
 "settings.echo.soul" = "Slow Sunday soul with lots of Sade";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "Xoay ngược đĩa";
 "settings.echostage.spread" = "Độ rộng";
 "settings.echostage.stem_behind" = "Bản phối gốc · Tốc độ tách không theo kịp nhạc";
+"settings.echostage.stem_cpu" = "Để dùng Tách nhạc AI, hãy chọn chế độ xử lý tự động trong cài đặt Karaoke.";
+"settings.echostage.stem_deferred" = "AutoMix đang phối · Tách nhạc trực tiếp sẽ tiếp tục sau khi chuyển bài";
 "settings.echostage.stem_help" = "Echo tách các phần của bài hát ngay trên thiết bị này. Quá trình này có thể mất vài giây. Các thanh trượt vẫn hoạt động khi mức hiệu ứng là 0%. Ở mức này, hãy tăng cả bốn thanh trượt lên 100% để tạm dừng tách nhạc.";
 "settings.echostage.stem_hot" = "Bản phối gốc · Đang chờ thiết bị nguội";
 "settings.echostage.stem_idle" = "Bản phối gốc · Tính năng tách nhạc bằng AI đang chờ";
+"settings.echostage.stem_loading" = "Bản phối gốc · Đang tải mô hình trên máy. Lần đầu có thể mất tới 2 phút.";
 "settings.echostage.stem_low_power" = "Bản phối gốc · Chế độ nguồn điện thấp";
 "settings.echostage.stem_mode" = "Tách nhạc AI";
 "settings.echostage.stem_playing" = "Đang trộn bốn phần nhạc đã tách bằng AI";
-"settings.echostage.stem_preparing" = "Bản phối gốc · Đang tách nhạc…";
+"settings.echostage.stem_playing_cpu" = "Đang phối bốn phần nhạc · Chỉ dùng CPU";
+"settings.echostage.stem_preparing" = "Bản phối gốc · Đang tạo bộ đệm cho các phần nhạc…";
+"settings.echostage.stem_session" = "Trên iPhone này, tính năng tách nhạc trực tiếp chỉ dùng CPU và có thể tốn pin hơn. Mỗi lần mở ứng dụng sẽ bắt đầu ở chế độ Dải tần.";
+"settings.echostage.stem_stopped" = "Bản phối gốc · Không thể bắt đầu tách nhạc. Chạm Dải tần rồi chạm Tách nhạc AI để thử lại.";
 "settings.echostage.stem_unavailable" = "Bản phối gốc · Tính năng tách nhạc bằng AI cần iOS 18 trở lên, thiết bị được hỗ trợ và mô hình tương thích.";
 "settings.echostage.stop" = "Dừng đĩa";
 "settings.echostage.studio" = "Phòng thu";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "Rung";
 "settings.main.wireguard.title" = "WireGuard & proxy";
 
-"settings.mixdj.automatic" = "Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added.";
+"settings.mixdj.automatic" = "Dùng khóa OpenAI hoặc Claude lưu gần đây nhất cho DJ. Nếu không có khóa, Echo sẽ thử Apple Intelligence.";
 "settings.mixdj.brain" = "Brain";
-"settings.mixdj.brain_hint" = "Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.";
+"settings.mixdj.brain_hint" = "Chọn nhà cung cấp để thêm khóa hoặc luôn dùng dịch vụ đó. Yêu cầu API có thể phát sinh phí. Các bản nhạc tách riêng vẫn ở trên iPhone này.";
 "settings.mixdj.budget" = "What is left, shared evenly over the days until your plan resets.";
 "settings.mixdj.calmer" = "Calmer";
 "settings.mixdj.calmer_hint" = "Favors quieter, slower songs for the next 10 picks.";

@@ -450,6 +450,15 @@ static double songEnd(SPTPlayerState *state, double *exit) {
                                    stretch && SGAutoMixEngineCanGlide(), state.duration - 1.5, kOutro};
         in.hint = hintFor(state.track, next);
         if (SGAutoMixChoose(&a, &b, &in, &sg_choice)) {
+            if (!sg_preview && sg_choice.beatmatch && !sg_yourExit) {
+                double rate = SGAutoMixEngineRate();
+                double pulled = sg_gathering && rate > 0 ? (double)(SGAutoMixEnginePulled() - sg_curFirst) / rate : state.position;
+                double held = sg_gathering ? SGAutoMixEngineLeadSeconds() : 0;
+                double target = sg_gathering ? sg_leadTarget : kLongestLead;
+                double original = sg_choice.exit;
+                if (SGAutoMixFitGather(&a, &b, in, pulled, held, target, kRatio, &sg_choice))
+                    NOTE(@"moved exit %.2f → %.2f s to gather %d bars at normal read-ahead", original, sg_choice.exit, sg_choice.bars);
+            }
             sg_chosen = YES;
             at = sg_choice.exit;
             after = sg_choice.after;
@@ -1076,10 +1085,10 @@ static void beginFromMaps(NSUInteger generation, NSString *track, int64_t bounda
     // The chooser again, the exit now fixed: the new song's entry and the preset, with as much of the new song before
     // its cue as the Transition length and the time to the exit leave (6 s of it read first), and of the old one past its
     // exit as was held.
-    SGAutoMixChoiceInput in = {sg_exit, yours ? sg_pair.entry : -1, 0, MIN(transition(), untilExit - 6), longestOverlap(),
+    SGAutoMixChoiceInput in = {sg_exit, yours ? sg_pair.entry : -1, 0, transition(), longestOverlap(),
                                MAX(0, (held - sg_exit - 1) / 1.17), stretch, glide};
     in.hint = hintFor(sg_oldTrack, sg_freshTrack);
-    sg_chosen = !cut && SGAutoMixChoose(&sg_aMap, &sg_bMap, &in, &sg_choice);
+    sg_chosen = !cut && SGAutoMixChooseHeld(&sg_aMap, &sg_bMap, in, untilExit, !sg_gentle, &sg_choice);
     sg_entry = sg_chosen ? sg_choice.entry : yours ? sg_pair.entry : SGAutoMixEntryTime(&sg_bMap);
     // The seek: a bar before the cue for a cut, the chosen bars for a beat-match, and Spotify's fallback's first half.
     double intro = cut ? bar

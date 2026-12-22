@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "Saved as a private playlist in your Library.";
 "settings.echo.saving" = "Saving to your Library…";
 "settings.echo.send" = "Send";
-"settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
+"settings.echo.setup" = "Add an OpenAI or Claude key in DJ settings, or enable Apple Intelligence.";
 "settings.echo.share" = "Share playlist link";
 "settings.echo.share_draft" = "Share draft";
 "settings.echo.soul" = "Slow Sunday soul with lots of Sade";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "Spinback";
 "settings.echostage.spread" = "Spread";
 "settings.echostage.stem_behind" = "Original mix · Separation fell behind";
+"settings.echostage.stem_cpu" = "For AI stems, change Runs on to Automatic in Karaoke settings.";
+"settings.echostage.stem_deferred" = "AutoMix is blending · Live stems will resume after the transition";
 "settings.echostage.stem_help" = "Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.";
 "settings.echostage.stem_hot" = "Original mix · Waiting for the device to cool";
 "settings.echostage.stem_idle" = "Original mix · AI stems idle";
+"settings.echostage.stem_loading" = "Original mix · Loading the local model. First use can take up to 2 minutes.";
 "settings.echostage.stem_low_power" = "Original mix · Low Power Mode";
 "settings.echostage.stem_mode" = "AI stems";
 "settings.echostage.stem_playing" = "Mixing four AI stems";
-"settings.echostage.stem_preparing" = "Original mix · Separating stems…";
+"settings.echostage.stem_playing_cpu" = "Mixing four stems · CPU only";
+"settings.echostage.stem_preparing" = "Original mix · Buffering stems…";
+"settings.echostage.stem_session" = "Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.";
+"settings.echostage.stem_stopped" = "Original mix · Stems couldn’t start. Tap Bands, then AI stems to retry.";
 "settings.echostage.stem_unavailable" = "Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.";
 "settings.echostage.stop" = "Turntable stop";
 "settings.echostage.studio" = "Studio";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "Vibrations";
 "settings.main.wireguard.title" = "WireGuard & proxy";
 
-"settings.mixdj.automatic" = "Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added.";
+"settings.mixdj.automatic" = "Uses your most recently saved OpenAI or Claude DJ key. Without a key, Echo tries Apple Intelligence.";
 "settings.mixdj.brain" = "Brain";
-"settings.mixdj.brain_hint" = "Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.";
+"settings.mixdj.brain_hint" = "Choose a provider to add its key or keep using it. API requests may incur charges. Stems stay on this iPhone.";
 "settings.mixdj.budget" = "What is left, shared evenly over the days until your plan resets.";
 "settings.mixdj.calmer" = "Calmer";
 "settings.mixdj.calmer_hint" = "Favors quieter, slower songs for the next 10 picks.";

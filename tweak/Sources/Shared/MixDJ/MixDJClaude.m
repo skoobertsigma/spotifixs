@@ -1,5 +1,4 @@
-// Automatic uses the on-device model where possible and Claude when configured.
-// OpenAI is opt-in. All cloud jobs use the selected provider and its own device-only
+// Automatic prefers a configured DJ provider. All cloud jobs use its own device-only
 // Keychain entry. Neither cloud service is a fallback for the other.
 #import "Core/SGGlass.h"
 #import "Core/SGCore.h"
@@ -91,7 +90,26 @@ static NSDictionary *keyQuery(BOOL openAI) {
              (__bridge id)kSecAttrService: openAI ? @"Spotifix.DJ.OpenAI" : kService, (__bridge id)kSecAttrAccount: kAccount};
 }
 
+// Inspect only the two DJ items, never voice credentials. Cache only the route,
+// never the key bytes. A locked Keychain must not turn into a cached "no keys".
+static int sg_automaticBrain = -1;
+static NSDate *keyDate(BOOL openAI, BOOL *readable) {
+    NSMutableDictionary *query = [keyQuery(openAI) mutableCopy];
+    query[(__bridge id)kSecReturnAttributes] = @YES;
+    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+    CFTypeRef attributes = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &attributes);
+    NSDictionary *item = CFBridgingRelease(attributes);
+    if (status == errSecItemNotFound) return nil;
+    if (status != errSecSuccess || !item) {
+        *readable = NO;
+        return nil;
+    }
+    return item[(__bridge id)kSecAttrModificationDate] ?: NSDate.distantPast;
+}
+
 static NSString *storedKey(void) {
+    if (SGMixDJBrainSetting() == SGMixDJBrainAutomatic) return nil;
     NSMutableDictionary *query = [keyQuery(SGMixDJUsesOpenAI()) mutableCopy];
     query[(__bridge id)kSecReturnData] = @YES;
     query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
@@ -118,6 +136,7 @@ static BOOL storeKey(BOOL openAI, NSString *value) {
         }
     }
     if (status != errSecSuccess) return NO;
+    sg_automaticBrain = -1;
     sg_states[openAI ? 1 : 0] = nil;
     SGMixDJBrainChanged();
     return YES;
@@ -707,7 +726,16 @@ NSArray<NSString *> *SGMixDJBrainChoices(void) {
 
 SGMixDJBrain SGMixDJBrainSetting(void) {
     NSInteger index = SGInt(SGKeyMixDJBrain, SGMixDJBrainAutomatic);
-    return index >= SGMixDJBrainAutomatic && index <= SGMixDJBrainOpenAI ? (SGMixDJBrain)index : SGMixDJBrainAutomatic;
+    SGMixDJBrain manual = SGMixDJResolveBrain(index, false, false, false);
+    if (manual != SGMixDJBrainAutomatic) return manual;
+    if (sg_automaticBrain < 0) {
+        BOOL readable = YES;
+        NSDate *claude = keyDate(NO, &readable), *openAI = keyDate(YES, &readable);
+        if (!readable) return SGMixDJBrainAutomatic;
+        sg_automaticBrain = SGMixDJResolveBrain(index, claude != nil, openAI != nil,
+            openAI && claude && [openAI compare:claude] == NSOrderedDescending);
+    }
+    return (SGMixDJBrain)sg_automaticBrain;
 }
 
 BOOL SGMixDJUsesOpenAI(void) {
@@ -753,8 +781,8 @@ NSString *SGMixDJPickBrainName(void) {
     return deviceHeld() && SGMixDJHasKey() && SGMixDJBrainSetting() != SGMixDJBrainDevice ? SGMixDJModelName() : kOnDevice;
 }
 
-// Capture the chosen brain and account before starting. Only Automatic may
-// fall back from a failed device check to the original Claude account.
+// Capture the resolved brain and account before starting. A late result
+// cannot move a request to a different provider.
 static void ask(NSString *what, const SGMixDJModel *model, NSString *system, NSDictionary *schema, NSString *deviceSystem,
                 NSDictionary *deviceSchema, NSInteger deviceTokens, NSString *prompt, BOOL fallback,
                 NSString *(^check)(NSDictionary *answer), void (^done)(NSDictionary *answer, NSString *brain, NSString *error)) {

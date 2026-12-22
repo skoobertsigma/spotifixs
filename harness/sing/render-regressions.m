@@ -442,6 +442,10 @@ static void bundledStems(NSString *path) {
         valid &= isfinite(energy) && energy > 0;
     }
     CHECK(valid && [separator stats].windows[1] == 1, "compiled model returns three finite stereo sources in one prediction");
+    SGSingSeparator *cpu = [[SGSingSeparator alloc] initWithModel:model];
+    CHECK([cpu separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
+                  bassLeft:samples[4] bassRight:samples[5] drumsLeft:samples[6] drumsRight:samples[7] error:&error]
+          && [cpu stats].windows[0] == 1 && ![cpu stats].windows[1], "CPU-only live stems run without a fast copy");
 }
 
 int main(int argc, char **argv) {

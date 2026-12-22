@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "Playlist privée enregistrée dans votre bibliothèque.";
 "settings.echo.saving" = "Enregistrement dans votre bibliothèque…";
 "settings.echo.send" = "Envoyer";
-"settings.echo.setup" = "Activez Apple Intelligence ou ajoutez une clé Claude dans les réglages du DJ pour créer une playlist.";
+"settings.echo.setup" = "Ajoutez une clé OpenAI ou Claude dans les réglages du DJ ou activez Apple Intelligence.";
 "settings.echo.share" = "Partager le lien de la playlist";
 "settings.echo.share_draft" = "Partager le brouillon";
 "settings.echo.soul" = "De la soul pour un dimanche au calme, avec beaucoup de Sade";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "Retour de disque";
 "settings.echostage.spread" = "Largeur";
 "settings.echostage.stem_behind" = "Mixage original · La séparation a pris du retard";
+"settings.echostage.stem_cpu" = "Pour les pistes IA, choisissez le traitement automatique dans les réglages du karaoké.";
+"settings.echostage.stem_deferred" = "Mixage AutoMix · La séparation reprendra après la transition";
 "settings.echostage.stem_help" = "Echo sépare les pistes sur cet appareil. Cela peut prendre quelques secondes. Les curseurs fonctionnent même avec l’intensité de l’effet à 0 %. Dans ce cas, montez les quatre curseurs à 100 % pour suspendre la séparation.";
 "settings.echostage.stem_hot" = "Mixage original · En attente du refroidissement de l’appareil";
 "settings.echostage.stem_idle" = "Mixage original · Séparation par IA en pause";
+"settings.echostage.stem_loading" = "Mixage original · Chargement du modèle local. La première fois peut prendre jusqu’à 2 minutes.";
 "settings.echostage.stem_low_power" = "Mixage original · Mode économie d’énergie";
 "settings.echostage.stem_mode" = "Pistes IA";
 "settings.echostage.stem_playing" = "Mixage des quatre pistes IA";
-"settings.echostage.stem_preparing" = "Mixage original · Séparation des pistes…";
+"settings.echostage.stem_playing_cpu" = "Mixage de quatre pistes · Processeur uniquement";
+"settings.echostage.stem_preparing" = "Mixage original · Mise en mémoire tampon des pistes…";
+"settings.echostage.stem_session" = "Sur cet iPhone, la séparation en direct utilise uniquement le processeur et peut consommer plus de batterie. Au lancement, le mode Bandes est activé.";
+"settings.echostage.stem_stopped" = "Mixage original · Impossible de lancer la séparation. Touchez Bandes, puis Pistes IA pour réessayer.";
 "settings.echostage.stem_unavailable" = "Mixage original · Les pistes IA nécessitent iOS 18 ou ultérieur, un appareil et un modèle compatibles.";
 "settings.echostage.stop" = "Arrêt de platine";
 "settings.echostage.studio" = "Studio";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "Vibrations";
 "settings.main.wireguard.title" = "WireGuard et proxy";
 
-"settings.mixdj.automatic" = "Apple Intelligence sur cet iPhone d'abord, Claude quand il ne peut pas bien répondre et une clé est ajoutée.";
+"settings.mixdj.automatic" = "Utilise la dernière clé OpenAI ou Claude enregistrée pour le DJ. Sans clé, Echo essaie Apple Intelligence.";
 "settings.mixdj.brain" = "Moteur du DJ";
-"settings.mixdj.brain_hint" = "Choisissez OpenAI ou Claude, puis ajoutez sa clé API sur l’écran du DJ. Le mode automatique n’utilise jamais OpenAI.";
+"settings.mixdj.brain_hint" = "Choisissez un fournisseur pour ajouter sa clé ou continuer à l’utiliser. Les requêtes API peuvent être facturées. Les pistes restent sur cet iPhone.";
 "settings.mixdj.budget" = "Ce qui reste, partagé uniformément au cours des jours jusqu'à ce que votre plan se réinitialise.";
 "settings.mixdj.calmer" = "Plus calme";
 "settings.mixdj.calmer_hint" = "Le DJ privilégiera des morceaux plus doux et lents pour les 10 prochains choix.";

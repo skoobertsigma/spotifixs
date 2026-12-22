@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "Saved as a private playlist in your Library.";
 "settings.echo.saving" = "Saving to your Library…";
 "settings.echo.send" = "Send";
-"settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
+"settings.echo.setup" = "请在 DJ 设置中添加 OpenAI 或 Claude 密钥，或开启 Apple 智能。";
 "settings.echo.share" = "Share playlist link";
 "settings.echo.share_draft" = "Share draft";
 "settings.echo.soul" = "Slow Sunday soul with lots of Sade";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "倒转唱盘";
 "settings.echostage.spread" = "扩散";
 "settings.echostage.stem_behind" = "原始混音 · 分轨速度跟不上播放进度";
+"settings.echostage.stem_cpu" = "要使用 AI 分轨，请在卡拉 OK 设置中将运行方式改为自动。";
+"settings.echostage.stem_deferred" = "AutoMix 正在混音 · 过渡结束后将恢复实时分轨";
 "settings.echostage.stem_help" = "Echo 在本机分离音轨，可能需要几秒钟。即使将音乐效果强度设为 0%，推子仍可调节音量。此时将四个推子都调至 100% 即可暂停分轨。";
 "settings.echostage.stem_hot" = "原始混音 · 正在等待设备降温";
 "settings.echostage.stem_idle" = "原始混音 · AI 分轨待机中";
+"settings.echostage.stem_loading" = "原始混音 · 正在载入本机模型。首次使用可能需要最多 2 分钟。";
 "settings.echostage.stem_low_power" = "原始混音 · 低电量模式";
 "settings.echostage.stem_mode" = "AI 分轨";
 "settings.echostage.stem_playing" = "正在混合 AI 分离的四条音轨";
-"settings.echostage.stem_preparing" = "原始混音 · 正在分离音轨…";
+"settings.echostage.stem_playing_cpu" = "正在混合四个音轨 · 仅使用 CPU";
+"settings.echostage.stem_preparing" = "原始混音 · 正在缓冲分轨…";
+"settings.echostage.stem_session" = "此 iPhone 的实时分轨仅使用 CPU，可能会增加耗电量。每次启动时默认使用“频段”模式。";
+"settings.echostage.stem_stopped" = "原始混音 · 无法启动分轨。请轻点“频段”，再轻点“AI 分轨”重试。";
 "settings.echostage.stem_unavailable" = "原始混音 · AI 分轨需要 iOS 18 或更高版本、受支持的设备和兼容的模型。";
 "settings.echostage.stop" = "唱盘停转";
 "settings.echostage.studio" = "录音室";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "振动";
 "settings.main.wireguard.title" = "WireGuard 与代理";
 
-"settings.mixdj.automatic" = "Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added.";
+"settings.mixdj.automatic" = "优先使用最近为 DJ 保存的 OpenAI 或 Claude 密钥。没有密钥时，Echo 会尝试使用 Apple 智能。";
 "settings.mixdj.brain" = "Brain";
-"settings.mixdj.brain_hint" = "Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.";
+"settings.mixdj.brain_hint" = "选择服务商即可添加密钥或固定使用该服务。API 请求可能会产生费用。分轨仅在此 iPhone 上处理。";
 "settings.mixdj.budget" = "What is left, shared evenly over the days until your plan resets.";
 "settings.mixdj.calmer" = "Calmer";
 "settings.mixdj.calmer_hint" = "Favors quieter, slower songs for the next 10 picks.";

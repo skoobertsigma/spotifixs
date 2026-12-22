@@ -13,6 +13,8 @@
 // and A_ZERO_ERR ms of error in the player's clock. With MAPS the chooser picks the cues and the preset as AutoMixEngine.x
 // does (SGAutoMixChoose); PRESET (SGAutoMixPreset's number) and BARS set them instead, A_KEY and B_KEY (key,mode) give
 // the maps a key, A_TEMPO_CONF a tempo confidence.
+#undef NDEBUG
+#include <assert.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,7 +238,49 @@ static void submit(SGAutoMixPlan *plan) {
     SGAutoMixEngineSubmitPlan(plan);
 }
 
+// Late seek, then a different DJ pick. Synthetic maps with the observed cue,
+// tempos, durations, pull position and lead. No network or audio files needed.
+static void checkLatePick(void) {
+    double oldBars[30], newBars[16], start[] = {0, 5.87}, loud[] = {-11, -8};
+    for (int i = 0; i < 30; ++i) oldBars[i] = 336.73 + (i - 6) * 240 / 122.423;
+    for (int i = 0; i < 16; ++i) newBars[i] = 5.87 + (i - 3) * 240 / 123.011;
+    SGAutoMixSongMap a = {.tempo = 122.423, .duration = 381.133, .bars = 30, .bar = oldBars,
+        .tempoConfidence = 1, .loudness = -8, .startOfFadeOut = 336.73};
+    SGAutoMixSongMap b = {.tempo = 123.011, .duration = 250.337, .bars = 16, .bar = newBars,
+        .tempoConfidence = 1, .sections = 2, .sectionStart = start, .sectionLoudness = loud};
+    SGAutoMixChoiceInput in = {-1, 5.87, 311.7, 12, 21, -1, true, true, a.duration - 1.5, 3};
+    SGAutoMixChoice first, chosen;
+    assert(SGAutoMixChoose(&a, &b, &in, &first) && first.bars == 6 && first.preset == SGAutoMixPresetBlend);
+    assert(fabs(first.exit - 336.73) < .01);
+    in.exit = first.exit;
+    assert(SGAutoMixChooseHeld(&a, &b, in, 2.9, true, &chosen) && !chosen.beatmatch);
+    assert(!SGAutoMixFitGather(&a, &b, in, 301.7, .05, 17.2, 1./3, &first)); // saved exit
+    in.exit = -1;
+    assert(!SGAutoMixFitGather(&a, &b, in, 301.7, .05, 10.8, 1./3, &first)); // too little ring
+    assert(!SGAutoMixFitGather(&a, &b, in, 301.7, 14, 24, 1./3, &first)); // already fits
+    assert(SGAutoMixFitGather(&a, &b, in, 301.7, .05, 17.2, 1./3, &first));
+    double tail = SGAutoMixTailPast(first.after, 240 / a.tempo, 3);
+    double skip = first.exit + tail, held = fmin(17.2, .05 + (skip - 301.7) / 4);
+    assert(skip <= in.latestEnd && first.exit > 336.73);
+    in.exit = first.exit;
+    in.longestAfter = (tail - 1) / 1.17;
+    in.entry = -1;
+    in.hint = (SGAutoMixHint){true, SGAutoMixPresetBlend, 16, 5.87};
+    assert(SGAutoMixChooseHeld(&a, &b, in, held - tail, true, &chosen) && chosen.bars == 6);
+    double rate = 48000;
+    uint64_t boundary = llround(skip * rate);
+    SGAutoMixPlanInput plan = {llround((skip - held + 1.75 + .85) * rate), 0, boundary, boundary,
+                                boundary + 6 * rate, rate, chosen.before, true, true, false, chosen.preset, chosen.after};
+    SGAutoMixPlan result;
+    assert(SGAutoMixMakeMapPlan(&plan, &a, 0, chosen.exit, &b, boundary, chosen.entry, &result));
+    assert(result.beatmatched && !result.fallback && result.preset == SGAutoMixPresetBlend);
+    assert(result.introBeats == 12 && fabs((result.introFrames + result.outroFrames) / rate - 11.72) < .05);
+    b.tempo = 93.209;
+    assert(SGAutoMixChooseHeld(&a, &b, in, 12, true, &chosen) && !chosen.beatmatch);
+}
+
 int main(int argc, char **argv) {
+    checkLatePick();
     const char *outPath = argc > 1 ? argv[1] : "mix.wav";
     bool synthetic = argc < 4;
     if (synthetic) {

@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 
 #import "Shared/AutoMix/SGAutoMixPairs.h"
+#import "MixDJBrain.h"
 
 BOOL SGMixDJPlansSets(void);
 
@@ -25,15 +26,8 @@ BOOL SGMixDJCloudModelHold(void);
 // so such an error is never shown.
 BOOL SGMixDJCloudHeldError(NSString *error);
 
-// Persisted indices. Automatic uses Apple Intelligence with optional Claude fallback.
-// OpenAI is only used when explicitly selected. On iPhone keeps picks, mood
-// introductions and drafts local. Explicit vibe and transition requests can use Claude.
-typedef NS_ENUM(NSInteger, SGMixDJBrain) {
-    SGMixDJBrainAutomatic,
-    SGMixDJBrainDevice,
-    SGMixDJBrainClaude,
-    SGMixDJBrainOpenAI,
-};
+// The effective brain resolves Automatic to the latest saved DJ key. The settings
+// row keeps the listener's original choice so removing a key takes effect immediately.
 NSArray<NSString *> *SGMixDJBrainChoices(void);   // names, in SGMixDJBrain's order
 SGMixDJBrain SGMixDJBrainSetting(void);
 BOOL SGMixDJUsesOpenAI(void);

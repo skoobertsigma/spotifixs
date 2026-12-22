@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "Приватный плейлист сохранён в медиатеке.";
 "settings.echo.saving" = "Сохранение в медиатеку…";
 "settings.echo.send" = "Отправить";
-"settings.echo.setup" = "Чтобы создать плейлист, включите Apple Intelligence или добавьте ключ Claude в настройках диджея.";
+"settings.echo.setup" = "Добавьте ключ OpenAI или Claude в настройках диджея или включите Apple Intelligence.";
 "settings.echo.share" = "Поделиться ссылкой";
 "settings.echo.share_draft" = "Поделиться черновиком";
 "settings.echo.soul" = "Спокойный соул для воскресенья, побольше Sade";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "Обратная прокрутка";
 "settings.echostage.spread" = "Ширина";
 "settings.echostage.stem_behind" = "Исходный микс · Разделение не успевает за музыкой";
+"settings.echostage.stem_cpu" = "Для ИИ-стемов выберите автоматический режим обработки в настройках караоке.";
+"settings.echostage.stem_deferred" = "AutoMix сводит треки · Разделение возобновится после перехода";
 "settings.echostage.stem_help" = "Echo разделяет трек на партии на этом устройстве. Это может занять несколько секунд. Фейдеры работают даже при силе эффекта 0 %. Чтобы приостановить разделение при таком значении, поднимите все четыре фейдера до 100 %.";
 "settings.echostage.stem_hot" = "Исходный микс · Ожидание охлаждения устройства";
 "settings.echostage.stem_idle" = "Исходный микс · ИИ-стемы в режиме ожидания";
+"settings.echostage.stem_loading" = "Исходный микс · Загрузка локальной модели. В первый раз это может занять до 2 минут.";
 "settings.echostage.stem_low_power" = "Исходный микс · Режим энергосбережения";
 "settings.echostage.stem_mode" = "ИИ-стемы";
 "settings.echostage.stem_playing" = "Сведение четырёх ИИ-стемов";
-"settings.echostage.stem_preparing" = "Исходный микс · Разделение на партии…";
+"settings.echostage.stem_playing_cpu" = "Сведение четырёх стемов · Только ЦП";
+"settings.echostage.stem_preparing" = "Исходный микс · Буферизация стемов…";
+"settings.echostage.stem_session" = "На этом iPhone разделение в реальном времени использует только ЦП и может быстрее расходовать заряд. При запуске выбран режим «Полосы».";
+"settings.echostage.stem_stopped" = "Исходный микс · Не удалось запустить разделение. Нажмите «Полосы», затем «ИИ-стемы», чтобы повторить.";
 "settings.echostage.stem_unavailable" = "Исходный микс · Для ИИ-стемов нужны iOS 18 или новее, поддерживаемое устройство и совместимая модель.";
 "settings.echostage.stop" = "Остановка пластинки";
 "settings.echostage.studio" = "Студия";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "Вибрация";
 "settings.main.wireguard.title" = "WireGuard и прокси";
 
-"settings.mixdj.automatic" = "Сначала Apple Intelligence на этом iPhone, затем Claude, когда он не может хорошо ответить, и добавляется ключ.";
+"settings.mixdj.automatic" = "Используется последний сохранённый ключ OpenAI или Claude для диджея. Если ключа нет, Echo пробует Apple Intelligence.";
 "settings.mixdj.brain" = "Модель DJ";
-"settings.mixdj.brain_hint" = "Выберите OpenAI или Claude и добавьте соответствующий ключ API на экране DJ. В автоматическом режиме OpenAI не используется.";
+"settings.mixdj.brain_hint" = "Выберите сервис, чтобы добавить ключ или всегда использовать этот сервис. Запросы к API могут быть платными. Стемы остаются на этом iPhone.";
 "settings.mixdj.budget" = "То, что осталось, делится равномерно в течение нескольких дней, пока ваш план не будет сброшен.";
 "settings.mixdj.calmer" = "Спокойнее";
 "settings.mixdj.calmer_hint" = "В следующих 10 рекомендациях DJ отдаст предпочтение более тихим и медленным трекам.";

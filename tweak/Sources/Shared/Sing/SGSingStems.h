@@ -1,13 +1,15 @@
 #pragma once
 #import "SGSingEngine.h"
+#import "SGSingComputePolicy.h"
 
 typedef NS_ENUM(NSInteger, SGSingStemState) {
-    SGSingStemsPreparing, SGSingStemsPlaying, SGSingStemsUnavailable, SGSingStemsBehind
+    SGSingStemsPreparing, SGSingStemsPlaying, SGSingStemsUnavailable, SGSingStemsBehind,
+    SGSingStemsLoading, SGSingStemsStopped, SGSingStemsCPUOnly, SGSingStemsTimedOut, SGSingStemsDeferred
 };
 
 // Main thread. A NULL mixer returns the shared timeline to Karaoke. The status
 // callback runs on main only when the effective state changes.
-void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState));
+void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState), BOOL (*defer)(void));
 
 static inline BOOL SGSingStemModel(NSURL *url) {
     return [url.lastPathComponent isEqualToString:@"EchoStems.mlmodelc"];

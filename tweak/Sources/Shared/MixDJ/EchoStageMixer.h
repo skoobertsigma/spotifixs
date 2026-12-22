@@ -13,7 +13,8 @@ BOOL SGEchoMusicActive(void);
 
 typedef NS_ENUM(NSInteger, SGEchoStemState) {
     SGEchoStemOff, SGEchoStemIdle, SGEchoStemPreparing, SGEchoStemPlaying,
-    SGEchoStemLowPower, SGEchoStemHot, SGEchoStemUnavailable, SGEchoStemBehind
+    SGEchoStemLowPower, SGEchoStemHot, SGEchoStemUnavailable, SGEchoStemBehind,
+    SGEchoStemLoading, SGEchoStemStopped, SGEchoStemCPUOnly, SGEchoStemDeferred
 };
 BOOL SGEchoStemsRequested(void);
 void SGEchoSetStemsRequested(BOOL enabled);

@@ -72,6 +72,9 @@ static NSURL *sg_url;
 static BOOL sg_neural;                          // a Neural Engine copy is asked for
 static SGSingFastState sg_fastState;
 static BOOL sg_foreground;
+// Core ML loads cannot be cancelled. An abandoned live load must return
+// before another one can use the same memory and compile the same model.
+static BOOL sg_stemLoadOutstanding;
 static NSUInteger sg_keepToken;                 // counts the mic's releases and wants, so a stale minute drops nothing
 static BOOL sg_wanted;                          // the mic is on: the Neural Engine copy is worth loading
 
@@ -113,10 +116,13 @@ static void still(SGSingLoad *load, int seconds) {
 // Loads and warms a copy on a queue of its own; `done` runs on the main thread unless the load was abandoned
 // first, and `late` when its deadline passes before it comes back.
 static SGSingLoad *startLoad(NSURL *url, BOOL neural, double deadline, void (^done)(MLModel *model, NSError *error), void (^late)(void)) {
+    neural = neural && !SGSingCPUOnlyDevice();
     SGSingLoad *load = [SGSingLoad new];
     load.number = ++sg_attempts;
     load.name = neural ? @"Neural Engine" : @"CPU";
     load.url = url;
+    BOOL stems = SGSingStemModel(url);
+    if (stems) sg_stemLoadOutstanding = YES;
     load.began = CFAbsoluteTimeGetCurrent();
     sg_outstanding++;
     SGLog(@"sing: load %u, the %@ copy of %@, starts (Spotify %@, thermal state %s, %@, %@, %u loads out)", load.number, load.name,
@@ -139,6 +145,7 @@ static SGSingLoad *startLoad(NSURL *url, BOOL neural, double deadline, void (^do
         if (load.abandoned) model = nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             sg_outstanding--;
+            if (stems) sg_stemLoadOutstanding = NO;
             load.finished = YES;
             NSString *outcome = load.abandoned ? @"returned after abandonment"
                               : !model ? [NSString stringWithFormat:@"did not load after %.1f s: %@", loaded, error.localizedDescription]
@@ -176,7 +183,8 @@ static void fastLate(void) {
 }
 
 static void startFast(void) {
-    if (!sg_wanted || sg_state != SGSingLoaderReady || !sg_foreground || !sg_neural || sg_fastState != SGSingFastNone) return;
+    if (!sg_wanted || sg_state != SGSingLoaderReady || !sg_foreground || !sg_neural || sg_fastState != SGSingFastNone ||
+        SGSingCPUOnlyDevice() || SGSingStemModel(sg_url)) return;
     // The compile running ahead of the mic is this copy's: a second load would compile it again beside it.
     if (sg_prepareLoad && [sg_prepareLoad.url isEqual:sg_url] && !sg_prepareLoad.finished && !sg_prepareLoad.abandoned) {
         sg_fastState = SGSingFastLoading;
@@ -201,6 +209,7 @@ static void startFast(void) {
 }
 
 BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded)) {
+    if (SGSingCPUOnlyDevice() || SGSingStemModel(url)) return NO;
     if (!url || sg_outstanding || sg_state != SGSingLoaderIdle || !sg_foreground || !roomFor(neuralRoom(url))) return NO;
     __block SGSingLoad *load = startLoad(url, YES, SGSingLoaderNeuralDeadline, ^(MLModel *model, NSError *error) {
         BOOL taken = sg_fastLoad == load;
@@ -218,6 +227,13 @@ BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded)) {
 }
 
 static void startFirst(void) {
+    BOOL stems = SGSingStemModel(sg_url);
+    if (stems && sg_stemLoadOutstanding) {
+        sg_state = SGSingLoaderFailed;
+        sg_error = @"A previous Echo Stems load is still finishing.";
+        changed();
+        return;
+    }
     if (!roomFor(sg_outstanding ? copyRoom(sg_url) : firstRoom(sg_url))) {
         sg_state = SGSingLoaderFailed;
         sg_error = sg_outstanding
@@ -229,15 +245,15 @@ static void startFirst(void) {
     }
     sg_state = SGSingLoaderLoading;
     sg_error = nil;
-    // Echo Stage loads one CPU+Neural Engine model. Never race it with a
-    // CPU-only copy or restart on CPU after it misses a window.
-    BOOL stems = SGSingStemModel(sg_url);
-    double deadline = stems ? SGSingLoaderNeuralDeadline : SGSingLoaderCPUDeadline;
-    if (stems) sg_fastState = SGSingFastLoading;
-    sg_firstLoad = startLoad(sg_url, stems, deadline, ^(MLModel *model, NSError *error) {
+    // One live model, using the CPU slot on restricted hardware. No parallel
+    // compile or automatic retry if a load or a prediction fails.
+    BOOL fast = stems && sg_neural;
+    double deadline = stems ? MIN(120, SGSingLoaderNeuralDeadline) : SGSingLoaderCPUDeadline;
+    if (fast) sg_fastState = SGSingFastLoading;
+    sg_firstLoad = startLoad(sg_url, fast, deadline, ^(MLModel *model, NSError *error) {
         sg_firstLoad = nil;
-        sg_separator = model ? [[SGSingSeparator alloc] initWithModel:stems ? nil : model] : nil;
-        if (stems) {
+        sg_separator = model ? [[SGSingSeparator alloc] initWithModel:fast ? nil : model] : nil;
+        if (fast) {
             if (sg_separator) [sg_separator setFastModel:model named:@"Echo Stems"];
             sg_fastState = sg_separator ? SGSingFastReady : SGSingFastFailed;
         }
@@ -291,6 +307,7 @@ void SGSingLoaderDropFast(NSString *why) {
 static void purge(NSString *why, BOOL dropIndependentPrepare);
 
 void SGSingLoaderWant(NSURL *url, BOOL neural) {
+    neural = neural && !SGSingCPUOnlyDevice();
     // Another model (its update in): the copies of the one before go, a failure with them, and this one loads.
     if (sg_url && url && ![url isEqual:sg_url]) {
         purge([NSString stringWithFormat:@"the model is now %@", url.lastPathComponent], ![sg_prepareLoad.url isEqual:url]);

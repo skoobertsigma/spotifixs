@@ -10,8 +10,10 @@
 #import "Headers/SPTPlayer.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AutoMix/SGEchoTransition.h"
+#import "Shared/AutoMix/SGAutoMixEngine.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlaybackLog.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/SGSingStems.h"
 #import "Core/SGLocalize.h"
@@ -21,7 +23,10 @@
 static NSString *const venueKey = @"spotifyglass.mixdj.stage.venue";
 static NSString *const stemsKey = @"spotifyglass.mixdj.stage.stems";
 
-BOOL SGEchoStemsRequested(void) { return SGHidden(stemsKey); }
+// Never auto-start the more expensive CPU path from a saved live selection.
+// Leave both sets of faders intact and start each process on Bands.
+static BOOL sessionStems;
+BOOL SGEchoStemsRequested(void) { return SGSingCPUOnlyDevice() ? sessionStems : SGHidden(stemsKey); }
 
 static NSString *amountKey(void) {
     return SGEchoStemsRequested() ? @"spotifyglass.mixdj.stage.stems.amount" : @"spotifyglass.mixdj.stage.amount";
@@ -132,13 +137,31 @@ static void mixStems(float l, float r, float bl, float br, float dl, float dr, f
 static void endStems(void) { publishMeters(&stemRoom); }
 static const SGSingStemMixer stemMixer = {beginStems, mixStems, endStems};
 
+static BOOL deferStems(void) {
+    SGAutoMixPhase phase = SGAutoMixEnginePhase();
+    return phase == SGAutoMixLookahead || phase == SGAutoMixMixing;
+}
+
 static void stemChanged(SGSingStemState state) {
+    NSString *message = nil;
     switch (state) {
-        case SGSingStemsPreparing: engineState = SGEchoStemPreparing; break;
-        case SGSingStemsPlaying: engineState = SGEchoStemPlaying; break;
-        case SGSingStemsUnavailable: engineState = SGEchoStemUnavailable; break;
-        case SGSingStemsBehind: engineState = SGEchoStemBehind; break;
+        case SGSingStemsLoading:
+            engineState = SGEchoStemLoading;
+            message = SGSingCPUOnlyDevice() ? @"loading the local model on CPU only" : @"loading the local model";
+            break;
+        case SGSingStemsDeferred: engineState = SGEchoStemDeferred; message = @"live stems paused for AutoMix"; break;
+        case SGSingStemsPreparing: engineState = SGEchoStemPreparing; message = @"filling the stem buffer"; break;
+        case SGSingStemsPlaying: engineState = SGEchoStemPlaying; message = @"mixing four stems"; break;
+        case SGSingStemsUnavailable: engineState = SGEchoStemUnavailable; message = @"device or model unsupported"; break;
+        case SGSingStemsCPUOnly: engineState = SGEchoStemCPUOnly; message = @"CPU only selected in Karaoke"; break;
+        case SGSingStemsBehind: engineState = SGEchoStemBehind; message = @"separation fell behind"; break;
+        case SGSingStemsStopped: engineState = SGEchoStemStopped; message = @"model or playback unavailable"; break;
+        case SGSingStemsTimedOut:
+            message = engineState == SGEchoStemLoading ? @"model load timed out" : @"no separated audio after 15 s of playback";
+            engineState = SGEchoStemStopped;
+            break;
     }
+    if (message) SGPlaybackNote([@"Echo Stage: " stringByAppendingString:message]);
     // A failed allocation may report immediately during applyScene.
     dispatch_async(dispatch_get_main_queue(), ^{ SGEchoStageRefresh(); });
 }
@@ -205,7 +228,8 @@ static void applyScene(SGEchoScene scene) {
     if (attach != stemsAttached) {
         stemsAttached = attach;
         engineState = SGEchoStemPreparing;
-        SGSingUseStems(attach ? stemModel() : nil, attach ? &stemMixer : NULL, attach ? stemChanged : NULL);
+        SGSingUseStems(attach ? stemModel() : nil, attach ? &stemMixer : NULL, attach ? stemChanged : NULL,
+                       attach && SGSingCPUOnlyDevice() ? deferStems : NULL);
     }
     if (active && !installed) SGPlayerSetSceneEffects(process);
     installed = active;
@@ -234,7 +258,8 @@ static void SGEchoStageRefresh(void) {
 void SGEchoSetStemsRequested(BOOL enabled) {
     if (enabled == SGEchoStemsRequested()) return;
     editing = NO;
-    SGSetEnabled(stemsKey, enabled);
+    if (SGSingCPUOnlyDevice()) sessionStems = enabled;
+    else SGSetEnabled(stemsKey, enabled);
     SGEchoStageRefresh();
 }
 

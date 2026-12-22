@@ -1207,7 +1207,7 @@
 "settings.echo.saved" = "라이브러리에 비공개 플레이리스트로 저장했습니다.";
 "settings.echo.saving" = "라이브러리에 저장 중…";
 "settings.echo.send" = "보내기";
-"settings.echo.setup" = "플레이리스트를 만들려면 Apple Intelligence를 켜거나 DJ 설정에 Claude 키를 추가하세요.";
+"settings.echo.setup" = "DJ 설정에서 OpenAI 또는 Claude 키를 추가하거나 Apple Intelligence를 켜세요.";
 "settings.echo.share" = "플레이리스트 링크 공유";
 "settings.echo.share_draft" = "초안 공유";
 "settings.echo.soul" = "여유로운 일요일에 어울리는 소울에 Sade 곡을 많이 넣어 줘";
@@ -1282,13 +1282,19 @@
 "settings.echostage.spin" = "역회전";
 "settings.echostage.spread" = "퍼짐";
 "settings.echostage.stem_behind" = "원본 믹스 · 음원 분리 지연";
+"settings.echostage.stem_cpu" = "AI 스템을 사용하려면 노래방 설정에서 실행 방식을 자동으로 변경하세요.";
+"settings.echostage.stem_deferred" = "AutoMix 믹싱 중 · 전환이 끝나면 실시간 스템이 다시 시작됩니다";
 "settings.echostage.stem_help" = "Echo가 이 기기에서 음원을 분리합니다. 몇 초 정도 걸릴 수 있습니다. 음악 효과 강도가 0%여도 페이더로 음량을 조절할 수 있습니다. 이 상태에서 네 페이더를 모두 100%로 올리면 분리가 일시 중지됩니다.";
 "settings.echostage.stem_hot" = "원본 믹스 · 기기가 식을 때까지 대기 중";
 "settings.echostage.stem_idle" = "원본 믹스 · AI 스템 대기 중";
+"settings.echostage.stem_loading" = "원본 믹스 · 기기에서 모델을 불러오는 중입니다. 처음에는 최대 2분이 걸릴 수 있습니다.";
 "settings.echostage.stem_low_power" = "원본 믹스 · 저전력 모드";
 "settings.echostage.stem_mode" = "AI 스템";
 "settings.echostage.stem_playing" = "AI 스템 4개 믹싱 중";
-"settings.echostage.stem_preparing" = "원본 믹스 · 음원 분리 중…";
+"settings.echostage.stem_playing_cpu" = "스템 4개 믹싱 중 · CPU만 사용";
+"settings.echostage.stem_preparing" = "원본 믹스 · 스템 버퍼링 중…";
+"settings.echostage.stem_session" = "이 iPhone에서 실시간 스템은 CPU만 사용하므로 배터리 소모가 늘어날 수 있습니다. 앱을 실행할 때마다 주파수 대역 모드로 시작합니다.";
+"settings.echostage.stem_stopped" = "원본 믹스 · 스템 분리를 시작하지 못했습니다. 주파수 대역을 누른 다음 AI 스템을 눌러 다시 시도하세요.";
 "settings.echostage.stem_unavailable" = "원본 믹스 · AI 스템을 사용하려면 iOS 18 이상, 지원 기기 및 호환 모델이 필요합니다.";
 "settings.echostage.stop" = "턴테이블 정지";
 "settings.echostage.studio" = "스튜디오";
@@ -2537,9 +2543,9 @@
 "settings.main.vibrations.title" = "진동";
 "settings.main.wireguard.title" = "WireGuard 및 프록시";
 
-"settings.mixdj.automatic" = "이 iPhone의 Apple Intelligence를 먼저 사용합니다. 답변이 부족하고 키가 있으면 Claude를 사용합니다.";
+"settings.mixdj.automatic" = "가장 최근에 저장한 OpenAI 또는 Claude DJ 키를 사용합니다. 키가 없으면 Echo가 Apple Intelligence를 시도합니다.";
 "settings.mixdj.brain" = "선곡 AI";
-"settings.mixdj.brain_hint" = "OpenAI 또는 Claude를 선택한 후 DJ 화면에서 해당 API 키를 추가하세요. 자동 모드에서는 OpenAI를 사용하지 않습니다.";
+"settings.mixdj.brain_hint" = "키를 추가하거나 계속 사용할 서비스 제공업체를 선택하세요. API 요청에는 요금이 부과될 수 있습니다. 스템은 이 iPhone에서만 처리됩니다.";
 "settings.mixdj.budget" = "남은 크레딧을 요금제 갱신일까지 남은 일수로 나눈 값입니다.";
 "settings.mixdj.calmer" = "더 차분하게";
 "settings.mixdj.calmer_hint" = "다음 10번의 선곡에서 더 조용하고 느린 곡을 우선합니다.";

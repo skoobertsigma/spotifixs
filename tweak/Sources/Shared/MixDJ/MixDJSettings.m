@@ -191,11 +191,11 @@ UIViewController *SGMixDJSettingsPage(void) {
 
     // This is also how a listener without Apple Intelligence or a key selects a provider.
     SGModRow *brain = SGChoiceRow(SGL(@"settings.mixdj.brain", @"Brain"), brainNote, SGKeyMixDJBrain, SGMixDJBrainChoices(), SGMixDJBrainAutomatic);
-    brain.choiceNotes = @[SGL(@"settings.mixdj.automatic", @"Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added."),
+    brain.choiceNotes = @[SGL(@"settings.mixdj.automatic", @"Uses your most recently saved OpenAI or Claude DJ key. Without a key, Echo tries Apple Intelligence."),
                           SGL(@"settings.mixdj.ondevice", @"Apple Intelligence only, song by song. Claude still makes vibes and transitions when asked."),
                           SGL(@"settings.mixdj.claude_only", @"Uses your Claude API key for DJ picks, sets and Ask Echo."),
                           SGL(@"settings.mixdj.openai_only", @"GPT-5.4 mini for DJ picks, sets and Ask Echo. Requires your OpenAI API key.")];
-    brain.choiceFooter = SGL(@"settings.mixdj.brain_hint", @"Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.");
+    brain.choiceFooter = SGL(@"settings.mixdj.brain_hint", @"Choose a provider to add its key or keep using it. API requests may incur charges. Stems stay on this iPhone.");
     brain.chosen = ^(NSInteger index) {
         SGMixDJBrainChanged();
         SGMixDJPrewarmBrain();
