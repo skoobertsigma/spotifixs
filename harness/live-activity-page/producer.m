@@ -43,6 +43,15 @@ static NSUInteger attempts, ends, exits;
 static NSDate *started;
 static NSTimeInterval stale;
 static NSString *sentTitle;
+static NSString *sentMix;
+static NSDate *blendEnd;
+BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title) {
+    if (blendEnd.activityTimeIntervalSinceNow <= 0) return NO;
+    *start = [blendEnd dateByAddingTimeInterval:-4];
+    *end = blendEnd;
+    *title = @"Next song";
+    return YES;
+}
 @implementation SGLiveActivityBridge
 + (BOOL)isShowing { return showing; }
 + (NSString *)showingID { return showing ? @"card" : nil; }
@@ -58,11 +67,13 @@ static NSString *sentTitle;
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
               colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar explicitBadge:(BOOL)explicitBadge
+         automixNext:(NSString *)automixNext automixStart:(NSDate *)automixStart automixEnd:(NSDate *)automixEnd
           staleAfter:(NSTimeInterval)staleAfter showing:(NSString *)identifier {
     Check(NSThread.isMainThread && (showing ? [identifier isEqual:@"card"] : !identifier));
     attempts++;
     stale = staleAfter;
     sentTitle = title;
+    sentMix = automixNext;
     if (!accept) return NO;
     if (!showing) started = NSDate.activityDate;
     showing = YES;
@@ -131,6 +142,7 @@ Note(SGKaraokeLookupReadyNotification);
 Note(SGLyricsOffsetsDidChangeNotification);
 Note(SGNowPlayingInfoDidChangeNotification);
 Note(SGPlayerSpeedDidChangeNotification);
+Note(SGAutoMixPlanChanged);
 
 static void drain(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ CFRunLoopStop(CFRunLoopGetMain()); });
@@ -190,6 +202,24 @@ int main(void) {
         song.trackTitle = @"Song";
         report(song, YES);
         Check(showing && attempts == 1);
+        Check(due == now + 20);
+        blendEnd = [NSDate activityDateWithTimeIntervalSinceNow:8];
+        post(SGAutoMixPlanChanged);
+        post(SGAutoMixPlanChanged);
+        drain();
+        Check(attempts == 2 && [sentMix isEqual:@"Next song"] && fabs(due - now - 8.05) < .001);
+        blendEnd = nil;
+        post(SGAutoMixPlanChanged);
+        drain();
+        Check(attempts == 3 && !sentMix && due == now + 20);
+        blendEnd = [NSDate activityDateWithTimeIntervalSinceNow:4];
+        post(SGAutoMixPlanChanged);
+        drain();
+        Check(sentMix && fabs(due - now - 4.05) < .001);
+        now = due;
+        fire();
+        Check(!sentMix && fabs(due - now - 20) < .001);
+        now = ceil(now);
         report(song, NO);
         Check(showing && due == now + 20);
         pip = YES;

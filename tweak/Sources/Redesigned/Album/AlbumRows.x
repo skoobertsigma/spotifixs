@@ -77,7 +77,7 @@ static const CGFloat kBadgeGap = 4;
 static const CGFloat kCountGap = 2, kCountTextGap = 8;
 
 static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kAgeBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
-static char kAlbumKey, kMenuKey, kCountKey, kCountChangeKey;
+static char kAlbumKey, kMenuKey, kCountKey, kCountChangeKey, kAlbumRowActive;
 static NSMutableSet<NSString *> *sg_loggedMenus;
 
 static void clearSurface(UIView *view) {
@@ -146,15 +146,15 @@ static BOOL hidesCredits(void) {
 // The one label under `view`, itself included, with text in it; nil for none or for more than one.
 static UILabel *onlyLabel(UIView *view) {
     __block UILabel *found = nil;
-    __block NSUInteger count = 0;
-    SGForEachView(view, ^(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return;
+    UIView *second = SGFirstView(view, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
         NSString *text = [((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!text.length) return;
+        if (!text.length) return NO;
+        if (found) return YES;
         found = (UILabel *)v;
-        count++;
+        return NO;
     });
-    return count == 1 ? found : nil;
+    return second ? nil : found;
 }
 
 static char kSubtitleLabelKey;
@@ -940,11 +940,7 @@ static void restoreMore(UIView *cell) {
 }
 
 static UIImageView *glyphOf(UIView *menu) {
-    __block UIImageView *glyph = nil;
-    SGForEachView(menu, ^(UIView *v) {
-        if (!glyph && [v isKindOfClass:UIImageView.class]) glyph = (UIImageView *)v;
-    });
-    return glyph;
+    return (UIImageView *)SGFirstView(menu, ^BOOL(UIView *v) { return [v isKindOfClass:UIImageView.class]; });
 }
 
 // A symbol picture left to the image view draws in its tint, as one made a template does.
@@ -1767,24 +1763,33 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 }
 
 - (void)layoutSubviews {
-    // renderInContext: can synchronously lay out the cell before the snapshot exists.
-    if (objc_getAssociatedObject(self, &kRenderingBadge)) {
-        %orig;
-        return;
-    }
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    UILabel *count = objc_getAssociatedObject(cell, &kCountChangeKey);
-    objc_setAssociatedObject(cell, &kCountChangeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kTitleLayout, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [UIView performWithoutAnimation:^{
-        restoreSignal(cell);
-        restoreTrackShifts(objc_getAssociatedObject(cell, &kTrackFitKey));
-        restoreCredit(cell);
-    }];
-    // Flagged again below while it is still an album's track row.
-    unwatch((UIView *)self);
+    // Home, Search and other lists share this class. Only a cell styled here can
+    // have album geometry to undo before Spotify lays out its next content.
+    BOOL wasTrack = objc_getAssociatedObject(cell, &kAlbumRowActive) != nil;
+    UILabel *count = nil;
+    if (wasTrack) {
+        // renderInContext: can synchronously lay out the cell before the snapshot exists.
+        if (objc_getAssociatedObject(cell, &kRenderingBadge)) {
+            %orig;
+            return;
+        }
+        count = objc_getAssociatedObject(cell, &kCountChangeKey);
+        objc_setAssociatedObject(cell, &kCountChangeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(cell, &kTitleLayout, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [UIView performWithoutAnimation:^{
+            restoreSignal(cell);
+            restoreTrackShifts(objc_getAssociatedObject(cell, &kTrackFitKey));
+            restoreCredit(cell);
+        }];
+        unwatch(cell);
+    }
     %orig;
+    // Check after the native pass, which can install or replace the row.
     UIView *page = trackPage(cell);
+    if (!page && !wasTrack) return;
+    if (wasTrack != (page != nil))
+        objc_setAssociatedObject(cell, &kAlbumRowActive, page ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
     [UIView performWithoutAnimation:^{
         if (fit) {
@@ -1812,6 +1817,12 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 }
 - (void)prepareForReuse {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (!objc_getAssociatedObject(cell, &kAlbumRowActive)) {
+        %orig;
+        if (SGRIsTrackContent(cell.contentView.subviews.firstObject)) [cell setNeedsLayout];
+        return;
+    }
+    // Keep the marker until the next layout also reconciles the menu tint.
     BOOL barsSlot = ((SGROrdinal *)objc_getAssociatedObject(cell, &kOrdinal)).superview && (!sg_trackNumbers || SGRHasMountedBars(cell));
     [UIView performWithoutAnimation:^{
         restoreTrackFit(cell);

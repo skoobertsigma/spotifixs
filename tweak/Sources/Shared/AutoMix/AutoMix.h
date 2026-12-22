@@ -84,6 +84,8 @@ void SGAutoMixHeard(NSString *oldURI, NSString *freshURI, double *old, double *f
 // The planned mix, for the Live Activity (which reads it every tick): when it starts and ends and the title of the
 // song it goes into. NO, the three untouched, while none is planned or once it is over. Main queue.
 BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title);
+// Main queue. A plan was submitted or cleared early. Its natural end is a deadline.
+extern NSNotificationName const SGAutoMixPlanChanged;
 // The same planned mix as the engine will play it, for the DJ to time its line by: the old song's URI, the second of it
 // (`exit`) and of the new song (`entry`) that meet on the cues, and the overlap's seconds before and after them. The
 // entry is where the new song is really joined (the chooser's pick, the listener's pair or Claude's, or the sound's

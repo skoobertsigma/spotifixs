@@ -8,19 +8,6 @@
 
 #pragma mark - biquads
 
-void SGBiquadRun(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames) {
-    for (int s = 0; s < count; s++) {
-        SGBiquad q = sections[s];
-        SGBiquadState state = states[s];
-        if (q.b0 == 1 && q.b1 == q.a1 && q.b2 == q.a2 && fabs(state.s1) + fabs(state.s2) < 1e-9) {
-            states[s] = (SGBiquadState){0};
-            continue;
-        }
-        for (uint32_t i = 0; i < frames; i++) lane[i] = (float)SGBiquadTick(&q, &state, lane[i]);
-        states[s] = state;
-    }
-}
-
 static SGBiquad normalized(double b0, double b1, double b2, double a0, double a1, double a2) {
     return (SGBiquad){b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0};
 }

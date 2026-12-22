@@ -48,30 +48,34 @@ void SGDSPCompanderSet(SGDSPCompander *compander, double timeConstant, const dou
 
 // Each channel into up to seven bands: a Linkwitz-Riley low pass off what is left at each crossover, the rest
 // passing on. A band then goes through the allpasses of the crossovers above it, so the sum is flat.
-static void split(SGDSPCompander *compander, int channel, const float *input, uint32_t frames) {
+static void split(SGDSPCompander *compander, const float *left, const float *right, uint32_t frames) {
     int count = compander->activeCrossovers;
-    float *rest = compander->bands[count][channel];
-    memcpy(rest, input, frames * sizeof(float));
-    int pass = 0;
+    float *restL = compander->bands[count][0], *restR = compander->bands[count][1];
+    memcpy(restL, left, frames * sizeof(float));
+    memcpy(restR, right, frames * sizeof(float));
     for (int k = 0; k < count; k++) {
-        float *band = compander->bands[k][channel];
-        memcpy(band, rest, frames * sizeof(float));
+        float *bandL = compander->bands[k][0], *bandR = compander->bands[k][1];
+        memcpy(bandL, restL, frames * sizeof(float));
+        memcpy(bandR, restR, frames * sizeof(float));
         for (int twice = 0; twice < 2; twice++) {
-            SGBiquadRun(&compander->lows[k], &compander->lowStates[channel][k][twice], 1, band, frames);
-            SGBiquadRun(&compander->highs[k], &compander->highStates[channel][k][twice], 1, rest, frames);
+            SGBiquadRunStereo(&compander->lows[k], &compander->lowStates[0][k][twice],
+                              &compander->lowStates[1][k][twice], 1, bandL, bandR, frames);
+            SGBiquadRunStereo(&compander->highs[k], &compander->highStates[0][k][twice],
+                              &compander->highStates[1][k][twice], 1, restL, restR, frames);
         }
     }
+    int pass = 0;
     for (int k = 0; k < count - 1; k++) {
-        for (int above = k + 1; above < count; above++) {
-            SGBiquadRun(&compander->passes[above], &compander->passStates[channel][pass++], 1, compander->bands[k][channel], frames);
-        }
+        int above = count - k - 1;
+        SGBiquadRunStereo(&compander->passes[k + 1], &compander->passStates[0][pass], &compander->passStates[1][pass],
+                          above, compander->bands[k][0], compander->bands[k][1], frames);
+        pass += above;
     }
 }
 
 void SGDSPCompanderRun(void *state, float *left, float *right, uint32_t frames) {
     SGDSPCompander *compander = state;
-    split(compander, 0, left, frames);
-    split(compander, 1, right, frames);
+    split(compander, left, right, frames);
     memset(left, 0, frames * sizeof(float));
     memset(right, 0, frames * sizeof(float));
     for (int b = 0; b <= compander->activeCrossovers; b++) {

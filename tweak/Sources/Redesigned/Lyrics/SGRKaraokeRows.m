@@ -104,10 +104,11 @@ static double smoothstep(double p) {
 
 @implementation SGRKaraokeWordView {
     CAGradientLayer *_fill;
+    CGSize _wordSize;   // fixed by layout, including while transforms move the word
     CGFloat _filled, _lift, _glow, _peakLift, _growth;
     double _attackMs, _settleMs;
     double _heldStart, _heldEnd;
-    BOOL _rightToLeft;
+    BOOL _rightToLeft, _lettersRaised;
     // A word that waves: its letters, dim and lit, each letter's middle as a share of the word's width,
     // and how high each is lifted now.
     NSArray<UILabel *> *_dimLetters, *_litLetters;
@@ -133,11 +134,11 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 }
 
 // `waiting` and `sung`: how bright the word is before and as it is sung, kDimAlpha and 1 for the lyrics' own.
-- (instancetype)initWithWord:(SGKaraokeWord *)word font:(UIFont *)font waiting:(CGFloat)waiting sung:(CGFloat)sung
+- (instancetype)initWithWord:(SGKaraokeWord *)word size:(CGSize)size font:(UIFont *)font waiting:(CGFloat)waiting sung:(CGFloat)sung
                  rightToLeft:(BOOL)rightToLeft palette:(SGRThemePalette *)palette span:(SGRKaraokeWordSpan)span {
-    CGSize size = [word.text sizeWithAttributes:@{NSFontAttributeName: font}];
-    self = [super initWithFrame:CGRectMake(0, 0, ceil(size.width), ceil(font.lineHeight))];
+    self = [super initWithFrame:(CGRect){CGPointZero, size}];
     if (!self) return nil;
+    _wordSize = size;
     _word = word;
     _font = font;
     _heldStart = span.start;
@@ -148,9 +149,11 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _rightToLeft = rightToLeft;
     // Only a word held long enough to glow waves, and only one written left to right: a script that joins
     // its letters, as Arabic does, cannot be set a letter at a time.
-    NSMutableArray<NSString *> *letters = [NSMutableArray array];
-    NSMutableArray<NSNumber *> *xs = [NSMutableArray array];
+    NSMutableArray<NSString *> *letters = nil;
+    NSMutableArray<NSNumber *> *xs = nil;
     if (_heldEnd - _heldStart >= kGlowFromMs && !rightToLeft && !SGRReduceMotion()) {
+        letters = [NSMutableArray array];
+        xs = [NSMutableArray array];
         NSDictionary *attributes = @{NSFontAttributeName: font};
         [word.text enumerateSubstringsInRange:NSMakeRange(0, word.text.length) options:NSStringEnumerationByComposedCharacterSequences
                                    usingBlock:^(NSString *letter, NSRange range, NSRange enclosing, BOOL *stop) {
@@ -165,6 +168,8 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     UIColor *sungInk = palette.primary ?: [UIColor colorWithWhite:1 alpha:over];
     BOOL splitFragment = span.from > 0 || span.to < 1;
     if (letters.count > 1 || (letters.count == 1 && splitFragment)) {
+        // The wave uses fractional glyph positions inside the rounded layout frame.
+        CGFloat textWidth = [word.text sizeWithAttributes:@{NSFontAttributeName: font}].width;
         NSMutableArray<UILabel *> *dim = [NSMutableArray array], *lit = [NSMutableArray array];
         _dim = lettersOf(letters, xs, font, waitingInk, self.bounds.size, dim);
         _lit = lettersOf(letters, xs, font, sungInk, self.bounds.size, lit);
@@ -173,8 +178,8 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
         _letterAt = calloc(letters.count, sizeof(CGFloat));
         _letterLift = calloc(letters.count, sizeof(CGFloat));
         for (NSUInteger i = 0; i < letters.count; i++) {
-            CGFloat next = i + 1 < xs.count ? xs[i + 1].doubleValue : size.width;
-            CGFloat local = (xs[i].doubleValue + next) / 2 / MAX(size.width, 1);
+            CGFloat next = i + 1 < xs.count ? xs[i + 1].doubleValue : textWidth;
+            CGFloat local = (xs[i].doubleValue + next) / 2 / MAX(textWidth, 1);
             _letterAt[i] = span.from + local * (span.to - span.from);
         }
         _waveHeight = font.pointSize * kWaveShare;
@@ -304,7 +309,7 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
 // runs kGlowReach past the word on each side, and the edge follows the cursor that far past it, so a
 // word's glow is cut only where the sweep has not reached yet.
 - (void)fillTo:(CGFloat)cursor {
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    CGFloat width = _wordSize.width, height = _wordSize.height;
     CGFloat full = width + kGlowReach + kFillEdge / 2;
     CGFloat local = MAX(-kFillEdge / 2, MIN(full, cursor - _offset));
     if (local == _filled) return;
@@ -353,6 +358,21 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
 }
 
 - (void)floatAt:(double)ms reduced:(BOOL)reduced {
+    // The resting pose must already be on screen. A seek, a mode change or a
+    // lingering letter wave can still require one last update outside the note.
+    if (_drawingStyle != SGRLyricsDrawingShimmer && _drawingStyle != SGRLyricsDrawingNeon && !_glow && !_lettersRaised) {
+        if (!_lift && ms < _riseStart - kFloatLeadMs &&
+            (!_litLetters || _whole || ms < _heldStart - kWaveLead * (_heldEnd - _heldStart))) return;
+        if (ms >= _riseEnd + MAX(kGlowFadeMs, _settleMs)) {
+            if (reduced || _attackMs) {
+                if (!_lift) return;
+            } else if (_lift == kLift && ms - _riseStart + kFloatLeadMs >= 2 * MAX(_riseEnd - _riseStart, kFloatMinMs)) {
+                // At x >= 10 the spring rounds to kLift. Earlier, a backward
+                // seek may still need a lower pose even after the glow ends.
+                return;
+            }
+        }
+    }
     // One clock for the whole sung run, including a paused song and a looping preview. No extra
     // display link, animation objects, colors or arrays are made on a frame.
     if (_drawingStyle == SGRLyricsDrawingShimmer && !reduced) {
@@ -370,7 +390,7 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
     }
     [self glowAt:ms];
     if (reduced) {
-        if (_lift || _litLetters) [self land];
+        if (_lift || _lettersRaised) [self land];
         return;
     }
     [self waveAt:ms];
@@ -439,9 +459,11 @@ static double heldStrength(double held) {
     double held = _heldEnd - _heldStart, along = (ms - _heldStart) / held;
     double fade = ms <= _heldEnd ? 1 : MAX(0, 1 - (ms - _heldEnd) / kGlowFadeMs);
     CGFloat height = _waveHeight * heldStrength(held) * fade * sgr_waveScale;
+    _lettersRaised = NO;
     for (NSUInteger i = 0; i < _litLetters.count; i++) {
         double p = MAX(0, MIN(1, (along - _letterAt[i] + kWaveLead) / kWaveSpan));
         CGFloat lift = round(height * p * p * (3 - 2 * p) * 4) / 4;   // quarter points, so most frames change nothing
+        if (lift) _lettersRaised = YES;
         if (lift == _letterLift[i]) continue;
         _letterLift[i] = lift;
         CGAffineTransform up = CGAffineTransformMakeTranslation(0, -lift);
@@ -460,6 +482,8 @@ static double heldStrength(double held) {
         _lift = 0;
         self.transform = CGAffineTransformIdentity;
     }
+    if (!_lettersRaised) return;
+    _lettersRaised = NO;
     for (NSUInteger i = 0; i < _litLetters.count; i++) {
         if (!_letterLift[i]) continue;
         _letterLift[i] = 0;
@@ -486,12 +510,12 @@ typedef struct {
 @interface SGRKaraokeSweep : NSObject
 @property (nonatomic, readonly) NSArray<SGRKaraokeWordView *> *words;
 - (instancetype)initWithWords:(NSArray<SGRKaraokeWordView *> *)words wholeFrom:(double)start;
-- (void)showTime:(double)ms;
+- (void)showTime:(double)ms reduced:(BOOL)reduced;
 @end
 
 @implementation SGRKaraokeSweep {
     SGSweepKnot *_knots;
-    NSUInteger _knotCount;
+    NSUInteger _knotCount, _segment;
     BOOL _whole;
 }
 
@@ -553,18 +577,29 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     if (!_knotCount) return -CGFLOAT_MAX;
     if (ms <= _knots[0].ms) return _knots[0].x;
     if (_knotCount == 1 || ms >= _knots[_knotCount - 1].ms) return _knots[_knotCount - 1].x;
-    NSUInteger k = 0;
-    while (ms >= _knots[k + 1].ms) k++;
+    // Most frames lie on the same segment or cross one boundary. Seek directly
+    // to the containing segment on larger jumps and when the preview loops.
+    NSUInteger k = _segment;
+    if (ms >= _knots[k + 1].ms) k++;
+    if (ms < _knots[k].ms || ms >= _knots[k + 1].ms) {
+        NSUInteger lo = 0, hi = _knotCount - 1;
+        while (lo + 1 < hi) {
+            NSUInteger mid = lo + (hi - lo) / 2;
+            if (_knots[mid].ms <= ms) lo = mid;
+            else hi = mid;
+        }
+        k = lo;
+    }
+    _segment = k;
     SGSweepKnot a = _knots[k], b = _knots[k + 1];
     double h = b.ms - a.ms, u = (ms - a.ms) / h, u2 = u * u, u3 = u2 * u;
     return (2 * u3 - 3 * u2 + 1) * a.x + (u3 - 2 * u2 + u) * h * a.slope
          + (3 * u2 - 2 * u3) * b.x + (u3 - u2) * h * b.slope;
 }
 
-- (void)showTime:(double)ms {
+- (void)showTime:(double)ms reduced:(BOOL)reduced {
     // A whole run is only ever shown while its line is sung, so it is lit throughout.
     CGFloat cursor = _whole ? CGFLOAT_MAX : [self cursorAt:ms];
-    BOOL reduced = SGRReduceMotion();
     for (SGRKaraokeWordView *word in _words) {
         [word fillTo:cursor];
         [word floatAt:ms reduced:reduced];
@@ -730,7 +765,9 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     for (NSUInteger i = 0; i < words.count; i++) {
         SGRKaraokeWordSpan span = {words[i].start, words[i].end, 0, 1};
         if (i < spans.count) [spans[i] getValue:&span];
-        SGRKaraokeWordView *view = [[SGRKaraokeWordView alloc] initWithWord:words[i] font:font waiting:waiting sung:sung rightToLeft:rightToLeft palette:_playerPalette span:span];
+        CGRect frame = frames[i].CGRectValue;
+        SGRKaraokeWordView *view = [[SGRKaraokeWordView alloc] initWithWord:words[i] size:frame.size font:font
+                                                                   waiting:waiting sung:sung rightToLeft:rightToLeft palette:_playerPalette span:span];
         [view applyDrawingStyle:drawingStyle voice:voice palette:_playerPalette];
         if (rhyme.length) {
             if (offset && !words[i].joined) ++offset;
@@ -739,7 +776,6 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
             if (part.length) [view underlineRhyme:NSMakeRange(part.location - offset, part.length) contrast:_contrast];
             offset = NSMaxRange(span);
         }
-        CGRect frame = frames[i].CGRectValue;
         view.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
         view.offset = offsets[i].doubleValue;
         [self addSubview:view];
@@ -801,15 +837,17 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
         NSArray<SGRKaraokeWordView *> *words = sweep.words;
         if (motion == SGRLyricsMotionDefault || words.firstObject.whole) continue;
         SGKaraokeLine *run = sweep == sung ? line : pronunciation;
-        for (NSUInteger i = 0; i < words.count; i++) {
-            SGRKaraokeWordView *word = words[i];
-            NSUInteger first = i, last = i;
-            while (first > 0 && words[first].shareFrom > 0) first--;
-            while (last + 1 < words.count && words[last + 1].shareFrom > 0) last++;
-            double cadence = kOpenCadenceMs;
-            if (first > 0) cadence = MIN(cadence, word.riseStart - words[first - 1].riseStart);
-            if (last + 1 < words.count) cadence = MIN(cadence, words[last + 1].riseStart - word.riseStart);
-            [word prepareMotion:motion cadence:cadence backing:backing estimated:run.timing != SGKaraokeTimingWords];
+        // All fragments of a wrapped word use the same neighbouring words.
+        for (NSUInteger first = 0, end; first < words.count; first = end) {
+            end = first + 1;
+            while (end < words.count && words[end].shareFrom > 0) end++;
+            for (NSUInteger i = first; i < end; i++) {
+                SGRKaraokeWordView *word = words[i];
+                double cadence = kOpenCadenceMs;
+                if (first > 0) cadence = MIN(cadence, word.riseStart - words[first - 1].riseStart);
+                if (end < words.count) cadence = MIN(cadence, words[end].riseStart - word.riseStart);
+                [word prepareMotion:motion cadence:cadence backing:backing estimated:run.timing != SGKaraokeTimingWords];
+            }
         }
     }
     _words = [sung.words ?: @[] arrayByAddingObjectsFromArray:spoken.words ?: @[]];
@@ -1167,7 +1205,8 @@ static void restyleSpring(UIView *view, NSString *key, CGFloat from, CGFloat to)
 }
 
 - (void)showTime:(double)ms {
-    for (SGRKaraokeSweep *sweep in _sweeps) [sweep showTime:ms];
+    BOOL reduced = SGRReduceMotion();
+    for (SGRKaraokeSweep *sweep in _sweeps) [sweep showTime:ms reduced:reduced];
     if (!_backing) return;
     BOOL singing = _active && !_backingCollapsed && ms >= _backingStart && ms < _backingEnd;
     if (_backing.active != singing) {

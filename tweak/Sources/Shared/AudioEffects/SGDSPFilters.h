@@ -1,6 +1,7 @@
 // The effects' filter math: biquads and their designs, the gain a design makes, ViPER DDC and GraphicEQ text
-// read, and minimum phase responses made from a magnitude. SGBiquadTick and SGBiquadRun are the render
+// read, and minimum phase responses made from a magnitude. SGBiquadTick and SGBiquadRunStereo are the render
 // thread's; the rest allocates.
+#import <math.h>
 #import <stdbool.h>
 #import <stddef.h>
 #import <stdint.h>
@@ -21,8 +22,42 @@ static inline double SGBiquadTick(const SGBiquad *q, SGBiquadState *s, double x)
     return y;
 }
 
-// A lane through `count` sections in turn, in place.
-void SGBiquadRun(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames);
+// Adjacent frames depend on one another. The two channels are independent,
+// so one 128-bit operation can advance both with the same double precision
+// and the same float rounding between sections as two SGBiquadTick loops.
+static inline void SGBiquadRunStereo(const SGBiquad *sections, SGBiquadState *ls, SGBiquadState *rs,
+                                     int count, float *left, float *right, uint32_t frames) {
+    typedef double Pair __attribute__((vector_size(16)));
+    for (int s = 0; s < count; s++) {
+        SGBiquad q = sections[s];
+        if (q.b0 == 1 && q.b1 == q.a1 && q.b2 == q.a2) {
+            // A band set back to flat may still have a tail on just one side.
+            bool skipL = fabs(ls[s].s1) + fabs(ls[s].s2) < 1e-9;
+            bool skipR = fabs(rs[s].s1) + fabs(rs[s].s2) < 1e-9;
+            if (skipL) ls[s] = (SGBiquadState){0};
+            if (skipR) rs[s] = (SGBiquadState){0};
+            if (skipL && skipR) continue;
+            if (skipL || skipR) {
+                float *lane = skipL ? right : left;
+                SGBiquadState state = skipL ? rs[s] : ls[s];
+                for (uint32_t i = 0; i < frames; i++) lane[i] = (float)SGBiquadTick(&q, &state, lane[i]);
+                (skipL ? rs : ls)[s] = state;
+                continue;
+            }
+        }
+        Pair s1 = {ls[s].s1, rs[s].s1}, s2 = {ls[s].s2, rs[s].s2};
+        for (uint32_t i = 0; i < frames; i++) {
+            Pair x = {left[i], right[i]};
+            Pair y = q.b0 * x + s1;
+            s1 = q.b1 * x - q.a1 * y + s2;
+            s2 = q.b2 * x - q.a2 * y;
+            left[i] = (float)y[0];
+            right[i] = (float)y[1];
+        }
+        ls[s] = (SGBiquadState){s1[0], s2[0]};
+        rs[s] = (SGBiquadState){s1[1], s2[1]};
+    }
+}
 
 static inline bool SGDSPUsableFrequency(double rate, double frequency) {
     return frequency < 0.46 * rate;

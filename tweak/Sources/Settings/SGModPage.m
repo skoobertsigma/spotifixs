@@ -722,6 +722,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 @implementation SGModPage {
     NSArray<SGModSection *> *_sections;
     NSArray<NSArray<SGModRow *> *> *_shown;   // each section's rows that show now (SGModRow.visible)
+    NSString *_introText, *_footerText;
     UIView *_intro;
     UIView *_footer;
     BOOL _live;
@@ -771,33 +772,49 @@ static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *section
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = title;
-    _footer = footer ? SGNote(footer) : nil;
+    _footerText = [footer copy];
     [self updateIntro:intro sections:sections];
     return self;
 }
 
 - (void)updateIntro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections {
     _sections = groupedSections(sections);
+    _introText = [intro copy];
+    // Search reads sections and tests their visibility itself. Only a displayed
+    // table needs a second snapshot, note views and a live refresh policy.
+    if (!self.isViewLoaded) return;
+    [self prepareRows];
+    if (!self.searchable) self.tableView.tableHeaderView = _intro;
+    self.refreshSelector = _live || self.ticked ? @selector(tick) : NULL;
+    [self.tableView reloadData];
+}
+
+- (void)prepareRows {
     _shown = [self rowsToShow];
-    _intro = intro ? SGNote(intro) : nil;
+    _intro = _introText && !self.searchable ? SGNote(_introText) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
     _live = NO;
-    for (SGModSection *s in _sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
-    if (self.isViewLoaded) {
-        if (!self.searchable) self.tableView.tableHeaderView = _intro;
-        self.refreshSelector = _live ? @selector(tick) : NULL;
-        [self.tableView reloadData];
-    }
+    for (SGModSection *s in _sections) for (SGModRow *row in s.rows)
+        if (row.value || row.visible || row.number) { _live = YES; return; }
 }
 
 - (NSArray<NSArray<SGModRow *> *> *)rowsToShow {
     NSMutableArray<NSArray<SGModRow *> *> *shown = [NSMutableArray arrayWithCapacity:_sections.count];
     for (SGModSection *s in _sections) {
-        NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithCapacity:s.rows.count];
-        for (SGModRow *row in s.rows) if (!row.visible || row.visible()) [rows addObject:row];
-        [shown addObject:rows];
+        // Section rows are copied on assignment. Share that immutable snapshot
+        // until a hidden row actually requires a filtered array.
+        NSArray<SGModRow *> *all = s.rows ?: @[];
+        NSMutableArray<SGModRow *> *filtered = nil;
+        NSUInteger index = 0;
+        for (SGModRow *row in all) {
+            if (row.visible && !row.visible()) {
+                if (!filtered) filtered = [[all subarrayWithRange:NSMakeRange(0, index)] mutableCopy];
+            } else if (filtered) [filtered addObject:row];
+            index++;
+        }
+        [shown addObject:filtered ?: all];
     }
     return shown;
 }
@@ -863,6 +880,7 @@ static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *section
 }
 
 - (void)refreshVisibility {
+    if (!self.isViewLoaded) return;
     [self showRows:YES then:nil];
 }
 
@@ -972,6 +990,8 @@ static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *section
 }
 
 - (void)viewDidLoad {
+    [self prepareRows];
+    _footer = _footerText ? SGNote(_footerText) : nil;
     [super viewDidLoad];
     self.tableView.tableHeaderView = _intro;
     self.tableView.tableFooterView = _footer;
@@ -1098,6 +1118,7 @@ static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *section
 
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
+    if (!self.isViewLoaded) return;
     [self showRows:NO then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {

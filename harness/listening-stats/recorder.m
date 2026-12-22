@@ -17,7 +17,10 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri 
 @property(nonatomic, copy) NSString *URI, *trackTitle, *artistName;
 @property(nonatomic, copy) NSDictionary *metadata;
 @end
-@implementation RecorderTrack @end
+static NSUInteger metadataReads;
+@implementation RecorderTrack
+- (NSDictionary *)metadata { metadataReads++; return _metadata; }
+@end
 @interface RecorderState : NSObject
 @property(nonatomic, strong) RecorderTrack *track;
 @property(nonatomic, copy) NSString *playbackId;
@@ -93,7 +96,11 @@ int main(void) { @autoreleasepool {
     [observer playerStateDidChange:state(@"spotify:track:first", nil, nil)];
     setElapsed(120);
     [observer playerStateDidReport:state(@"spotify:track:unrelated", @"Wrong title", @"Wrong artist")];
-    [observer playerStateDidReport:state(@"spotify:track:first", @"Late title", @"Late artist")];
+    SPTPlayerState *complete = state(@"spotify:track:first", @"Late title", @"Late artist");
+    [observer playerStateDidReport:complete];
+    NSUInteger reads = metadataReads;
+    for (int i = 0; i < 100; i++) [observer playerStateDidReport:complete];
+    CHECK(reads > 0 && metadataReads == reads);
     setElapsed(140);
     SPTPlayerState *next = state(@"spotify:track:second", @"Next title", @"Next artist");
     [observer playerStateDidReport:next]; // PlayerState reports before announcing the transition

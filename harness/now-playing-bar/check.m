@@ -19,10 +19,10 @@
 @property (nonatomic, readwrite) NSString *artistName;
 @end
 // Every read of a title is counted: a scan of the player's tracks reads one per track, so the count tells scans apart.
-static NSUInteger sg_titleReads;
+static NSUInteger sg_titleReads, sg_artistReads;
 
 @implementation SPTPlayerTrack {
-    NSString *_trackTitle;
+    NSString *_trackTitle, *_artistName;
 }
 - (NSString *)trackTitle {
     sg_titleReads++;
@@ -30,6 +30,13 @@ static NSUInteger sg_titleReads;
 }
 - (void)setTrackTitle:(NSString *)title {
     _trackTitle = title;
+}
+- (NSString *)artistName {
+    sg_artistReads++;
+    return _artistName;
+}
+- (void)setArtistName:(NSString *)artist {
+    _artistName = artist;
 }
 @end
 
@@ -1481,6 +1488,20 @@ static void runEnabled(UIView *page) {
     });
 }
 static void runDisabled(void) {
+    // Even across a long, partially populated queue, only plausible titles need artist metadata.
+    SPTPlayerState *queue = [SPTPlayerState new];
+    queue.track = makeTrack(@"Current", @"Artist");
+    NSMutableArray *future = [NSMutableArray arrayWithObject:NSNull.null];
+    for (NSUInteger i = 0; i < 512; i++) [future addObject:makeTrack(@"Unrelated", @"Other")];
+    queue.future = future;
+    SPTPlayerTrack *past = makeTrack(@"Previous", @"Band"), *match = nil;
+    queue.reverse = @[NSNull.null, past];
+    sg_titleReads = sg_artistReads = 0;
+    scanKnownTitle(queue, @"Current", @"Artist", &match);
+    HARNESS_CHECK(match == queue.track && sg_titleReads == 1 && sg_artistReads == 1);
+    sg_titleReads = sg_artistReads = 0;
+    scanKnownTitle(queue, @"Previous • Band", nil, &match);
+    HARNESS_CHECK(match == past && sg_titleReads == 514 && sg_artistReads == 1);
 
     // The same page laid out again, with the same state and line, is not scanned again; a new line or a new state
     // is, and its answer follows.

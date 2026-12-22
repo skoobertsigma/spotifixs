@@ -157,21 +157,31 @@ typedef struct {
     NSUInteger row;
 } SGRPlace;
 
-static NSUInteger flow(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, SGRPlace *places) {
-    NSDictionary *attributes = @{NSFontAttributeName: font};
-    CGFloat space = ceil([@" " sizeWithAttributes:attributes].width), x = 0, offset = 0;
-    NSUInteger row = 0;
-    for (NSUInteger i = 0; i < words.count; i++) {
-        CGFloat wide = ceil([words[i].text sizeWithAttributes:attributes].width);
-        CGFloat lead = x > 0 && !words[i].joined ? space : 0;
+typedef struct {
+    SGRPlace *places;
+    NSUInteger rows;
+    CGFloat space;
+} SGRFlow;
+
+// Widths come from the fit check. Only a joined group starting partway across this
+// row can move as a unit, so a long unspaced run never needs rescanning at each wrap.
+static NSUInteger flow(NSArray<SGKaraokeWord *> *words, CGFloat space, CGFloat width, SGRPlace *places) {
+    CGFloat x = 0, offset = 0;
+    NSUInteger row = 0, first = 0, count = words.count;
+    for (NSUInteger i = 0; i < count; i++) {
+        CGFloat wide = places[i].width;
+        BOOL joined = words[i].joined;
+        if (!joined) first = i;
+        CGFloat lead = x > 0 && !joined ? space : 0;
         if (x > 0 && x + lead + wide > width) {
-            NSUInteger first = i;
-            while (first > 0 && words[first].joined) first--;
-            CGFloat runWide = 0;
-            for (NSUInteger k = first; k < words.count && (k == first || words[k].joined); k++) {
-                runWide += ceil([words[k].text sizeWithAttributes:attributes].width);
+            BOOL move = joined && places[first].row == row && places[first].x > 0;
+            if (move) {
+                CGFloat runWide = x - places[first].x + wide;
+                for (NSUInteger k = i + 1; runWide <= width && k < count && words[k].joined; k++)
+                    runWide += places[k].width;
+                move = runWide <= width;
             }
-            if (words[i].joined && places[first].row == row && places[first].x > 0 && runWide <= width) {
+            if (move) {
                 // The run restarts at the row's start, where a word takes no space before it.
                 CGFloat from = places[first].x;
                 for (NSUInteger k = first; k < i; k++) {
@@ -193,7 +203,7 @@ static NSUInteger flow(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat wi
         x += wide;
         offset += wide;
     }
-    return words.count ? row + 1 : 0;
+    return count ? row + 1 : 0;
 }
 
 // A contextual reading has no character-by-character dictionary alignment. Divide it by the
@@ -222,18 +232,8 @@ NSString *SGRKaraokeReadingFragment(NSString *reading, NSString *source, NSRange
 // CJK spans and oversized tokens wrap within the viewport instead of clipping off-screen. Normal words
 // that fit on a fresh row are left intact; timing is partitioned proportionally by fragment width while
 // `spans` preserves (and composes onto any incoming spans) each source word's held span and slice.
-static NSArray<SGKaraokeWord *> *fitWords(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width,
-                                          NSArray<NSValue *> **ranges, BOOL sliceRanges, NSArray<NSValue *> **spans) {
-    if (!words.count || !font || width <= 0) return words;
-    NSDictionary *attributes = @{NSFontAttributeName: font};
-    BOOL overflow = NO;
-    for (SGKaraokeWord *word in words) {
-        if (ceil([word.text sizeWithAttributes:attributes].width) > width) {
-            overflow = YES;
-            break;
-        }
-    }
-    if (!overflow) return words;
+static NSArray<SGKaraokeWord *> *splitOversizedWords(NSArray<SGKaraokeWord *> *words, NSDictionary *attributes, CGFloat width,
+                                                    NSArray<NSValue *> **ranges, BOOL sliceRanges, NSArray<NSValue *> **spans) {
     NSArray<NSValue *> *sourceRanges = ranges ? *ranges : nil;
     NSArray<NSValue *> *sourceSpans = spans ? *spans : nil;
     NSMutableArray<SGKaraokeWord *> *fitted = [NSMutableArray arrayWithCapacity:words.count];
@@ -327,12 +327,34 @@ static NSArray<SGKaraokeWord *> *fitWords(NSArray<SGKaraokeWord *> *words, UIFon
     return fitted;
 }
 
+// Keep the measured positions only for this layout pass. Generated readings and
+// the final frame placement consume the same wrapping, even when readings go first.
+static NSArray<SGKaraokeWord *> *fitWords(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width,
+                                         NSArray<NSValue *> **ranges, BOOL sliceRanges, NSArray<NSValue *> **spans, SGRFlow *run) {
+    free(run->places);
+    *run = (SGRFlow){0};
+    if (!words.count) return words;
+    NSDictionary *attributes = font ? @{NSFontAttributeName: font} : @{};
+    SGRPlace *places = calloc(words.count + 1, sizeof(SGRPlace));
+    for (NSUInteger i = 0; i < words.count; i++) {
+        places[i].width = ceil([words[i].text sizeWithAttributes:attributes].width);
+        if (!font || width <= 0 || places[i].width <= width) continue;
+        free(places);
+        words = splitOversizedWords(words, attributes, width, ranges, sliceRanges, spans);
+        places = calloc(words.count + 1, sizeof(SGRPlace));
+        for (NSUInteger j = 0; j < words.count; j++)
+            places[j].width = ceil([words[j].text sizeWithAttributes:attributes].width);
+        break;
+    }
+    CGFloat space = ceil([@" " sizeWithAttributes:attributes].width);
+    *run = (SGRFlow){places, flow(words, space, width, places), space};
+    return words;
+}
+
 // flow remains the owner of wrapping, including joined groups. Only a generated reading whose
 // source crosses those rows is split; provider readings retain their timestamp-based alignment.
-static NSArray<SGKaraokeWord *> *readingsForRows(NSArray<SGKaraokeWord *> *lyricWords, NSString *text, UIFont *font, CGFloat width,
+static NSArray<SGKaraokeWord *> *readingsForRows(NSArray<SGKaraokeWord *> *lyricWords, NSString *text, const SGRPlace *places,
     NSArray<SGKaraokeWord *> *spoken, NSArray<NSValue *> *wordRanges, NSArray<NSValue *> **readingRanges, NSArray<NSValue *> **spokenSpans) {
-    SGRPlace *places = calloc(lyricWords.count + 1, sizeof(SGRPlace));
-    flow(lyricWords, font, width, places);
     NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
     NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
     NSMutableArray<NSValue *> *spans = [NSMutableArray array];
@@ -406,7 +428,6 @@ static NSArray<SGKaraokeWord *> *readingsForRows(NSArray<SGKaraokeWord *> *lyric
             [spans addObject:[NSValue valueWithBytes:&span objCType:@encode(SGRKaraokeWordSpan)]];
         }
     }
-    free(places);
     if (!split) return spoken;
     *readingRanges = ranges;
     if (spokenSpans) *spokenSpans = spans;
@@ -418,21 +439,28 @@ static NSArray<SGKaraokeWord *> *readingsForRows(NSArray<SGKaraokeWord *> *lyric
 // edge, a second voice's against the far one, as Apple Music sets the two sides of a duet apart; a
 // group too wide to fit stays where its first word put it.
 static void settle(CGRect *frames, NSUInteger *groups, NSUInteger count, NSUInteger groupCount, CGFloat width, BOOL rightToLeft, BOOL right) {
-    if (rightToLeft) {
-        for (NSUInteger i = 0; i < count; i++) frames[i].origin.x = width - CGRectGetMaxX(frames[i]);
-    }
-    for (NSUInteger g = 0; g < groupCount; g++) {
-        CGRect extent = CGRectNull;
-        for (NSUInteger i = 0; i < count; i++) {
-            if (groups[i] == g) extent = CGRectUnion(extent, frames[i]);
+    // Every lead row starts flush at zero. In its natural direction it is
+    // already aligned, and only the right-to-left reflection remains.
+    if (rightToLeft == right || !groupCount) {
+        if (rightToLeft) {
+            for (NSUInteger i = 0; i < count; i++) frames[i].origin.x = width - CGRectGetMaxX(frames[i]);
         }
-        if (CGRectIsNull(extent)) continue;
-        CGFloat shift = right ? width - CGRectGetMaxX(extent) : -CGRectGetMinX(extent);
-        if (right ? shift <= 0 : shift >= 0) continue;
-        for (NSUInteger i = 0; i < count; i++) {
-            if (groups[i] == g) frames[i].origin.x += shift;
-        }
+        return;
     }
+    // Paired rows share an edge even though their words occupy two separate ranges.
+    CGFloat local[8];
+    CGFloat *edges = groupCount <= 8 ? local : calloc(groupCount, sizeof(CGFloat));
+    for (NSUInteger g = 0; g < groupCount; g++) edges[g] = right ? -CGFLOAT_MAX : CGFLOAT_MAX;
+    for (NSUInteger i = 0; i < count; i++) {
+        if (rightToLeft) frames[i].origin.x = width - CGRectGetMaxX(frames[i]);
+        NSUInteger g = groups[i];
+        edges[g] = right ? MAX(edges[g], CGRectGetMaxX(frames[i])) : MIN(edges[g], CGRectGetMinX(frames[i]));
+    }
+    for (NSUInteger i = 0; i < count; i++) {
+        CGFloat edge = edges[groups[i]];
+        frames[i].origin.x += right ? MAX(0, width - edge) : MIN(0, -edge);
+    }
+    if (edges != local) free(edges);
 }
 
 static NSArray<NSValue *> *boxedFrames(CGRect *frames, NSUInteger count) {
@@ -448,13 +476,12 @@ static NSArray<NSNumber *> *offsetsOf(SGRPlace *places, NSUInteger count) {
 }
 
 // A text of words on its own, from `top`; returns where it ends.
-static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, BOOL right, CGFloat top,
+static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, SGRFlow run, CGFloat width, BOOL right, CGFloat top,
                       NSArray<NSValue *> **frames, NSArray<NSNumber *> **offsets, CGFloat ruby) {
-    NSUInteger count = words.count;
-    SGRPlace *places = calloc(count + 1, sizeof(SGRPlace));
+    NSUInteger count = words.count, rows = run.rows;
+    SGRPlace *places = run.places;
     CGRect *rects = calloc(count + 1, sizeof(CGRect));
     NSUInteger *groups = calloc(count + 1, sizeof(NSUInteger));
-    NSUInteger rows = flow(words, font, width, places);
     // Furigana sit in room above each row of words: the row is that much taller, the words that much lower in it.
     CGFloat row = ceil(font.lineHeight) - kRowTighten + ruby, high = ceil(font.lineHeight);
     for (NSUInteger i = 0; i < count; i++) {
@@ -466,7 +493,6 @@ static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat wid
     settle(rects, groups, count, rows, width, SGRKaraokeReadsRightToLeft(text), right);
     *frames = boxedFrames(rects, count);
     *offsets = offsetsOf(places, count);
-    free(places);
     free(rects);
     free(groups);
     return top + ruby + (rows ? rows - 1 : 0) * row + high;
@@ -476,16 +502,16 @@ static CGFloat layRun(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat wid
 // leading one with the other's words under it, each under the word it starts with, as Apple Music sets
 // its pronunciation, so a syllable reads under the syllable it sounds. Returns where the pair ends.
 // leadRuby and underRuby: room for furigana above each row of the lead, or above each row set under it.
-static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray<SGKaraokeWord *> *under, UIFont *underFont,
+static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, SGRFlow leadRun,
+                       NSArray<SGKaraokeWord *> *under, UIFont *underFont, SGRFlow underRun,
                        CGFloat width, BOOL right, CGFloat top, NSArray<NSValue *> **leadFrames, NSArray<NSNumber *> **leadOffsets,
                        NSArray<NSValue *> **underFrames, NSArray<NSNumber *> **underOffsets, CGFloat leadRuby, CGFloat underRuby,
                        NSArray<NSValue *> *leadRanges, NSArray<NSValue *> *underRanges, BOOL underFirst) {
     NSUInteger leads = lead.count, unders = under.count, count = leads + unders;
-    SGRPlace *places = calloc(count + 1, sizeof(SGRPlace));
+    SGRPlace *places = leadRun.places;
     CGRect *rects = calloc(count + 1, sizeof(CGRect));
     NSUInteger *groups = calloc(count + 1, sizeof(NSUInteger));
-    NSUInteger rows = flow(lead, leadFont, width, places);
-    flow(under, underFont, width, places + leads);   // for their places along their own sweep
+    NSUInteger rows = leadRun.rows;
     // Generated readings retain source spans even when every clock is zero. Provider readings,
     // which have no source ranges, retain their timestamp-based alignment.
     NSUInteger *matched = calloc(unders + 1, sizeof(NSUInteger));
@@ -499,16 +525,16 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
     }
     CGFloat leadRow = ceil(leadFont.lineHeight) - kRowTighten, leadHigh = ceil(leadFont.lineHeight);
     CGFloat underRow = ceil(underFont.lineHeight) - kRowTighten + underRuby, underHigh = ceil(underFont.lineHeight);
-    CGFloat space = ceil([@" " sizeWithAttributes:@{NSFontAttributeName: underFont}].width);
+    CGFloat space = underRun.space;
     CGFloat y = top, bottom = top;
-    NSUInteger j = 0;
+    NSUInteger j = 0, nextLead = 0;
     for (NSUInteger r = 0; r < rows; r++) {
         CGFloat rowTop = y;
         y += leadRuby;
-        for (NSUInteger i = 0; i < leads; i++) {
-            if (places[i].row != r) continue;
-            rects[i] = CGRectMake(places[i].x, y, places[i].width, leadHigh);
-            groups[i] = r;
+        NSUInteger firstLead = nextLead;
+        while (nextLead < leads && places[nextLead].row == r) {
+            rects[nextLead] = CGRectMake(places[nextLead].x, y, places[nextLead].width, leadHigh);
+            groups[nextLead++] = r;
         }
         bottom = y + leadHigh;
         // Under the row, each word at the start of its own, pushed along past the one before it, and the
@@ -522,15 +548,15 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
         for (NSUInteger k = from; k < until && fits; k++) {
             BOOL flush = k > from && under[k].joined;
             CGFloat x = flush ? reached : MAX(places[matched[k]].x, reached + (reached > 0 ? space : 0));
-            rects[leads + k] = CGRectMake(x, underTop, places[leads + k].width, underHigh);
-            reached = x + places[leads + k].width;
+            rects[leads + k] = CGRectMake(x, underTop, underRun.places[k].width, underHigh);
+            reached = x + underRun.places[k].width;
             fits = reached <= width;
         }
         NSUInteger subRow = 0;
         if (!fits) {
             reached = 0;
             for (NSUInteger k = from; k < until; k++) {
-                CGFloat wide = places[leads + k].width, lead = reached > 0 && !under[k].joined ? space : 0;
+                CGFloat wide = underRun.places[k].width, lead = reached > 0 && !under[k].joined ? space : 0;
                 if (reached > 0 && reached + lead + wide > width) {
                     subRow++;
                     reached = lead = 0;
@@ -548,9 +574,8 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
         if (underFirst && any) {
             CGFloat underHeight = bottom - underTop;
             for (NSUInteger k = from; k < until; k++) rects[leads + k].origin.y -= underTop - rowTop;
-            for (NSUInteger i = 0; i < leads; i++) {
-                if (places[i].row == r) rects[i].origin.y = rowTop + underHeight - kPairTighten + leadRuby;
-            }
+            for (NSUInteger i = firstLead; i < nextLead; i++)
+                rects[i].origin.y = rowTop + underHeight - kPairTighten + leadRuby;
             bottom = rowTop + underHeight - kPairTighten + leadRuby + leadHigh;
         }
         y = any ? bottom + kPairGap : y + leadRow;
@@ -561,8 +586,7 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
     *leadFrames = boxedFrames(rects, leads);
     *underFrames = boxedFrames(rects + leads, unders);
     *leadOffsets = offsetsOf(places, leads);
-    *underOffsets = offsetsOf(places + leads, unders);
-    free(places);
+    *underOffsets = offsetsOf(underRun.places, unders);
     free(rects);
     free(groups);
     free(matched);
@@ -588,7 +612,8 @@ SGRKaraokeLayout *SGRKaraokeLayoutForLine(SGKaraokeLine *line, CGFloat width, SG
     NSArray *wordRanges = line.pronunciation ? nil : extras.wordRanges;
     NSArray *readingRanges = line.pronunciation ? nil : extras.sourceRanges;
     NSArray<NSValue *> *lyricSpans = nil, *spokenSpans = nil;
-    NSArray<SGKaraokeWord *> *lyricWords = fitWords(line.words, style.lyrics, width, &wordRanges, YES, &lyricSpans);
+    SGRFlow lyricRun = {0}, spokenRun = {0};
+    NSArray<SGKaraokeWord *> *lyricWords = fitWords(line.words, style.lyrics, width, &wordRanges, YES, &lyricSpans, &lyricRun);
     NSArray<SGKaraokeWord *> *spoken = style.pronunciation ? pronunciation.words : nil;
     NSString *translation = style.translation ? line.translation : nil;
     // A translator hands back a line already in the language as it was; the line says it once. It stays
@@ -619,13 +644,13 @@ SGRKaraokeLayout *SGRKaraokeLayoutForLine(SGKaraokeLine *line, CGFloat width, SG
             NSArray<NSNumber *> *pairedOffsets;
             NSArray<SGKaraokeWord *> *unfragmented = spoken;
             if (wordRanges && readingRanges)
-                spoken = readingsForRows(lyricWords, lineText, style.lyrics, width, spoken, wordRanges, &readingRanges, &spokenSpans);
-            spoken = fitWords(spoken, style.pronunciation, width, &readingRanges, NO, &spokenSpans);
+                spoken = readingsForRows(lyricWords, lineText, lyricRun.places, spoken, wordRanges, &readingRanges, &spokenSpans);
+            spoken = fitWords(spoken, style.pronunciation, width, &readingRanges, NO, &spokenSpans, &spokenRun);
             BOOL lyricFlow = lyrics || spoken != unfragmented;
             // The lyrics' rows make room for furigana above them, whichever of the two leads.
             CGFloat ruby = style.furigana && hasKanji(line) ? ceil(style.furigana.lineHeight) : 0;
-            y = layPair(lyricFlow ? lyricWords : spoken, lyricFlow ? style.lyrics : style.pronunciation,
-                        lyricFlow ? spoken : lyricWords, lyricFlow ? style.pronunciation : style.lyrics,
+            y = layPair(lyricFlow ? lyricWords : spoken, lyricFlow ? style.lyrics : style.pronunciation, lyricFlow ? lyricRun : spokenRun,
+                        lyricFlow ? spoken : lyricWords, lyricFlow ? style.pronunciation : style.lyrics, lyricFlow ? spokenRun : lyricRun,
                         width, layout.right, y, &frames, &offsets, &pairedFrames, &pairedOffsets, lyricFlow ? ruby : 0, lyricFlow ? 0 : ruby,
                         lyricFlow ? wordRanges : readingRanges, lyricFlow ? readingRanges : wordRanges, !lyrics && lyricFlow);
             layout.lyricFrames = lyricFlow ? frames : pairedFrames;
@@ -635,8 +660,9 @@ SGRKaraokeLayout *SGRKaraokeLayoutForLine(SGKaraokeLine *line, CGFloat width, SG
             p++;
             lyrics = YES;
         } else {
-            if (!lyrics) spoken = fitWords(spoken, style.pronunciation, width, NULL, NO, &spokenSpans);
-            y = layRun(lyrics ? lyricWords : spoken, lyrics ? style.lyrics : style.pronunciation, width, layout.right, y, &frames, &offsets,
+            if (!lyrics) spoken = fitWords(spoken, style.pronunciation, width, NULL, NO, &spokenSpans, &spokenRun);
+            y = layRun(lyrics ? lyricWords : spoken, lyrics ? style.lyrics : style.pronunciation, lyrics ? lyricRun : spokenRun,
+                       width, layout.right, y, &frames, &offsets,
                        lyrics && style.furigana && hasKanji(line) ? ceil(style.furigana.lineHeight) : 0);
             if (lyrics) {
                 layout.lyricFrames = frames;
@@ -652,6 +678,8 @@ SGRKaraokeLayout *SGRKaraokeLayoutForLine(SGKaraokeLine *line, CGFloat width, SG
             y += layout.backingRoom;
         }
     }
+    free(lyricRun.places);
+    free(spokenRun.places);
     layout.lyricWords = lyricWords;
     layout.spokenWords = spoken;
     layout.lyricSpans = lyricSpans;
@@ -802,7 +830,7 @@ static NSDictionary *rhymeRanges(NSArray<SGKaraokeLine *> *lines) {
 NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGRKaraokeStyle *style, CGFloat gap,
                                        BOOL progressive, NSArray<NSNumber *> **backingRooms) {
     NSMutableDictionary *extras = [NSMutableDictionary dictionary];
-    for (SGKaraokeLine *line in lines) {
+    for (SGKaraokeLine *line in lines) @autoreleasepool {
         if (line.align == SGKaraokeAlignTrailing) style.duet = YES;
         for (SGKaraokeLine *run in line.backing ? @[line, line.backing] : @[line]) {
             if (!run.words.count) continue;
@@ -816,7 +844,9 @@ NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat
     NSMutableArray<NSNumber *> *baselines = [NSMutableArray arrayWithCapacity:lines.count];
     NSMutableArray<NSNumber *> *rooms = progressive ? [NSMutableArray arrayWithCapacity:lines.count] : nil;
     CGFloat top = 0;
-    for (SGKaraokeLine *line in lines) {
+    // Only the heights and baselines survive this pass. Release measurement
+    // temporaries before starting the next line, even on a very long sheet.
+    for (SGKaraokeLine *line in lines) @autoreleasepool {
         [tops addObject:@(top)];
         SGRKaraokeLayout *layout = SGRKaraokeLayoutForLine(line, width, style, -1);
         CGFloat origin = CGRectGetMinY(layout.lyricFrames.firstObject.CGRectValue);

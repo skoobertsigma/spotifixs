@@ -53,6 +53,14 @@ static void wordMotionChecks(void) {
     CGAffineTransform original = firstMotionWord(render(held, 3400)).transform;
     check(look.motion == SGRLyricsMotionDefault && original.ty == -2.5 && original.a == 1,
           @"a pre-motion look keeps the original unscaled spring");
+    SGKaraokeLine *brief = sungLine(0, @"Go");
+    brief.timing = SGKaraokeTimingWords;
+    brief.words.firstObject.end = brief.end = 80;
+    SGRKaraokeLineView *rewound = render(brief, 2000);
+    [rewound showTime:540];
+    CGFloat rewoundLift = firstMotionWord(rewound).transform.ty;
+    check(rewoundLift > -kLift && rewoundLift == firstMotionWord(render(brief, 540)).transform.ty,
+          @"rewinding past the glow deadline still restores the original spring's tail");
     look.motion = SGRLyricsMotionNatural;
     SGRSetLyricsLook(look, nil);
     SGKaraokeLine *mixed = sungLine(0, @"Go hold go go go");
@@ -69,6 +77,25 @@ static void wordMotionChecks(void) {
     [phrase showTime:3220];
     NSArray<UIView *> *words = [phrase valueForKey:@"words"];
     CGAffineTransform fast = words[3].transform;
+    // Revisit segments in both directions, including a full sweep and a rewind
+    // before the first word. Every frame should match a row placed there directly.
+    BOOL samePose = YES;
+    for (NSNumber *target in @[@3200, @5000, @(-300), @2200, @2900, @2901, @3210, @75, @5000]) {
+        double ms = target.doubleValue;
+        [phrase showTime:ms];
+        SGRKaraokeLineView *fresh = render(mixed, ms);
+        NSArray<UIView *> *expected = [fresh valueForKey:@"words"];
+        for (NSUInteger i = 0; i < words.count; ++i) {
+            UIView *lit = [words[i] valueForKey:@"lit"], *other = [expected[i] valueForKey:@"lit"];
+            samePose &= CGAffineTransformEqualToTransform(words[i].transform, expected[i].transform)
+                     && (lit.layer.mask != nil) == (other.layer.mask != nil)
+                     && (!lit.layer.mask || CGRectEqualToRect(lit.layer.mask.frame, other.layer.mask.frame))
+                     && lit.layer.shadowOpacity == other.layer.shadowOpacity;
+            for (NSUInteger j = 0; j < lit.subviews.count; ++j)
+                samePose &= CGAffineTransformEqualToTransform(lit.subviews[j].transform, other.subviews[j].transform);
+        }
+    }
+    check(samePose, @"forward and backward seeks restore each mask, glow, lift and letter wave exactly");
     held.backing = sungLine(0, @"Echo");
     held.backing.timing = SGKaraokeTimingWords;
     held.backing.words.firstObject.end = held.backing.end = 2400;

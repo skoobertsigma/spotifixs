@@ -75,12 +75,13 @@ static BOOL isMusic(NSString *uri) {
 
 // The metadata can come after the track does, so what is missing is filled in on every report.
 - (void)fill:(SPTPlayerState *)state {
+    if (_duration <= 0) _duration = state.duration;
+    if (_play.title.length && _play.artist.length && _play.album.length) return;
     SPTPlayerTrack *track = state.track;
     NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
     if (!_play.title.length) _play.title = stringIn(track.trackTitle) ?: stringIn(metadata[@"title"]) ?: @"";
     if (!_play.artist.length) _play.artist = stringIn(metadata[@"artist_name"]) ?: stringIn(track.artistName) ?: @"";
     if (!_play.album.length) _play.album = stringIn(metadata[@"album_title"]) ?: @"";
-    if (_duration <= 0) _duration = state.duration;
 }
 
 - (void)finish {

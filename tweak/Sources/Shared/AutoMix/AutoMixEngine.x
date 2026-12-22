@@ -238,6 +238,14 @@ static double transition(void) {
     return (double)SGInt(SGKeyAutoMixBlendSeconds, kSGAutoMixDefaultBlend);
 }
 
+NSNotificationName const SGAutoMixPlanChanged = @"SGAutoMixPlanChanged";
+
+static void clearMixTime(void) {
+    BOOL upcoming = sg_mixEnd > CFAbsoluteTimeGetCurrent();
+    sg_mixStart = sg_mixEnd = 0;
+    if (upcoming) [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlanChanged object:nil];
+}
+
 static void letGo(NSString *why) {
     cancelGatherWake();
     sg_transition++;
@@ -257,7 +265,7 @@ static void letGo(NSString *why) {
     sg_nextChanged = NO;
     sg_landing = -1;
     sg_preview = NO;
-    sg_mixStart = sg_mixEnd = 0;
+    clearMixTime();
     sg_plannedExit = sg_plannedEntry = -1;
     sg_gaveUpNoted = NO;
     SGAutoMixEngineSetLookaheadPaused(false);
@@ -287,7 +295,7 @@ static void release(NSString *why) {
     sg_nextChanged = NO;
     sg_landing = -1;
     sg_preview = NO;
-    sg_mixStart = sg_mixEnd = 0;
+    clearMixTime();
     sg_plannedExit = sg_plannedEntry = -1;
     sg_gaveUpNoted = YES;
     SGAutoMixEngineSetLookaheadPaused(false);
@@ -311,13 +319,13 @@ static BOOL isSong(id track) {
 
 // The song the transition goes into: Spotify's next, or the DJ's pick when Spotify has it further on (SGMixDJWantedNext:
 // the skip out of the song goes to it, skipOut).
-static SPTPlayerTrack *nextSong(SPTPlayerState *state) {
+static SPTPlayerTrack *nextSong(NSArray *future) {
     // The editor's transition is the one into Spotify's next (SGAutoMixPlayTransition).
-    return SGAutoMixNextIn(SGPlayerFuture(state), sg_preview ? nil : SGMixDJWantedNext());
+    return SGAutoMixNextIn(future, sg_preview ? nil : SGMixDJWantedNext());
 }
 
 // Why this song is not mixed into the next, or nil when it is.
-static NSString *refusal(SPTPlayerState *state) {
+static NSString *refusal(SPTPlayerState *state, SPTPlayerTrack *next) {
     if (!SGAutoMixEngineIsSetUp()) return @"the engine could not be set up";
     if (SGAutoMixEngineRate() <= 0) return @"Spotify's output is not in a format the engine takes";
     if (!state || !state.isPlaying || state.isPaused) return @"not playing";
@@ -325,7 +333,7 @@ static NSString *refusal(SPTPlayerState *state) {
     if (!isSong(state.track)) return @"not a song";
     if (state.options.repeatingTrack) return @"the song is on repeat";
     if (state.duration < kShortestSong) return @"the song is short";
-    if (!isSong(nextSong(state))) return @"no song follows it";
+    if (!isSong(next)) return @"no song follows it";
     // Turned on again in Settings > Playback: Spotify would overlap the songs itself and the engine's lead with them.
     SGTransitionSettings spotify;
     if (SGTransitionSettingsRead(&spotify) && (spotify.crossfade || spotify.automix)) return @"Spotify's own Crossfade or Automix is on";
@@ -395,6 +403,7 @@ static void timeMix(const SGAutoMixPlan *plan, int64_t nowOld, double exit, doub
     sg_plannedEntry = entry;
     sg_plannedBefore = (double)plan->introFrames / rate;
     sg_plannedAfter = (double)plan->outroFrames / rate;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlanChanged object:nil];
     SGPlaybackTransition(@"AutoMix submitted the blend");
     SGPlaybackNote([NSString stringWithFormat:@"AutoMix planned a blend, %.1f s long, starting in %.1f s", sg_mixEnd - sg_mixStart,
                     sg_mixStart - CFAbsoluteTimeGetCurrent()]);
@@ -424,7 +433,7 @@ static NSString *choiceText(const SGAutoMixChoice *c) {
 // skipped out of, past the fade (`*exit` 0 and the song's end when it is loud to its end, has no map yet, or is past
 // its exit already). With the next song's map too, the chooser picks the exit, Spotify's way, and how much of this song
 // plays past it; without it, enough is kept for Spotify's fallback (its 5 s crossfade, half past the cue).
-static double songEnd(SPTPlayerState *state, double *exit) {
+static double songEnd(SPTPlayerState *state, SPTPlayerTrack *next, double *exit) {
     *exit = 0;
     sg_yourExit = NO;
     sg_chosen = NO;
@@ -435,7 +444,6 @@ static double songEnd(SPTPlayerState *state, double *exit) {
     SGAutoMixSongMap a, b;
     if (!mapFor(state.track, state.duration, &a)) return state.duration;
     double at = SGAutoMixExitTime(&a, kOutro);
-    id next = nextSong(state);
     SGAutoMixPair pair = yourPair(state.track, next, NULL);
     double yours = pair.exit;
     if (yours > 0 && yours < state.duration - kOutro - 2) {
@@ -497,7 +505,7 @@ static void gaveUp(void) {
     sg_gaveUpNoted = YES;
     SGPlaybackTransition(@"AutoMix dropped the blend");
     if (sg_exit > 0) sg_exitEnd = 0;
-    sg_mixStart = sg_mixEnd = 0;
+    clearMixTime();
     sg_plannedExit = sg_plannedEntry = -1;
     SGAutoMixBadgeHide();
     SGAutoMixEngineStats stats = SGAutoMixEngineReadStats();
@@ -615,7 +623,7 @@ static double gatherRatio(void) {
     return sg_preview ? kPreviewRatio : kRatio;
 }
 
-static void gather(SPTPlayerState *state, double remaining, double exit, double end) {
+static void gather(SPTPlayerState *state, SPTPlayerTrack *next, BOOL further, double remaining, double exit, double end) {
     // A gather started late (a seek near the end, a resume) builds what the time left allows.
     double possible = MAX(0, remaining - 1) * gatherRatio() / (1 + gatherRatio());
     double rate = SGAutoMixEngineRate();
@@ -644,10 +652,8 @@ static void gather(SPTPlayerState *state, double remaining, double exit, double 
     sg_exit = exit;
     sg_skippedOut = NO;
     sg_nextChanged = NO;
-    id next = nextSong(state);
-    sg_exitNext = SGURIString(((SPTPlayerTrack *)next).URI);
+    sg_exitNext = SGURIString(next.URI);
     // Played to its end into a song Spotify has further on (the DJ's pick): skipped out of just before its end, to it.
-    BOOL further = next && next != SGPlayerFuture(state).firstObject;
     sg_exitEnd = exit > 0 ? end : further && !sg_preview ? state.duration - kSkipBeforeEnd : 0;
     NOTE(@"gathering %.1f s ahead%@, %.1f s of %@ left; next %@%@; %@", sg_leadTarget, sg_preview ? @" for the editor, at 4x" : @"",
          remaining, uri, sg_exitNext, further ? @" (the DJ's pick, further on in Spotify's queue)" : @"",
@@ -684,9 +690,10 @@ static void nextChanged(SPTPlayerState *state, NSString *next, NSString *why) {
     SGAutoMixChoice choice = sg_choice;
     BOOL chosen = sg_chosen, yourExit = sg_yourExit;
     double exitAfter = sg_exitAfter;
-    double exit, end = songEnd(state, &exit);
-    SPTPlayerTrack *target = nextSong(state);
-    BOOL further = target && target != SGPlayerFuture(state).firstObject;
+    NSArray *future = SGPlayerFuture(state);
+    SPTPlayerTrack *target = nextSong(future);
+    double exit, end = songEnd(state, target, &exit);
+    BOOL further = target && target != future.firstObject;
     double exitEnd = exit > 0 ? end : further ? state.duration - kSkipBeforeEnd : 0;
     NSString *outcome;
     if (exitEnd > 0 && exitEnd > pulled + 1) {
@@ -733,6 +740,12 @@ static void wakeForGather(double seconds) {
     [NSRunLoop.mainRunLoop addTimer:sg_gatherWake forMode:NSRunLoopCommonModes];
 }
 
+static void askForMap(SPTPlayerTrack *track) {
+    if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) return;
+    NSString *trackID = SGAutoMixTrackID(SGURIString(track.URI));
+    if (trackID) SGAutoMixAskStructure(trackID);
+}
+
 static void schedule(SPTPlayerState *state) {
     if (sg_gathering || !SGAutoMixEngineOn()) { cancelGatherWake(); return; }
     // A boundary just asked is not in the phase yet: a gather now would be of the new song, before its mix.
@@ -741,13 +754,13 @@ static void schedule(SPTPlayerState *state) {
         cancelGatherWake();
         return;
     }
-    // Both songs' maps, asked as soon as each is the playing or the next one (once a launch each).
-    for (id track in @[state.track ?: NSNull.null, nextSong(state) ?: NSNull.null]) {
-        if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
-        NSString *trackID = SGAutoMixTrackID(SGURIString(((SPTPlayerTrack *)track).URI));
-        if (trackID) SGAutoMixAskStructure(trackID);
-    }
-    NSString *why = refusal(state);
+    // Resolve the DJ's pick once per report. A later report can reorder the queue,
+    // including replacing a track with a different instance of the same URI.
+    NSArray *future = SGPlayerFuture(state);
+    SPTPlayerTrack *next = nextSong(future);
+    askForMap(state.track);
+    askForMap(next);
+    NSString *why = refusal(state, next);
     if (why) {
         NSString *refused = [NSString stringWithFormat:@"%@ %@", sg_track, why];
         if (![refused isEqualToString:sg_lastRefusal] && state.isPlaying) NOTE(@"no mix out of %@: %@", sg_track, why);
@@ -772,13 +785,13 @@ static void schedule(SPTPlayerState *state) {
         return;
     }
     // songEnd first: what it plays past the exit is held too.
-    double exit, end = songEnd(state, &exit);
+    double exit, end = songEnd(state, next, &exit);
     double window = wantedLead() * (1 + gatherRatio()) / gatherRatio();
     double remaining = end - state.position;
     double wait = remaining - window;
     if (wait <= 0.05) {
         cancelGatherWake();
-        gather(state, remaining, exit, end);
+        gather(state, next, next != future.firstObject, remaining, exit, end);
         return;
     }
     wakeForGather(wait);
@@ -1335,7 +1348,7 @@ static void outputNow(AudioUnit output, BOOL force) {
         sg_skippedOut = NO;
         sg_exit = sg_exitEnd = 0;
         sg_preview = NO;
-        sg_mixStart = sg_mixEnd = 0;
+        clearMixTime();
         cancelGatherWake();
         sg_transition++;
         forget();
@@ -1466,7 +1479,7 @@ NSString *SGAutoMixPlayTransition(void) {
     sg_preview = YES;
     // The exit the gather will take (songEnd: the listener's, else the chooser's); with what plays past it or too near,
     // the listener's or the map's as before.
-    double exit, end = songEnd(state, &exit);
+    double exit, end = songEnd(state, next, &exit);
     if (exit <= 0) {
         exit = yourPair(state.track, next, NULL).exit;
         if (!(exit > 0) || exit >= state.duration - kOutro - 2) exit = SGAutoMixExitTime(&a, kOutro);

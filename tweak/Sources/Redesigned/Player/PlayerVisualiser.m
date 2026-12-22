@@ -980,9 +980,13 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     return (_style == SGRBars || _style == SGRHalo) && self.window.screen.maximumFramesPerSecond >= 120 ? 120 : 60;
 }
 
-static float ease(float value, float target, double dt, double up, double down) {
-    double tau = target > value ? up : down;
-    return value + (target - value) * (float)(1 - exp(-dt / tau));
+// The elapsed time is shared by every band and sample in this frame.
+static float easingFactor(double dt, double tau) {
+    return (float)(1 - exp(-dt / tau));
+}
+
+static float ease(float value, float target, float rise, float fall) {
+    return value + (target - value) * (target > value ? rise : fall);
 }
 
 - (void)tick:(CADisplayLink *)link {
@@ -1035,19 +1039,26 @@ static float ease(float value, float target, double dt, double up, double down) 
             before = here;
         }
     }
+    float slow = still ? easingFactor(dt, kStillEase) : 0;
+    float frontRise = still ? slow : easingFactor(dt, kFrontUp);
+    float frontFall = still ? slow : easingFactor(dt, kFrontDown);
+    float backRise = still ? slow : easingFactor(dt, kBackUp);
+    float backFall = still ? slow : easingFactor(dt, kBackDown);
     for (int band = 0; band < kBands; band++) {
         float target = targets[band];
-        _front[band] = ease(_front[band], target, dt, still ? kStillEase : kFrontUp, still ? kStillEase : kFrontDown);
-        _back[band] = ease(_back[band], target, dt, still ? kStillEase : kBackUp, still ? kStillEase : kBackDown);
+        _front[band] = ease(_front[band], target, frontRise, frontFall);
+        _back[band] = ease(_back[band], target, backRise, backFall);
     }
     float beat = silent ? 0 : fminf(1, fmaxf(0, (kick - (_peak - kPulseRange)) / kPulseRange));
-    _pulse = ease(_pulse, beat, dt, still ? kStillEase : kPulseUp, still ? kStillEase : kPulseDown);
+    float pulseFactor = still ? slow : easingFactor(dt, beat > _pulse ? kPulseUp : kPulseDown);
+    _pulse += (beat - _pulse) * pulseFactor;
     if (_style == SGRBars) {
         float samples[SGRSpectrumWaveformSamples];
         uint64_t waveGeneration = silent ? 0 : SGRSpectrumReadWaveform(samples);
+        float waveRise = still ? slow : easingFactor(dt, 0.04);
+        float waveFall = still ? slow : easingFactor(dt, 0.12);
         for (int i = 0; i < SGRSpectrumWaveformSamples; i++) {
-            _wave[i] = ease(_wave[i], waveGeneration ? samples[i] : 0, dt,
-                            still ? kStillEase : 0.04, still ? kStillEase : 0.12);
+            _wave[i] = ease(_wave[i], waveGeneration ? samples[i] : 0, waveRise, waveFall);
         }
     }
     // Spatial motion slows with the audible envelope and has no independent CAAnimation clock.

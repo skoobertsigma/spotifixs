@@ -1,8 +1,18 @@
 # Audio effects harness
 
-Two halves, both building the third-party C (`vendor/audio`) for their platform first.
+## Stereo filters on any Clang host
+
+Run from the repository root to compare samples and filter state with two independent scalar channels.
+The cases include irregular buffer lengths, a live change to flat EQ and tails on just one channel.
+
+```sh
+clang -std=c11 -O2 -Wall -Wextra -Werror -I tweak/Sources harness/audio-effects/biquad.c -lm -o /tmp/biquad
+/tmp/biquad
+```
 
 ## The engine on the Mac (`main.m`)
+
+The Mac and simulator harnesses both build the third-party C (`vendor/audio`) for their platform first.
 
 The engine (`tweak/Sources/Shared/AudioEffects/SGDSP*.m`) as the tweak compiles it. A song decoded with
 ExtAudioFile, and test signals, go through the engine in the slices iOS hands its output unit (1024, 4096, 470

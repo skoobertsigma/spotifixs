@@ -124,6 +124,19 @@ static void runChecks(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySearchRecents];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
 
+    __block NSUInteger visibilityReads = 0;
+    SGModRow *dynamic = row(@"Dynamic option", nil);
+    dynamic.visible = ^BOOL { visibilityReads++; return YES; };
+    SGModPage *destination = [[SGModPage alloc] initWithTitle:@"Destination" intro:@"Before"
+        sections:@[SGSection(nil, @[dynamic])] footer:@"After"];
+    check(!destination.isViewLoaded && visibilityReads == 0, @"a search destination defers its table and visibility checks");
+    SGSettingsIndex *probe = [SGSettingsIndex new];
+    [probe startWithRoot:pageOf(@"Root", @[pageRow(@"Destination", ^UIViewController *{ return destination; })])];
+    pass(probe);
+    check(!destination.isViewLoaded && visibilityReads == 1 && [probe hitsForQuery:@"dynamic"].count == 1,
+          @"search checks the destination once without loading its view");
+    [probe stop];
+
     // The page itself is read as the field opens, so its own rows are found before a single page under it is built.
     built = 0;
     SGSettingsIndex *index = started();

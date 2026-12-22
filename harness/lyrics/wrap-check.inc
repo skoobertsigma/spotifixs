@@ -114,6 +114,22 @@ static void wrapChecks(void) {
     wrapPlaces(@[@"あ", @"あ", @"あ", @"あ", @"あ", @"あ", @"あ", @"あ"], [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 7)], 3 * kana + 1, style, &rows, &offsets);
     check([rows isEqualToArray:@[@0, @0, @0, @1, @1, @1, @2, @2]], [NSString stringWithFormat:@"a fully joined line wraps: rows %@", [rows componentsJoinedByString:@","]]);
 
+    // Cross many rows in one joined run, with the short final row aligned independently.
+    NSMutableArray<NSString *> *syllables = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 49; ++i) [syllables addObject:@"mi"];
+    SGKaraokeLine *longRun = wrapLine(syllables, [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 48)]);
+    longRun.align = SGKaraokeAlignTrailing;
+    CGFloat syllable = wrapWide(@"mi", font), rowWidth = 3 * syllable + 1;
+    SGRKaraokeLayout *wrapped = SGRKaraokeLayoutForLine(longRun, rowWidth, style, -1);
+    BOOL intact = wrapped.lyricFrames.count == syllables.count;
+    for (NSUInteger i = 0; i < wrapped.lyricFrames.count; ++i) {
+        CGRect rect = wrapped.lyricFrames[i].CGRectValue;
+        CGFloat remaining = MIN(3 - i % 3, syllables.count - i);
+        intact &= rect.origin.x == rowWidth - remaining * syllable && rect.size.width == syllable
+               && wrapped.lyricOffsets[i].doubleValue == i * syllable;
+    }
+    check(intact, @"long joined runs align every row and keep continuous sweep offsets");
+
     // Words with nothing joined wrap one by one, as before.
     wrapPlaces(@[@"mmmm", @"mmmm", @"mmmm", @"mmmm"], [NSIndexSet indexSet], 2 * wide + space + 1, style, &rows, &offsets);
     check([rows isEqualToArray:@[@0, @0, @1, @1]], [NSString stringWithFormat:@"words that are not joined wrap as before: rows %@", [rows componentsJoinedByString:@","]]);

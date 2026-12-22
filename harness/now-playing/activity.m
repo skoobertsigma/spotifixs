@@ -23,6 +23,8 @@ static dispatch_block_t timerFire;
 static NSUInteger fires, sends, ends, arms;
 static NSDate *started;
 static NSDate *sentStart, *sleepEnd, *sentSleepEnd;
+NSNotificationName const SGAutoMixPlanChanged = @"SGAutoMixPlanChanged";
+BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title) { return NO; }
 @implementation NSDate (ActivityClock)
 + (NSDate *)activityDate { return virtualClock ? [NSDate dateWithTimeIntervalSince1970:now] : NSDate.date; }
 + (NSDate *)activityDateWithTimeIntervalSinceNow:(NSTimeInterval)interval { return [self.activityDate dateByAddingTimeInterval:interval]; }
@@ -98,6 +100,7 @@ NSData *HarnessActivityJPEGRepresentation(UIImage *image, CGFloat quality) {
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
              colors:(NSInteger)colors accent:(NSString *)accent progressBar:(BOOL)progressBar explicitBadge:(BOOL)explicitBadge
+         automixNext:(NSString *)automixNext automixStart:(NSDate *)automixStart automixEnd:(NSDate *)automixEnd
           staleAfter:(NSTimeInterval)staleAfter showing:(NSString *)identifier {
     sentExplicitBadge = explicitBadge;
     sentStaleAfter = staleAfter;
@@ -634,7 +637,7 @@ static void explicitBadgeGating(void) {
     check(calls > 0 && arms == ticks && sends == published + 3,
           @"badge on: an unchanged report consults the metadata getter without re-ticking");
     calls = metadataGetterCallsDuring(^{ refresh(); });
-    check(calls > 0 && sends == published + 3, @"badge on: the card's refresh consults the metadata getter");
+    check(calls == 1 && sends == published + 3, @"badge on: the card's refresh reads metadata exactly once");
 
     [defaults setVolatileDomain:badgeOff forName:NSArgumentDomain];
     [center postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];

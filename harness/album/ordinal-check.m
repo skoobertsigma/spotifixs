@@ -43,7 +43,8 @@ UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSys
 UIColor *SGRAlbumFieldColor(UIView *view) { return nil; }
 UIColor *SGRAlbumResolvedColor(UIView *view) { return nil; }
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *color) {}
-void SGRFieldForgetTrack(UIView *cell) {}
+static NSUInteger fieldResets;
+void SGRFieldForgetTrack(UIView *cell) { fieldResets++; }
 SGRLab SGRLabFromRGB(CGFloat red, CGFloat green, CGFloat blue) { return (SGRLab){0}; }
 void SGRLabToRGB(SGRLab lab, CGFloat *red, CGFloat *green, CGFloat *blue) { *red = *green = *blue = 0; }
 SGRLab SGRLabInSRGB(CGFloat L, CGFloat c, CGFloat hue) { return (SGRLab){L, 0, 0}; }
@@ -367,8 +368,18 @@ static void check(UIView *page) {
     HARNESS_CHECK(CGRectGetMaxX([title convertRect:title.bounds toView:row]) == (numbers ? 354 : 374));
     [track removeFromSuperview];
     [cell.contentView addSubview:[UIView new]];
+    fieldResets = 0;
     layout(cell);
+    HARNESS_CHECK(fieldResets == 1);
     HARNESS_CHECK(!number.superview && CGRectEqualToRect(title.frame, box.bounds) && CGAffineTransformIsIdentity(line.transform));
+    // A recycled non-track still gets its native passes, without album teardown.
+    [cell prepareForReuse];
+    layout(cell);
+    HARNESS_CHECK(passes && fieldResets == 1);
+    [cell.contentView.subviews.firstObject removeFromSuperview];
+    [cell.contentView addSubview:track];
+    layout(cell);
+    HARNESS_CHECK(CGRectGetMaxX([title convertRect:title.bounds toView:row]) == (numbers ? 354 : 374));
     puts("PASS ordinal geometry, credits, compact fit, badge, playback, count, RTL, resize and reuse");
     exit(0);
 }
