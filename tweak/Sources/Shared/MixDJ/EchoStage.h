@@ -10,3 +10,6 @@ void SGEchoStagePreview(void);
 int SGEchoStageMove(const SGAutoMixPlan *plan);
 int SGEchoVoiceVenue(void);
 float SGEchoVoiceAngle(void);
+BOOL SGEchoVoiceTracking(void);
+extern NSNotificationName const SGEchoStageActivityChanged;
+void SGEchoStageVoiceActive(BOOL active);

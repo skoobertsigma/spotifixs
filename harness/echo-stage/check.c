@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../tweak/Sources/Shared/MixDJ/EchoStageBus.h"
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageDSP.h"
 #include "../../tweak/Sources/Shared/AutoMix/SGEchoTransition.h"
 
@@ -9,13 +10,105 @@ static SGEchoRoom room;
 static SGEchoDeck deck;
 static float left[32768], right[32768];
 
-static double audition(int venue, float pan, float angle, int rate) {
-    SGEchoMix cfg = {.venue = venue, .amount = 1, .pan = {0, 0, pan, 0},
-                     .turn = angle, .generation = room.generation + 1};
+static void coordinates(void) {
+    for (int d = 0; d <= 100; d += 5) {
+        assert(SGEchoDistanceAt(SGEchoListenerXY(d).y) == d);
+        for (int i = 0; i <= 360; ++i) {
+            SGEchoPoint p = {i - 180, i % 101, i % 181, 100 - i % 101};
+            SGEchoPoint saved = SGEchoUnpackPoint(SGEchoPackPoint(p));
+            assert(saved.angle == p.angle && saved.radius == p.radius);
+            assert(saved.spread == p.spread && saved.level == p.level);
+            SGEchoPoint drag = SGEchoPointAt(p, SGEchoPointXY(p, d), d);
+            assert((drag.angle - p.angle) % 360 == 0 && drag.radius == p.radius);
+            assert(drag.spread == p.spread && drag.level == p.level);
+        }
+    }
+    SGEchoPoint side = {90, 50, 40, 100};
+    assert(fabsf(SGEchoBearing(side, 0) - 1.5707963f) < .001f);
+    assert(SGEchoBearing(side, 100) > 0 && SGEchoBearing(side, 100) < .5f);
+    SGEchoPoint centre = SGEchoPointAt(side, SGEchoOriginXY(30), 30);
+    assert(centre.angle == side.angle && centre.radius == 0);
+    assert(SGEchoDistanceAt(-1) == 0 && SGEchoDistanceAt(2) == 100);
+    SGEchoPoint bad = SGEchoUnpackPoint(UINT32_MAX);
+    assert(bad.angle == 180 && bad.radius == 100 && bad.spread == 180 && bad.level == 100);
+    assert(SGEchoPackPoint((SGEchoPoint){-181, -1, -8, -2}) == 0);
+    assert(SGEchoPreset(-1, 120).venue == SGEchoOff && SGEchoPreset(100, -1).amount == 0);
+    puts("PASS stage geometry, arc and fader storage, listener bearing and invalid controls");
+}
+
+static void edits(void) {
+    SGEchoScene saved = SGEchoPreset(SGEchoClub, 75), drag = saved;
+    saved.amount = 0;
+    for (int b = 0; b < SGEchoBands; ++b) saved.point[b].level = 0;
+    assert(!SGEchoHasLevels(saved));
+    assert(!SGEchoApplyDrag(&saved, drag, SGEchoLead));
+    drag.point[SGEchoLead].angle = 85;
+    drag.point[SGEchoLead].spread = 123;
+    drag.distance = 50;
+    assert(SGEchoApplyDrag(&saved, drag, SGEchoLead));
+    assert(saved.point[SGEchoLead].angle == 85 && saved.point[SGEchoLead].spread == 123);
+    assert(saved.distance == 0 && saved.amount == 0 && !SGEchoHasLevels(saved));
+    saved.point[SGEchoBass].level = 11;
+    assert(SGEchoHasLevels(saved) && SGEchoApplyDrag(&saved, drag, -1));
+    assert(saved.distance == 50 && saved.amount == 0 && saved.point[SGEchoBass].level == 11);
+    drag.venue = SGEchoStudio;
+    assert(!SGEchoApplyDrag(&saved, drag, SGEchoBass));
+    puts("PASS dragging a source or listener preserves the current mix, mute and venue");
+}
+
+static void snapshots(void) {
+    SGEchoBus bus = {0};
+    SGEchoSnapshot last = {0};
+    SGEchoScene scene = SGEchoPreset(SGEchoFestival, 86);
+    SGEchoPublish(&bus, scene, 15);
+    SGEchoRead(&bus, &last);
+    assert(last.generation == 15 && last.scene.venue == scene.venue && last.scene.amount == 86);
+    assert(last.scene.distance == scene.distance);
+    for (int b = 0; b < SGEchoBands; ++b)
+        assert(SGEchoPackPoint(last.scene.point[b]) == SGEchoPackPoint(scene.point[b]));
+    // Interrupt a writer halfway between two point updates. The renderer
+    // must keep both old points and the old generation until publication.
+    uint32_t before = last.sequence;
+    atomic_fetch_add(&bus.sequence, 1);
+    atomic_store(&bus.generation, 16);
+    atomic_store(&bus.points[0], 0);
+    SGEchoRead(&bus, &last);
+    assert(last.sequence == before && last.generation == 15 && last.scene.point[0].level == 100);
+    atomic_store(&bus.points[1], 0);
+    atomic_fetch_add(&bus.sequence, 1);
+    SGEchoRead(&bus, &last);
+    assert(last.sequence != before && last.generation == 16);
+    assert(last.scene.point[0].level == 0 && last.scene.point[1].level == 0);
+    assert(!SGEchoNeedsMotion(false, false, true, true));
+    assert(!SGEchoNeedsMotion(true, true, true, true));
+    assert(!SGEchoNeedsMotion(true, false, false, false));
+    assert(SGEchoNeedsMotion(true, false, true, false));
+    assert(SGEchoNeedsMotion(true, false, false, true));
+    assert(SGEchoLightRate(true, true, false, false, false, false) == 30);
+    assert(SGEchoLightRate(true, true, false, false, false, true) == 20);
+    assert(!SGEchoLightRate(false, true, false, false, false, false));
+    assert(!SGEchoLightRate(true, false, false, false, false, false));
+    assert(!SGEchoLightRate(true, true, true, false, false, false));
+    assert(!SGEchoLightRate(true, true, false, true, false, false));
+    assert(!SGEchoLightRate(true, true, false, false, true, false));
+    puts("PASS complete audio snapshots during edits and motion only for active consumers");
+}
+
+static SGEchoScene neutral(int venue) {
+    SGEchoScene scene = {.venue = venue, .amount = 100};
+    for (int b = 0; b < SGEchoBands; ++b)
+        scene.point[b] = (SGEchoPoint){.radius = 50, .spread = 40, .level = 100};
+    return scene;
+}
+
+static double audition(int venue, int angle, float turn, int rate) {
+    SGEchoScene scene = neutral(venue);
+    scene.point[SGEchoLead].angle = angle;
+    unsigned generation = room.generation + 1;
     double a = 0, b = 0;
     for (int i = 0; i < 32768; i++) left[i] = right[i] = .38f * sinf(i * 419.f * 6.2831853f / rate);
     for (int start = 0; start < 32768; start += 256)
-        assert(SGEchoRender(&room, cfg, left + start, right + start, 256, rate));
+        assert(SGEchoRenderScene(&room, scene, turn, generation, left + start, right + start, 256, rate));
     for (int j = 0; j < 32768; j++) {
         assert(isfinite(left[j]) && isfinite(right[j]));
         assert(fabsf(left[j]) <= .981f && fabsf(right[j]) <= .981f);
@@ -29,28 +122,116 @@ static double audition(int venue, float pan, float angle, int rate) {
 
 static void venues(void) {
     for (int i = 1; i <= 4; ++i) {
-        assert(audition(i, -1, 0, 44100) > 1.4);
-        assert(audition(i, 1, 0, 48000) < .72);
+        assert(audition(i, -71, 0, 44100) > 1.4);
+        assert(audition(i, 71, 0, 48000) < .72);
         assert(audition(i, 0, .9f, 96000) > 1.4);
         assert(audition(i, 0, -.9f, 192000) < .72);
     }
-    SGEchoMix cfg = {.venue = SGEchoOff, .amount = 1};
+    SGEchoScene scene = neutral(SGEchoOff);
     left[0] = .5f;
     right[0] = -.25f;
-    assert(!SGEchoRender(&room, cfg, left, right, 1, 44100));
+    assert(!SGEchoRenderScene(&room, scene, 0, 0, left, right, 1, 44100));
+    scene.venue = SGEchoFestival;
+    scene.amount = 0;
+    assert(!SGEchoRenderScene(&room, scene, 0, 0, left, right, 1, 44100));
     assert(left[0] == .5f && right[0] == -.25f);
-    cfg.venue = SGEchoFestival;
-    assert(!SGEchoRender(&room, cfg, left, right, 1, NAN));
-    assert(!SGEchoRender(&room, cfg, left, left, 1, 48000));
+    scene.amount = 100;
+    assert(!SGEchoRenderScene(&room, scene, 0, 0, left, right, 1, NAN));
+    assert(!SGEchoRenderScene(&room, scene, 0, 0, left, left, 1, 48000));
     for (int i = 0; i < 32768; i++) left[i] = right[i] = i == 3 ? NAN : 1.6f;
-    assert(SGEchoRender(&room, cfg, left, right, 32768, 48000));
+    assert(SGEchoRenderScene(&room, scene, NAN, 0, left, right, 32768, 48000));
     for (int i = 0; i < 32768; i++) assert(fabsf(left[i]) <= .981f && fabsf(right[i]) <= .981f);
     memset(left, 0, sizeof left);
     memset(right, 0, sizeof right);
-    cfg.generation++;
-    assert(SGEchoRender(&room, cfg, left, right, 32768, 48000));
+    assert(SGEchoRenderScene(&room, scene, 0, 1, left, right, 32768, 48000));
     for (int i = 0; i < 32768; i++) assert(left[i] == 0 && right[i] == 0);
     puts("PASS venues, left/right placement, head turns, bypass, peak limiting and route reset");
+}
+
+// A stereo bypass around the faders would leave anti-phase content playing
+// even with every band down.
+static double energy(SGEchoScene scene, bool side) {
+    for (int i = 0; i < 8192; i++) {
+        float t = i * 6.2831853f / 48000;
+        float attack = (i % 1200 < 150) ? .16f * sinf(2100 * t) : 0;
+        left[i] = .08f * (sinf(63 * t) + sinf(419 * t) + sinf(12000 * t)) + attack;
+        right[i] = side ? -left[i] : left[i];
+    }
+    assert(SGEchoRenderScene(&room, scene, 0, room.generation + 1, left, right, 8192, 48000));
+    double power = 0;
+    for (int i = 2048; i < 8192; ++i) power += left[i] * left[i] + right[i] * right[i];
+    return power;
+}
+
+static void mixer(void) {
+    SGEchoScene scene = neutral(SGEchoStudio);
+    room.metering = true;
+    for (int b = 0; b < SGEchoBands; ++b) scene.point[b].level = 0;
+    assert(energy(scene, false) == 0 && energy(scene, true) == 0);
+    scene.amount = 75;
+    assert(energy(scene, true) > 0);
+    for (int i = 0; i < 8192; ++i) assert(fabsf(left[i] + right[i]) < 1e-6f);
+    left[0] = .4f; right[0] = -.8f;
+    left[1] = NAN; right[1] = .6f;
+    left[2] = 8.f; right[2] = -4.f;
+    assert(SGEchoRenderScene(&room, scene, .5f, room.generation, left, right, 3, 48000));
+    assert(fabsf(left[0] - .1f) < 1e-6f && fabsf(right[0] + .2f) < 1e-6f);
+    assert(!left[1] && !right[1] && left[2] <= .981f && fabsf(left[2] + 2 * right[2]) < 1e-6f);
+    assert(!room.filled && !room.quick && !room.slow);
+    scene.amount = 100;
+    for (int b = 0; b < SGEchoBands; ++b) {
+        scene.point[b].level = 100;
+        double mono = energy(scene, false), stereo = energy(scene, true);
+        assert(mono > .01 && stereo > .01);
+        for (int j = 0; j < SGEchoBands; ++j) {
+            assert(room.meters[j] >= 0 && room.meters[j] <= 1);
+            assert((room.meters[j] > .001f) == (j == b));
+        }
+        scene.point[b].level = 50;
+        assert(fabs(energy(scene, false) / mono - .25) < .001);
+        assert(fabs(energy(scene, true) / stereo - .25) < .001);
+        scene.point[b].level = 0;
+    }
+    room.metering = false;
+    SGEchoPoint *lead = &scene.point[SGEchoLead];
+    lead->level = 100;
+    double front = energy(scene, false);
+    for (int b = 0; b < SGEchoBands; ++b) assert(room.meters[b] == 0);
+    lead->angle = 180;
+    assert(energy(scene, false) < .8 * front);
+    lead->angle = 0;
+    lead->radius = 0;
+    double near = energy(scene, false);
+    lead->radius = 100;
+    assert(energy(scene, false) < .7 * near);
+    lead->radius = 50;
+    scene.distance = 100;
+    assert(energy(scene, false) < .8 * front);
+    scene.distance = 0;
+    lead->spread = 0;
+    double narrow = energy(scene, true);
+    lead->spread = 180;
+    assert(energy(scene, true) > 2 * narrow);
+    puts("PASS four stereo faders, per-buffer meters, rear shading, radius, listener distance and spread");
+}
+
+static void changes(void) {
+    SGEchoScene scene = neutral(SGEchoFestival);
+    for (int i = 0; i < 12288; i++) { left[i] = .2f; right[i] = -.1f; }
+    assert(SGEchoRenderScene(&room, scene, 0, 42, left, right, 8192, 48000));
+    scene.venue = SGEchoStudio;
+    for (int b = 0; b < SGEchoBands; ++b) scene.point[b].level = 0;
+    for (int i = 8192; i < 12288; i += 64)
+        assert(SGEchoRenderScene(&room, scene, (i - 8192) * .0002f, 42, left + i, right + i, 64, 48000));
+    for (int i = 8192; i < 12288; ++i) {
+        assert(fabsf(left[i] - left[i - 1]) < .01f && fabsf(right[i] - right[i - 1]) < .01f);
+        if (i >= 9216) assert(left[i] == 0 && right[i] == 0);
+    }
+    memset(left, 0, sizeof left);
+    memset(right, 0, sizeof right);
+    assert(SGEchoRenderScene(&room, neutral(SGEchoClub), 0, 42, left, right, 8192, 48000));
+    for (int i = 0; i < 8192; ++i) assert(left[i] == 0 && right[i] == 0);
+    puts("PASS smooth mute during venue and head movement, no stale room tail on unmute");
 }
 
 static void transitions(void) {
@@ -95,7 +276,12 @@ static void transitions(void) {
 }
 
 int main(void) {
+    coordinates();
+    edits();
+    snapshots();
     venues();
+    mixer();
+    changes();
     transitions();
     return 0;
 }

@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "What’s the mood?";
 "settings.echo.undo" = "Undo last revision";
 
+"settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Let Echo choose";
-"settings.echostage.bands" = "Place sounds from left to right. Echo estimates them from frequency and attack, so instruments can overlap.";
+"settings.echostage.bands" = "Echo estimates these four parts from frequency and attack. Instruments can overlap.";
 "settings.echostage.bass" = "Bass";
 "settings.echostage.center" = "Centre";
 "settings.echostage.club" = "Club";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "A wider stage with a longer echo.";
 "settings.echostage.front" = "Front Row";
 "settings.echostage.frontnote" = "Bring the lead forward and spread the backing music.";
+"settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread. Turn Music effect all the way up to hear only the mix from the four faders.";
 "settings.echostage.help" = "Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.";
 "settings.echostage.high" = "Highs";
 "settings.echostage.hit" = "Percussion";
 "settings.echostage.lead" = "Lead";
+"settings.echostage.listener" = "Listener";
 "settings.echostage.loop" = "Beat loop";
 "settings.echostage.mix" = "Music effect";
+"settings.echostage.mixer" = "Spatial mixer";
 "settings.echostage.move" = "DJ transitions";
 "settings.echostage.movenote" = "AutoMix plays an effect on the last beat before the cue. Saved transitions take priority.";
 "settings.echostage.position" = "Sound positions";
 "settings.echostage.preview" = "Preview Echo";
 "settings.echostage.previewnote" = "Uses the iPhone voice without spending any credits.";
+"settings.echostage.radius" = "Radius";
+"settings.echostage.remote" = "Play on this iPhone to hear the stage.";
 "settings.echostage.reset" = "Reset positions";
 "settings.echostage.spin" = "Spinback";
+"settings.echostage.spread" = "Spread";
 "settings.echostage.stop" = "Turntable stop";
 "settings.echostage.studio" = "Studio";
 "settings.echostage.studionote" = "A clear, dry mix for precise placement.";

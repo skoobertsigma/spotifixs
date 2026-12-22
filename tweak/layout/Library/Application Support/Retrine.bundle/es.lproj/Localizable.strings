@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "¿Qué ambiente buscas?";
 "settings.echo.undo" = "Deshacer el último cambio";
 
+"settings.echostage.angle" = "Ángulo";
 "settings.echostage.auto" = "Que elija Echo";
-"settings.echostage.bands" = "Coloca los sonidos de izquierda a derecha. Echo los estima por frecuencia y ataque, por lo que los instrumentos pueden solaparse.";
+"settings.echostage.bands" = "Echo estima estas cuatro partes a partir de la frecuencia y el ataque. Los instrumentos pueden solaparse.";
 "settings.echostage.bass" = "Graves";
 "settings.echostage.center" = "Centro";
 "settings.echostage.club" = "Club";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "Escenario más amplio con un eco más largo.";
 "settings.echostage.front" = "Primera fila";
 "settings.echostage.frontnote" = "Acerca la melodía principal y amplía el acompañamiento.";
+"settings.echostage.guide" = "Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud. Sube el efecto de música al máximo para oír solo la mezcla de los cuatro reguladores.";
 "settings.echostage.help" = "Elige un espacio y activa el DJ. Usa auriculares estéreo para percibir mejor el efecto.";
 "settings.echostage.high" = "Agudos";
 "settings.echostage.hit" = "Percusión";
 "settings.echostage.lead" = "Melodía principal";
+"settings.echostage.listener" = "Oyente";
 "settings.echostage.loop" = "Bucle rítmico";
 "settings.echostage.mix" = "Intensidad del efecto";
+"settings.echostage.mixer" = "Mezclador espacial";
 "settings.echostage.move" = "Transiciones del DJ";
 "settings.echostage.movenote" = "AutoMix aplica un efecto en el último pulso antes del cambio. Las transiciones guardadas tienen prioridad.";
 "settings.echostage.position" = "Posiciones de los sonidos";
 "settings.echostage.preview" = "Probar Echo";
 "settings.echostage.previewnote" = "Usa la voz del iPhone sin gastar créditos.";
+"settings.echostage.radius" = "Radio";
+"settings.echostage.remote" = "Reproduce música en este iPhone para escuchar el escenario.";
 "settings.echostage.reset" = "Restablecer posiciones";
 "settings.echostage.spin" = "Giro inverso";
+"settings.echostage.spread" = "Amplitud";
 "settings.echostage.stop" = "Parada de plato";
 "settings.echostage.studio" = "Estudio";
 "settings.echostage.studionote" = "Mezcla clara y seca para colocar los sonidos con precisión.";

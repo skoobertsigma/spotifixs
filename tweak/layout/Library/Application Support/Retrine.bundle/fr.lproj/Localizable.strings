@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "Quelle ambiance ?";
 "settings.echo.undo" = "Annuler la dernière modification";
 
+"settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Laisser Echo choisir";
-"settings.echostage.bands" = "Placez les sons de gauche à droite. Echo les estime selon la fréquence et l’attaque, les instruments peuvent donc se chevaucher.";
+"settings.echostage.bands" = "Echo estime ces quatre parties à partir des fréquences et des attaques. Les instruments peuvent se chevaucher.";
 "settings.echostage.bass" = "Basses";
 "settings.echostage.center" = "Centre";
 "settings.echostage.club" = "Club";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "Scène plus large et écho prolongé.";
 "settings.echostage.front" = "Premier rang";
 "settings.echostage.frontnote" = "Rapproche la mélodie principale et élargit l’accompagnement.";
+"settings.echostage.guide" = "Déplacez un son ou le point bleu de l’auditeur. Faites glisser les extrémités de l’arc pour ajuster sa largeur. Montez l’effet musical au maximum pour écouter uniquement le mixage des quatre curseurs.";
 "settings.echostage.help" = "Choisissez un lieu et activez le DJ. Utilisez un casque stéréo pour mieux entendre l’effet.";
 "settings.echostage.high" = "Aigus";
 "settings.echostage.hit" = "Percussions";
 "settings.echostage.lead" = "Mélodie principale";
+"settings.echostage.listener" = "Auditeur";
 "settings.echostage.loop" = "Boucle rythmique";
 "settings.echostage.mix" = "Intensité de l’effet";
+"settings.echostage.mixer" = "Mixeur spatial";
 "settings.echostage.move" = "Transitions du DJ";
 "settings.echostage.movenote" = "AutoMix applique un effet sur le dernier temps avant le repère. Les transitions enregistrées sont prioritaires.";
 "settings.echostage.position" = "Position des sons";
 "settings.echostage.preview" = "Écouter Echo";
 "settings.echostage.previewnote" = "Utilise la voix de l’iPhone sans dépenser de crédits.";
+"settings.echostage.radius" = "Rayon";
+"settings.echostage.remote" = "Lancez la lecture sur cet iPhone pour entendre la scène.";
 "settings.echostage.reset" = "Réinitialiser les positions";
 "settings.echostage.spin" = "Retour de disque";
+"settings.echostage.spread" = "Largeur";
 "settings.echostage.stop" = "Arrêt de platine";
 "settings.echostage.studio" = "Studio";
 "settings.echostage.studionote" = "Un mixage net et sec pour placer les sons avec précision.";

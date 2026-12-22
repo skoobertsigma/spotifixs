@@ -18,6 +18,7 @@
 #import "MixDJVibes.h"
 #import "MixDJClaude.h"
 #import "EchoChat.h"
+#import "EchoStageMixer.h"
 #import <objc/message.h>
 
 static const CGFloat kSide = 20, kGap = 14;
@@ -352,7 +353,7 @@ static UIImage *sleeve(UIColor *tint) {
 @property (nonatomic, strong) UIImageView *headset;
 @property (nonatomic) NSInteger headsetState;
 @property (nonatomic, strong) UIButton *mixUp;
-@property (nonatomic, strong) UIButton *chat;
+@property (nonatomic, strong) UIButton *chat, *stageMixer;
 @property (nonatomic, strong) UILabel *heroTitle, *heroLine;
 // The name and the line under it, as VoiceOver reads them: one stop (describeHeader).
 @property (nonatomic, strong) UIAccessibilityElement *heroWords;
@@ -521,9 +522,15 @@ BOOL SGMixDJSheetShowing(void) {
     self.chat = [UIButton buttonWithConfiguration:chat primaryAction:nil];
     [self.chat addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
     [self.hero addSubview:self.chat];
+    UIButtonConfiguration *stage = [talk copy];
+    stage.image = [UIImage systemImageNamed:@"person.spatialaudio.fill"];
+    stage.title = SGL(@"settings.echostage.title", @"Echo Stage");
+    self.stageMixer = [UIButton buttonWithConfiguration:stage primaryAction:nil];
+    [self.stageMixer addTarget:self action:@selector(openStage) forControlEvents:UIControlEventTouchUpInside];
+    [self.hero addSubview:self.stageMixer];
     self.heroWords = [[UIAccessibilityElement alloc] initWithAccessibilityContainer:self.hero];
     self.heroWords.accessibilityTraits = UIAccessibilityTraitHeader;
-    self.hero.accessibilityElements = @[self.heroWords, self.mixUp, self.talk, self.chat];
+    self.hero.accessibilityElements = @[self.heroWords, self.mixUp, self.talk, self.chat, self.stageMixer];
 
     // What it picked for the song playing.
     self.card = [self cardView];
@@ -733,7 +740,8 @@ BOOL SGMixDJSheetShowing(void) {
 
 // Spotify may keep playing in the background. Only count down on a visible sheet with a pick or Undo.
 - (void)refreshClock {
-    BOOL visible = self.counted && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
+    BOOL visible = self.counted && !self.presentedViewController &&
+        UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
     if (visible) {
         [self showBlend];
         [self showUndo];
@@ -1021,8 +1029,10 @@ BOOL SGMixDJSheetShowing(void) {
 
 // Mod Settings > DJ over the sheet, in a navigation controller of its own with a close button, dark like the sheet;
 // the sheet shows what changed there once it goes.
-- (void)openSettings {
-    UIViewController *page = SGMixDJSettingsPage();
+- (void)openSettings { [self openPage:SGMixDJSettingsPage()]; }
+- (void)openStage { [self openPage:SGEchoStageMixer()]; }
+
+- (void)openPage:(UIViewController *)page {
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
     navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     navigation.modalPresentationStyle = UIModalPresentationPageSheet;
@@ -1034,7 +1044,7 @@ BOOL SGMixDJSheetShowing(void) {
         }]];
     SGPresentDark(navigation);
     navigation.presentationController.delegate = self;
-    [self presentViewController:navigation animated:YES completion:nil];
+    [self presentViewController:navigation animated:YES completion:^{ [weak refreshClock]; }];
 }
 
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
@@ -1559,7 +1569,9 @@ static NSAttributedString *sayLine(NSString *line) {
     self.talk.frame = CGRectMake(rtl || stack ? 0 : mixW + 10, buttonsY + (stack ? buttonH + 8 : 0), talkW, buttonH);
     CGFloat askHeight = MAX(44, ceil([self.chat sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
     self.chat.frame = CGRectMake(0, CGRectGetMaxY(self.talk.frame) + 8, inner, askHeight);
-    CGFloat heroHeight = CGRectGetMaxY(self.chat.frame);
+    CGFloat stageHeight = MAX(44, ceil([self.stageMixer sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
+    self.stageMixer.frame = CGRectMake(0, CGRectGetMaxY(self.chat.frame) + 8, inner, stageHeight);
+    CGFloat heroHeight = CGRectGetMaxY(self.stageMixer.frame);
     self.hero.frame = CGRectMake(kSide, y, inner, heroHeight);
     y += heroHeight + kUnderHeader;
 

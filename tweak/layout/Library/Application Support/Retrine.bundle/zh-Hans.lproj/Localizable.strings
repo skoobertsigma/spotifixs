@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "What’s the mood?";
 "settings.echo.undo" = "Undo last revision";
 
+"settings.echostage.angle" = "角度";
 "settings.echostage.auto" = "由 Echo 选择";
-"settings.echostage.bands" = "调整声音的左右位置。Echo 根据频率和起音估算声部，因此不同乐器的声音可能重叠。";
+"settings.echostage.bands" = "Echo 根据频率和起音估算这四个声部，乐器声可能会重叠。";
 "settings.echostage.bass" = "低音";
 "settings.echostage.center" = "居中";
 "settings.echostage.club" = "俱乐部";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "舞台更宽广，回声更持久。";
 "settings.echostage.front" = "前排";
 "settings.echostage.frontnote" = "突出主旋律，拓宽伴奏声场。";
+"settings.echostage.guide" = "拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。将音乐效果调到最大，即可只听到四个推子控制的混音。";
 "settings.echostage.help" = "选择场地并开启 DJ。使用立体声耳机可获得更清晰的效果。";
 "settings.echostage.high" = "高音";
 "settings.echostage.hit" = "打击乐";
 "settings.echostage.lead" = "主旋律";
+"settings.echostage.listener" = "听众";
 "settings.echostage.loop" = "节拍循环";
 "settings.echostage.mix" = "音乐效果强度";
+"settings.echostage.mixer" = "空间混音器";
 "settings.echostage.move" = "DJ 转场";
 "settings.echostage.movenote" = "AutoMix 在切入点前的最后一拍加入效果。优先使用已保存的转场。";
 "settings.echostage.position" = "声音位置";
 "settings.echostage.preview" = "试听 Echo";
 "settings.echostage.previewnote" = "使用 iPhone 语音，不消耗点数。";
+"settings.echostage.radius" = "半径";
+"settings.echostage.remote" = "请在这部 iPhone 上播放音乐以聆听舞台效果。";
 "settings.echostage.reset" = "重置位置";
 "settings.echostage.spin" = "倒转唱盘";
+"settings.echostage.spread" = "扩散";
 "settings.echostage.stop" = "唱盘停转";
 "settings.echostage.studio" = "录音室";
 "settings.echostage.studionote" = "清晰的干声，便于精确定位。";

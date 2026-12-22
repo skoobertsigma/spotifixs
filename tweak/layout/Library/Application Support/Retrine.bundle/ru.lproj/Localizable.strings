@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "Какое настроение?";
 "settings.echo.undo" = "Отменить последнее изменение";
 
+"settings.echostage.angle" = "Угол";
 "settings.echostage.auto" = "Выбирает Echo";
-"settings.echostage.bands" = "Расположите звуки слева направо. Echo различает их по частоте и атаке, поэтому инструменты могут пересекаться.";
+"settings.echostage.bands" = "Echo выделяет четыре партии по частоте и атаке звука. Инструменты могут пересекаться.";
 "settings.echostage.bass" = "Бас";
 "settings.echostage.center" = "По центру";
 "settings.echostage.club" = "Клуб";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "Широкая сцена и долгое эхо.";
 "settings.echostage.front" = "Первый ряд";
 "settings.echostage.frontnote" = "Мелодия ближе, аккомпанемент шире.";
+"settings.echostage.guide" = "Перетащите источник звука или синюю точку слушателя. Потяните за края дуги, чтобы изменить ширину звучания. Чтобы слышать только микс четырёх фейдеров, установите музыкальный эффект на максимум.";
 "settings.echostage.help" = "Выберите площадку и включите диджея. Эффект лучше слышен в стереонаушниках.";
 "settings.echostage.high" = "Высокие частоты";
 "settings.echostage.hit" = "Ударные";
 "settings.echostage.lead" = "Мелодия";
+"settings.echostage.listener" = "Слушатель";
 "settings.echostage.loop" = "Повтор бита";
 "settings.echostage.mix" = "Сила эффекта";
+"settings.echostage.mixer" = "Пространственный микшер";
 "settings.echostage.move" = "Переходы диджея";
 "settings.echostage.movenote" = "AutoMix добавляет эффект на последней доле перед переходом. Сохранённые переходы важнее.";
 "settings.echostage.position" = "Расположение звуков";
 "settings.echostage.preview" = "Послушать Echo";
 "settings.echostage.previewnote" = "Использует голос iPhone и не расходует кредиты.";
+"settings.echostage.radius" = "Радиус";
+"settings.echostage.remote" = "Включите музыку на этом iPhone, чтобы услышать эффект сцены.";
 "settings.echostage.reset" = "Сбросить позиции";
 "settings.echostage.spin" = "Обратная прокрутка";
+"settings.echostage.spread" = "Ширина";
 "settings.echostage.stop" = "Остановка пластинки";
 "settings.echostage.studio" = "Студия";
 "settings.echostage.studionote" = "Чистый сухой звук для точного размещения.";

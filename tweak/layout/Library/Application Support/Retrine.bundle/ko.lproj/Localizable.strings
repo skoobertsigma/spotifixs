@@ -1216,8 +1216,9 @@
 "settings.echo.title" = "어떤 분위기를 원하세요?";
 "settings.echo.undo" = "마지막 수정 실행 취소";
 
+"settings.echostage.angle" = "각도";
 "settings.echostage.auto" = "Echo가 선택";
-"settings.echostage.bands" = "소리의 좌우 위치를 조절합니다. Echo가 주파수와 시작음을 바탕으로 추정하므로 악기 소리가 겹칠 수 있습니다.";
+"settings.echostage.bands" = "Echo는 주파수와 어택을 바탕으로 네 가지 파트를 추정합니다. 악기 소리가 서로 겹칠 수 있습니다.";
 "settings.echostage.bass" = "저음";
 "settings.echostage.center" = "중앙";
 "settings.echostage.club" = "클럽";
@@ -1227,19 +1228,25 @@
 "settings.echostage.festivalnote" = "넓은 무대와 긴 울림.";
 "settings.echostage.front" = "맨 앞줄";
 "settings.echostage.frontnote" = "주선율은 가깝게, 반주는 넓게 들립니다.";
+"settings.echostage.guide" = "소리나 파란색 청취자 표시를 드래그하세요. 호의 양 끝을 움직여 소리가 퍼지는 범위를 조절할 수 있습니다. 음악 효과를 최대로 높이면 네 페이더로 조절한 믹스만 들립니다.";
 "settings.echostage.help" = "공간을 선택하고 DJ를 켜세요. 스테레오 헤드폰으로 더 선명하게 들을 수 있습니다.";
 "settings.echostage.high" = "고음";
 "settings.echostage.hit" = "타악기";
 "settings.echostage.lead" = "주선율";
+"settings.echostage.listener" = "청취자";
 "settings.echostage.loop" = "비트 반복";
 "settings.echostage.mix" = "음악 효과 강도";
+"settings.echostage.mixer" = "공간 믹서";
 "settings.echostage.move" = "DJ 전환";
 "settings.echostage.movenote" = "AutoMix가 큐 지점 직전의 마지막 박자에 효과를 넣습니다. 저장한 전환이 우선합니다.";
 "settings.echostage.position" = "소리 위치";
 "settings.echostage.preview" = "Echo 미리 듣기";
 "settings.echostage.previewnote" = "크레딧을 사용하지 않고 iPhone 음성으로 재생합니다.";
+"settings.echostage.radius" = "반경";
+"settings.echostage.remote" = "이 iPhone에서 음악을 재생하면 무대 효과를 들을 수 있습니다.";
 "settings.echostage.reset" = "위치 초기화";
 "settings.echostage.spin" = "역회전";
+"settings.echostage.spread" = "퍼짐";
 "settings.echostage.stop" = "턴테이블 정지";
 "settings.echostage.studio" = "스튜디오";
 "settings.echostage.studionote" = "잔향이 적어 소리의 위치가 선명합니다.";

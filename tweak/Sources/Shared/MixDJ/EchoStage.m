@@ -1,5 +1,8 @@
 #import "EchoStage.h"
 #import "EchoStageDSP.h"
+#import "EchoStageBus.h"
+#import "EchoStageMap.h"
+#import "EchoStageMixer.h"
 #import "MixDJ.h"
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -20,33 +23,75 @@ static NSString *const trackingKey = @"spotifyglass.mixdj.stage.tracking";
 static NSString *const movesKey = @"spotifyglass.mixdj.stage.move";
 static NSString *const pans[] = {@"spotifyglass.mixdj.stage.bass", @"spotifyglass.mixdj.stage.hits",
                                  @"spotifyglass.mixdj.stage.lead", @"spotifyglass.mixdj.stage.air"};
-static const int defaults[] = {0, -30, 0, 35};
-static int venue(void) {
+int SGEchoCurrentVenue(void) {
     NSInteger n = SGInt(venueKey, 0);
     return n >= SGEchoClub && n <= SGEchoFrontRow ? (int)n : SGEchoOff;
 }
 
-static int readSlider(NSString *key, int fallback, int low) {
-    return (int)MAX(low, MIN(100, SGInt(key, fallback)));
+static NSString *positionKey(int place, int index) {
+    return [NSString stringWithFormat:@"spotifyglass.mixdj.stage.room.%d.%d", place, index];
 }
 
-// Publish a complete control snapshot in one atomic operation. Only the admitted
-// music callback touches the filters, delay lines and gain envelope.
-static _Atomic uint64_t sg_scene;
+SGEchoScene SGEchoStoredScene(int place) {
+    SGEchoScene scene = SGEchoPreset(place, (int)MAX(0, MIN(100, SGInt(amountKey, 75))));
+    NSInteger distance = SGInt(positionKey(scene.venue, SGEchoBands), scene.distance);
+    scene.distance = (int)MAX(0, MIN(100, distance));
+    for (int b = 0; b < SGEchoBands; b++) {
+        NSInteger value = SGInt(positionKey(scene.venue, b), -1);
+        if (value >= 0 && value <= INT32_MAX) scene.point[b] = SGEchoUnpackPoint((uint32_t)value);
+        else {
+            // Preserve explicit positions from the old left/right sliders.
+            NSInteger legacy = SGInt(pans[b], NSIntegerMax);
+            if (legacy >= -100 && legacy <= 100) {
+                int angle = (int)lround(legacy * .71);
+                if (b == SGEchoBass) angle = (angle < 0 ? -180 : 180) - angle;
+                scene.point[b].angle = angle;
+            }
+        }
+    }
+    return scene;
+}
+
+static void storeNumber(NSString *key, NSInteger value) {
+    if (SGInt(key, NSIntegerMax) != value) SGSetInt(key, value);
+}
+
+NSNotificationName const SGEchoStageActivityChanged = @"SGEchoStageActivityChanged";
+static SGEchoBus bus;
+static SGEchoSnapshot snapshot;
 static _Atomic float sg_angle;
+static _Atomic bool wantsPeaks;
+static _Atomic uint32_t peaks;
 static SGEchoRoom sg_room;
-static BOOL installed, listening, playing, systemSpatial;
-static uint16_t generation;
+static BOOL installed, audible, listening, trackingVoice, playing, systemSpatial;
+static unsigned generation, voices;
+static BOOL editing;
+static SGEchoScene previewScene;
 static SGSpatialFront front;  // owned by the headphone motion queue
 
+BOOL SGEchoMusicActive(void) { return audible; }
+void SGEchoMetering(BOOL on) {
+    atomic_store(&wantsPeaks, on);
+    if (!on) atomic_store(&peaks, 0);
+}
+uint32_t SGEchoPeaks(void) { return atomic_exchange(&peaks, 0); }
+
 static BOOL process(float *left, float *right, UInt32 frames, double rate) {
-    uint64_t control = atomic_load_explicit(&sg_scene, memory_order_acquire);
-    SGEchoMix cfg = {.venue = control & 255, .amount = ((control >> 8) & 255) * .01f,
-                     .turn = -atomic_load_explicit(&sg_angle, memory_order_relaxed),
-                     .generation = (unsigned)(control >> 48)};
-    for (int b = 0; b < SGEchoBands; b++)
-        cfg.pan[b] = ((int)((control >> (16 + 8 * b)) & 255) - 100) * .01f;
-    return SGEchoRender(&sg_room, cfg, left, right, frames, rate);
+    SGEchoRead(&bus, &snapshot);
+    sg_room.metering = atomic_load_explicit(&wantsPeaks, memory_order_relaxed);
+    BOOL rendered = SGEchoRenderScene(&sg_room, snapshot.scene, -atomic_load_explicit(&sg_angle, memory_order_relaxed),
+                                     snapshot.generation, left, right, frames, rate);
+    if (rendered && sg_room.metering) {
+        // Preserve short attacks between visual samples. A simultaneous read
+        // can repeat a peak for one visual tick, never block the audio thread.
+        uint32_t prior = atomic_load_explicit(&peaks, memory_order_relaxed), levels = 0;
+        for (int b = 0; b < SGEchoBands; b++) {
+            uint32_t old = (prior >> (8 * b)) & 255, next = (uint32_t)(sg_room.meters[b] * 255.f);
+            levels |= (old > next ? old : next) << (8 * b);
+        }
+        atomic_store_explicit(&peaks, levels, memory_order_relaxed);
+    }
+    return rendered;
 }
 
 static void moved(CMDeviceMotion *motion) {
@@ -58,31 +103,60 @@ static void moved(CMDeviceMotion *motion) {
     atomic_store(&sg_angle, (float)SGSpatialVoiceAngle(&front, motion.attitude.yaw, motion.timestamp, 15));
 }
 
-static void SGEchoStageRefresh(void) {
-    int place = SGMixDJOn() ? venue() : 0;
-    BOOL active = place && playing && !SGPlayerPlaybackIsRemote();
-    BOOL track = active && !systemSpatial && SGHidden(trackingKey);
+static void applyScene(SGEchoScene scene) {
+    BOOL local = scene.venue && SGMixDJOn() && !SGPlayerPlaybackIsRemote();
+    BOOL active = local && playing && scene.amount;
+    // The audio callback must still render the mute or dry portion with all
+    // faders down, but the stage then has no source to light or track.
+    BOOL hasSound = active && SGEchoHasLevels(scene);
+    BOOL hasVoice = voices > 0 && SGEnabled(voiceKey);
+    BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, hasSound, hasVoice);
+    BOOL changed = listening != track || audible != hasSound || trackingVoice != (track && hasVoice);
+    trackingVoice = track && hasVoice;
+    audible = hasSound;
     if (listening != track) {
         listening = track;
         SGHeadMotionListen(@"echo-stage", track ? ^(CMDeviceMotion *m) { moved(m); } : nil);
         if (!track) atomic_store(&sg_angle, 0);
     }
-    int amount = readSlider(amountKey, 75, 0);
-    active = active && amount != 0;
     if (active != installed) generation++;
-    uint64_t word = (uint64_t)generation << 48 | (uint64_t)amount << 8 | (active ? place : 0);
-    for (int b = 0; b < SGEchoBands; b++)
-        word |= (uint64_t)(readSlider(pans[b], defaults[b], -100) + 100) << (16 + 8 * b);
-    atomic_store_explicit(&sg_scene, word, memory_order_release);
+    if (!active) scene.venue = SGEchoOff;
+    SGEchoPublish(&bus, scene, generation);
     if (active != installed) {
         installed = active;
         SGPlayerSetSceneEffects(active ? process : NULL);
     }
+    if (changed) [NSNotificationCenter.defaultCenter postNotificationName:SGEchoStageActivityChanged object:nil];
+}
+
+void SGEchoEditScene(SGEchoScene scene, BOOL finished) {
+    editing = !finished;
+    previewScene = scene;
+    if (finished) {
+        storeNumber(venueKey, scene.venue);
+        storeNumber(amountKey, scene.amount);
+        if (scene.venue) {
+            storeNumber(positionKey(scene.venue, SGEchoBands), scene.distance);
+            for (int b = 0; b < SGEchoBands; b++)
+                storeNumber(positionKey(scene.venue, b), SGEchoPackPoint(scene.point[b]));
+        }
+    }
+    applyScene(scene);
+}
+
+static void SGEchoStageRefresh(void) {
+    applyScene(editing ? previewScene : SGEchoStoredScene(SGEchoCurrentVenue()));
+}
+
+void SGEchoStageVoiceActive(BOOL active) {
+    if (active) voices++;
+    else if (voices) voices--;
+    SGEchoStageRefresh();
 }
 
 void SGEchoStagePlayback(SPTPlayerState *state) {
     playing = state && state.isPlaying && !state.isPaused && [SGURIString(state.track.URI) hasPrefix:@"spotify:track:"];
-    if (installed || listening || venue()) SGEchoStageRefresh();
+    if (installed || listening || editing || SGEchoCurrentVenue()) SGEchoStageRefresh();
 }
 
 static void route(void) {
@@ -109,15 +183,17 @@ void SGEchoStageStart(void) {
 
 int SGEchoVoiceVenue(void) {
     if (systemSpatial || !SGMixDJOn() || !SGEnabled(voiceKey) || SGPlayerPlaybackIsRemote()) return 0;
-    return venue();
+    return SGEchoCurrentVenue();
 }
 
 float SGEchoVoiceAngle(void) {
-    return listening ? atomic_load(&sg_angle) : 0;
+    return trackingVoice ? atomic_load(&sg_angle) : 0;
 }
 
+BOOL SGEchoVoiceTracking(void) { return trackingVoice; }
+
 int SGEchoStageMove(const SGAutoMixPlan *plan) {
-    int place = venue();
+    int place = SGEchoCurrentVenue();
     if (!place || !SGMixDJOn() || SGPlayerPlaybackIsRemote()) return 0;
     NSInteger choice = SGInt(movesKey, SGEchoAuto);
     int move = SGEchoChooseMove(plan, (int)choice, place == SGEchoClub || place == SGEchoFestival);
@@ -125,29 +201,29 @@ int SGEchoStageMove(const SGAutoMixPlan *plan) {
 }
 
 static NSString *title(void) { return SGL(@"settings.echostage.title", @"Echo Stage"); }
-static NSArray<NSString *> *places(void) {
+NSArray<NSString *> *SGEchoVenues(void) {
     return @[SGL(@"common.off", @"Off"), SGL(@"settings.echostage.club", @"Club"),
              SGL(@"settings.echostage.festival", @"Festival"), SGL(@"settings.echostage.studio", @"Studio"),
              SGL(@"settings.echostage.front", @"Front Row")];
 }
 
-static SGModRow *slider(NSString *label, NSString *key, int fallback, BOOL pan) {
-    int low = pan ? -100 : 0;
-    return SGSliderRow(label, nil, low, 100, 5, ^double {
-        return readSlider(key, fallback, low);
-    }, ^(double x) {
-        SGSetInt(key, lround(x));
-        SGEchoStageRefresh();
-    }, ^NSString *(double x) {
-        if (!pan) return [NSString stringWithFormat:@"%.0f%%", x];
-        if (x == 0) return SGL(@"settings.echostage.center", @"Centre");
-        return [NSString stringWithFormat:x < 0 ? @"← %.0f%%" : @"%.0f%% →", fabs(x)];
-    });
+NSString *SGEchoBandName(NSInteger band) {
+    switch (band) {
+        case SGEchoBass: return SGL(@"settings.echostage.bass", @"Bass");
+        case SGEchoAttack: return SGL(@"settings.echostage.hit", @"Percussion");
+        case SGEchoLead: return SGL(@"settings.echostage.lead", @"Lead");
+        default: return SGL(@"settings.echostage.high", @"Highs");
+    }
+}
+
+NSString *SGEchoBandSymbol(NSInteger band) {
+    NSString *name = @[@"guitars", @"drum", @"music.mic", @"sparkles"][band];
+    return [UIImage systemImageNamed:name] ? name : @"waveform";
 }
 
 static SGModPage *stagePage(void) {
     __block __weak SGModPage *owner;
-    SGModRow *room = SGChoiceRow(SGL(@"settings.echostage.venue", @"Venue"), nil, venueKey, places(), 0);
+    SGModRow *room = SGChoiceRow(SGL(@"settings.echostage.venue", @"Venue"), nil, venueKey, SGEchoVenues(), 0);
     room.choiceNotes = @[
         SGL(@"settings.echostage.dry", @"Keep the original mix."),
         SGL(@"settings.echostage.clubnote", @"Punchier bass and short reflections."),
@@ -161,7 +237,7 @@ static SGModPage *stagePage(void) {
     SGModRow *track = SGOptionRow(SGL(@"settings.echostage.track", @"Head tracking"),
         SGL(@"settings.echostage.tracknote", @"Use headphone motion to keep the stage in place. With iOS spatial audio on, iOS handles tracking and speech."), trackingKey);
     track.changed = ^(BOOL on) {
-        if (on && venue()) SGHeadMotionAskPermission();
+        if (on) SGHeadMotionAskPermission();
         SGEchoStageRefresh();
     };
     SGModRow *preview = SGActionRow(SGL(@"settings.echostage.preview", @"Preview Echo"),
@@ -172,21 +248,15 @@ static SGModPage *stagePage(void) {
         movesKey, @[SGL(@"settings.echostage.auto", @"Let Echo choose"), SGL(@"settings.echostage.loop", @"Beat loop"),
                     SGL(@"settings.echostage.spin", @"Spinback"), SGL(@"settings.echostage.stop", @"Turntable stop"),
                     SGL(@"settings.echostage.sweep", @"Stereo sweep"), SGL(@"common.off", @"Off")], SGEchoAuto);
-    NSArray *labels = @[SGL(@"settings.echostage.bass", @"Bass"), SGL(@"settings.echostage.hit", @"Percussion"),
-                        SGL(@"settings.echostage.lead", @"Lead"), SGL(@"settings.echostage.high", @"Highs")];
-    NSMutableArray *position = [NSMutableArray array];
-    for (int b = 0; b < SGEchoBands; ++b) [position addObject:slider(labels[b], pans[b], defaults[b], YES)];
-    [position addObject:SGActionRow(SGL(@"settings.echostage.reset", @"Reset positions"), nil, ^{
-        for (int b = 0; b < SGEchoBands; ++b) SGSetInt(pans[b], defaults[b]);
-        SGEchoStageRefresh();
-        [owner.tableView reloadData];
-    })];
+    SGModRow *mixer = SGPageRow(SGL(@"settings.echostage.mixer", @"Spatial mixer"), ^{ return SGEchoStageMixer(); });
+    mixer.symbol = @"slider.horizontal.3";
+    mixer.value = ^NSString *{ return [NSString stringWithFormat:@"%ld%%", (long)SGInt(amountKey, 75)]; };
+    SGSearchKeywords(mixer, SGL(@"settings.echostage.position", @"Sound positions"));
+    voice.changed = ^(BOOL on) { SGEchoStageRefresh(); };
     SGModPage *page = [[SGModPage alloc] initWithTitle:title() intro:nil sections:@[
-        SGNotedSection(nil, @[room, slider(SGL(@"settings.echostage.mix", @"Music effect"), amountKey, 75, NO)],
+        SGNotedSection(nil, @[room, mixer],
             SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.")),
-        SGNotedSection(nil, @[voice, track, preview, moves], nil),
-        SGNotedSection(SGL(@"settings.echostage.position", @"Sound positions"), position,
-            SGL(@"settings.echostage.bands", @"Place sounds from left to right. Echo estimates them from frequency and attack, so instruments can overlap."))
+        SGNotedSection(nil, @[voice, track, preview, moves], nil)
     ] footer:nil];
     owner = page;
     return page;
@@ -194,6 +264,6 @@ static SGModPage *stagePage(void) {
 
 SGModRow *SGEchoStageRow(void) {
     SGModRow *row = SGPageRow(title(), ^UIViewController *{ return stagePage(); });
-    row.value = ^NSString *{ return places()[venue()]; };
+    row.value = ^NSString *{ return SGEchoVenues()[SGEchoCurrentVenue()]; };
     return SGWithTile(row, @"person.spatialaudio.fill", SGBrandUltraviolet());
 }
