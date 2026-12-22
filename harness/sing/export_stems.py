@@ -57,9 +57,13 @@ class Stems(torch.nn.Module):
         return getattr(self, self.keys[key])
 
     def norm(self, x, key):
-        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.001)
+        # Some late residuals exceed 27000. On a half-precision backend the
+        # reciprocal can flush to zero before x / scale is evaluated. Bound
+        # both ends so scale, its reciprocal and the scaled squares fit FP16.
+        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.001, max=1024.0)
         y = x / scale
-        return y * torch.rsqrt(y.pow(2).mean(-1, keepdim=True) + (0.001 / scale).pow(2)) * self.weight(key + ".weight")
+        eps = 0.001 / scale
+        return y * torch.rsqrt((y * y).mean(-1, keepdim=True) + eps * eps) * self.weight(key + ".weight")
 
     def linear(self, x, key):
         bias = self.weight(key + ".bias") if key + ".bias" in self.keys else None
@@ -109,13 +113,16 @@ class Stems(torch.nn.Module):
 
 
 def compare(expected, actual, minimum):
+    failed = []
     for name, ref, output in zip(OUTPUTS, expected, actual, strict=True):
         assert ref.shape == output.shape == (1, 2050, FRAMES, 2)
         power = float(ref.square().sum())
         snr = 10 * np.log10(power / max(float((ref - output).square().sum()), 1e-30))
-        print(f"{name} energy {power:.2f}, SNR vs float32 {snr:.1f} dB")
+        print(f"{name} energy {power:.2f}, SNR vs float32 {snr:.1f} dB, invalid {int((~output.isfinite()).sum())}")
         if not np.isfinite(snr) or snr < minimum or power <= 0:
-            raise ValueError(f"Unusable {name}")
+            failed.append(name)
+    if failed:
+        raise ValueError(f"Unusable {failed}")
 
 
 @torch.no_grad()
@@ -144,15 +151,30 @@ def main():
     if args.check:
         return
     import coremltools as ct
-    package = ct.convert(
-        traced,
-        inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
-        outputs=[ct.TensorType(name=name, dtype=np.float16) for name in OUTPUTS],
-        convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
-        compute_precision=ct.precision.FLOAT16, compute_units=ct.ComputeUnit.CPU_ONLY,
-    )
-    predicted = package.predict({"spectrum": spectrum.numpy()})
-    compare(expected, [torch.from_numpy(predicted[k].astype(np.float32)) for k in OUTPUTS], 12)
+
+    def convert(precision):
+        package = ct.convert(
+            traced,
+            inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
+            outputs=[ct.TensorType(name=name, dtype=np.float16) for name in OUTPUTS],
+            convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
+            compute_precision=precision, compute_units=ct.ComputeUnit.CPU_ONLY,
+        )
+        predicted = package.predict({"spectrum": spectrum.numpy()})
+        compare(expected, [torch.from_numpy(predicted[k].astype(np.float32)) for k in OUTPUTS], 12)
+        silence = package.predict({"spectrum": np.zeros_like(spectrum.numpy())})
+        if any(np.any(silence[name]) for name in OUTPUTS):
+            raise ValueError("Nonzero or invalid output for silence")
+        return package
+
+    try:
+        package = convert(ct.precision.FLOAT16)
+    except ValueError as error:
+        # Keep all weight matrices in FP16 even if this compiler needs wider
+        # arithmetic for normalization and reductions.
+        print(f"{error}. Verifying mixed precision.", flush=True)
+        sensitive = {"abs", "reduce_max", "clip", "real_div", "inverse", "mul", "reduce_mean", "add", "rsqrt", "softmax"}
+        package = convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in sensitive))
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "EchoStems.mlpackage"
         package.save(str(path))
