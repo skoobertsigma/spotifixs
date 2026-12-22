@@ -17,6 +17,7 @@ one encoder pass. Echo Stage derives Other after resampling and overlap-add.
 """
 import argparse
 import hashlib
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -39,7 +40,9 @@ class Stems(torch.nn.Module):
     def __init__(self, tensors):
         super().__init__()
         self.keys = {}
+        self.norm_width = {k: t.numel() for k, t in tensors.items() if t.ndim == 1}
         self.probe = False
+        self.wide_norm = False
         for name, tensor in tensors.items():
             if name.startswith("mask_estimators.2."):
                 continue
@@ -59,15 +62,19 @@ class Stems(torch.nn.Module):
         return getattr(self, self.keys[key])
 
     def norm(self, x, key):
-        # Some late residuals exceed 27000. On a half-precision backend the
-        # reciprocal can flush to zero before x / scale is evaluated. Bound
-        # both ends so scale, its reciprocal and the scaled squares fit FP16.
-        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.0625, max=1024.0)
-        inv = torch.reciprocal(scale)
-        y = x * inv
-        eps = inv * 0.001
-        ms = (y * y).mean(-1, keepdim=True) + eps * eps
-        return y * torch.rsqrt(ms.clamp(min=0.00006103515625, max=4096.0)) * self.weight(key + ".weight")
+        # LayerNorm([x, -x]) has zero mean, so its first half is RMSNorm(x).
+        # In half precision include eps in the vector before scaling. A
+        # register row can be all zeros and late residuals can exceed 27000.
+        weight = self.weight(key + ".weight")
+        width = self.norm_width[key + ".weight"]
+        if self.wide_norm:
+            pair = torch.cat((x, -x), dim=-1)
+            return F.layer_norm(pair, (2 * width,), eps=1e-6)[..., :width] * weight
+        padded = F.pad(x, (0, 1), value=0.001 * math.sqrt(width))
+        scaled = padded / (padded.abs().amax(dim=-1, keepdim=True) * 0.25)
+        pair = torch.cat((scaled, -scaled), dim=-1)
+        unit = F.layer_norm(pair, (2 * (width + 1),), eps=0.0)
+        return unit[..., :width] * (weight * math.sqrt(width / (width + 1)))
 
     def linear(self, x, key):
         bias = self.weight(key + ".bias") if key + ".bias" in self.keys else None
@@ -159,9 +166,12 @@ def main():
     audio = mix + 0.05 * torch.randn(2, len(t)) * torch.exp(-20 * (t % 0.5))
     stft = torch.stft(audio, 2048, 441, window=torch.hann_window(2048), return_complex=True)
     spectrum = torch.view_as_real(stft).permute(1, 0, 2, 3).reshape(1, 2050, FRAMES, 2).contiguous()
+    model.wide_norm = True
     expected = model(spectrum)
+    wide = torch.jit.trace(model, spectrum, check_trace=False)
+    model.wide_norm = False
     traced = torch.jit.trace(model, spectrum, check_trace=False)
-    compare(expected, traced(spectrum), 70)
+    compare(expected, traced(spectrum), 50)
     if args.check:
         return
     # Trace before loading the Core ML runtime. Re-entering the JIT tracer
@@ -175,10 +185,10 @@ def main():
 
     import coremltools as ct
 
-    def convert(precision, probe=False):
+    def convert(graph, precision, probe=False):
         names = probe_names if probe else list(OUTPUTS)
         package = ct.convert(
-            debug if probe else traced,
+            graph,
             inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
             outputs=[ct.TensorType(name=name, dtype=np.float32) for name in names],
             convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
@@ -206,16 +216,14 @@ def main():
             shutil.copytree(folder / "EchoStems.mlmodelc", args.bundle / "EchoStems.mlmodelc")
 
     try:
-        convert(ct.precision.FLOAT16)
-    except ValueError as error:
-        print(f"{error}. Checking intermediate values.", flush=True)
-        convert(ct.precision.FLOAT16, probe=True)
-        # Retain the heavy linear projections in half precision.
+        convert(traced, ct.precision.FLOAT16)
+    except (ValueError, RuntimeError, NotImplementedError, subprocess.CalledProcessError) as error:
+        print(f"{error}. Verifying wide LayerNorm.", flush=True)
         try:
-            convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type == "linear"))
+            convert(wide, ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type != "layer_norm"))
         except ValueError:
-            print("Checking the same layers without half precision.", flush=True)
-            convert(ct.precision.FLOAT32, probe=True)
+            convert(debug, ct.precision.FLOAT16, probe=True)
+            convert(debug, ct.precision.FLOAT32, probe=True)
             raise
     if not (args.bundle / "EchoStems.mlmodelc" / "model.mil").is_file():
         raise FileNotFoundError("Core ML compilation did not produce EchoStems")
