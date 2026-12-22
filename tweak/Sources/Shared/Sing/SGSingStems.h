@@ -10,6 +10,8 @@ typedef NS_ENUM(NSInteger, SGSingStemState) {
 // Main thread. A NULL mixer returns the shared timeline to Karaoke. The status
 // callback runs on main only when the effective state changes.
 void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState), BOOL (*defer)(void));
+// The requested Core ML configuration. Core ML assigns individual operations.
+BOOL SGSingGPUStems(void);
 
 static inline BOOL SGSingStemModel(NSURL *url) {
     return [url.lastPathComponent isEqualToString:@"EchoStems.mlmodelc"];

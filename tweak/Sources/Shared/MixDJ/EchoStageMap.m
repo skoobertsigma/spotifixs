@@ -6,8 +6,8 @@ BOOL SGEchoStageAllowsAnimation(void) {
         process.thermalState < NSProcessInfoThermalStateSerious;
 }
 
-// Angles, radii and widths belong to the stage. The distance rings and the
-// light falling towards the listener follow the listener's seat instead.
+// The rings show the same stage radii that the editor and the stereo mix use.
+// The light falling towards the listener follows the listener's seat.
 static const CGFloat kUnit = 100, kHit = 22, kButton = 34;
 
 static CGPoint polarPoint(CGPoint centre, CGFloat angle, CGFloat radius) {
@@ -80,14 +80,13 @@ static void setInstrument(CALayer *button, NSInteger band) {
     _rings = [CAShapeLayer layer];
     _rings.bounds = CGRectMake(0, 0, 2 * kUnit, 2 * kUnit);
     UIBezierPath *circles = [UIBezierPath bezierPath];
-    for (int i = 1; i <= 6; i++) {
-        CGFloat r = i * kUnit / 3;
+    for (int i = 0; i <= 3; i++) {
+        CGFloat r = (.4 + .2 * i) * kUnit;
         [circles appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(kUnit - r, kUnit - r, 2 * r, 2 * r)]];
     }
     _rings.path = circles.CGPath;
     _rings.fillColor = nil;
-    _rings.strokeColor = [UIColor colorWithWhite:1 alpha:.11].CGColor;
-    _rings.lineWidth = .65;
+    _rings.strokeColor = [UIColor colorWithWhite:1 alpha:.15].CGColor;
     [self.layer addSublayer:_rings];
 
     UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:CGPointMake(kUnit, kUnit) radius:kUnit
@@ -190,8 +189,11 @@ static void setInstrument(CALayer *button, NSInteger band) {
 - (void)place {
     CGPoint seat = [self location:SGEchoListenerXY(_scene.distance)];
     CGPoint origin = [self location:SGEchoOriginXY(_scene.distance)];
-    _rings.position = _listener.position = seat;
-    _rings.affineTransform = CGAffineTransformMakeScale(_radius / kUnit, _radius / kUnit);
+    _listener.position = seat;
+    _rings.position = origin;
+    CGFloat scale = _radius * (1 + SGEchoOriginXY(_scene.distance).y) / kUnit;
+    _rings.affineTransform = CGAffineTransformMakeScale(scale, scale);
+    _rings.lineWidth = .75 / scale;
     for (int i = 0; i < SGEchoBands; i++) {
         SGEchoPoint p = _scene.point[i];
         CGPoint source = [self location:SGEchoPointXY(p, _scene.distance)];

@@ -23,10 +23,10 @@
 static NSString *const venueKey = @"spotifyglass.mixdj.stage.venue";
 static NSString *const stemsKey = @"spotifyglass.mixdj.stage.stems";
 
-// Never auto-start the more expensive CPU path from a saved live selection.
+// Never auto-start live separation from a saved selection on restricted devices.
 // Leave both sets of faders intact and start each process on Bands.
 static BOOL sessionStems;
-BOOL SGEchoStemsRequested(void) { return SGSingCPUOnlyDevice() ? sessionStems : SGHidden(stemsKey); }
+BOOL SGEchoStemsRequested(void) { return SGSingDevicePolicy() != SGSingStandard ? sessionStems : SGHidden(stemsKey); }
 
 static NSString *amountKey(void) {
     return SGEchoStemsRequested() ? @"spotifyglass.mixdj.stage.stems.amount" : @"spotifyglass.mixdj.stage.amount";
@@ -147,7 +147,8 @@ static void stemChanged(SGSingStemState state) {
     switch (state) {
         case SGSingStemsLoading:
             engineState = SGEchoStemLoading;
-            message = SGSingCPUOnlyDevice() ? @"loading the local model on CPU only" : @"loading the local model";
+            message = SGSingGPUStems() ? @"loading the local model with CPU + GPU allowed" :
+                SGSingDevicePolicy() != SGSingStandard ? @"loading the local model on CPU only" : @"loading the local model";
             break;
         case SGSingStemsDeferred: engineState = SGEchoStemDeferred; message = @"live stems paused for AutoMix"; break;
         case SGSingStemsPreparing: engineState = SGEchoStemPreparing; message = @"filling the stem buffer"; break;
@@ -229,7 +230,7 @@ static void applyScene(SGEchoScene scene) {
         stemsAttached = attach;
         engineState = SGEchoStemPreparing;
         SGSingUseStems(attach ? stemModel() : nil, attach ? &stemMixer : NULL, attach ? stemChanged : NULL,
-                       attach && SGSingCPUOnlyDevice() ? deferStems : NULL);
+                       attach && SGSingDevicePolicy() != SGSingStandard ? deferStems : NULL);
     }
     if (active && !installed) SGPlayerSetSceneEffects(process);
     installed = active;
@@ -258,7 +259,7 @@ static void SGEchoStageRefresh(void) {
 void SGEchoSetStemsRequested(BOOL enabled) {
     if (enabled == SGEchoStemsRequested()) return;
     editing = NO;
-    if (SGSingCPUOnlyDevice()) sessionStems = enabled;
+    if (SGSingDevicePolicy() != SGSingStandard) sessionStems = enabled;
     else SGSetEnabled(stemsKey, enabled);
     SGEchoStageRefresh();
 }

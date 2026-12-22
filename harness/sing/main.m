@@ -1242,10 +1242,20 @@ static void checkStemDeadline(void) {
     extern void HarnessCaptureLoaderDelay(int64_t), HarnessFireLoaderDelay(void);
     extern void HarnessLoaderMachine(const char *);
     __block MLComputeUnits requested = MLComputeUnitsAll;
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0), finish = dispatch_semaphore_create(0);
+    dispatch_semaphore_t warmed = dispatch_semaphore_create(0);
+    __block BOOL hold = NO;
     NSURL *url = [NSURL fileURLWithPath:@"/EchoStems.mlmodelc"];
     Method reader = class_getClassMethod(MLModel.class, @selector(modelWithContentsOfURL:configuration:error:));
     IMP stub = imp_implementationWithBlock(^MLModel *(id cls, NSURL *path, MLModelConfiguration *config, NSError **error) {
         requested = config.computeUnits;
+        if (hold) {
+            dispatch_semaphore_signal(entered);
+            if (dispatch_semaphore_wait(finish, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC))) return nil;
+            SGMockModel *model = mockCopy(config.computeUnits, 0);
+            model.predicted = warmed;
+            return model;
+        }
         return nil;
     });
     IMP original = method_setImplementation(reader, stub);
@@ -1274,13 +1284,40 @@ static void checkStemDeadline(void) {
     HarnessLoaderMachine("iPhone15,2");
     NSURL *karaoke = [NSURL fileURLWithPath:@"/separator-light.mlmodelc"];
     CHECK(!SGSingLoaderPrepareNeural(karaoke, ^(BOOL loaded) {}), "no Neural Engine prewarm on restricted hardware");
+    before = SGSingLoaderAttempts();
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderWant(url, YES);
+    CHECK(SGSingLoaderAttempts() == before, "no GPU load in the background");
+    SGSingLoaderSetForeground(YES);
+    hold = YES;
+    SGSingLoaderWant(url, YES);
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)),
+          "foreground GPU model starts to compile");
+    SGSingLoaderSetForeground(NO);
+    dispatch_semaphore_signal(finish);
+    CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && SGSingLoaderCurrentState() == SGSingLoaderIdle &&
+          dispatch_semaphore_wait(warmed, DISPATCH_TIME_NOW) && !SGSingLoaderSeparator(),
+          "leaving the foreground discards late GPU results before warm-up");
+    hold = NO;
+    SGSingLoaderSetForeground(YES);
     for (NSURL *item in @[url, karaoke]) {
         requested = MLComputeUnitsAll;
         SGSingLoaderWant(item, YES);
-        CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && requested == MLComputeUnitsCPUOnly,
-              "restricted hardware only opens %s on the CPU even with acceleration requested", item.lastPathComponent.UTF8String);
+        MLComputeUnits expected = [item isEqual:url] ? MLComputeUnitsCPUAndGPU : MLComputeUnitsCPUOnly;
+        CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && requested == expected,
+              "iPhone 14 Pro permits GPU only for live stems and never the Neural Engine for %s", item.lastPathComponent.UTF8String);
         SGSingLoaderRelease();
     }
+    SGSingLoaderWant(url, NO);
+    CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && requested == MLComputeUnitsCPUOnly,
+          "explicit CPU-only live separation is respected");
+    SGSingLoaderRelease();
+    HarnessLoaderMachine(NULL);
+    requested = MLComputeUnitsAll;
+    SGSingLoaderWant(url, YES);
+    CHECK(waitFor(10, ^bool { return !SGSingLoaderOutstanding(); }) && requested == MLComputeUnitsCPUOnly,
+          "no accelerator if machine identification failed");
+    SGSingLoaderRelease();
     HarnessLoaderMachine("Mac");
     method_setImplementation(reader, original);
     imp_removeBlock(stub);

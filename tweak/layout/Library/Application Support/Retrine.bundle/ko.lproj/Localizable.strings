@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "넓은 무대와 긴 울림.";
 "settings.echostage.front" = "맨 앞줄";
 "settings.echostage.frontnote" = "주선율은 가깝게, 반주는 넓게 들립니다.";
+"settings.echostage.gpu_auto" = "Spotify가 화면에 열려 있을 때 실시간 스템에 GPU 사용 허용";
+"settings.echostage.gpu_cpu" = "백그라운드에서도 CPU만 사용";
+"settings.echostage.gpu_note" = "이 iPhone에서 노래방은 항상 CPU를 사용합니다. 이 설정은 Echo Stage의 실시간 AI 스템에 적용됩니다. 두 모드 모두 Neural Engine을 사용하지 않습니다.";
 "settings.echostage.guide" = "소리나 파란색 청취자 표시를 드래그하세요. 호의 양 끝을 움직여 소리가 퍼지는 범위를 조절할 수 있습니다.";
 "settings.echostage.help" = "공간을 선택하고 DJ를 켜세요. 스테레오 헤드폰으로 더 선명하게 들을 수 있습니다.";
 "settings.echostage.high" = "고음";
 "settings.echostage.hit" = "타악기";
+"settings.echostage.instructions" = "Echo Stage 사용 방법";
 "settings.echostage.lead" = "주선율";
 "settings.echostage.listener" = "청취자";
 "settings.echostage.loop" = "비트 반복";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "원본 믹스 · 음원 분리 지연";
 "settings.echostage.stem_cpu" = "AI 스템을 사용하려면 노래방 설정에서 실행 방식을 자동으로 변경하세요.";
 "settings.echostage.stem_deferred" = "AutoMix 믹싱 중 · 전환이 끝나면 실시간 스템이 다시 시작됩니다";
+"settings.echostage.stem_gpu" = "Spotify가 화면에 열려 있을 때 실시간 스템은 CPU와 GPU를 사용할 수 있습니다. 화면을 잠그거나 다른 앱으로 전환하면 원본 믹스로 돌아갑니다. 앱을 실행할 때마다 밴드 모드로 시작합니다.";
 "settings.echostage.stem_help" = "Echo가 이 기기에서 음원을 분리합니다. 몇 초 정도 걸릴 수 있습니다. 음악 효과 강도가 0%여도 페이더로 음량을 조절할 수 있습니다. 이 상태에서 네 페이더를 모두 100%로 올리면 분리가 일시 중지됩니다.";
 "settings.echostage.stem_hot" = "원본 믹스 · 기기가 식을 때까지 대기 중";
 "settings.echostage.stem_idle" = "원본 믹스 · AI 스템 대기 중";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "AI 스템";
 "settings.echostage.stem_playing" = "AI 스템 4개 믹싱 중";
 "settings.echostage.stem_playing_cpu" = "스템 4개 믹싱 중 · CPU만 사용";
+"settings.echostage.stem_playing_gpu" = "스템 4개 믹싱 중 · CPU + GPU 모드";
 "settings.echostage.stem_preparing" = "원본 믹스 · 스템 버퍼링 중…";
 "settings.echostage.stem_session" = "이 iPhone에서 실시간 스템은 CPU만 사용하므로 배터리 소모가 늘어날 수 있습니다. 앱을 실행할 때마다 주파수 대역 모드로 시작합니다.";
 "settings.echostage.stem_stopped" = "원본 믹스 · 스템 분리를 시작하지 못했습니다. 주파수 대역을 누른 다음 AI 스템을 눌러 다시 시도하세요.";

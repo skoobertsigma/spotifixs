@@ -5,6 +5,7 @@
 #include <string.h>
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageBus.h"
 #include "../../tweak/Sources/Shared/MixDJ/EchoStageDSP.h"
+#include "../../tweak/Sources/Shared/MixDJ/EchoStageLayout.h"
 #include "../../tweak/Sources/Shared/AutoMix/SGEchoTransition.h"
 #include "../../tweak/Sources/Shared/Sing/SGSingComputePolicy.h"
 
@@ -375,10 +376,30 @@ static void transitions(void) {
     puts("PASS tempo and drop choices, all four moves, cue boundaries and fallback protection");
 }
 
+static void layout(void) {
+    assert(!SGEchoShowRemote(true, true, false, true));
+    assert(!SGEchoShowRemote(false, false, false, true));
+    assert(!SGEchoShowRemote(true, false, true, true));
+    assert(!SGEchoShowRemote(true, false, false, false));
+    assert(SGEchoShowRemote(true, false, false, true));
+    for (int height = 330; height <= 920; height += 5) {
+        for (int width = 288; width <= 460; width += 8) {
+            SGEchoStageLayout fit = SGEchoStageFit(width, height, false);
+            assert(fit.map >= 196 && fit.map <= width && fit.rack - 48 >= 44);
+            if (height >= 512) assert(fit.map + fit.rack + fit.controls <= height);
+            SGEchoStageLayout full = SGEchoStageFit(width, height, true);
+            assert(full.rack >= 312);
+            if (height >= 384) assert(full.rack + full.controls <= height);
+        }
+    }
+    puts("PASS paused, loading and remote playback states, compact and expanded mixer bounds");
+}
+
 int main(void) {
-    assert(SGSingNeedsCPU("iPhone15,2"));
-    assert(SGSingNeedsCPU(NULL) && SGSingNeedsCPU(""));
-    assert(!SGSingNeedsCPU("iPhone15,20") && !SGSingNeedsCPU("iPhone16,1"));
+    assert(SGSingRouteForMachine("iPhone15,2") == SGSingForegroundGPU);
+    assert(SGSingRouteForMachine(NULL) == SGSingCPUOnly && SGSingRouteForMachine("") == SGSingCPUOnly);
+    assert(SGSingRouteForMachine("iPhone15,20") == SGSingStandard && SGSingRouteForMachine("iPhone16,1") == SGSingStandard);
+    layout();
     coordinates();
     edits();
     snapshots();

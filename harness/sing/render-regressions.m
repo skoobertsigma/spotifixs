@@ -420,9 +420,9 @@ static void concurrentHandoff(void) {
 
 // Exercise the compiled bundle with the production STFT and the same single
 // model setup the phone uses. The test runner can lack a Neural Engine.
-static void bundledStems(NSString *path) {
+static void bundledStems(NSString *path, MLComputeUnits units) {
     MLModelConfiguration *config = [MLModelConfiguration new];
-    config.computeUnits = MLComputeUnitsCPUOnly;
+    config.computeUnits = units;
     NSError *error = nil;
     MLModel *model = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:path] configuration:config error:&error];
     SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:nil];
@@ -442,15 +442,16 @@ static void bundledStems(NSString *path) {
         valid &= isfinite(energy) && energy > 0;
     }
     CHECK(valid && [separator stats].windows[1] == 1, "compiled model returns three finite stereo sources in one prediction");
-    SGSingSeparator *cpu = [[SGSingSeparator alloc] initWithModel:model];
-    CHECK([cpu separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
+    SGSingSeparator *primary = [[SGSingSeparator alloc] initWithModel:model];
+    CHECK([primary separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
                   bassLeft:samples[4] bassRight:samples[5] drumsLeft:samples[6] drumsRight:samples[7] error:&error]
-          && [cpu stats].windows[0] == 1 && ![cpu stats].windows[1], "CPU-only live stems run without a fast copy");
+          && [primary stats].windows[0] == 1 && ![primary stats].windows[1], "live stems run without a second copy");
 }
 
 int main(int argc, char **argv) {
     if (argc == 2) {
-        @autoreleasepool { bundledStems([NSString stringWithUTF8String:argv[1]]); }
+        @autoreleasepool { bundledStems([NSString stringWithUTF8String:argv[1]], MLComputeUnitsCPUOnly); }
+        @autoreleasepool { bundledStems([NSString stringWithUTF8String:argv[1]], MLComputeUnitsCPUAndGPU); }
         return failures ? 1 : 0;
     }
     @autoreleasepool { headroom(); missingFirstMix(); tail(); clientSpatial(); concurrentHandoff(); stemPrediction(); stemPlayback(); staleStems(); }

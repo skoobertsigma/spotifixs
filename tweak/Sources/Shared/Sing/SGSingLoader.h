@@ -36,10 +36,10 @@ typedef NS_ENUM(NSInteger, SGSingFastState) {
 
 // Run on the main thread whenever the state, the separator or the Neural Engine copy changes.
 void SGSingLoaderSetChanged(void (^changed)(void));
-// Loads the model at `url` or joins the load already running, with a Neural Engine copy beside the CPU's when `neural`;
-// without it, any Neural Engine copy is dropped. Another `url` than the last drops the copies of that one (and a
-// Failed) first. Does nothing while Failed. Call it only while Spotify is in the foreground.
-void SGSingLoaderWant(NSURL *url, BOOL neural);
+// Karaoke may load a Neural Engine copy beside the CPU's. Echo loads a single
+// model, allowing the GPU only on the foreground GPU route. Turning acceleration
+// off always requests the CPU. Call only while Spotify is in the foreground.
+void SGSingLoaderWant(NSURL *url, BOOL accelerate);
 // Compiles the Neural Engine copy of `url` ahead of the mic, with nothing else loaded or loading and the memory for it,
 // then lets it go: Core ML keeps the compiled form. A Neural Engine copy wanted meanwhile takes this load over. `done`
 // runs on the main thread with whether it loaded, unless the copy wanted took it over. NO when it did not start.

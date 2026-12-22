@@ -84,7 +84,7 @@ static MLMultiArray *modelInput(float *spectrum, NSError **error) {
     memset(_sum, 0, sizeof _sum);
     for (int t = 0; t < kSGSingSTFTFrames; t++) vDSP_vadd(_sum + t * kSGSingHop, 1, squares, 1, _sum + t * kSGSingHop, 1, kSGSingFFT);
     for (int i = 0; i < kSGSingWindowFrames; i++) _envelope[i] = 1 / _sum[i + kPad];
-    // Echo Stage installs only a fast copy, after initWithModel:nil.
+    // Echo Stage uses a single copy in either slot depending on the device.
     _input = modelInput(_spectrum, NULL);
     if (!_input) return nil;
     return self;
@@ -328,7 +328,7 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!predict(cpu, features, _output, stems, self, audio, error)) return NO;
-    [self count:0 took:CFAbsoluteTimeGetCurrent() - began named:@"CPU" fastModel:nil];
+    [self count:0 took:CFAbsoluteTimeGetCurrent() - began named:stems ? @"Echo Stems" : @"CPU" fastModel:nil];
     return YES;
 }
 

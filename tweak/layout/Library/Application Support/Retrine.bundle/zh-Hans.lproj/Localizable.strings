@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "舞台更宽广，回声更持久。";
 "settings.echostage.front" = "前排";
 "settings.echostage.frontnote" = "突出主旋律，拓宽伴奏声场。";
+"settings.echostage.gpu_auto" = "允许 Spotify 在前台时使用 GPU 实时分轨";
+"settings.echostage.gpu_cpu" = "仅使用 CPU，在后台也一样";
+"settings.echostage.gpu_note" = "在这台 iPhone 上，卡拉 OK 始终使用 CPU。此选项只影响 Echo Stage 的实时 AI 分轨。两种模式均不使用神经网络引擎。";
 "settings.echostage.guide" = "拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。";
 "settings.echostage.help" = "选择场地并开启 DJ。使用立体声耳机可获得更清晰的效果。";
 "settings.echostage.high" = "高音";
 "settings.echostage.hit" = "打击乐";
+"settings.echostage.instructions" = "如何使用 Echo Stage";
 "settings.echostage.lead" = "主旋律";
 "settings.echostage.listener" = "听众";
 "settings.echostage.loop" = "节拍循环";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "原始混音 · 分轨速度跟不上播放进度";
 "settings.echostage.stem_cpu" = "要使用 AI 分轨，请在卡拉 OK 设置中将运行方式改为自动。";
 "settings.echostage.stem_deferred" = "AutoMix 正在混音 · 过渡结束后将恢复实时分轨";
+"settings.echostage.stem_gpu" = "Spotify 在前台时，实时分轨可以使用 CPU 和 GPU。锁屏或切换应用后将恢复原始混音。每次启动时默认使用频段模式。";
 "settings.echostage.stem_help" = "Echo 在本机分离音轨，可能需要几秒钟。即使将音乐效果强度设为 0%，推子仍可调节音量。此时将四个推子都调至 100% 即可暂停分轨。";
 "settings.echostage.stem_hot" = "原始混音 · 正在等待设备降温";
 "settings.echostage.stem_idle" = "原始混音 · AI 分轨待机中";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "AI 分轨";
 "settings.echostage.stem_playing" = "正在混合 AI 分离的四条音轨";
 "settings.echostage.stem_playing_cpu" = "正在混合四个音轨 · 仅使用 CPU";
+"settings.echostage.stem_playing_gpu" = "正在混合四条音轨 · CPU + GPU 模式";
 "settings.echostage.stem_preparing" = "原始混音 · 正在缓冲分轨…";
 "settings.echostage.stem_session" = "此 iPhone 的实时分轨仅使用 CPU，可能会增加耗电量。每次启动时默认使用“频段”模式。";
 "settings.echostage.stem_stopped" = "原始混音 · 无法启动分轨。请轻点“频段”，再轻点“AI 分轨”重试。";

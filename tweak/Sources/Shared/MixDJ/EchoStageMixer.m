@@ -2,11 +2,12 @@
 #import "EchoSixJob.h"
 #import "EchoStage.h"
 #import "EchoStageFaders.h"
+#import "EchoStageLayout.h"
 #import "MixDJ.h"
 #import "Core/SGCore.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
 #import "Shared/Player/SGPlayingArtwork.h"
-#import "Shared/Sing/SGSingComputePolicy.h"
+#import "Shared/Sing/SGSingStems.h"
 
 static UILabel *caption(CGFloat size, CGFloat weight, CGFloat alpha) {
     UILabel *label = [UILabel new];
@@ -37,8 +38,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UIScrollView *_scroll;
     UIImageView *_cover, *_backdrop;
     CAGradientLayer *_shade;
-    UILabel *_titleLabel, *_artist, *_status, *_effectName, *_effectNumber, *_reading, *_help;
-    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline;
+    UILabel *_titleLabel, *_artist, *_status, *_effectName, *_effectNumber, *_reading;
+    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline, *_help;
     UISwitch *_dj;
     SGEchoStageMap *_map;
     SGEchoStageFaders *_rack;
@@ -98,9 +99,19 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     [_source addTarget:self action:@selector(changeSource) forControlEvents:UIControlEventValueChanged];
     if (SGEchoSixAvailable()) {
         NSString *title = SGL(@"settings.echo6.title", @"Offline stems");
-        _offline = [UIButton buttonWithType:UIButtonTypeSystem];
-        [_offline setTitle:title forState:UIControlStateNormal];
-        _offline.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        UIButtonConfiguration *style = [UIButtonConfiguration tintedButtonConfiguration];
+        style.title = title;
+        style.baseForegroundColor = self.view.tintColor;
+        style.baseBackgroundColor = self.view.tintColor;
+        style.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        style.background.backgroundInsets = NSDirectionalEdgeInsetsMake(6, 0, 6, 0);
+        style.contentInsets = NSDirectionalEdgeInsetsMake(0, 8, 0, 8);
+        style.buttonSize = UIButtonConfigurationSizeSmall;
+        style.image = [UIImage systemImageNamed:@"chevron.right"];
+        style.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIImageSymbolWeightBold];
+        style.imagePlacement = NSDirectionalRectEdgeTrailing;
+        style.imagePadding = 4;
+        _offline = [UIButton buttonWithConfiguration:style primaryAction:nil];
         _offline.titleLabel.adjustsFontSizeToFitWidth = YES;
         _offline.titleLabel.minimumScaleFactor = .75;
         _offline.titleLabel.numberOfLines = 2;
@@ -115,6 +126,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _reset = symbolButton(@"arrow.counterclockwise", SGL(@"settings.echostage.reset", @"Reset positions"), self, @selector(reset));
     _mode = symbolButton(@"slider.horizontal.3", SGL(@"player.volume", @"Volume"), self, @selector(toggleMode));
     _seat = symbolButton(@"person.fill", listenerName(), self, @selector(listener));
+    _help = symbolButton(@"questionmark.circle", SGL(@"settings.echostage.instructions", @"How to use Echo Stage"), self, @selector(showHelp));
+    _help.accessibilityIdentifier = @"echo.stage.help";
     _status = caption(13, UIFontWeightMedium, .86);
     _status.textAlignment = NSTextAlignmentCenter;
     _status.numberOfLines = 0;
@@ -139,7 +152,14 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     };
     _rack.edited = ^(NSInteger band, int level, BOOL finished) { [weak setBand:band level:level finished:finished]; };
     _rack.selected = ^(NSInteger band) { [weak selectBand:band]; };
-    _focus = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *focus = [UIButtonConfiguration plainButtonConfiguration];
+    focus.baseForegroundColor = self.view.tintColor;
+    focus.contentInsets = NSDirectionalEdgeInsetsZero;
+    focus.image = [UIImage systemImageNamed:@"chevron.down"];
+    focus.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightBold];
+    focus.imagePlacement = NSDirectionalRectEdgeTrailing;
+    focus.imagePadding = 6;
+    _focus = [UIButton buttonWithConfiguration:focus primaryAction:nil];
     _focus.showsMenuAsPrimaryAction = YES;
     _focus.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
     _focus.titleLabel.adjustsFontSizeToFitWidth = YES;
@@ -149,6 +169,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _parameter = [[UISegmentedControl alloc] initWithItems:@[SGL(@"settings.echostage.angle", @"Angle"),
         SGL(@"settings.echostage.radius", @"Radius"), SGL(@"settings.echostage.spread", @"Spread")]];
     _parameter.selectedSegmentIndex = 0;
+    _parameter.selectedSegmentTintColor = self.view.tintColor;
+    [_parameter setTitleTextAttributes:@{NSForegroundColorAttributeName:UIColor.blackColor} forState:UIControlStateSelected];
     [_parameter addTarget:self action:@selector(updateReadout) forControlEvents:UIControlEventValueChanged];
     _effectName = caption(14, UIFontWeightSemibold, .88);
     _effectName.text = SGL(@"settings.echostage.mix", @"Music effect");
@@ -159,15 +181,12 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _amount.maximumValue = 100;
     _amount.accessibilityLabel = _effectName.text;
     for (UISlider *control in @[_position, _amount]) {
+        control.minimumTrackTintColor = self.view.tintColor;
         control.exclusiveTouch = YES;
         [control addTarget:self action:@selector(slide:) forControlEvents:UIControlEventValueChanged];
         [control addTarget:self action:@selector(releaseSlider:) forControlEvents:UIControlEventTouchUpInside |
                                       UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     }
-    _help = caption(13, UIFontWeightRegular, .68);
-    _help.numberOfLines = 0;
-    _help.adjustsFontSizeToFitWidth = NO;
-    [self updateHelp];
     for (UIView *view in @[_cover, _titleLabel, _artist, _previous, _play, _next, _source, _venue, _seat, _mode, _reset, _status,
                            _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount, _help])
         [_scroll addSubview:view];
@@ -246,16 +265,23 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     } else if ([player respondsToSelector:@selector(pause:)]) [player pause:nil];
 }
 
-- (void)updateHelp {
+- (void)showHelp {
     NSString *guide = SGL(@"settings.echostage.guide", @"Drag a sound or the blue listener. Pull the ends of an arc to change its spread.");
     NSString *mix = _stems ?
         SGL(@"settings.echostage.stem_help", @"Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.") :
         SGL(@"settings.echostage.bands", @"Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.");
-    if (SGSingCPUOnlyDevice()) {
+    if (SGSingGPUStems()) {
+        NSString *gpu = SGL(@"settings.echostage.stem_gpu", @"Live stems can use the CPU and GPU while Spotify is active. Locking the screen or switching apps restores the original mix. Each launch starts on Bands.");
+        mix = [NSString stringWithFormat:@"%@\n\n%@", gpu, mix];
+    } else if (SGSingDevicePolicy() != SGSingStandard) {
         NSString *cpu = SGL(@"settings.echostage.stem_session", @"Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.");
         mix = [NSString stringWithFormat:@"%@\n\n%@", cpu, mix];
     }
-    _help.text = [NSString stringWithFormat:@"%@\n\n%@", guide, mix];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:_help.accessibilityLabel
+        message:[NSString stringWithFormat:@"%@\n\n%@", guide, mix] preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.done", @"Done") style:UIAlertActionStyleDefault handler:nil]];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)changeSource {
@@ -275,7 +301,6 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         _parameter.selectedSegmentIndex = 0;
         [_map reloadSources];
         [_rack reloadSources];
-        [self updateHelp];
         [self refreshScene:YES];
     }
     SPTPlayerState *state = SGPlayerState();
@@ -314,17 +339,18 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 
 - (void)refreshStatus {
     NSString *status = nil;
+    SPTPlayerState *player = SGPlayerState();
     SGEchoStemState state = _stems ? SGEchoStemStatus() : SGEchoStemOff;
     BOOL mixing = NO;
     if (state == SGEchoStemUnavailable)
         status = SGL(@"settings.echostage.stem_unavailable", @"Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.");
     else if (!_dj.on || !_scene.venue)
         status = SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.");
-    else if (SGPlayerPlaybackIsRemote()) status = SGL(@"settings.echostage.remote", @"Play on this iPhone to hear the stage.");
+    else if (SGEchoShowRemote(player.isPlaying, player.isPaused, player.isLoading, SGPlayerPlaybackIsRemote()))
+        status = SGL(@"settings.echostage.remote", @"Play on this iPhone to hear the stage.");
     else if (_stems) {
         // The player can report a pause before the separation worker stops.
         if (state == SGEchoStemPlaying || state == SGEchoStemPreparing || state == SGEchoStemLoading) {
-            SPTPlayerState *player = SGPlayerState();
             if (!player.isPlaying || player.isPaused) state = SGEchoStemIdle;
         }
         switch (state) {
@@ -354,7 +380,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                 break;
             case SGEchoStemPlaying:
                 mixing = YES;
-                status = SGSingCPUOnlyDevice() ? SGL(@"settings.echostage.stem_playing_cpu", @"Mixing four stems · CPU only")
+                status = SGSingGPUStems() ? SGL(@"settings.echostage.stem_playing_gpu", @"Mixing four stems · CPU + GPU mode") :
+                    SGSingDevicePolicy() != SGSingStandard ? SGL(@"settings.echostage.stem_playing_cpu", @"Mixing four stems · CPU only")
                                                : SGL(@"settings.echostage.stem_playing", @"Mixing four AI stems");
                 break;
             default:
@@ -485,7 +512,9 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                                             handler:^(UIAction *sender) { [weak selectBand:b]; }];
         if (_selection == b) {
             action.state = UIMenuElementStateOn;
-            [_focus setTitle:[name stringByAppendingString:@"  ⌄"] forState:UIControlStateNormal];
+            UIButtonConfiguration *focus = _focus.configuration;
+            focus.title = name;
+            _focus.configuration = focus;
             _focus.accessibilityLabel = name;
         }
         [items addObject:action];
@@ -510,7 +539,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     NSString *unit = listener ? SGL(@"settings.spatial.distance.title", @"Distance") : [_parameter titleForSegmentAtIndex:index];
     NSString *number = listener || index == 1 ? [NSString stringWithFormat:@"%d%%", value] : [NSString stringWithFormat:@"%d°", value];
     if (listener && !value) number = SGL(@"settings.echostage.center", @"Centre");
-    _reading.text = [NSString stringWithFormat:@"%@  %@", unit, number];
+    _reading.text = listener && value ? [NSString stringWithFormat:@"%@  %@", unit, number] : number;
     _position.accessibilityLabel = unit;
     _position.accessibilityValue = number;
     _effectNumber.text = [NSString stringWithFormat:@"%d%%", _scene.amount];
@@ -633,18 +662,19 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     CGFloat inner = MIN(460, MAX(1, width - 32)), x = (width - inner) / 2;
     CGFloat end = x + inner, y = 8;
     _cover.frame = CGRectMake(x, y, 46, 46);
-    CGFloat text = MAX(1, inner - 56 - 132);
+    CGFloat text = MAX(1, inner - 56 - 132 - 8);
     _titleLabel.frame = CGRectMake(x + 56, y, text, 25);
     _artist.frame = CGRectMake(x + 56, y + 25, text, 21);
     _previous.frame = CGRectMake(end - 132, y, 44, 46);
     _play.frame = CGRectMake(end - 88, y, 44, 46);
     _next.frame = CGRectMake(end - 44, y, 44, 46);
-    y += 54;
-    CGFloat offlineWidth = _offline ? MIN(inner * .36, ceil([_offline sizeThatFits:CGSizeMake(inner, 44)].width) + 10) : 0;
+    y += 58;
+    CGFloat offlineWidth = _offline ? MIN(inner * .39, ceil([_offline sizeThatFits:CGSizeMake(inner, 44)].width)) : 0;
     _offline.frame = CGRectMake(end - offlineWidth, y - 6, offlineWidth, 44);
-    _source.frame = CGRectMake(x, y, inner - (offlineWidth ? offlineWidth + 6 : 0), 32);
+    _source.frame = CGRectMake(x, y, inner - (offlineWidth ? offlineWidth + 10 : 0), 32);
     y += 40;
-    _venue.frame = CGRectMake(x, y, MIN(inner - 132, ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width)), 44);
+    _venue.frame = CGRectMake(x, y, MAX(1, MIN(inner - 176, ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width))), 44);
+    _help.frame = CGRectMake(end - 176, y, 44, 44);
     _seat.frame = CGRectMake(end - 132, y, 44, 44);
     _reset.frame = CGRectMake(end - 88, y, 44, 44);
     _mode.frame = CGRectMake(end - 44, y, 44, 44);
@@ -652,10 +682,10 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     CGFloat statusHeight = _status.text.length ? ceil([_status sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) + 8 : 0;
     _status.frame = CGRectMake(x, y, inner, statusHeight);
     y += statusHeight;
-    CGFloat mapHeight = MIN(inner, MIN(346, MAX(226, _scroll.bounds.size.height - y - 302)));
-    _map.frame = CGRectMake(x, y, inner, mapHeight);
-    _rack.frame = CGRectMake(x, y + (_expanded ? 0 : mapHeight), inner, _expanded ? mapHeight + 94 : 94);
-    y = CGRectGetMaxY(_rack.frame) + 6;
+    SGEchoStageLayout fit = SGEchoStageFit(inner, _scroll.bounds.size.height - y, _expanded);
+    _map.frame = CGRectMake(x, y, inner, fit.map);
+    _rack.frame = CGRectMake(x, y + (_expanded ? 0 : fit.map), inner, fit.rack);
+    y = CGRectGetMaxY(_rack.frame) + 4;
     if (!_expanded) {
         _focus.frame = CGRectMake(x, y, inner * .48, 44);
         _reading.frame = CGRectMake(x + inner * .48, y, inner * .52, 44);
@@ -665,14 +695,12 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
             y += 36;
         }
         _position.frame = CGRectMake(x, y, inner, 44);
-        y += 50;
+        y += 44;
     }
     _effectName.frame = CGRectMake(x, y, inner - 65, 22);
     _effectNumber.frame = CGRectMake(end - 65, y, 65, 22);
     _amount.frame = CGRectMake(x, y + 22, inner, 44);
-    y += 76;
-    _help.frame = CGRectMake(x, y, inner, ceil([_help sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
-    _scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_help.frame) + 22);
+    _scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_amount.frame) + 2);
     [self updateLighting];
 }
 @end

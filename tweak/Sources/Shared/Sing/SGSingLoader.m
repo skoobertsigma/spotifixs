@@ -70,6 +70,7 @@ static unsigned sg_outstanding;                 // loads not come back yet, aban
 static unsigned sg_attempts;
 static NSURL *sg_url;
 static BOOL sg_neural;                          // a Neural Engine copy is asked for
+static BOOL sg_gpu;                             // one foreground Echo model, CPU + GPU
 static SGSingFastState sg_fastState;
 static BOOL sg_foreground;
 // Core ML loads cannot be cancelled. An abandoned live load must return
@@ -116,12 +117,13 @@ static void still(SGSingLoad *load, int seconds) {
 // Loads and warms a copy on a queue of its own; `done` runs on the main thread unless the load was abandoned
 // first, and `late` when its deadline passes before it comes back.
 static SGSingLoad *startLoad(NSURL *url, BOOL neural, double deadline, void (^done)(MLModel *model, NSError *error), void (^late)(void)) {
-    neural = neural && !SGSingCPUOnlyDevice();
+    neural = neural && SGSingDevicePolicy() == SGSingStandard;
+    BOOL stems = SGSingStemModel(url);
+    BOOL gpu = stems && sg_gpu && SGSingDevicePolicy() == SGSingForegroundGPU;
     SGSingLoad *load = [SGSingLoad new];
     load.number = ++sg_attempts;
-    load.name = neural ? @"Neural Engine" : @"CPU";
+    load.name = gpu ? @"CPU + GPU" : neural ? @"Neural Engine" : @"CPU";
     load.url = url;
-    BOOL stems = SGSingStemModel(url);
     if (stems) sg_stemLoadOutstanding = YES;
     load.began = CFAbsoluteTimeGetCurrent();
     sg_outstanding++;
@@ -131,9 +133,9 @@ static SGSingLoad *startLoad(NSURL *url, BOOL neural, double deadline, void (^do
     dispatch_queue_t queue = dispatch_queue_create(name.UTF8String, dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
     dispatch_async(queue, ^{ @autoreleasepool {
         MLModelConfiguration *configuration = [MLModelConfiguration new];
-        configuration.computeUnits = neural ? MLComputeUnitsCPUAndNeuralEngine : MLComputeUnitsCPUOnly;
-        NSError *error;
-        MLModel *model = [MLModel modelWithContentsOfURL:url configuration:configuration error:&error];
+        configuration.computeUnits = gpu ? MLComputeUnitsCPUAndGPU : neural ? MLComputeUnitsCPUAndNeuralEngine : MLComputeUnitsCPUOnly;
+        NSError *error = nil;
+        MLModel *model = gpu && load.abandoned ? nil : [MLModel modelWithContentsOfURL:url configuration:configuration error:&error];
         double loaded = CFAbsoluteTimeGetCurrent() - load.began;
         NSString *loadedMemory = SGSingMemoryText();
         double warm = -1;
@@ -184,7 +186,7 @@ static void fastLate(void) {
 
 static void startFast(void) {
     if (!sg_wanted || sg_state != SGSingLoaderReady || !sg_foreground || !sg_neural || sg_fastState != SGSingFastNone ||
-        SGSingCPUOnlyDevice() || SGSingStemModel(sg_url)) return;
+        SGSingDevicePolicy() != SGSingStandard || SGSingStemModel(sg_url)) return;
     // The compile running ahead of the mic is this copy's: a second load would compile it again beside it.
     if (sg_prepareLoad && [sg_prepareLoad.url isEqual:sg_url] && !sg_prepareLoad.finished && !sg_prepareLoad.abandoned) {
         sg_fastState = SGSingFastLoading;
@@ -209,7 +211,7 @@ static void startFast(void) {
 }
 
 BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded)) {
-    if (SGSingCPUOnlyDevice() || SGSingStemModel(url)) return NO;
+    if (SGSingDevicePolicy() != SGSingStandard || SGSingStemModel(url)) return NO;
     if (!url || sg_outstanding || sg_state != SGSingLoaderIdle || !sg_foreground || !roomFor(neuralRoom(url))) return NO;
     __block SGSingLoad *load = startLoad(url, YES, SGSingLoaderNeuralDeadline, ^(MLModel *model, NSError *error) {
         BOOL taken = sg_fastLoad == load;
@@ -245,7 +247,7 @@ static void startFirst(void) {
     }
     sg_state = SGSingLoaderLoading;
     sg_error = nil;
-    // One live model, using the CPU slot on restricted hardware. No parallel
+    // One live model, using the primary slot on restricted hardware. No parallel
     // compile or automatic retry if a load or a prediction fails.
     BOOL fast = stems && sg_neural;
     double deadline = stems ? MIN(120, SGSingLoaderNeuralDeadline) : SGSingLoaderCPUDeadline;
@@ -306,10 +308,12 @@ void SGSingLoaderDropFast(NSString *why) {
 
 static void purge(NSString *why, BOOL dropIndependentPrepare);
 
-void SGSingLoaderWant(NSURL *url, BOOL neural) {
-    neural = neural && !SGSingCPUOnlyDevice();
+void SGSingLoaderWant(NSURL *url, BOOL accelerate) {
+    BOOL neural = accelerate && SGSingDevicePolicy() == SGSingStandard;
+    BOOL gpu = accelerate && SGSingDevicePolicy() == SGSingForegroundGPU && SGSingStemModel(url);
+    if (gpu && !sg_foreground) return;
     // Another model (its update in): the copies of the one before go, a failure with them, and this one loads.
-    if (sg_url && url && ![url isEqual:sg_url]) {
+    if (sg_url && url && (![url isEqual:sg_url] || gpu != sg_gpu)) {
         purge([NSString stringWithFormat:@"the model is now %@", url.lastPathComponent], ![sg_prepareLoad.url isEqual:url]);
         sg_state = SGSingLoaderIdle;
         sg_error = nil;
@@ -317,6 +321,7 @@ void SGSingLoaderWant(NSURL *url, BOOL neural) {
     sg_keepToken++;
     sg_wanted = YES;
     sg_url = url;
+    sg_gpu = gpu;
     sg_neural = neural;
     if (!neural) SGSingLoaderDropFast(@"Karaoke runs on the CPU alone now");
     if (sg_state == SGSingLoaderIdle) startFirst();
@@ -360,6 +365,9 @@ void SGSingLoaderRelease(void) {
 
 void SGSingLoaderSetForeground(BOOL foreground) {
     sg_foreground = foreground;
+    // A compile already in Core ML cannot be cancelled. Discard its result
+    // before warm-up. An already warm model can stay parked for a quick resume.
+    if (!foreground && sg_gpu && sg_firstLoad) SGSingLoaderPurge(@"Spotify left the foreground during GPU setup");
     if (foreground) startFast();
     else if (sg_prepareLoad && sg_prepareLoad != sg_fastLoad) {
         abandon(sg_prepareLoad);

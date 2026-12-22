@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "A wider stage with a longer echo.";
 "settings.echostage.front" = "Front Row";
 "settings.echostage.frontnote" = "Bring the lead forward and spread the backing music.";
+"settings.echostage.gpu_auto" = "Allow GPU use for live stems while Spotify is active";
+"settings.echostage.gpu_cpu" = "Use the CPU only, including in the background";
+"settings.echostage.gpu_note" = "On this iPhone, Karaoke always uses the CPU. This choice affects live AI stems in Echo Stage. Both modes keep the Neural Engine off.";
 "settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread.";
 "settings.echostage.help" = "Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.";
 "settings.echostage.high" = "Highs";
 "settings.echostage.hit" = "Percussion";
+"settings.echostage.instructions" = "How to use Echo Stage";
 "settings.echostage.lead" = "Lead";
 "settings.echostage.listener" = "Listener";
 "settings.echostage.loop" = "Beat loop";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "Original mix · Separation fell behind";
 "settings.echostage.stem_cpu" = "For AI stems, change Runs on to Automatic in Karaoke settings.";
 "settings.echostage.stem_deferred" = "AutoMix is blending · Live stems will resume after the transition";
+"settings.echostage.stem_gpu" = "Live stems can use the CPU and GPU while Spotify is active. Locking the screen or switching apps restores the original mix. Each launch starts on Bands.";
 "settings.echostage.stem_help" = "Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.";
 "settings.echostage.stem_hot" = "Original mix · Waiting for the device to cool";
 "settings.echostage.stem_idle" = "Original mix · AI stems idle";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "AI stems";
 "settings.echostage.stem_playing" = "Mixing four AI stems";
 "settings.echostage.stem_playing_cpu" = "Mixing four stems · CPU only";
+"settings.echostage.stem_playing_gpu" = "Mixing four stems · CPU + GPU mode";
 "settings.echostage.stem_preparing" = "Original mix · Buffering stems…";
 "settings.echostage.stem_session" = "Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.";
 "settings.echostage.stem_stopped" = "Original mix · Stems couldn’t start. Tap Bands, then AI stems to retry.";

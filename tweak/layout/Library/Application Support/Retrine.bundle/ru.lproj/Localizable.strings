@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "Широкая сцена и долгое эхо.";
 "settings.echostage.front" = "Первый ряд";
 "settings.echostage.frontnote" = "Мелодия ближе, аккомпанемент шире.";
+"settings.echostage.gpu_auto" = "Разрешить GPU для разделения в реальном времени, пока Spotify на экране";
+"settings.echostage.gpu_cpu" = "Только ЦП, в том числе в фоновом режиме";
+"settings.echostage.gpu_note" = "На этом iPhone караоке всегда работает на ЦП. Выбор влияет на разделение с ИИ в реальном времени в Echo Stage. В обоих режимах Neural Engine отключён.";
 "settings.echostage.guide" = "Перетащите источник звука или синюю точку слушателя. Потяните за края дуги, чтобы изменить ширину звучания.";
 "settings.echostage.help" = "Выберите площадку и включите диджея. Эффект лучше слышен в стереонаушниках.";
 "settings.echostage.high" = "Высокие частоты";
 "settings.echostage.hit" = "Ударные";
+"settings.echostage.instructions" = "Как пользоваться Echo Stage";
 "settings.echostage.lead" = "Мелодия";
 "settings.echostage.listener" = "Слушатель";
 "settings.echostage.loop" = "Повтор бита";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "Исходный микс · Разделение не успевает за музыкой";
 "settings.echostage.stem_cpu" = "Для ИИ-стемов выберите автоматический режим обработки в настройках караоке.";
 "settings.echostage.stem_deferred" = "AutoMix сводит треки · Разделение возобновится после перехода";
+"settings.echostage.stem_gpu" = "Для разделения в реальном времени доступны ЦП и графический процессор, пока Spotify на экране. При блокировке экрана или переходе в другое приложение звучит исходный микс. При каждом запуске включается режим частотных полос.";
 "settings.echostage.stem_help" = "Echo разделяет трек на партии на этом устройстве. Это может занять несколько секунд. Фейдеры работают даже при силе эффекта 0 %. Чтобы приостановить разделение при таком значении, поднимите все четыре фейдера до 100 %.";
 "settings.echostage.stem_hot" = "Исходный микс · Ожидание охлаждения устройства";
 "settings.echostage.stem_idle" = "Исходный микс · ИИ-стемы в режиме ожидания";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "ИИ-стемы";
 "settings.echostage.stem_playing" = "Сведение четырёх ИИ-стемов";
 "settings.echostage.stem_playing_cpu" = "Сведение четырёх стемов · Только ЦП";
+"settings.echostage.stem_playing_gpu" = "Микширование четырёх дорожек · Режим CPU + GPU";
 "settings.echostage.stem_preparing" = "Исходный микс · Буферизация стемов…";
 "settings.echostage.stem_session" = "На этом iPhone разделение в реальном времени использует только ЦП и может быстрее расходовать заряд. При запуске выбран режим «Полосы».";
 "settings.echostage.stem_stopped" = "Исходный микс · Не удалось запустить разделение. Нажмите «Полосы», затем «ИИ-стемы», чтобы повторить.";

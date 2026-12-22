@@ -9,6 +9,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Sing.h"
+#import "SGSingComputePolicy.h"
 #import <sys/utsname.h>
 
 // Chips before the A14 (the iPhone XS, XR, 11 and SE 2: iPhone11,x and iPhone12,x) are untested and may not keep up.
@@ -275,6 +276,13 @@ UIViewController *SGSingSettingsPage(void) {
     units.chosen = ^(NSInteger index) { SGSingComputeUnitsChanged(); };
     SGModRow *prepare = SGSwitchRow(SGL(@"settings.karaoke.prepareahead.title", @"Prepare after updates"),
                                     SGL(@"settings.karaoke.prepareahead.subtitle", @"Readies the Neural Engine in the background after Spotifix or iOS updates, so Karaoke starts at full speed"), SGKeySingPrepareAhead);
+    if (SGSingDevicePolicy() != SGSingStandard) {
+        prepare.visible = ^BOOL { return NO; };
+        units.visible = ^BOOL { return SGSingDevicePolicy() == SGSingForegroundGPU; };
+        units.choiceNotes = @[SGL(@"settings.echostage.gpu_auto", @"Allow GPU use for live stems while Spotify is active"),
+                              SGL(@"settings.echostage.gpu_cpu", @"Use the CPU only, including in the background")];
+        units.choiceFooter = SGL(@"settings.echostage.gpu_note", @"On this iPhone, Karaoke always uses the CPU. This choice affects live AI stems in Echo Stage. Both modes keep the Neural Engine off.");
+    }
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:SGL(@"settings.karaoke.title", @"Karaoke") intro:nil sections:@[
         SGSection(nil, @[sing, button]),
         SGNotedSection(SGL(@"settings.karaoke.model.header", @"Voice model"), @[full, light, model, remove, other],

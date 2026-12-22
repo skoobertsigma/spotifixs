@@ -357,12 +357,20 @@ static NSInteger runsOn(void) {
     return SGInt(SGKeySingComputeUnits, 0);
 }
 
+BOOL SGSingGPUStems(void) {
+    return SGSingDevicePolicy() == SGSingForegroundGPU && runsOn() != 1;
+}
+
+static BOOL parkGPU(void) {
+    return sg_stemMixer && !sg_active && SGSingGPUStems();
+}
+
 static NSString *runsOnName(void) {
     return SGSingComputeUnitNames()[runsOn() == 1];
 }
 
 static BOOL hasNeuralEngine(void) {
-    if (SGSingCPUOnlyDevice()) return NO;
+    if (SGSingDevicePolicy() != SGSingStandard) return NO;
     static int has = -1;
     if (has < 0) {
         has = 0;
@@ -387,7 +395,7 @@ static NSString *neuralCompiled(void) {
 }
 
 static void wantModel(void) {
-    if (sg_stemMixer) SGSingLoaderWant(sg_stemURL, !SGSingCPUOnlyDevice());
+    if (sg_stemMixer) SGSingLoaderWant(sg_stemURL, runsOn() != 1);
     else SGSingLoaderWant(SGSingModelURL(), neuralWanted());
 }
 
@@ -603,7 +611,7 @@ static void apply(void) {
     BOOL mic = SGSingOn() && !SGSingMissing();
     BOOL on = sg_stemMixer ? !sg_stemFailed && !sg_stemBehind : mic;
     if (sg_stemMixer && (!SGSingOSSupported() || !sg_stemURL ||
-        (!SGSingCPUOnlyDevice() && (!hasNeuralEngine() || runsOn() == 1)))) {
+        (SGSingDevicePolicy() == SGSingStandard && (!hasNeuralEngine() || runsOn() == 1)))) {
         sg_stemFailed = YES;
         on = NO;
     }
@@ -647,12 +655,16 @@ static void apply(void) {
     else if ((!sg_stemMixer && sg_stopped) || sg_refused) on = NO;
     else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
-    else if (!sg_stemDeferred && sg_active && (sg_stemMixer || !standIn())) wantModel();
+    else if (!sg_stemDeferred && sg_active && (sg_stemMixer ? !SGPlayerState().isPaused : !standIn())) wantModel();
     if (!engine) return;
+    // Stop scheduling windows on resign-active. Keep the timeline so the
+    // original mix can play with the phone locked, without loading a CPU copy.
+    BOOL paused = held || rest || sg_interrupted || sg_stemDeferred || parkGPU();
+    if (paused) SGSingEngineSetPaused(engine, YES);
     SGSingEngineSetSeparator(engine, separatorNow());
     holdBudget(engine);
-    SGSingEngineSetPaused(engine, held || rest || sg_interrupted || sg_stemDeferred);
     SGSingEngineSetPlaybackPaused(engine, SGPlayerState().isPaused);
+    if (!paused) SGSingEngineSetPaused(engine, NO);
     os_unfair_lock_lock(&sg_commandAdmission);
     SGSingEngineSetOn(engine, on);
     BOOL cancelled = !on && SGSingCommandFinish(SGSingCommandRead());
@@ -675,13 +687,13 @@ static void publishStemState(void) {
     if (!sg_stemMixer || !sg_stemChanged) return;
     SGSingEngine *engine = atomic_load(&sg_engine);
     SGSingStemState state = SGSingStemsPreparing;
-    if (runsOn() == 1 && !SGSingCPUOnlyDevice()) state = SGSingStemsCPUOnly;
+    if (runsOn() == 1 && SGSingDevicePolicy() == SGSingStandard) state = SGSingStemsCPUOnly;
     else if (sg_stemBehind) state = SGSingStemsBehind;
     else if (sg_stemTimedOut) state = SGSingStemsTimedOut;
     else if (!engine || sg_stemFailed || sg_refused || SGSingLoaderError()) state = SGSingStemsStopped;
     else if (sg_stemDeferred) state = SGSingStemsDeferred;
     else if (SGSingLoaderCurrentState() == SGSingLoaderLoading) state = SGSingStemsLoading;
-    else if (!sg_interrupted && separatorNow() && SGSingEngineReadStats(engine).mixing) state = SGSingStemsPlaying;
+    else if (!parkGPU() && !sg_interrupted && separatorNow() && SGSingEngineReadStats(engine).mixing) state = SGSingStemsPlaying;
     if (sg_stemState == state) return;
     sg_stemState = state;
     sg_stemChanged(state);
@@ -689,7 +701,7 @@ static void publishStemState(void) {
 
 void SGSingUseStems(NSURL *url, const SGSingStemMixer *mixer, void (*changed)(SGSingStemState), BOOL (*defer)(void)) {
     if (sg_stemMixer == mixer && (!mixer || [sg_stemURL isEqual:url])) return;
-    if (mixer && (!SGSingStemModel(url) || !SGSingOSSupported() || (!SGSingCPUOnlyDevice() && !hasNeuralEngine()))) {
+    if (mixer && (!SGSingStemModel(url) || !SGSingOSSupported() || (SGSingDevicePolicy() == SGSingStandard && !hasNeuralEngine()))) {
         if (changed) changed(SGSingStemsUnavailable);
         return;
     }
@@ -1331,7 +1343,7 @@ static void tick(void) {
         // Latch a missed budget or a bad model. No automatic CPU-only retry,
         // repeated reloads, or Karaoke strike while AI separation is selected.
         if (!sg_stemFailed && !sg_stemBehind && engine) {
-            // Park CPU separation around AutoMix's fast read and two-deck render.
+            // Park separation around AutoMix's fast read and two-deck render.
             // Keep the lead and the warm model, then resume on the same timeline.
             BOOL defer = sg_stemDefer && sg_stemDefer();
             if (defer != sg_stemDeferred) {
@@ -1343,7 +1355,7 @@ static void tick(void) {
             // Count active playback ticks only. A suspended timer must not spend
             // the budget, nor should the initial Core ML load, a pause or a seek.
             SGSingEngineStats stats = SGSingEngineReadStats(engine);
-            BOOL waiting = playing && !sg_stemDeferred && !sg_interrupted && !sg_hot && !sg_refused && !SGSingCommandRead().at &&
+            BOOL waiting = playing && !parkGPU() && !sg_stemDeferred && !sg_interrupted && !sg_hot && !sg_refused && !SGSingCommandRead().at &&
                 !stats.mixing && SGSingLoaderCurrentState() != SGSingLoaderLoading && (sg_active || current);
             sg_stemWait = waiting ? sg_stemWait + kWatchEvery : 0;
             sg_stemBehind = SGSingEngineGaveUp(engine);
@@ -1383,11 +1395,14 @@ static void tick(void) {
         NSString *fastPart = !neuralWanted() && SGSingLoaderFastState() == SGSingFastNone ? @"no Neural Engine copy"
             : [NSString stringWithFormat:@"Neural Engine copy %@, %llu at %.0f ms",
                @[@"not started", @"loading", @"ready", @"skipped", @"failed", @"timed out"][(NSUInteger)SGSingLoaderFastState()], copies.windows[1], copies.averageMS[1]];
-        NSString *last = copies.windows[0] + copies.windows[1] == 0 ? @"none run yet" : copies.fast ? @"the last on the Neural Engine" : @"the last on the CPU";
-        SGLog(@"sing: %@, %llu windows at %.0f ms each (1500 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
+        BOOL gpu = sg_stemMixer && SGSingGPUStems();
+        NSString *last = copies.windows[0] + copies.windows[1] == 0 ? @"none run yet" : copies.fast ? @"the last on the Neural Engine"
+            : gpu ? @"the last with CPU + GPU allowed" : @"the last on the CPU";
+        SGLog(@"sing: %@, %llu windows at %.0f ms each (1500 ms keeps up; %@ copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
               @"lead %.2f s of %.2f s (the clock's %.2f s), %.2f s separated ahead, %llu frames dry, %.1f s dropped, %.1f s of 8 s short%@, %llu failures, Spotify %@, "
               @"thermal state %s, %@, Runs on %@%@",
-              sg_stemMixer ? @"Echo Stage" : SGSingStatusText(), stats.windows, stats.averageMS, copies.windows[0], copies.averageMS[0], fastPart,
+              sg_stemMixer ? @"Echo Stage" : SGSingStatusText(), stats.windows, stats.averageMS, gpu ? @"CPU + GPU" : @"CPU",
+              copies.windows[0], copies.averageMS[0], fastPart,
               copies.fallbacks, last, stats.lead, stats.targetLead, player ? SGSingLeadOf(player) : 0, stats.ready,
               stats.dryFrames, stats.dropped, stats.budgetSpent, stats.budgetHeld ? @" (held while the Neural Engine copy loads)" : @"", stats.failures, sg_active ? @"active" : @"not active", SGSingThermalName(),
               SGSingMemoryText(), runsOnName(),
@@ -1485,6 +1500,8 @@ static void reconcileWatch(void) {
     }
     // Paused music is when the Neural Engine copy may be prepared ahead (prepareAhead).
     if (state.isPaused) prepareAheadSoon();
+    if (sg_stemMixer && sg_active && state.isPlaying && !state.isPaused && !sg_stemDeferred &&
+        !sg_stemFailed && !sg_stemBehind && SGSingLoaderCurrentState() == SGSingLoaderIdle) apply();
     updateSpatial();
     checkLanding(state);
     // Paused while not separating: the lead is dropped with nothing heard lost. Not through an interruption, which
@@ -1693,6 +1710,11 @@ static void readHeat(void) {
         [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             sg_active = NO;
             sg_linesReadAt = 0;
+            if (parkGPU()) {
+                sg_stemWait = 0;
+                apply();
+                publishStemState();
+            }
             SGSingLoaderSetForeground(NO);
             updateRest();
             reconcileWatch();

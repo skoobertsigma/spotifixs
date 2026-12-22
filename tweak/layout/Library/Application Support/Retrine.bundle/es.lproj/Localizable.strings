@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "Escenario más amplio con un eco más largo.";
 "settings.echostage.front" = "Primera fila";
 "settings.echostage.frontnote" = "Acerca la melodía principal y amplía el acompañamiento.";
+"settings.echostage.gpu_auto" = "Permitir el uso de la GPU para las pistas en directo con Spotify en primer plano";
+"settings.echostage.gpu_cpu" = "Usar solo la CPU, también en segundo plano";
+"settings.echostage.gpu_note" = "En este iPhone, Karaoke siempre usa la CPU. Esta opción afecta a las pistas de IA en directo de Echo Stage. Ambos modos mantienen desactivado el Neural Engine.";
 "settings.echostage.guide" = "Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud.";
 "settings.echostage.help" = "Elige un espacio y activa el DJ. Usa auriculares estéreo para percibir mejor el efecto.";
 "settings.echostage.high" = "Agudos";
 "settings.echostage.hit" = "Percusión";
+"settings.echostage.instructions" = "Cómo usar Echo Stage";
 "settings.echostage.lead" = "Melodía principal";
 "settings.echostage.listener" = "Oyente";
 "settings.echostage.loop" = "Bucle rítmico";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "Mezcla original · La separación se ha retrasado";
 "settings.echostage.stem_cpu" = "Para usar Pistas con IA, elige el modo automático de procesamiento en los ajustes de Karaoke.";
 "settings.echostage.stem_deferred" = "AutoMix está mezclando · Las pistas se reanudarán tras la transición";
+"settings.echostage.stem_gpu" = "Las pistas en directo pueden usar la CPU y la GPU mientras Spotify está en primer plano. Si bloqueas la pantalla o cambias de app, volverás a oír la mezcla original. Cada vez que abres la app, se inicia en Bandas.";
 "settings.echostage.stem_help" = "Echo separa las pistas en este dispositivo. Puede tardar unos segundos. Los reguladores funcionan incluso con la intensidad del efecto al 0 %. En ese caso, sube los cuatro al 100 % para pausar la separación.";
 "settings.echostage.stem_hot" = "Mezcla original · Esperando a que se enfríe el dispositivo";
 "settings.echostage.stem_idle" = "Mezcla original · Separación con IA en pausa";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "Pistas con IA";
 "settings.echostage.stem_playing" = "Mezclando cuatro pistas con IA";
 "settings.echostage.stem_playing_cpu" = "Mezclando cuatro pistas · Solo CPU";
+"settings.echostage.stem_playing_gpu" = "Mezclando cuatro pistas · Modo CPU + GPU";
 "settings.echostage.stem_preparing" = "Mezcla original · Almacenando pistas en búfer…";
 "settings.echostage.stem_session" = "Las pistas en directo solo usan la CPU en este iPhone y pueden gastar más batería. Al abrir la app se activa Bandas.";
 "settings.echostage.stem_stopped" = "Mezcla original · No se pudo iniciar la separación. Toca Bandas y luego Pistas con IA para reintentar.";

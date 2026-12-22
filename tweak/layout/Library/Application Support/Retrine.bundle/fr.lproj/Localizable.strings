@@ -1261,10 +1261,14 @@
 "settings.echostage.festivalnote" = "Scène plus large et écho prolongé.";
 "settings.echostage.front" = "Premier rang";
 "settings.echostage.frontnote" = "Rapproche la mélodie principale et élargit l’accompagnement.";
+"settings.echostage.gpu_auto" = "Autoriser le GPU pour les pistes en direct quand Spotify est au premier plan";
+"settings.echostage.gpu_cpu" = "Utiliser uniquement le CPU, même en arrière-plan";
+"settings.echostage.gpu_note" = "Sur cet iPhone, le karaoké utilise toujours le CPU. Ce choix concerne les pistes IA en direct dans Echo Stage. Le Neural Engine reste désactivé dans les deux modes.";
 "settings.echostage.guide" = "Déplacez un son ou le point bleu de l’auditeur. Faites glisser les extrémités de l’arc pour ajuster sa largeur.";
 "settings.echostage.help" = "Choisissez un lieu et activez le DJ. Utilisez un casque stéréo pour mieux entendre l’effet.";
 "settings.echostage.high" = "Aigus";
 "settings.echostage.hit" = "Percussions";
+"settings.echostage.instructions" = "Utiliser Echo Stage";
 "settings.echostage.lead" = "Mélodie principale";
 "settings.echostage.listener" = "Auditeur";
 "settings.echostage.loop" = "Boucle rythmique";
@@ -1284,6 +1288,7 @@
 "settings.echostage.stem_behind" = "Mixage original · La séparation a pris du retard";
 "settings.echostage.stem_cpu" = "Pour les pistes IA, choisissez le traitement automatique dans les réglages du karaoké.";
 "settings.echostage.stem_deferred" = "Mixage AutoMix · La séparation reprendra après la transition";
+"settings.echostage.stem_gpu" = "Les pistes en direct peuvent utiliser le CPU et le GPU quand Spotify est au premier plan. Verrouiller l’écran ou changer d’app rétablit le mix original. Chaque lancement démarre en mode Bandes.";
 "settings.echostage.stem_help" = "Echo sépare les pistes sur cet appareil. Cela peut prendre quelques secondes. Les curseurs fonctionnent même avec l’intensité de l’effet à 0 %. Dans ce cas, montez les quatre curseurs à 100 % pour suspendre la séparation.";
 "settings.echostage.stem_hot" = "Mixage original · En attente du refroidissement de l’appareil";
 "settings.echostage.stem_idle" = "Mixage original · Séparation par IA en pause";
@@ -1292,6 +1297,7 @@
 "settings.echostage.stem_mode" = "Pistes IA";
 "settings.echostage.stem_playing" = "Mixage des quatre pistes IA";
 "settings.echostage.stem_playing_cpu" = "Mixage de quatre pistes · Processeur uniquement";
+"settings.echostage.stem_playing_gpu" = "Mixage de quatre pistes · Mode CPU + GPU";
 "settings.echostage.stem_preparing" = "Mixage original · Mise en mémoire tampon des pistes…";
 "settings.echostage.stem_session" = "Sur cet iPhone, la séparation en direct utilise uniquement le processeur et peut consommer plus de batterie. Au lancement, le mode Bandes est activé.";
 "settings.echostage.stem_stopped" = "Mixage original · Impossible de lancer la séparation. Touchez Bandes, puis Pistes IA pour réessayer.";

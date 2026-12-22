@@ -21,15 +21,14 @@
     _fill = [UIView new];
     _knob = [UIView new];
     _value = [UILabel new];
-    _value.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightSemibold];
+    _value.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
     _value.textAlignment = NSTextAlignmentCenter;
-    _value.alpha = _knob.alpha = 0;
+    _value.isAccessibilityElement = NO;
     for (UIView *part in @[_track, _fill, _knob, _value]) {
         part.userInteractionEnabled = NO;
         [self addSubview:part];
     }
     _track.layer.cornerRadius = _fill.layer.cornerRadius = 3;
-    _knob.layer.cornerRadius = 10;
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitAdjustable;
     self.exclusiveTouch = YES;
@@ -54,12 +53,11 @@
 - (void)setExpanded:(BOOL)expanded {
     if (_expanded == expanded) return;
     _expanded = expanded;
-    _value.alpha = _knob.alpha = expanded ? 1 : 0;
     [self setNeedsLayout];
 }
 
-- (CGFloat)top { return _expanded ? 44 : 5; }
-- (CGFloat)bottom { return MAX(self.top + 1, self.bounds.size.height - (_expanded ? 18 : 5)); }
+- (CGFloat)top { return _expanded ? 44 : 25; }
+- (CGFloat)bottom { return MAX(self.top + 1, self.bounds.size.height - (_expanded ? 18 : 7)); }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -67,8 +65,9 @@
     CGFloat y = bottom - (bottom - top) * _level / 100;
     _track.frame = CGRectMake(x - 3, top - 3, 6, bottom - top + 6);
     _fill.frame = CGRectMake(x - 3, y - 3, 6, bottom - y + 6);
-    _knob.frame = CGRectMake(x - 10, y - 15, 20, 30);
-    _value.frame = CGRectMake(0, 0, self.bounds.size.width, 24);
+    _knob.layer.cornerRadius = _expanded ? 10 : 4;
+    _knob.frame = _expanded ? CGRectMake(x - 10, y - 15, 20, 30) : CGRectMake(x - 9, y - 4, 18, 8);
+    _value.frame = CGRectMake(0, 0, self.bounds.size.width, _expanded ? 24 : 18);
 }
 
 - (void)follow:(UITouch *)touch {
@@ -80,6 +79,7 @@
 }
 
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    if (CGRectContainsPoint(_value.frame, [touch locationInView:self])) return NO;
     _initial = _level;
     // Grabbing the knob anywhere keeps the current level. Tapping the rail
     // jumps straight there and can continue as a drag.
@@ -133,7 +133,7 @@
         [fader addTarget:self action:@selector(finished:) forControlEvents:UIControlEventEditingDidEnd];
         [self addSubview:fader];
         UIButtonConfiguration *style = [UIButtonConfiguration plainButtonConfiguration];
-        style.contentInsets = NSDirectionalEdgeInsetsZero;
+        style.contentInsets = NSDirectionalEdgeInsetsMake(0, 0, 19, 0);
         UIButton *button = _buttons[i] = [UIButton buttonWithConfiguration:style primaryAction:nil];
         button.tag = i;
         [button addTarget:self action:@selector(choose:) forControlEvents:UIControlEventTouchUpInside];
@@ -143,7 +143,6 @@
         title.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = .72;
-        title.alpha = 0;
         title.isAccessibilityElement = NO;
         [button addSubview:title];
     }
@@ -192,10 +191,6 @@
     void (^change)(void) = ^{
         for (int i = 0; i < SGEchoBands; i++) {
             self->_faders[i].expanded = expanded;
-            self->_names[i].alpha = expanded ? 1 : 0;
-            UIButtonConfiguration *style = self->_buttons[i].configuration;
-            style.contentInsets = NSDirectionalEdgeInsetsMake(0, 0, expanded ? 20 : 0, 0);
-            self->_buttons[i].configuration = style;
         }
         [self setNeedsLayout];
         [self layoutIfNeeded];
@@ -209,7 +204,7 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width / SGEchoBands, height = self.bounds.size.height;
-    CGFloat rail = MAX(0, height - (_expanded ? 60 : 44));
+    CGFloat rail = MAX(0, height - (_expanded ? 60 : 48));
     for (int i = 0; i < SGEchoBands; i++) {
         _faders[i].frame = CGRectMake(i * width, 0, width, rail);
         _buttons[i].frame = CGRectMake(i * width, rail, width, height - rail);
