@@ -19,6 +19,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -163,49 +164,77 @@ def main():
     compare(expected, traced(spectrum), 70)
     if args.check:
         return
+    # Trace before loading the Core ML runtime. Re-entering the JIT tracer
+    # after predictions is unreliable on Intel macOS.
+    model.probe = True
+    debug = torch.jit.trace(model, spectrum, check_trace=False)
+    probe_names = ["bands", "norm", "queries", "keys", "values", "scores", "attended"]
+    probe_names += [f"{axis}_{i}" for i in range(8) for axis in ("time", "frequency")] + ["final"]
+    probes = debug(spectrum)
+    model.probe = False
+
     import coremltools as ct
 
     def convert(precision, probe=False):
-        names = list(OUTPUTS)
-        if probe:
-            model.probe = True
-            names = ["bands", "norm", "queries", "keys", "values", "scores", "attended"]
-            names += [f"{axis}_{i}" for i in range(8) for axis in ("time", "frequency")] + ["final"]
+        names = probe_names if probe else list(OUTPUTS)
         package = ct.convert(
-            torch.jit.trace(model, spectrum, check_trace=False) if probe else traced,
+            debug if probe else traced,
             inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
             outputs=[ct.TensorType(name=name, dtype=np.float32) for name in names],
             convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
-            compute_precision=precision, compute_units=ct.ComputeUnit.CPU_ONLY,
+            compute_precision=precision, skip_model_load=True,
         )
-        predicted = package.predict({"spectrum": spectrum.numpy()})
-        if probe:
-            for name, ref in zip(names, model(spectrum), strict=True):
-                got = predicted[name]
-                delta = np.abs(ref.numpy() - got)
-                print(f"Probe {name}, invalid {int((~np.isfinite(got)).sum())}/{got.size}, max error {np.max(delta)}")
-            return
-        compare(expected, [torch.from_numpy(predicted[k].astype(np.float32)) for k in OUTPUTS], 12)
-        silence = package.predict({"spectrum": np.zeros_like(spectrum.numpy())})
-        if any(np.any(silence[name]) for name in OUTPUTS):
-            raise ValueError("Nonzero or invalid output for silence")
-        return package
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "EchoStems.mlpackage"
+            package.save(str(path))
+            subprocess.run(["xcrun", "coremlcompiler", "compile", path, folder], check=True)
+            np.save(folder / "spectrum", spectrum.numpy())
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), "--predict", tmp], check=True)
+            with np.load(folder / "outputs.npz") as predicted:
+                if probe:
+                    for name, ref in zip(names, probes, strict=True):
+                        got = predicted[name]
+                        delta = np.abs(ref.numpy() - got)
+                        print(f"Probe {name}, invalid {int((~np.isfinite(got)).sum())}/{got.size}, max error {np.max(delta)}", flush=True)
+                    return
+                compare(expected, [torch.from_numpy(predicted[name]) for name in OUTPUTS], 12)
+            with np.load(folder / "silence.npz") as silence:
+                if any(np.any(silence[name]) for name in OUTPUTS):
+                    raise ValueError("Nonzero or invalid output for silence")
+            import shutil
+            shutil.copytree(folder / "EchoStems.mlmodelc", args.bundle / "EchoStems.mlmodelc")
 
     try:
-        package = convert(ct.precision.FLOAT16)
+        convert(ct.precision.FLOAT16)
     except ValueError as error:
         print(f"{error}. Checking intermediate values.", flush=True)
         convert(ct.precision.FLOAT16, probe=True)
-        model.probe = False
         # Retain the heavy linear projections in half precision.
-        package = convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type == "linear"))
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "EchoStems.mlpackage"
-        package.save(str(path))
-        subprocess.run(["xcrun", "coremlcompiler", "compile", path, args.bundle], check=True)
+        try:
+            convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type == "linear"))
+        except ValueError:
+            print("Checking the same layers without half precision.", flush=True)
+            convert(ct.precision.FLOAT32, probe=True)
+            raise
     if not (args.bundle / "EchoStems.mlmodelc" / "model.mil").is_file():
         raise FileNotFoundError("Core ML compilation did not produce EchoStems")
 
 
+def predict(folder):
+    # Validate the compiled artifact in an isolated process and avoid loading
+    # the PyTorch weights or converting another graph while Core ML is live.
+    import coremltools as ct
+    package = ct.models.CompiledMLModel(str(folder / "EchoStems.mlmodelc"), compute_units=ct.ComputeUnit.CPU_ONLY)
+    spectrum = np.load(folder / "spectrum.npy")
+    outputs = package.predict({"spectrum": spectrum})
+    np.savez(folder / "outputs", **outputs)
+    if set(outputs) == set(OUTPUTS):
+        np.savez(folder / "silence", **package.predict({"spectrum": np.zeros_like(spectrum)}))
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--predict":
+        predict(Path(sys.argv[2]))
+    else:
+        main()
