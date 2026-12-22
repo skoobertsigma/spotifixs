@@ -15,6 +15,8 @@
 #import "EchoChat.h"
 #import "MixDJTaste.h"
 #import "MixDJTasteBackup.h"
+#import "MixDJTransitions.h"
+#import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/SGAutoMixPairs.h"
 
 UIViewController *SGMixDJSettingsPage(void) {
@@ -264,17 +266,16 @@ UIViewController *SGMixDJSettingsPage(void) {
         });
     }];
 
-    // Planned only while AutoMix is on too (MixDJTransitions.h), and off until switched on: AutoMix's own chooser plans
-    // them Spotify's way without it. The switch shows with a key, as the model does.
+    // The editor's saved transitions take precedence over Echo's optional cloud plans.
     SGModRow *transitions = SGOptionRow(SGL(@"settings.mixdj.transitions", @"Plan transitions"), SGL(@"settings.mixdj.transitions_hint", @"Let the cloud model plan AutoMix transitions. Uses one API request per new song pair."), SGKeyMixDJTransitions);
-    transitions.visible = ^BOOL { return SGMixDJHasKey(); };
+    transitions.visible = ^BOOL { return SGAutoMixEngineOn() && SGMixDJHasKey(); };
     transitions.changed = ^(BOOL on) { reload(); };
     SGWithTile(transitions, @"arrow.triangle.merge", SGBrandUltraviolet());
     SGWithNew(transitions, @"djPlanTransitions");
 
     // Each pair of songs is planned once and kept (SGAutoMixPairs.h), so a pair heard again costs no request; this
     // has Echo plan them afresh, as after a change to how it plans.
-    SGModRow *replan = SGStatActionRow(SGL(@"settings.mixdj.replan", @"Plan again"), SGL(@"settings.mixdj.replan_hint", @"Clear saved transitions to plan them again."),
+    SGModRow *replan = SGStatActionRow(SGL(@"settings.mixdj.replan", @"Plan again"), SGL(@"settings.mixdj.replan_hint", @"Clear Echo’s plans. Transitions you saved in the editor stay."),
         ^NSString *{
             NSUInteger count = SGAutoMixPairPlannedCount();
             return count ? [NSString stringWithFormat:@"%lu kept", (unsigned long)count] : @"None";
@@ -295,7 +296,7 @@ UIViewController *SGMixDJSettingsPage(void) {
             SGPresentDark(alert);
             [SGTopController() presentViewController:alert animated:YES completion:nil];
         });
-    replan.visible = ^BOOL { return SGMixDJHasKey() && SGFlag(SGKeyMixDJTransitions, NO); };
+    replan.visible = ^BOOL { return SGMixDJPlansTransitions() && SGAutoMixPairPlannedCount() > 0; };
     SGWithTile(replan, @"arrow.clockwise", UIColor.systemGrayColor);
 
     SGModRow *log = SGActionRow(SGL(@"settings.mixdj.log", @"Copy DJ log"), SGL(@"settings.mixdj.log_hint", @"What the DJ asked for and picked this session, to paste into a report."), ^{

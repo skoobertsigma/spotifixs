@@ -13,6 +13,7 @@
 #import "AutoMixMark.h"
 #import "SGAutoMixPairs.h"
 
+#if !SG_PERSONAL
 static SGModRow *playerOption(NSString *title, NSString *key) {
     SGModRow *row = SGOptionRow(title, nil, key);
     row.visible = ^BOOL { return SGFlag(SGKeyAutoMix, NO); };
@@ -21,6 +22,7 @@ static SGModRow *playerOption(NSString *title, NSString *key) {
     };
     return row;
 }
+#endif
 
 static NSString *pairCount(void) {
     NSUInteger count = SGAutoMixPairCount();
@@ -59,11 +61,13 @@ UIViewController *SGAutoMixSettingsPage(void) {
     tempo.changed = ^(BOOL on) { SGAutoMixEngineSettingsChanged(); };
     SGWithTile(tempo, @"metronome.fill", UIColor.systemIndigoColor);
 
+#if !SG_PERSONAL
     NSArray<SGModRow *> *player = @[
         playerOption(SGL(@"settings.automix.showprogress.title", @"Transitions in the progress bar"), SGKeyAutoMixShowProgress),
         playerOption(SGL(@"settings.automix.showqueue.title", @"Transitions in the queue"), SGKeyAutoMixShowQueue),
         playerOption(SGL(@"settings.automix.artwork.title", @"Artwork moves with the mix"), SGKeyAutoMixArtwork),
     ];
+#endif
 
     SGModRow *pairs = SGStatActionRow(SGL(@"settings.automix.pairs", @"Saved transitions"), SGL(@"settings.automix.pairs_hint", @"Set from AutoMix transition in the player's ⋯ menu."), ^NSString * { return pairCount(); }, ^{
         NSUInteger count = SGAutoMixPairCount();
@@ -100,7 +104,9 @@ UIViewController *SGAutoMixSettingsPage(void) {
         SGNotedSection(nil, @[toggle], nil),
         SGNotedSection(SGL(@"settings.automix.transition", @"Transition"), @[length], nil),
         SGNotedSection(nil, @[tempo], blend),
+#if !SG_PERSONAL
         SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.")),
+#endif
         SGNotedSection(SGL(@"settings.automix.your_transitions", @"Your transitions"), @[pairs], yours),
         SGNotedSection(nil, @[log, playback], nil),
     ] footer:nil];

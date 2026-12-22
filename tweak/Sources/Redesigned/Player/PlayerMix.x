@@ -268,6 +268,7 @@ static void placeBand(SGRMixBand *band, CGFloat minimum, CGFloat maximum, CGRect
 }
 
 void SGRPlayerMixSliderLaidOut(UISlider *slider, BOOL fullPlayer) {
+    if (!sg_sliders) return;
     [sg_sliders addObject:slider];
     if (mixIsInactive()) {
         sg_slidersDirty = YES;
@@ -1082,6 +1083,10 @@ static void artworkCommand(uint64_t epoch, uint64_t serial) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+#if SG_PERSONAL
+    // Keep the shared cover loader and rail layout, but never start the Spotify transition previews.
+    return;
+#endif
     readOptions();
     sg_sliders = [NSHashTable weakObjectsHashTable];
     sg_mixStage = [SGRMixStage new];

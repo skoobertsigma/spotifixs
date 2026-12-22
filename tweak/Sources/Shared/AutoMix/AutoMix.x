@@ -67,7 +67,9 @@ void SGAutoMixApply(BOOL on) {
 void SGAutoMixReconcile(void) {
     BOOL on = SGFlag(SGKeyAutoMix, NO);
     if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved].count == 3)) SGAutoMixApply(on);
+#if !SG_PERSONAL
     SGAutoMixRefreshTransition();
+#endif
 }
 
 // The redesigned queue page's mix toggle asks this (Redesigned/Player/PlayerQueue.m). The engine runs on this iPhone with
@@ -171,7 +173,9 @@ NSNotificationName const SGTransitionSettingsDidChangeNotification = @"SGTransit
 // Read after the setter batch: the facts, then whoever shows the settings.
 static void settingsChanged(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
+#if !SG_PERSONAL
         SGAutoMixRefreshTransition();
+#endif
         [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
     });
 }
@@ -257,8 +261,11 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGLog(@"automix: transition preference API unavailable; Spotify's Automix and Crossfade cannot be turned off for the engine");
     }
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
+#if !SG_PERSONAL
+    // These previews follow Spotify's Automix and Crossfade, which our engine turns off.
     dispatch_async(dispatch_get_main_queue(), ^{
         SGAutoMixStartTransitionObserver();
         SGAutoMixStartActivity();
     });
+#endif
 }

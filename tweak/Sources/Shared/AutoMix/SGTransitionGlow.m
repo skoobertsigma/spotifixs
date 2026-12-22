@@ -1,4 +1,9 @@
 #import "SGTransitionGlow.h"
+#if SG_PERSONAL
+void SGTransitionGlowSetScrubbing(UISlider *slider, BOOL scrubbing) {}
+void SGTransitionGlowRemove(UISlider *slider) {}
+void SGTransitionGlowPlace(UISlider *slider, UIView *rail, UIColor *ink) {}
+#else
 #import "SGTransitionActivity.h"
 #import "AutoMixPreview.h"
 #import "Core/SGPrefs.h"
@@ -185,3 +190,4 @@ void SGTransitionGlowPlace(UISlider *slider, UIView *rail, UIColor *ink) {
         [glow refresh];
     }
 }
+#endif

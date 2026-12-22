@@ -2658,7 +2658,7 @@
 "settings.mixdj.reload" = "Перезагрузите свои смеси";
 "settings.mixdj.remove_key" = "Удалить ключ";
 "settings.mixdj.replan" = "Перепланировать";
-"settings.mixdj.replan_hint" = "Удалите сохранённые переходы, чтобы спланировать их заново.";
+"settings.mixdj.replan_hint" = "Удалить планы Echo. Переходы, сохранённые в редакторе, останутся.";
 "settings.mixdj.replan_title" = "Опять переходный план?";
 "settings.mixdj.restore_hint" = "Диджей может выбрать их из следующей песни, которую он выберет.";
 "settings.mixdj.restore_title" = "Отпустить артиста?";

@@ -1993,14 +1993,16 @@ static Class sg_episodeSlider, sg_episodeAudio;
 %ctor {
     if (!SGRedesignedUI()) return;
     SGAudioQualitySetRedesignedGlass(SGRGlassEffect, SGRStoredGlassMaterial() == SGRGlassMaterialClear);
-    sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_mixRevision++;
     }];
+#if !SG_PERSONAL
+    sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
     [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
         sg_mixRevision++;
     }];
+#endif
     %init;
     sg_hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
     sg_hideRepeat = SGHidden(SGRKeyPlayerHideRepeat);

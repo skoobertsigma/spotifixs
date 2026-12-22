@@ -185,3 +185,11 @@ static void command(double position, long long relative) {
     return %orig;
 }
 %end
+
+%ctor {
+#if SG_PERSONAL
+    // Only the Spotify progress and cover previews need to track seeks and skips.
+    return;
+#endif
+    %init;
+}

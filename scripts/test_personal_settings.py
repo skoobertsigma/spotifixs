@@ -1,57 +1,44 @@
 import io
-from pathlib import Path
 import plistlib
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 import zipfile
 
 import personal_settings
 
 
 class PersonalSettingsTests(unittest.TestCase):
-    def test_named_switches_survive_without_experiments(self):
-        kept = "ios-feature-lockscreen.like_dislike_enabled"
-        lab = "ios-feature-sleeptimer.enable_fade_out"
-        original = {"schemaVersion": 1, "flags": [{"key": k} for k in (kept, lab, "ios-experiment.other")]}
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "flags.plist"
-            path.write_bytes(plistlib.dumps(original))
-            personal_settings.trim_catalog(path)
-            catalog = plistlib.loads(path.read_bytes(), fmt=plistlib.FMT_BINARY)
-        self.assertEqual(catalog["schemaVersion"], 1)
-        self.assertEqual(catalog["flags"], [{"key": kept}])
-        allowed = catalog["switches"]
-        self.assertNotIn(lab, allowed)
-        self.assertNotIn("ios-experiment.other", allowed)
-        self.assertEqual(allowed[kept], [1])
-        self.assertEqual(allowed["ios-feature-canvas.canvas_enabled"], [0])
-        self.assertEqual(allowed["ios-feature-shuffletoggleupsell.is_enabled_pt2"], [0])
-        self.assertEqual(allowed["ios-feature-nowplayingbar.add_button"], [0, 1])
+    def setUp(self):
+        fields = ("lock_screen", "live_activity", "pip", "airpods_gestures", "vibrations", "backup", "about",
+                  "labs", "all_flags", "dj", "automix")
+        self.code = b" ".join(f"settings.main.{key}.title".encode() for key in fields) + (
+            b" SGFlagsPage settings.labs.title SGAutoMixEditor menu.automix_transition settings.automix.pairs"
+            b" settings.automix.duration settings.automix.tempo settings.mixdj.transitions settings.mixdj.show")
+        self.catalog = {"flags": [{"key": "ios-experiment.other"}]}
 
-    @patch.object(personal_settings, "switches", return_value={"ios-test.named": [1]})
-    def test_packaged_feature_checks(self, switches):
-        fields = ("lock_screen", "live_activity", "pip", "airpods_gestures", "vibrations", "backup", "about")
-        code = b" ".join(f"settings.main.{key}.title".encode() for key in fields)
+    def verify(self, code=None, tunnel=False, app=None):
+        with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+            archive.writestr("Host.app/Frameworks/spotifyglass.dylib", self.code if code is None else code)
+            if tunnel:
+                archive.writestr("Host.app/Frameworks/libsgwg.dylib", b"")
+            archive.writestr("Host.app/Retrine.bundle/flags.plist", plistlib.dumps(self.catalog))
+            personal_settings.verify_package(archive, app or {})
 
-        def verify(binary=code, tunnel=False, app=None, flags=()):
-            with zipfile.ZipFile(io.BytesIO(), "w") as archive:
-                archive.writestr("Host.app/Frameworks/spotifyglass.dylib", binary)
-                if tunnel:
-                    archive.writestr("Host.app/Frameworks/libsgwg.dylib", b"")
-                archive.writestr("Host.app/Retrine.bundle/flags.plist", plistlib.dumps({
-                    "switches": switches(), "flags": flags}))
-                personal_settings.verify_package(archive, app or {})
-
-        verify()
-        for marker in (b"settings.main.labs.title", b"SGFlagsPage", b"SGWGSettingsController"):
+    def test_keep_editor_dj_device_controls_and_experiments(self):
+        self.verify()
+        for marker in (b"airpods_gestures", b"settings.main.labs.title", b"SGFlagsPage", b"SGAutoMixEditor",
+                       b"menu.automix_transition", b"settings.automix.pairs", b"settings.mixdj.show"):
             with self.subTest(marker=marker), self.assertRaises(ValueError):
-                verify(code + marker)
+                self.verify(self.code.replace(marker, b"gone"))
+        self.catalog["switches"] = {}
         with self.assertRaises(ValueError):
-            verify(code.replace(b"airpods_gestures", b"gone"))
+            self.verify()
+
+    def test_reject_legacy_previews_and_tunnel(self):
+        for marker in (b"SGWGSettingsController", b"settings.automix.showprogress.title",
+                       b"settings.automix.showqueue.title", b"settings.automix.artwork.title"):
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                self.verify(self.code + marker)
         with self.assertRaises(ValueError):
-            verify(tunnel=True)
+            self.verify(tunnel=True)
         with self.assertRaises(ValueError):
-            verify(app={"RetrineWireGuardTarget": {}})
-        with self.assertRaises(ValueError):
-            verify(flags=[{"key": "ios-experiment.other"}])
+            self.verify(app={"RetrineWireGuardTarget": {}})

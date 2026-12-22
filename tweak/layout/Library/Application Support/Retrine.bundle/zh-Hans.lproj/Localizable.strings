@@ -2658,7 +2658,7 @@
 "settings.mixdj.reload" = "Reload your mixes";
 "settings.mixdj.remove_key" = "Remove key";
 "settings.mixdj.replan" = "Plan again";
-"settings.mixdj.replan_hint" = "Clear saved transitions to plan them again.";
+"settings.mixdj.replan_hint" = "清除 Echo 的过渡方案。你在编辑器中保存的过渡将保留。";
 "settings.mixdj.replan_title" = "Plan transitions again?";
 "settings.mixdj.restore_hint" = "The DJ may pick them again from the next song it chooses.";
 "settings.mixdj.restore_title" = "Let an artist back?";

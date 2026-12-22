@@ -2658,7 +2658,7 @@
 "settings.mixdj.reload" = "Recarga tus mezclas";
 "settings.mixdj.remove_key" = "Eliminar clave";
 "settings.mixdj.replan" = "Volver a planificar";
-"settings.mixdj.replan_hint" = "Borra las transiciones guardadas para volver a planificarlas.";
+"settings.mixdj.replan_hint" = "Borra los planes de Echo. Las transiciones que guardaste en el editor se conservan.";
 "settings.mixdj.replan_title" = "¿Planear las transiciones de nuevo?";
 "settings.mixdj.restore_hint" = "El DJ puede elegirlos de nuevo de la siguiente canción que elija.";
 "settings.mixdj.restore_title" = "¿Dejar a un artista de vuelta?";

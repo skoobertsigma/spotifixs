@@ -1,7 +1,4 @@
 #import "SGPrefs.h"
-#if SG_PERSONAL
-#import "SGLocalize.h"
-#endif
 #import <os/lock.h>
 #import <stdatomic.h>
 
@@ -149,26 +146,8 @@ void SGSetInt(NSString *key, NSInteger value) {
 
 NSString *const SGFlagOverridePrefix = @"spotifyglass.flag.";
 
-#if SG_PERSONAL
-// Ignore old experiments without deleting them. A named switch can only restore values it can write.
-BOOL SGPersonalFlagAllowed(NSString *key, id value) {
-    static NSDictionary<NSString *, NSArray<NSNumber *> *> *switches;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSURL *url = [SGResourceBundle() URLForResource:@"flags" withExtension:@"plist"];
-        NSDictionary *catalog = url ? [NSDictionary dictionaryWithContentsOfURL:url error:nil] : nil;
-        switches = catalog[@"switches"];
-    });
-    return [value isKindOfClass:NSNumber.class] && [switches[key] containsObject:value];
-}
-#endif
-
 id SGFlagOverride(NSString *key) {
-    id value = [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
-#if SG_PERSONAL
-    if (value && !SGPersonalFlagAllowed(key, value)) return nil;
-#endif
-    return value;
+    return [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
 }
 
 void SGSetFlagOverride(NSString *key, id value) {

@@ -53,7 +53,6 @@ WIREGUARD ?= 0
 SG_PERSONAL ?= 0
 ifeq ($(SG_PERSONAL),1)
 override WIREGUARD := 0
-spotifyglass_FILES := $(filter-out Sources/Shared/Flags/FlagPages.m Sources/Shared/Flags/FlagsPage.m Sources/Shared/Flags/AIBadges.m,$(spotifyglass_FILES))
 endif
 ifneq ($(WIREGUARD),1)
 spotifyglass_FILES := $(filter-out Sources/Shared/WireGuard/%,$(spotifyglass_FILES))

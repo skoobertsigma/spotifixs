@@ -1432,7 +1432,7 @@ NSString *SGAutoMixEditorSubtitle(void) {
     SGAutoMixPair pair;
     NSString *into = titleOf(b);
     if (SGAutoMixPairStored(trackIDOf(a), trackIDOf(b), &pair)) return [NSString stringWithFormat:@"Yours, into %@", into];
-    if (SGMixDJPlansTransitions() && SGAutoMixPairPlanned(trackIDOf(a), trackIDOf(b), &pair)) return [NSString stringWithFormat:@"Claude's, into %@", into];
+    if (SGMixDJPlansTransitions() && SGAutoMixPairPlanned(trackIDOf(a), trackIDOf(b), &pair)) return [NSString stringWithFormat:@"Echo's, into %@", into];
     return [NSString stringWithFormat:@"Automatic, into %@", into];
 }
 
