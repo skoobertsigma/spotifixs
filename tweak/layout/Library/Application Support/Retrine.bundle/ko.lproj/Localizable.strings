@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "Echo 미리 듣기";
 "settings.echostage.previewnote" = "크레딧을 사용하지 않고 iPhone 음성으로 재생합니다.";
 "settings.echostage.radius" = "반경";
-"settings.echostage.remote" = "이 iPhone에서 음악을 재생하면 무대 효과를 들을 수 있습니다.";
+"settings.echostage.remote" = "Spotify Connect가 다른 기기에서 재생 중입니다. Echo Stage는 이 iPhone의 오디오에만 적용됩니다.";
 "settings.echostage.reset" = "위치 초기화";
 "settings.echostage.spin" = "역회전";
 "settings.echostage.spread" = "퍼짐";

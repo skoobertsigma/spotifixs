@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "Послушать Echo";
 "settings.echostage.previewnote" = "Использует голос iPhone и не расходует кредиты.";
 "settings.echostage.radius" = "Радиус";
-"settings.echostage.remote" = "Включите музыку на этом iPhone, чтобы услышать эффект сцены.";
+"settings.echostage.remote" = "Spotify Connect воспроизводит музыку на другом устройстве. Echo Stage обрабатывает звук только на этом iPhone.";
 "settings.echostage.reset" = "Сбросить позиции";
 "settings.echostage.spin" = "Обратная прокрутка";
 "settings.echostage.spread" = "Ширина";

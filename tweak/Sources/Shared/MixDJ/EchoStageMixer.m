@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
 #import "Shared/Player/SGPlayingArtwork.h"
+#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/SGSingStems.h"
 
 static UILabel *caption(CGFloat size, CGFloat weight, CGFloat alpha) {
@@ -39,8 +40,11 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UIImageView *_cover, *_backdrop;
     CAGradientLayer *_shade;
     UILabel *_titleLabel, *_artist, *_status, *_effectName, *_effectNumber, *_reading;
-    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline, *_help;
+    UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline;
     UISwitch *_dj;
+    UIStackView *_toggle;
+    NSUInteger _routeToken;
+    BOOL _checkingRoute, _checkedRoute;
     SGEchoStageMap *_map;
     SGEchoStageFaders *_rack;
     UISegmentedControl *_source, *_parameter;
@@ -126,8 +130,13 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _reset = symbolButton(@"arrow.counterclockwise", SGL(@"settings.echostage.reset", @"Reset positions"), self, @selector(reset));
     _mode = symbolButton(@"slider.horizontal.3", SGL(@"player.volume", @"Volume"), self, @selector(toggleMode));
     _seat = symbolButton(@"person.fill", listenerName(), self, @selector(listener));
-    _help = symbolButton(@"questionmark.circle", SGL(@"settings.echostage.instructions", @"How to use Echo Stage"), self, @selector(showHelp));
-    _help.accessibilityIdentifier = @"echo.stage.help";
+    // A native item on either side keeps the title centered on glass bars.
+    // The switch already has its own material and belongs with the venue.
+    UIBarButtonItem *help = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"questionmark"]
+        style:UIBarButtonItemStylePlain target:self action:@selector(showHelp)];
+    help.accessibilityLabel = SGL(@"settings.echostage.instructions", @"How to use Echo Stage");
+    help.accessibilityIdentifier = @"echo.stage.help";
+    self.navigationItem.rightBarButtonItem = help;
     _status = caption(13, UIFontWeightMedium, .86);
     _status.textAlignment = NSTextAlignmentCenter;
     _status.numberOfLines = 0;
@@ -138,10 +147,9 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UILabel *djLabel = caption(13, UIFontWeightSemibold, 1);
     djLabel.text = _dj.accessibilityLabel;
     djLabel.isAccessibilityElement = NO;
-    UIStackView *toggle = [[UIStackView alloc] initWithArrangedSubviews:@[djLabel, _dj]];
-    toggle.alignment = UIStackViewAlignmentCenter;
-    toggle.spacing = 6;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:toggle];
+    _toggle = [[UIStackView alloc] initWithArrangedSubviews:@[djLabel, _dj]];
+    _toggle.alignment = UIStackViewAlignmentCenter;
+    _toggle.spacing = 8;
 
     _map = [SGEchoStageMap new];
     _map.exclusiveTouch = YES;
@@ -188,7 +196,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                                       UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     }
     for (UIView *view in @[_cover, _titleLabel, _artist, _previous, _play, _next, _source, _venue, _seat, _mode, _reset, _status,
-                           _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount, _help])
+                           _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount, _toggle])
         [_scroll addSubview:view];
     _map.accessibilityIdentifier = @"echo.stage.map";
     _rack.accessibilityIdentifier = @"echo.stage.levels";
@@ -223,6 +231,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     _visible = NO;
+    [self clearRouteCheck];
     [self finishEdits];
     [self setFrequency:0];
 }
@@ -235,6 +244,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 - (void)rest:(NSNotification *)note {
     if (note.object && [note.object isKindOfClass:UIScene.class] && note.object != self.view.window.windowScene) return;
     _resting = YES;
+    [self clearRouteCheck];
     [self finishEdits];
     [self setFrequency:0];
 }
@@ -277,7 +287,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         NSString *cpu = SGL(@"settings.echostage.stem_session", @"Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.");
         mix = [NSString stringWithFormat:@"%@\n\n%@", cpu, mix];
     }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:_help.accessibilityLabel
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:self.navigationItem.rightBarButtonItem.accessibilityLabel
         message:[NSString stringWithFormat:@"%@\n\n%@", guide, mix] preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.done", @"Done") style:UIAlertActionStyleDefault handler:nil]];
     SGPresentDark(alert);
@@ -337,17 +347,47 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     [self updateLighting];
 }
 
+- (void)clearRouteCheck {
+    _routeToken++;
+    _checkingRoute = _checkedRoute = NO;
+}
+
+- (BOOL)confirmedRemote:(SPTPlayerState *)player {
+    // Connect can still describe the previous device while local playback
+    // starts. Recheck once on the main queue, without a polling timer.
+    if (!_visible || _resting || !player.isPlaying || player.isPaused || player.isLoading || !SGPlayerPlaybackIsRemote()) {
+        [self clearRouteCheck];
+        return NO;
+    }
+    if (!_checkedRoute && !_checkingRoute) {
+        _checkingRoute = YES;
+        NSUInteger token = ++_routeToken;
+        __weak typeof(self) weak = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            typeof(self) owner = weak;
+            if (!owner || token != owner->_routeToken) return;
+            SGPlayerRecheckPlaybackLocation();
+            if (token != owner->_routeToken) return;
+            owner->_checkingRoute = NO;
+            owner->_checkedRoute = YES;
+            [owner refreshPlayer];
+        });
+    }
+    return SGEchoShowRemote(player.isPlaying, player.isPaused, player.isLoading, _checkedRoute, SGPlayerMusicOutputRunning());
+}
+
 - (void)refreshStatus {
     NSString *status = nil;
     SPTPlayerState *player = SGPlayerState();
     SGEchoStemState state = _stems ? SGEchoStemStatus() : SGEchoStemOff;
     BOOL mixing = NO;
+    if (!_dj.on || !_scene.venue || state == SGEchoStemUnavailable) [self clearRouteCheck];
     if (state == SGEchoStemUnavailable)
         status = SGL(@"settings.echostage.stem_unavailable", @"Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.");
     else if (!_dj.on || !_scene.venue)
         status = SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.");
-    else if (SGEchoShowRemote(player.isPlaying, player.isPaused, player.isLoading, SGPlayerPlaybackIsRemote()))
-        status = SGL(@"settings.echostage.remote", @"Play on this iPhone to hear the stage.");
+    else if ([self confirmedRemote:player])
+        status = SGL(@"settings.echostage.remote", @"Spotify Connect is playing on another device. Echo Stage only affects audio on this iPhone.");
     else if (_stems) {
         // The player can report a pause before the separation worker stops.
         if (state == SGEchoStemPlaying || state == SGEchoStemPreparing || state == SGEchoStemLoading) {
@@ -660,7 +700,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _scroll.frame = UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets);
     CGFloat width = _scroll.bounds.size.width;
     CGFloat inner = MIN(460, MAX(1, width - 32)), x = (width - inner) / 2;
-    CGFloat end = x + inner, y = 8;
+    CGFloat end = x + inner, y = 14;
     _cover.frame = CGRectMake(x, y, 46, 46);
     CGFloat text = MAX(1, inner - 56 - 132 - 8);
     _titleLabel.frame = CGRectMake(x + 56, y, text, 25);
@@ -668,16 +708,22 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _previous.frame = CGRectMake(end - 132, y, 44, 46);
     _play.frame = CGRectMake(end - 88, y, 44, 46);
     _next.frame = CGRectMake(end - 44, y, 44, 46);
-    y += 58;
+    y += 62;
     CGFloat offlineWidth = _offline ? MIN(inner * .39, ceil([_offline sizeThatFits:CGSizeMake(inner, 44)].width)) : 0;
     _offline.frame = CGRectMake(end - offlineWidth, y - 6, offlineWidth, 44);
     _source.frame = CGRectMake(x, y, inner - (offlineWidth ? offlineWidth + 10 : 0), 32);
-    y += 40;
-    _venue.frame = CGRectMake(x, y, MAX(1, MIN(inner - 176, ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width))), 44);
-    _help.frame = CGRectMake(end - 176, y, 44, 44);
-    _seat.frame = CGRectMake(end - 132, y, 44, 44);
-    _reset.frame = CGRectMake(end - 88, y, 44, 44);
-    _mode.frame = CGRectMake(end - 44, y, 44, 44);
+    y += 44;
+    CGFloat toggleWidth = ceil([_toggle systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width);
+    _toggle.frame = CGRectMake(end - toggleWidth, y, toggleWidth, 44);
+    CGFloat venueWidth = ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width);
+    SGEchoToolbar row = SGEchoToolbarFit(inner, venueWidth, toggleWidth);
+    _venue.frame = CGRectMake(x, y, row.venue, 44);
+    // The listener is also selectable on the map and in the focus menu.
+    _seat.hidden = !row.seat;
+    _seat.frame = CGRectMake(x + row.tools, y, 44, 44);
+    CGFloat resetX = x + row.tools + (row.seat ? 44 : 0);
+    _reset.frame = CGRectMake(resetX, y, 44, 44);
+    _mode.frame = CGRectMake(resetX + 44, y, 44, 44);
     y += 48;
     CGFloat statusHeight = _status.text.length ? ceil([_status sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) + 8 : 0;
     _status.frame = CGRectMake(x, y, inner, statusHeight);

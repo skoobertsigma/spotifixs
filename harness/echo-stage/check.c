@@ -377,11 +377,21 @@ static void transitions(void) {
 }
 
 static void layout(void) {
-    assert(!SGEchoShowRemote(true, true, false, true));
-    assert(!SGEchoShowRemote(false, false, false, true));
-    assert(!SGEchoShowRemote(true, false, true, true));
-    assert(!SGEchoShowRemote(true, false, false, false));
-    assert(SGEchoShowRemote(true, false, false, true));
+    assert(!SGEchoShowRemote(true, true, false, true, false));
+    assert(!SGEchoShowRemote(false, false, false, true, false));
+    assert(!SGEchoShowRemote(true, false, true, true, false));
+    assert(!SGEchoShowRemote(true, false, false, false, false));
+    assert(!SGEchoShowRemote(true, false, false, true, true));
+    assert(SGEchoShowRemote(true, false, false, true, false));
+    for (int width = 288; width <= 460; width++) {
+        for (int label = 70; label <= 240; label += 10) {
+            for (int toggle = 75; toggle <= 115; toggle += 5) {
+                SGEchoToolbar row = SGEchoToolbarFit(width, label, toggle);
+                assert(row.venue >= 44 && row.tools - row.venue >= 8);
+                assert(row.tools + (row.seat ? 132 : 88) + 8 <= width - toggle);
+            }
+        }
+    }
     for (int height = 330; height <= 920; height += 5) {
         for (int width = 288; width <= 460; width += 8) {
             SGEchoStageLayout fit = SGEchoStageFit(width, height, false);

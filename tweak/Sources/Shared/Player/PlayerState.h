@@ -67,6 +67,8 @@ BOOL SGCurrentPlayerPublication(SPTPlayerState *snapshot, id<SPTPlayer> *source)
 BOOL SGPlayerPlaybackIsLocal(void);
 // NO until Connect has reported a manager; an unknown location is not a remote session.
 BOOL SGPlayerPlaybackIsRemote(void);
+// Main thread. Re-read Connect after a handoff, notifying only on change.
+void SGPlayerRecheckPlaybackLocation(void);
 // Main thread, object/userInfo nil; emitted only when the local-playback fact changes.
 FOUNDATION_EXPORT NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification;
 // The SPTEsperantoPlayer the mod observes, nil until the app has added its first observer.

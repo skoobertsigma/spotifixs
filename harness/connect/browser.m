@@ -102,6 +102,9 @@ int main(void) {
         drainLocation();
         HARNESS_CHECK(notices == 1);
         manager.local = YES;
+        // Playback can resume before another aggregator callback arrives.
+        SGPlayerRecheckPlaybackLocation();
+        HARNESS_CHECK(notices == 2 && SGPlayerPlaybackIsLocal() && !SGPlayerPlaybackIsRemote());
         [manager report];
         drainLocation();
         HARNESS_CHECK(notices == 2 && stops == 3 && SGPlayerPlaybackIsLocal() && !SGPlayerPlaybackIsRemote());

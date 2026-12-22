@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "试听 Echo";
 "settings.echostage.previewnote" = "使用 iPhone 语音，不消耗点数。";
 "settings.echostage.radius" = "半径";
-"settings.echostage.remote" = "请在这部 iPhone 上播放音乐以聆听舞台效果。";
+"settings.echostage.remote" = "Spotify Connect 正在其他设备上播放。Echo Stage 仅处理本机音频。";
 "settings.echostage.reset" = "重置位置";
 "settings.echostage.spin" = "倒转唱盘";
 "settings.echostage.spread" = "扩散";

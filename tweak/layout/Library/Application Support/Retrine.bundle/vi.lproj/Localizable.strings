@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "Nghe thử Echo";
 "settings.echostage.previewnote" = "Dùng giọng iPhone mà không tốn điểm.";
 "settings.echostage.radius" = "Bán kính";
-"settings.echostage.remote" = "Phát nhạc trên iPhone này để nghe hiệu ứng sân khấu.";
+"settings.echostage.remote" = "Spotify Connect đang phát trên thiết bị khác. Echo Stage chỉ tác động đến âm thanh trên iPhone này.";
 "settings.echostage.reset" = "Đặt lại vị trí";
 "settings.echostage.spin" = "Xoay ngược đĩa";
 "settings.echostage.spread" = "Độ rộng";

@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "Preview Echo";
 "settings.echostage.previewnote" = "Uses the iPhone voice without spending any credits.";
 "settings.echostage.radius" = "Radius";
-"settings.echostage.remote" = "Play on this iPhone to hear the stage.";
+"settings.echostage.remote" = "Spotify Connect is playing on another device. Echo Stage only affects audio on this iPhone.";
 "settings.echostage.reset" = "Reset positions";
 "settings.echostage.spin" = "Spinback";
 "settings.echostage.spread" = "Spread";

@@ -17,6 +17,19 @@ static inline SGEchoStageLayout SGEchoStageFit(double width, double available, b
     return (SGEchoStageLayout){map, rack, controls};
 }
 
-static inline bool SGEchoShowRemote(bool playing, bool paused, bool loading, bool remote) {
-    return playing && !paused && !loading && remote;
+typedef struct {
+    double venue, tools;
+    bool seat;
+} SGEchoToolbar;
+
+static inline SGEchoToolbar SGEchoToolbarFit(double width, double venue, double toggle) {
+    double available = width - toggle;
+    bool seat = venue + 3 * 44 + 24 <= available;
+    double freeWidth = available - (seat ? 3 : 2) * 44;
+    venue = fmax(1, fmin(venue, freeWidth - 16));
+    return (SGEchoToolbar){venue, floor((freeWidth + venue) / 2), seat};
+}
+
+static inline bool SGEchoShowRemote(bool playing, bool paused, bool loading, bool confirmed, bool outputRunning) {
+    return playing && !paused && !loading && confirmed && !outputRunning;
 }

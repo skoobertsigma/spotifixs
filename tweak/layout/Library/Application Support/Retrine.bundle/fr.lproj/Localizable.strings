@@ -1281,7 +1281,7 @@
 "settings.echostage.preview" = "Écouter Echo";
 "settings.echostage.previewnote" = "Utilise la voix de l’iPhone sans dépenser de crédits.";
 "settings.echostage.radius" = "Rayon";
-"settings.echostage.remote" = "Lancez la lecture sur cet iPhone pour entendre la scène.";
+"settings.echostage.remote" = "La lecture via Spotify Connect se fait sur un autre appareil. Echo Stage agit uniquement sur le son de cet iPhone.";
 "settings.echostage.reset" = "Réinitialiser les positions";
 "settings.echostage.spin" = "Retour de disque";
 "settings.echostage.spread" = "Largeur";

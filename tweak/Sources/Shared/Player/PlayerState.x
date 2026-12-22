@@ -462,15 +462,20 @@ BOOL SGPlayerPlaybackIsRemote(void) {
     return sg_connectManager != nil && !sg_localPlayback;
 }
 
+void SGPlayerRecheckPlaybackLocation(void) {
+    id<SGPlayerConnectLocation> manager = sg_connectManager;
+    if (!manager) return;
+    BOOL wasLocal = sg_localPlayback;
+    sg_localPlayback = [manager isPlayingLocally];
+    BOOL remote = SGPlayerPlaybackIsRemote();
+    if (sg_localPlayback == wasLocal && remote == sg_reportedRemotePlayback) return;
+    sg_reportedRemotePlayback = remote;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerPlaybackLocationDidChangeNotification object:nil];
+}
+
 static void updateLocation(id<SGPlayerConnectLocation> manager) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (manager != sg_connectManager) return;
-        BOOL wasLocal = sg_localPlayback;
-        sg_localPlayback = [manager isPlayingLocally];
-        BOOL remote = SGPlayerPlaybackIsRemote();
-        if (sg_localPlayback == wasLocal && remote == sg_reportedRemotePlayback) return;
-        sg_reportedRemotePlayback = remote;
-        [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerPlaybackLocationDidChangeNotification object:nil];
+        if (manager == sg_connectManager) SGPlayerRecheckPlaybackLocation();
     });
 }
 
