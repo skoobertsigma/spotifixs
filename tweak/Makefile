@@ -71,6 +71,15 @@ spotifyglass_LOGOS_DEFAULT_GENERATOR := internal
 # it is a prerequisite of the link and linked in; only the two files using it see its headers.
 SG_AUDIO := ../vendor/audio
 spotifyglass_OBJ_FILES := $(SG_AUDIO)/build/ios/libsgaudio.a
+ifneq ($(strip $(SG_ECHO_ORT)),)
+spotifyglass_OBJ_FILES += $(SG_ECHO_ORT)/libEchoSix.a
+spotifyglass_LIBRARIES += c++
+spotifyglass_FRAMEWORKS += Network
+spotifyglass_CFLAGS += -DSG_ECHO_ORT_REQUIRED=1
+Sources/Shared/MixDJ/EchoSixJob.m_CFLAGS := -isystem $(SG_ECHO_ORT)
+after-stage::
+	@cp "$(SG_ECHO_ORT)/ThirdPartyNotices.txt" "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/ONNX-ThirdPartyNotices.txt"
+endif
 Sources/Shared/AudioEffects/SGDSPCrossfeed.m_CFLAGS := -isystem $(SG_AUDIO)/libbs2b
 Sources/Shared/AudioEffects/SGDSPLiveprog.m_CFLAGS := -isystem $(SG_AUDIO)/wdl/eel2
 
@@ -136,7 +145,7 @@ $(THEOS_OBJ_DIR)/output-file-map.$(_THEOS_OBJ_FILE_TAG).json: $(THEOS_OBJ_DIR)/.
 .PHONY: sg-link-mode
 $(THEOS_OBJ_DIR)/.link-mode: sg-link-mode
 	@mkdir -p "$(THEOS_OBJ_DIR)"
-	@printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER)" $(sort $(spotifyglass_FILES)) | cmp -s - "$@" || printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER)" $(sort $(spotifyglass_FILES)) > "$@"
+	@printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER):$(SG_ECHO_ORT)" $(sort $(spotifyglass_FILES)) | cmp -s - "$@" || printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER):$(SG_ECHO_ORT)" $(sort $(spotifyglass_FILES)) > "$@"
 $(THEOS_OBJ_DIR)/spotifyglass.dylib $(THEOS_OBJ_DIR)/spotifyglass.dylib.$(_THEOS_OUT_FILE_TAG).unsigned: private .EXTRA_PREREQS := $(THEOS_OBJ_DIR)/.link-mode
 endif
 

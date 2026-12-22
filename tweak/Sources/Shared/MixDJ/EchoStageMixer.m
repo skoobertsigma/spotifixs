@@ -1,4 +1,5 @@
 #import "EchoStageMixer.h"
+#import "EchoSixJob.h"
 #import "EchoStage.h"
 #import "EchoStageFaders.h"
 #import "MixDJ.h"
@@ -54,6 +55,10 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"settings.echostage.title", @"Echo Stage");
+    if (SGEchoSixAvailable()) {
+        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(@"settings.echo6.title", @"Offline stems")
+            style:UIBarButtonItemStylePlain target:self action:@selector(openOffline)];
+    }
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor colorWithRed:.047 green:.084 blue:.143 alpha:1];
@@ -172,6 +177,11 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         [center addObserver:self selector:@selector(rest:) name:name object:nil];
     SGAddPlayerStateObserver(self);
     [self refreshPlayer];
+}
+
+- (void)openOffline {
+    [self finishEdits];
+    [self.navigationController pushViewController:SGEchoSixPage() animated:YES];
 }
 
 - (void)viewDidAppear:(BOOL)animated {

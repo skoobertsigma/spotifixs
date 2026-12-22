@@ -6,6 +6,10 @@ Spotifix
 AutoMix
 Retrine
 App/About/Licenses.m	Vitrine
+App/About/Licenses.m	ONNX Runtime
+App/About/Licenses.m	Microsoft
+App/About/Licenses.m	HTDemucs 6s
+App/About/Licenses.m	Meta / StemSplit
 App/About/Licenses.m	spoti.pw
 WDL
 EeveeSpotify

@@ -65,6 +65,9 @@ UIViewController *SGLicensesPage(void) {
                                        @"Neural Engine export, the model Karaoke downloads: Vitrine, from the same checkpoint, palettized to 6 bits.\n"
                                        @"Reference architecture: lucidrains/BS-RoFormer. Training code: ZFTurbo.\n\n"
                                        @"Copyright (c) 2023 Phil Wang\n\n" stringByAppendingString:kMIT]),
+        SGNotedSection(nil, @[SGLinkRow(@"ONNX Runtime", @"Microsoft", @"https://github.com/microsoft/onnxruntime"),
+                              SGLinkRow(@"HTDemucs 6s", @"Meta / StemSplit", @"https://huggingface.co/StemSplitio/htdemucs-6s-onnx")],
+            [@"ONNX Runtime 1.23.2 (MIT)\nCopyright (c) Microsoft Corporation\n\n" stringByAppendingString:kMIT]),
         SGNotedSection(nil, @[lightVoice], [@"Mini-BS-RoFormer-18M by HiDolen, revision d3ff400db0c72c236775ecc82e038f3117e52bf8, whose model card "
                                             @"declares the MIT License. Its code is adapted from lucidrains/BS-RoFormer (MIT, Copyright (c) 2023 "
                                             @"Phil Wang, above).\n"

@@ -8,6 +8,8 @@ xcrun clang -std=c11 -Wall -Wextra -Werror settle.c -o "$out/settle"
 "$out/settle"
 xcrun clang -std=c11 -Wall -Wextra -Werror ../echo-stage/check.c -o "$out/echo-stage"
 "$out/echo-stage"
+xcrun clang -std=c11 -Wall -Wextra -Werror ../echo-stage/six.c -o "$out/echo-six"
+"$out/echo-six"
 xcrun clang -fobjc-arc -Wall -Wextra -Werror -I ../../tweak/Sources -framework Foundation check.m \
     ../../tweak/Sources/Shared/MixDJ/EchoPlaylist.m ../../tweak/Sources/Shared/MixDJ/MixDJOpenAI.m -o "$out/echo-playlist-check"
 "$out/echo-playlist-check"

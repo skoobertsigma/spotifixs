@@ -3,6 +3,7 @@
 #import "EchoStageBus.h"
 #import "EchoStageMap.h"
 #import "EchoStageMixer.h"
+#import "EchoSixJob.h"
 #import "MixDJ.h"
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -355,8 +356,14 @@ static SGModPage *stagePage(void) {
     mixer.value = ^NSString *{ return [NSString stringWithFormat:@"%ld%%", (long)SGInt(amountKey(), 75)]; };
     SGSearchKeywords(mixer, SGL(@"settings.echostage.position", @"Sound positions"));
     voice.changed = ^(BOOL on) { SGEchoStageRefresh(); };
+    NSMutableArray *controls = [@[room, mixer] mutableCopy];
+    if (SGEchoSixAvailable()) {
+        SGModRow *six = SGPageRow(SGL(@"settings.echo6.title", @"Offline stems"), ^{ return SGEchoSixPage(); });
+        six.symbol = @"waveform.badge.plus";
+        [controls addObject:six];
+    }
     SGModPage *page = [[SGModPage alloc] initWithTitle:title() intro:nil sections:@[
-        SGNotedSection(nil, @[room, mixer],
+        SGNotedSection(nil, controls,
             SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.")),
         SGNotedSection(nil, @[voice, track, preview, moves], nil)
     ] footer:nil];

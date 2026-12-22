@@ -192,6 +192,11 @@ jobs:
           "$OUT/sing" spatial
           sh harness/sing/render-regressions-build.sh
 
+      - name: Verify offline six-source separation
+        run: |
+          python3 -B scripts/echo-six-runtime.py "$RUNNER_TEMP/echo-ort" --test
+          echo "SG_ECHO_ORT=$RUNNER_TEMP/echo-ort" >> "$GITHUB_ENV"
+
       - name: Compile and verify Echo Stage stems
         run: |
           python3 -m venv "$RUNNER_TEMP/stem-tools"
@@ -341,6 +346,8 @@ jobs:
               if not any(f.filename.endswith("/model.mil") for f in files) or sum(f.file_size for f in files) < 30000000:
                   raise SystemExit("EchoStems model missing or incomplete")
               print("Bundled EchoStems bytes", sum(f.file_size for f in files))
+              assert any(name.endswith("/Retrine.bundle/ONNX-ThirdPartyNotices.txt") for name in archive.namelist())
+              assert not any(name.endswith("/htdemucs_6s_fp16weights.onnx") for name in archive.namelist())
           PY
 
       - run: ccache --show-stats
