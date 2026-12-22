@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "Ángulo";
 "settings.echostage.auto" = "Que elija Echo";
 "settings.echostage.band_mode" = "Bandas";
-"settings.echostage.bands" = "Sube el efecto de música al máximo para oír solo la mezcla de los cuatro reguladores. Echo estima estas cuatro partes a partir de la frecuencia y el ataque. Los instrumentos pueden solaparse.";
+"settings.echostage.bands" = "Los reguladores funcionan incluso con el efecto de música al 0 %. Las bandas agrupan los sonidos por frecuencia y ataque, así que los instrumentos pueden solaparse.";
 "settings.echostage.bass" = "Graves";
 "settings.echostage.center" = "Centro";
 "settings.echostage.club" = "Club";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "Usar la GPU para pistas en directo y cambiar a Bandas en segundo plano si es necesario";
 "settings.echostage.gpu_cpu" = "Usar solo la CPU, también en segundo plano";
 "settings.echostage.gpu_note" = "En este iPhone, Karaoke siempre usa la CPU. Esta opción afecta a las pistas de IA en directo de Echo Stage. Ambos modos mantienen desactivado el Neural Engine.";
-"settings.echostage.guide" = "Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud.";
+"settings.echostage.guide" = "Arrastra un regulador hacia arriba o abajo para cambiar el volumen. Desliza el dedo entre los reguladores para desplazarte. Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud.";
 "settings.echostage.help" = "Elige un espacio y activa DJ o habilita el escenario sin DJ en los ajustes de Echo Stage.";
 "settings.echostage.high" = "Agudos";
 "settings.echostage.hit" = "Percusión";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "Mezclando cuatro pistas con IA";
 "settings.echostage.stem_playing_cpu" = "Mezclando cuatro pistas · Solo CPU";
 "settings.echostage.stem_playing_gpu" = "Mezclando cuatro pistas · Modo CPU + GPU";
-"settings.echostage.stem_preparing" = "Mezcla original · Almacenando pistas en búfer…";
+"settings.echostage.stem_preparing" = "Preparando pistas… Los niveles se aplicarán cuando estén listas.";
 "settings.echostage.stem_session" = "Las pistas en directo solo usan la CPU en este iPhone y pueden gastar más batería. Al abrir la app se activa Bandas.";
 "settings.echostage.stem_stopped" = "Mezcla original · No se pudo iniciar la separación. Toca Bandas y luego Pistas con IA para reintentar.";
 "settings.echostage.stem_unavailable" = "Mezcla original · Para separar pistas con IA se necesitan iOS 18 o posterior, un dispositivo y un modelo compatibles.";

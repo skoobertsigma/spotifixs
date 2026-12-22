@@ -82,7 +82,6 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _scroll = [UIScrollView new];
     _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _scroll.delaysContentTouches = NO;
-    _scroll.canCancelContentTouches = NO;
     _scroll.delegate = self;
     [self.view addSubview:_scroll];
 
@@ -288,10 +287,10 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 }
 
 - (void)showHelp {
-    NSString *guide = SGL(@"settings.echostage.guide", @"Drag a sound or the blue listener. Pull the ends of an arc to change its spread.");
+    NSString *guide = SGL(@"settings.echostage.guide", @"Drag a fader up or down to change its volume. Swipe between faders to scroll. Drag a sound or the blue listener. Pull the ends of an arc to change its spread.");
     NSString *mix = _stems ?
         SGL(@"settings.echostage.stem_help", @"Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.") :
-        SGL(@"settings.echostage.bands", @"Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.");
+        SGL(@"settings.echostage.bands", @"The faders work even at 0% Music effect. Bands uses frequency and attack to group sounds, so instruments can overlap.");
     if (SGSingGPUStems()) {
         NSString *gpu = SGL(@"settings.echostage.stem_gpu", @"When locked, Echo uses lighter Bands if GPU access ends or the phone warms up. Low Power Mode or high heat restores the original mix. Live stems resume when you return.");
         mix = [NSString stringWithFormat:@"%@\n\n%@\n\n%@", SGEchoLockHelp(), gpu, mix];
@@ -355,7 +354,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _backdrop.hidden = UIAccessibilityIsReduceTransparencyEnabled();
     _dj.on = SGMixDJOn();
     // The status is above the controls. Don't shift them under a moving finger.
-    if (!_dirty && !_amount.isTracking && !_reverb.isTracking && !_position.isTracking) [self refreshStatus];
+    if (!_dirty && !_rack.adjusting && !_amount.isTracking && !_reverb.isTracking && !_position.isTracking) [self refreshStatus];
     [self updateLighting];
 }
 
@@ -429,7 +428,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                 status = SGL(@"settings.echostage.stem_stopped", @"Original mix · Stems couldn’t start. Tap Bands, then AI stems to retry.");
                 break;
             case SGEchoStemPreparing:
-                status = SGL(@"settings.echostage.stem_preparing", @"Original mix · Buffering stems…");
+                status = SGL(@"settings.echostage.stem_preparing", @"Buffering stems… Your levels will apply when ready.");
                 break;
             case SGEchoStemPlaying:
                 mixing = YES;
@@ -441,7 +440,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                 status = SGL(@"settings.echostage.stem_idle", @"Original mix · AI stems idle");
                 break;
         }
-    } else if (!_scene.amount) status = SGL(@"settings.echostage.dry", @"Keep the original mix.");
+    }
     if (_status.text == status || [_status.text isEqualToString:status]) return;
     _status.text = status;
     _status.textColor = mixing ? self.view.tintColor : [UIColor colorWithWhite:1 alpha:.86];

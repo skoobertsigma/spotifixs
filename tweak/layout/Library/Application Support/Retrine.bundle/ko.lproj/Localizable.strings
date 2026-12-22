@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "각도";
 "settings.echostage.auto" = "Echo가 선택";
 "settings.echostage.band_mode" = "주파수 대역";
-"settings.echostage.bands" = "음악 효과를 최대로 높이면 네 페이더로 조절한 믹스만 들립니다. Echo는 주파수와 어택을 바탕으로 네 가지 파트를 추정합니다. 악기 소리가 서로 겹칠 수 있습니다.";
+"settings.echostage.bands" = "음악 효과가 0%여도 페이더로 음량을 조절할 수 있습니다. 밴드는 주파수와 어택에 따라 소리를 나누므로 악기 소리가 겹칠 수 있습니다.";
 "settings.echostage.bass" = "저음";
 "settings.echostage.center" = "중앙";
 "settings.echostage.club" = "클럽";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "실시간 스템에 GPU를 사용하고 백그라운드에서 필요하면 밴드 모드로 전환";
 "settings.echostage.gpu_cpu" = "백그라운드에서도 CPU만 사용";
 "settings.echostage.gpu_note" = "이 iPhone에서 노래방은 항상 CPU를 사용합니다. 이 설정은 Echo Stage의 실시간 AI 스템에 적용됩니다. 두 모드 모두 Neural Engine을 사용하지 않습니다.";
-"settings.echostage.guide" = "소리나 파란색 청취자 표시를 드래그하세요. 호의 양 끝을 움직여 소리가 퍼지는 범위를 조절할 수 있습니다.";
+"settings.echostage.guide" = "페이더를 위아래로 드래그해 음량을 조절하세요. 페이더 사이를 쓸어 넘기면 화면이 스크롤됩니다. 소리나 파란색 청취자 표시를 드래그하세요. 호의 양 끝을 움직여 소리가 퍼지는 범위를 조절할 수 있습니다.";
 "settings.echostage.help" = "공연장을 선택한 다음 DJ를 켜거나 Echo Stage 설정에서 DJ 없이 무대 유지를 켜세요.";
 "settings.echostage.high" = "고음";
 "settings.echostage.hit" = "타악기";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "AI 스템 4개 믹싱 중";
 "settings.echostage.stem_playing_cpu" = "스템 4개 믹싱 중 · CPU만 사용";
 "settings.echostage.stem_playing_gpu" = "스템 4개 믹싱 중 · CPU + GPU 모드";
-"settings.echostage.stem_preparing" = "원본 믹스 · 스템 버퍼링 중…";
+"settings.echostage.stem_preparing" = "스템 버퍼링 중… 준비가 끝나면 설정한 음량이 적용됩니다.";
 "settings.echostage.stem_session" = "이 iPhone에서 실시간 스템은 CPU만 사용하므로 배터리 소모가 늘어날 수 있습니다. 앱을 실행할 때마다 주파수 대역 모드로 시작합니다.";
 "settings.echostage.stem_stopped" = "원본 믹스 · 스템 분리를 시작하지 못했습니다. 주파수 대역을 누른 다음 AI 스템을 눌러 다시 시도하세요.";
 "settings.echostage.stem_unavailable" = "원본 믹스 · AI 스템을 사용하려면 iOS 18 이상, 지원 기기 및 호환 모델이 필요합니다.";

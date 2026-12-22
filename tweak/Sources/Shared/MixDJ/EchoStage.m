@@ -204,8 +204,7 @@ static void applyScene(SGEchoScene scene) {
     BOOL ai = SGEchoStemsRequested();
     BOOL gpu = ai && SGSingGPUStems();
     NSProcessInfo *info = NSProcessInfo.processInfo;
-    BOOL needsMix = scene.amount > 0;
-    for (int b = 0; b < SGEchoBands; ++b) needsMix |= scene.point[b].level != 100;
+    BOOL needsMix = SGEchoNeedsMix(scene);
     SGEchoStemState previous = stemState;
     stemState = ai ? SGEchoStemIdle : SGEchoStemOff;
     BOOL attach = NO;
@@ -226,16 +225,15 @@ static void applyScene(SGEchoScene scene) {
         info.lowPowerModeEnabled);
     // Reuse the live scene without writing its controls into the Bands preset.
     // Keep the worker parked and its timeline intact until the app returns.
-    BOOL light = gpu && local && playing && scene.amount && power == SGEchoLightBands;
-    BOOL active = light || (!ai && local && playing && scene.amount);
+    BOOL light = gpu && local && playing && needsMix && power == SGEchoLightBands;
+    BOOL active = light || (!ai && local && playing && needsMix);
     if (light != lightBands) {
         lightBands = light;
         if (light) SGPlaybackNote(@"Echo Stage: using Bands in the background to save power");
         else if (gpu && stageForeground && playing) SGPlaybackNote(@"Echo Stage: back in the foreground, resuming live stems");
     }
     if (light) stemState = SGEchoStemIdle;
-    // The audio callback must still render the mute or dry portion with all
-    // faders down, but the stage then has no source to light or track.
+    // Keep rendering silence with all faders down, without lighting or tracking.
     BOOL hasSound = (active || stemState == SGEchoStemPlaying) && SGEchoHasLevels(scene);
     BOOL hasVoice = voices > 0 && SGEnabled(voiceKey);
     BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, !light && hasSound && scene.amount, hasVoice);

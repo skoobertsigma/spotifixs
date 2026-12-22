@@ -1,10 +1,11 @@
 #import "EchoStageFaders.h"
+#import "EchoStageLayout.h"
 
-// A column owns the entire touch target above its instrument button. Keep the
-// same control and accessibility focus when the map opens into the full mixer.
-@interface SGEchoBandFader : UIControl
+// Keep the same control and accessibility focus when opening the full mixer.
+@interface SGEchoBandFader : UIControl <UIGestureRecognizerDelegate>
 @property (nonatomic) int level;
 @property (nonatomic) BOOL expanded;
+@property (nonatomic, readonly) BOOL adjusting;
 @end
 
 @implementation SGEchoBandFader {
@@ -32,6 +33,12 @@
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitAdjustable;
     self.exclusiveTouch = YES;
+    // UIControl tracking alone loses a vertical drag to the enclosing sheet.
+    UILongPressGestureRecognizer *drag = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)];
+    drag.minimumPressDuration = 0;
+    drag.allowableMovement = CGFLOAT_MAX;
+    drag.delegate = self;
+    [self addGestureRecognizer:drag];
     _level = -1;
     self.level = 100;
     return self;
@@ -56,52 +63,51 @@
     [self setNeedsLayout];
 }
 
-- (CGFloat)top { return _expanded ? 44 : 25; }
-- (CGFloat)bottom { return MAX(self.top + 1, self.bounds.size.height - (_expanded ? 18 : 7)); }
+- (SGEchoRail)rail { return SGEchoRailFit(self.bounds.size.height, _expanded); }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat x = round(CGRectGetMidX(self.bounds)), top = self.top, bottom = self.bottom;
-    CGFloat y = bottom - (bottom - top) * _level / 100;
+    SGEchoRail rail = self.rail;
+    CGFloat x = round(CGRectGetMidX(self.bounds)), top = rail.top, bottom = rail.bottom;
+    CGFloat y = SGEchoRailY(rail, _level);
     _track.frame = CGRectMake(x - 3, top - 3, 6, bottom - top + 6);
     _fill.frame = CGRectMake(x - 3, y - 3, 6, bottom - y + 6);
-    _knob.layer.cornerRadius = _expanded ? 10 : 4;
-    _knob.frame = _expanded ? CGRectMake(x - 10, y - 15, 20, 30) : CGRectMake(x - 9, y - 4, 18, 8);
+    _knob.layer.cornerRadius = _expanded ? 10 : 6;
+    _knob.frame = _expanded ? CGRectMake(x - 10, y - 15, 20, 30) : CGRectMake(x - 11, y - 6, 22, 12);
     _value.frame = CGRectMake(0, 0, self.bounds.size.width, _expanded ? 24 : 18);
 }
 
-- (void)follow:(UITouch *)touch {
-    CGFloat y = [touch locationInView:self].y - _grabOffset;
-    int level = SGEchoBound((int)lround(100 * (self.bottom - y) / (self.bottom - self.top)), 0, 100);
-    if (level == _level) return;
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return point.y >= CGRectGetMaxY(_value.frame) && [super pointInside:point withEvent:event];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    if (_adjusting || gesture.state != UIGestureRecognizerStatePossible) return NO;
+    CGFloat y = [touch locationInView:self].y;
+    _grabOffset = SGEchoRailOffset(self.rail, _level, y);
+    return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    // Both the scroll view and the page sheet can pan. Only defer pans
+    // above this rail, so the gaps and labels still scroll normally.
+    return [other isKindOfClass:UIPanGestureRecognizer.class] && [self isDescendantOfView:other.view];
+}
+
+- (void)drag:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        _initial = _level;
+        _adjusting = YES;
+    }
+    if (!_adjusting) return;
+    BOOL cancelled = gesture.state == UIGestureRecognizerStateCancelled || gesture.state == UIGestureRecognizerStateFailed;
+    int level = cancelled ? _initial : SGEchoRailLevel(self.rail, [gesture locationInView:self].y, _grabOffset);
+    BOOL changed = level != _level;
     self.level = level;
-    [self sendActionsForControlEvents:UIControlEventValueChanged];
-}
-
-- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (CGRectContainsPoint(_value.frame, [touch locationInView:self])) return NO;
-    _initial = _level;
-    // Grabbing the knob anywhere keeps the current level. Tapping the rail
-    // jumps straight there and can continue as a drag.
-    CGFloat delta = [touch locationInView:self].y - _knob.center.y;
-    _grabOffset = fabs(delta) <= (_expanded ? 15 : 4) ? delta : 0;
-    [self follow:touch];
-    return YES;
-}
-
-- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    [self follow:touch];
-    return YES;
-}
-
-- (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (touch) [self follow:touch];
-    [self sendActionsForControlEvents:UIControlEventEditingDidEnd];
-}
-
-- (void)cancelTrackingWithEvent:(UIEvent *)event {
-    self.level = _initial;
-    [self sendActionsForControlEvents:UIControlEventEditingDidEnd];
+    if (cancelled || gesture.state == UIGestureRecognizerStateEnded) {
+        _adjusting = NO;
+        [self sendActionsForControlEvents:UIControlEventEditingDidEnd];
+    } else if (changed) [self sendActionsForControlEvents:UIControlEventValueChanged];
 }
 
 - (void)accessibilityIncrement {
@@ -129,6 +135,7 @@
     for (int i = 0; i < SGEchoBands; i++) {
         SGEchoBandFader *fader = _faders[i] = [SGEchoBandFader new];
         fader.tag = i;
+        fader.accessibilityIdentifier = [NSString stringWithFormat:@"echo.stage.fader.%d", i];
         [fader addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         [fader addTarget:self action:@selector(finished:) forControlEvents:UIControlEventEditingDidEnd];
         [self addSubview:fader];
@@ -172,6 +179,11 @@
     if (self.selected) self.selected(sender.tag);
 }
 
+- (BOOL)adjusting {
+    for (int i = 0; i < SGEchoBands; i++) if (_faders[i].adjusting) return YES;
+    return NO;
+}
+
 - (void)showScene:(SGEchoScene)scene selection:(NSInteger)selection {
     for (int i = 0; i < SGEchoBands; i++) _faders[i].level = scene.point[i].level;
     if (_selection == selection) return;
@@ -205,8 +217,9 @@
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width / SGEchoBands, height = self.bounds.size.height;
     CGFloat rail = MAX(0, height - (_expanded ? 60 : 48));
+    CGFloat target = SGEchoRailWidth(width);
     for (int i = 0; i < SGEchoBands; i++) {
-        _faders[i].frame = CGRectMake(i * width, 0, width, rail);
+        _faders[i].frame = CGRectMake(i * width + (width - target) / 2, 0, target, rail);
         _buttons[i].frame = CGRectMake(i * width, rail, width, height - rail);
         _names[i].frame = CGRectMake(1, height - rail - 22, MAX(0, width - 2), 18);
     }

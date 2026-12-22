@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Let Echo choose";
 "settings.echostage.band_mode" = "Bands";
-"settings.echostage.bands" = "Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.";
+"settings.echostage.bands" = "The faders work even at 0% Music effect. Bands uses frequency and attack to group sounds, so instruments can overlap.";
 "settings.echostage.bass" = "Bass";
 "settings.echostage.center" = "Centre";
 "settings.echostage.club" = "Club";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "Allow the GPU for live stems and switch to Bands when needed in the background";
 "settings.echostage.gpu_cpu" = "Use the CPU only, including in the background";
 "settings.echostage.gpu_note" = "On this iPhone, Karaoke always uses the CPU. This choice affects live AI stems in Echo Stage. Both modes keep the Neural Engine off.";
-"settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread.";
+"settings.echostage.guide" = "Drag a fader up or down to change its volume. Swipe between faders to scroll. Drag a sound or the blue listener. Pull the ends of an arc to change its spread.";
 "settings.echostage.help" = "Choose a venue, then turn on DJ or enable the stage without DJ in Echo Stage settings.";
 "settings.echostage.high" = "Highs";
 "settings.echostage.hit" = "Percussion";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "Mixing four AI stems";
 "settings.echostage.stem_playing_cpu" = "Mixing four stems · CPU only";
 "settings.echostage.stem_playing_gpu" = "Mixing four stems · CPU + GPU mode";
-"settings.echostage.stem_preparing" = "Original mix · Buffering stems…";
+"settings.echostage.stem_preparing" = "Buffering stems… Your levels will apply when ready.";
 "settings.echostage.stem_session" = "Live stems use only the CPU on this iPhone and may use more battery. Each launch starts on Bands.";
 "settings.echostage.stem_stopped" = "Original mix · Stems couldn’t start. Tap Bands, then AI stems to retry.";
 "settings.echostage.stem_unavailable" = "Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.";

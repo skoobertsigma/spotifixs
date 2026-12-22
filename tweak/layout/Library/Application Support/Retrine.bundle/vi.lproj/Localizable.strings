@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "Góc";
 "settings.echostage.auto" = "Để Echo chọn";
 "settings.echostage.band_mode" = "Dải tần";
-"settings.echostage.bands" = "Tăng hiệu ứng nhạc lên tối đa để chỉ nghe bản phối từ bốn thanh trượt. Echo ước tính bốn phần này dựa trên tần số và độ khởi âm. Âm thanh của các nhạc cụ có thể chồng lên nhau.";
+"settings.echostage.bands" = "Các thanh trượt vẫn hoạt động khi hiệu ứng nhạc ở mức 0%. Âm thanh được nhóm theo tần số và độ khởi âm, nên một nhạc cụ có thể xuất hiện ở nhiều dải.";
 "settings.echostage.bass" = "Âm trầm";
 "settings.echostage.center" = "Ở giữa";
 "settings.echostage.club" = "Câu lạc bộ";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "Cho phép dùng GPU để tách âm trực tiếp và chuyển sang Dải tần khi cần trong nền";
 "settings.echostage.gpu_cpu" = "Chỉ dùng CPU, kể cả khi chạy nền";
 "settings.echostage.gpu_note" = "Trên iPhone này, Karaoke luôn dùng CPU. Lựa chọn này áp dụng cho tính năng tách âm trực tiếp bằng AI trong Echo Stage. Cả hai chế độ đều không dùng Neural Engine.";
-"settings.echostage.guide" = "Kéo nguồn âm hoặc chấm xanh biểu thị người nghe. Kéo hai đầu cung để thay đổi độ rộng.";
+"settings.echostage.guide" = "Kéo thanh trượt lên hoặc xuống để chỉnh âm lượng. Vuốt ở khoảng trống giữa các thanh để cuộn. Kéo nguồn âm hoặc chấm xanh biểu thị người nghe. Kéo hai đầu cung để thay đổi độ rộng.";
 "settings.echostage.help" = "Chọn địa điểm, rồi bật DJ hoặc bật sân khấu khi tắt DJ trong cài đặt Echo Stage.";
 "settings.echostage.high" = "Âm cao";
 "settings.echostage.hit" = "Bộ gõ";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "Đang trộn bốn phần nhạc đã tách bằng AI";
 "settings.echostage.stem_playing_cpu" = "Đang phối bốn phần nhạc · Chỉ dùng CPU";
 "settings.echostage.stem_playing_gpu" = "Đang trộn bốn phần âm thanh · Chế độ CPU + GPU";
-"settings.echostage.stem_preparing" = "Bản phối gốc · Đang tạo bộ đệm cho các phần nhạc…";
+"settings.echostage.stem_preparing" = "Đang tạo bộ đệm… Mức âm lượng sẽ được áp dụng khi các phần nhạc đã sẵn sàng.";
 "settings.echostage.stem_session" = "Trên iPhone này, tính năng tách nhạc trực tiếp chỉ dùng CPU và có thể tốn pin hơn. Mỗi lần mở ứng dụng sẽ bắt đầu ở chế độ Dải tần.";
 "settings.echostage.stem_stopped" = "Bản phối gốc · Không thể bắt đầu tách nhạc. Chạm Dải tần rồi chạm Tách nhạc AI để thử lại.";
 "settings.echostage.stem_unavailable" = "Bản phối gốc · Tính năng tách nhạc bằng AI cần iOS 18 trở lên, thiết bị được hỗ trợ và mô hình tương thích.";

@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Laisser Echo choisir";
 "settings.echostage.band_mode" = "Bandes";
-"settings.echostage.bands" = "Montez l’effet musical au maximum pour écouter uniquement le mixage des quatre curseurs. Echo estime ces quatre parties à partir des fréquences et des attaques. Les instruments peuvent se chevaucher.";
+"settings.echostage.bands" = "Les curseurs fonctionnent même avec l’effet musical à 0 %. Les bandes regroupent les sons par fréquence et par attaque. Les instruments peuvent se chevaucher.";
 "settings.echostage.bass" = "Basses";
 "settings.echostage.center" = "Centre";
 "settings.echostage.club" = "Club";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "Autoriser le GPU pour les pistes en direct et passer en mode Bandes si nécessaire en arrière-plan";
 "settings.echostage.gpu_cpu" = "Utiliser uniquement le CPU, même en arrière-plan";
 "settings.echostage.gpu_note" = "Sur cet iPhone, le karaoké utilise toujours le CPU. Ce choix concerne les pistes IA en direct dans Echo Stage. Le Neural Engine reste désactivé dans les deux modes.";
-"settings.echostage.guide" = "Déplacez un son ou le point bleu de l’auditeur. Faites glisser les extrémités de l’arc pour ajuster sa largeur.";
+"settings.echostage.guide" = "Faites glisser un curseur verticalement pour régler le volume. Balayez entre les curseurs pour faire défiler la page. Déplacez un son ou le point bleu de l’auditeur. Faites glisser les extrémités de l’arc pour ajuster sa largeur.";
 "settings.echostage.help" = "Choisissez une salle, puis activez DJ ou la scène sans DJ dans les réglages d’Echo Stage.";
 "settings.echostage.high" = "Aigus";
 "settings.echostage.hit" = "Percussions";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "Mixage des quatre pistes IA";
 "settings.echostage.stem_playing_cpu" = "Mixage de quatre pistes · Processeur uniquement";
 "settings.echostage.stem_playing_gpu" = "Mixage de quatre pistes · Mode CPU + GPU";
-"settings.echostage.stem_preparing" = "Mixage original · Mise en mémoire tampon des pistes…";
+"settings.echostage.stem_preparing" = "Préparation des pistes… Les niveaux s’appliqueront dès qu’elles seront prêtes.";
 "settings.echostage.stem_session" = "Sur cet iPhone, la séparation en direct utilise uniquement le processeur et peut consommer plus de batterie. Au lancement, le mode Bandes est activé.";
 "settings.echostage.stem_stopped" = "Mixage original · Impossible de lancer la séparation. Touchez Bandes, puis Pistes IA pour réessayer.";
 "settings.echostage.stem_unavailable" = "Mixage original · Les pistes IA nécessitent iOS 18 ou ultérieur, un appareil et un modèle compatibles.";

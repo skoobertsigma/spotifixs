@@ -184,28 +184,32 @@ static void mixer(void) {
     for (int b = 0; b < SGEchoBands; ++b) scene.point[b].level = 0;
     assert(energy(scene, false) == 0 && energy(scene, true) == 0);
     scene.amount = 75;
-    assert(energy(scene, true) > 0);
-    for (int i = 0; i < 8192; ++i) assert(fabsf(left[i] + right[i]) < 1e-6f);
+    assert(energy(scene, false) == 0 && energy(scene, true) == 0);
     left[0] = .4f; right[0] = -.8f;
     left[1] = NAN; right[1] = .6f;
     left[2] = 8.f; right[2] = -4.f;
     assert(SGEchoRenderScene(&room, scene, .5f, room.generation, left, right, 3, 48000));
-    assert(fabsf(left[0] - .1f) < 1e-6f && fabsf(right[0] + .2f) < 1e-6f);
-    assert(!left[1] && !right[1] && left[2] <= .981f && fabsf(left[2] + 2 * right[2]) < 1e-6f);
+    for (int i = 0; i < 3; ++i) assert(!left[i] && !right[i]);
     assert(!room.filled && !room.quick && !room.slow);
-    scene.amount = 100;
-    for (int b = 0; b < SGEchoBands; ++b) {
-        scene.point[b].level = 100;
-        double mono = energy(scene, false), stereo = energy(scene, true);
-        assert(mono > .01 && stereo > .01);
-        for (int j = 0; j < SGEchoBands; ++j) {
-            assert(room.meters[j] >= 0 && room.meters[j] <= 1);
-            assert((room.meters[j] > .001f) == (j == b));
+    const int amounts[] = {0, 25, 75, 100};
+    for (int i = 0; i < 4; ++i) {
+        scene.amount = amounts[i];
+        assert(SGEchoNeedsMix(scene) && !SGEchoHasLevels(scene));
+        assert(energy(scene, false) == 0 && energy(scene, true) == 0);
+        for (int b = 0; b < SGEchoBands; ++b) {
+            scene.point[b].level = 100;
+            double mono = energy(scene, false), stereo = energy(scene, true);
+            assert(mono > .01 && stereo > .01);
+            for (int j = 0; j < SGEchoBands; ++j) {
+                assert(room.meters[j] >= 0 && room.meters[j] <= 1);
+                assert((room.meters[j] > .001f) == (j == b));
+            }
+            scene.point[b].level = 50;
+            assert(fabs(energy(scene, false) / mono - .25) < .001);
+            assert(fabs(energy(scene, true) / stereo - .25) < .001);
+            if (!scene.amount) assert(!room.filled && !room.verb.state.filled);
+            scene.point[b].level = 0;
         }
-        scene.point[b].level = 50;
-        assert(fabs(energy(scene, false) / mono - .25) < .001);
-        assert(fabs(energy(scene, true) / stereo - .25) < .001);
-        scene.point[b].level = 0;
     }
     room.metering = false;
     SGEchoPoint *lead = &scene.point[SGEchoLead];
@@ -228,6 +232,53 @@ static void mixer(void) {
     lead->spread = 180;
     assert(energy(scene, true) > 2 * narrow);
     puts("PASS four stereo faders, per-buffer meters, rear shading, radius, listener distance and spread");
+}
+
+static void bandDrags(void) {
+    SGEchoScene scene = SGEchoPreset(SGEchoStudio, 0);
+    assert(!SGEchoNeedsMix(scene));
+    for (int b = 0; b < SGEchoBands; b++) scene.point[b].level = 50;
+    for (int i = 0; i < 8192; ++i) {
+        left[i] = .35f * sinf(i * .031f);
+        right[i] = -.17f * cosf(i * 1.3f);
+    }
+    unsigned generation = room.generation + 1;
+    assert(SGEchoRenderScene(&room, scene, 0, generation, left, right, 8192, 48000));
+    for (int i = 0; i < 8192; ++i) {
+        assert(fabsf(left[i] - .175f * sinf(i * .031f)) < 1e-6f);
+        assert(fabsf(right[i] + .085f * cosf(i * 1.3f)) < 1e-6f);
+    }
+    // Run actual fader steps without a route change. Neither head motion
+    // nor another source's edits can restart an individual mute.
+    scene.amount = 75;
+    for (int b = 0; b < SGEchoBands; ++b) {
+        scene.point[b].level = 0;
+        for (int n = 0; n < 16; ++n) {
+            for (int i = 0; i < 64; ++i) { left[i] = .3f; right[i] = -.4f; }
+            assert(SGEchoRenderScene(&room, scene, .01f * n, generation, left, right, 64, 48000));
+        }
+        assert(room.faders[b].value == 0 && !room.faders[b].remaining);
+    }
+    assert(!left[63] && !right[63]);
+    // Drag each rail up in turn, through the real publication path. Include
+    // the final move back to unity, which must not skip the last gain ramp.
+    SGEchoBus bus = {0};
+    SGEchoSnapshot snapshot = {0};
+    for (int b = 0; b < SGEchoBands; ++b) {
+        SGEchoRail rail = SGEchoRailFit(b % 2 ? 320 : 80, b % 2);
+        double offset = SGEchoRailOffset(rail, 0, rail.bottom - 3);
+        for (int level = 25; level <= 100; level += 25) {
+            scene.point[b].level = SGEchoRailLevel(rail, SGEchoRailY(rail, level) - 3, offset);
+            SGEchoPublish(&bus, scene, generation);
+            SGEchoRead(&bus, &snapshot);
+            for (int i = 0; i < 1024; ++i) { left[i] = .3f; right[i] = -.4f; }
+            assert(SGEchoRenderScene(&room, snapshot.scene, 0, snapshot.generation, left, right, 1024, 48000));
+            for (int j = 0; j < SGEchoBands; ++j)
+                assert(room.faders[j].value == (j < b ? 1 : j == b ? level * .01f : 0));
+        }
+    }
+    assert(room.unity && fabsf(left[1023]) + fabsf(right[1023]) > .01f);
+    puts("PASS Bands dry stereo gain, moving 75% mix, independent mutes and recovery");
 }
 
 static void changes(void) {
@@ -452,11 +503,11 @@ static void stemMotion(void) {
     SGEchoStemBegin(&room, scene, 0, generation, 44100);
     SGEchoStemFrame(&room, .3f, -.45f, 0, 0, 0, 0, 0, 0, &a, &b);
     assert(a == 0 && b == 0 && !room.filled);
-    // Switching back to the old estimator retains its original wet/dry rule.
+    // Switching to Bands must not bring back a muted song.
     a = .3f; b = -.45f;
     assert(SGEchoRenderScene(&room, scene, 0, generation, &a, &b, 1, 44100));
-    assert(fabsf(a - .12f) < 1e-6f && fabsf(b + .18f) < 1e-6f);
-    puts("PASS motion-independent stem fade, full stem mute, unchanged estimated mix");
+    assert(!a && !b);
+    puts("PASS motion-independent stem fade and full mute in both modes");
 }
 
 static void stemUnity(void) {
@@ -518,6 +569,33 @@ static void transitions(void) {
     puts("PASS tempo and drop choices, all four moves, cue boundaries and fallback protection");
 }
 
+static void rails(void) {
+    for (int width = 288; width <= 460; ++width) {
+        double column = width / 4., target = SGEchoRailWidth(column);
+        assert(target >= 44 && column - target >= 24);
+    }
+    for (int full = 0; full <= 1; ++full) {
+        for (int height = 330; height <= 820; height += 7) {
+            SGEchoStageLayout fit = SGEchoStageFit(361, height, full, 100);
+            SGEchoRail rail = SGEchoRailFit(fit.rack - (full ? 60 : 48), full);
+            assert(rail.bottom - rail.top >= (full ? 190 : 48));
+            for (int level = 0; level <= 100; ++level) {
+                double y = SGEchoRailY(rail, level);
+                for (int shift = -6; shift <= 6; ++shift) {
+                    double grab = SGEchoRailOffset(rail, level, y + shift);
+                    assert(SGEchoRailLevel(rail, y + shift, grab) == level);
+                    assert(SGEchoRailLevel(rail, rail.top - 30, grab) == 100);
+                    assert(SGEchoRailLevel(rail, rail.bottom + 30, grab) == 0);
+                    assert(SGEchoRailLevel(rail, SGEchoRailY(rail, 50) + shift, grab) == 50);
+                }
+            }
+            assert(SGEchoRailOffset(rail, 0, rail.top) == 0);
+            assert(SGEchoRailOffset(rail, 100, rail.bottom) == 0);
+        }
+    }
+    puts("PASS compact and expanded fader targets, scroll gaps, tap, off-centre grabs and end stops");
+}
+
 static void layout(void) {
     assert(!SGEchoShowRemote(true, true, false, true, false));
     assert(!SGEchoShowRemote(false, false, false, true, false));
@@ -577,11 +655,13 @@ int main(void) {
     assert(SGSingRouteForMachine(NULL) == SGSingCPUOnly && SGSingRouteForMachine("") == SGSingCPUOnly);
     assert(SGSingRouteForMachine("iPhone15,20") == SGSingStandard && SGSingRouteForMachine("iPhone16,1") == SGSingStandard);
     layout();
+    rails();
     coordinates();
     edits();
     snapshots();
     venues();
     mixer();
+    bandDrags();
     changes();
     reverb();
     reverbSlider();

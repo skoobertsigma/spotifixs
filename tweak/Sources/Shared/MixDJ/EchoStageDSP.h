@@ -29,7 +29,12 @@ typedef struct {
 typedef struct {
     float value, target, step;
     unsigned remaining;
-} SGEchoStemFader;
+} SGEchoFader;
+
+static inline float SGEchoAdvanceFader(SGEchoFader *f) {
+    if (f->remaining) f->value = --f->remaining ? f->value + f->step : f->target;
+    return f->value;
+}
 
 // One return for the entire stereo mix. Even at 192 kHz the room runs at
 // most 24 kHz, so 1024 samples cover the longest pre-delay (42 ms).
@@ -61,7 +66,7 @@ typedef struct {
     SGEchoGains current, target;
     unsigned ramp, rampFrames, wetRamp, roomRamp;
     bool muted, metering, separated, unity;
-    SGEchoStemFader faders[SGEchoBands];
+    SGEchoFader faders[SGEchoBands];
     float meters[SGEchoBands];
     SGEchoPlacement placement[SGEchoBands];
     float ears[SGEchoBands][SGEchoEar];
@@ -149,19 +154,16 @@ static inline void SGEchoPrepareScene(SGEchoRoom *s, SGEchoScene scene, float tu
         float rear = .5f * (1 - cosf(azimuth));
         float width = (SGEchoBound(p.spread, 0, 180) - 40) / 140.f;
         float gain = SGEchoBound(p.level, 0, 100) * .01f;
-        if (separated) {
-            if (gain != 1) s->unity = false;
-            SGEchoStemFader *fader = &s->faders[b];
-            if (reset) *fader = (SGEchoStemFader){.value = gain, .target = gain};
-            else if (gain != fader->target) {
-                fader->target = gain;
-                fader->remaining = s->rampFrames;
-                fader->step = (gain - fader->value) / s->rampFrames;
-            }
-            gain = 1;
+        if (gain != 1) s->unity = false;
+        SGEchoFader *fader = &s->faders[b];
+        if (reset) *fader = (SGEchoFader){.value = gain, .target = gain};
+        else if (gain != fader->target) {
+            fader->target = gain;
+            fader->remaining = s->rampFrames;
+            fader->step = (gain - fader->value) / s->rampFrames;
         }
         float depth = (1.16f - .0032f * p.radius) * (1 - .003f * distance);
-        s->target.level[b] = gain * depth * level[b] * (1 - rearLoss[b] * rear);
+        s->target.level[b] = depth * level[b] * (1 - rearLoss[b] * rear);
         s->target.width[b] = v.width * (1 + (width < 0 ? 1.75f : .35f) * width);
         s->target.pan[b] = sinf(azimuth) * (b == SGEchoBass ? .38f : .83f) * (1 - .5f * width);
         s->placement[b] = SGEchoPlacementAt(s->target.pan[b], s->target.level[b], s->target.width[b],
@@ -207,8 +209,7 @@ static inline void SGEchoRamp(SGEchoRoom *s) {
         }
     }
     s->current.feedback += step * (s->target.feedback - s->current.feedback);
-    if (!s->separated) s->current.wet += step * (s->target.wet - s->current.wet);
-    else if (s->wetRamp) {
+    if (s->wetRamp) {
         // Changing head angle must not keep the dry bypass out of reach.
         s->current.wet += (s->target.wet - s->current.wet) / s->wetRamp;
         if (!--s->wetRamp) s->current.wet = s->target.wet;
@@ -296,7 +297,7 @@ static inline void SGEchoPlaceSource(SGEchoRoom *s, int b, float center, float s
                                                     stems, head) : s->placement[b];
     float edge = side * p.width * gain;
     if (!stems && s->metering)
-        s->meters[b] = fmaxf(s->meters[b], fabsf(center * s->current.level[b]) + fabsf(edge));
+        s->meters[b] = fmaxf(s->meters[b], fabsf(center * s->current.level[b] * gain) + fabsf(edge));
     unsigned d = p.lag;
     float *line = s->ears[b];
     line[s->cursor & (SGEchoEar - 1)] = center;
@@ -374,9 +375,7 @@ static inline void SGEchoStemFrame(SGEchoRoom *s, float inputL, float inputR, fl
     }
     bool unity = true;
     for (int b = 0; b < SGEchoBands; ++b) {
-        SGEchoStemFader *f = &s->faders[b];
-        if (f->remaining) f->value = --f->remaining ? f->value + f->step : f->target;
-        float gain = f->value;
+        float gain = SGEchoAdvanceFader(&s->faders[b]);
         if (gain != 1) unity = false;
         dryL += l[b] * gain;
         dryR += r[b] * gain;
@@ -406,30 +405,26 @@ static inline void SGEchoStemFrame(SGEchoRoom *s, float inputL, float inputR, fl
 static inline bool SGEchoRenderScene(SGEchoRoom *s, SGEchoScene scene, float turn, unsigned generation,
                                      float *l, float *r, uint32_t frames, double rate) {
     if (!s || !frames || !l || !r || l == r || !(rate >= 8000 && rate <= 192000)) return false;
-    if (scene.venue < SGEchoClub || scene.venue > SGEchoFrontRow || scene.amount <= 0) {
+    if (scene.venue < SGEchoClub || scene.venue > SGEchoFrontRow || !SGEchoNeedsMix(scene)) {
         s->rate = 0; // A same-generation re-enable must not replay frozen room audio.
         return false;
     }
     SGEchoPrepareScene(s, scene, isfinite(turn) ? turn : 0, generation, rate, false);
     memset(s->meters, 0, sizeof s->meters);
     if (s->muted && !s->ramp) {
-        // Only the original signal can be audible with every fader down.
         // Skip band analysis and delay lines, and discard the old room tail.
         SGEchoClearRoom(s);
         s->low = s->body = s->sideLow = s->sideBody = s->quick = s->slow = 0;
-        float dry = 1 - s->current.wet;
-        if (!dry) {
-            s->gain = 1;
-            memset(l, 0, frames * sizeof *l);
-            memset(r, 0, frames * sizeof *r);
-        } else for (uint32_t i = 0; i < frames; ++i) {
-            if (!isfinite(l[i]) || !isfinite(r[i])) l[i] = r[i] = 0;
-            l[i] *= dry;
-            r[i] *= dry;
-            SGEchoLimit(s, &l[i], &r[i]);
-        }
+        s->gain = 1;
+        memset(l, 0, frames * sizeof *l);
+        memset(r, 0, frames * sizeof *r);
         return true;
     }
+    // A pan or room change can keep the spatial ramp busy for many buffers.
+    // At unity only the last steps of an actual volume edit need the dry sum.
+    bool flat = s->unity;
+    if (flat && s->ramp)
+        for (int b = 0; b < SGEchoBands; ++b) if (s->faders[b].remaining) flat = false;
     float head = (float)rate * .00056f;
     for (uint32_t i = 0; i < frames; ++i) {
         if (s->ramp) SGEchoRamp(s);
@@ -451,9 +446,34 @@ static inline bool SGEchoRenderScene(SGEchoRoom *s, SGEchoScene scene, float tur
         float band[] = {s->low, (core + high) * hit, core * (1 - hit), high * (1 - hit)};
         float stereo[] = {s->sideLow, (sideCore + sideHigh) * hit, sideCore * (1 - hit), sideHigh * (1 - hit)};
         float left = 0, right = 0;
-        for (int b = 0; b < SGEchoBands; ++b)
-            SGEchoPlaceSource(s, b, band[b], stereo[b], 1, head, false, &left, &right);
-        SGEchoRoomMix(s, x, y, left, right, &l[i], &r[i]);
+        if (flat) {
+            // Unedited faders sum exactly to the original recording.
+            for (int b = 0; b < SGEchoBands; ++b)
+                SGEchoPlaceSource(s, b, band[b], stereo[b], 1, head, false, &left, &right);
+            SGEchoRoomMix(s, x, y, left, right, &l[i], &r[i]);
+            continue;
+        }
+        // Use the same level on both sides of the spatial blend. Reusing
+        // the untouched input here would restore muted bands below 100%.
+        float mid = 0, sides = 0;
+        for (int b = 0; b < SGEchoBands; ++b) {
+            float gain = SGEchoAdvanceFader(&s->faders[b]);
+            mid += band[b] * gain;
+            sides += stereo[b] * gain;
+            if (s->current.wet > 0)
+                SGEchoPlaceSource(s, b, band[b], stereo[b], gain, head, false, &left, &right);
+            else if (s->metering)
+                s->meters[b] = fmaxf(s->meters[b], (fabsf(band[b]) + fabsf(stereo[b])) * gain);
+        }
+        x = mid + sides;
+        y = mid - sides;
+        if (s->current.wet > 0) SGEchoRoomMix(s, x, y, left, right, &l[i], &r[i]);
+        else {
+            if (s->filled) SGEchoClearRoom(s);
+            SGEchoLimit(s, &x, &y);
+            l[i] = x;
+            r[i] = y;
+        }
     }
     if (s->metering) for (int b = 0; b < SGEchoBands; ++b) s->meters[b] = fminf(1, s->meters[b]);
     return true;

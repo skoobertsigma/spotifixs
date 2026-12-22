@@ -39,6 +39,14 @@ static inline bool SGEchoHasLevels(SGEchoScene scene) {
     return false;
 }
 
+// Music effect controls spatial placement and reverb. The four volume
+// controls also apply when the user wants an otherwise unprocessed mix.
+static inline bool SGEchoNeedsMix(SGEchoScene scene) {
+    if (scene.amount > 0) return true;
+    for (int b = 0; b < SGEchoBands; ++b) if (scene.point[b].level != 100) return true;
+    return false;
+}
+
 static inline int SGEchoBound(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }

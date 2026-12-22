@@ -1250,7 +1250,7 @@
 "settings.echostage.angle" = "角度";
 "settings.echostage.auto" = "由 Echo 选择";
 "settings.echostage.band_mode" = "频段";
-"settings.echostage.bands" = "将音乐效果调到最大，即可只听到四个推子控制的混音。Echo 根据频率和起音估算这四个声部，乐器声可能会重叠。";
+"settings.echostage.bands" = "即使音乐效果设为 0%，推子仍可调节音量。频段模式根据频率和起音划分声音，同一种乐器可能出现在多个频段中。";
 "settings.echostage.bass" = "低音";
 "settings.echostage.center" = "居中";
 "settings.echostage.club" = "俱乐部";
@@ -1264,7 +1264,7 @@
 "settings.echostage.gpu_auto" = "允许实时分轨使用 GPU，在后台按需切换到频段模式";
 "settings.echostage.gpu_cpu" = "仅使用 CPU，在后台也一样";
 "settings.echostage.gpu_note" = "在这台 iPhone 上，卡拉 OK 始终使用 CPU。此选项只影响 Echo Stage 的实时 AI 分轨。两种模式均不使用神经网络引擎。";
-"settings.echostage.guide" = "拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。";
+"settings.echostage.guide" = "上下拖动推子可调节音量。在推子之间滑动可滚动页面。拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。";
 "settings.echostage.help" = "选择场地，然后打开 DJ，或在 Echo Stage 设置中允许关闭 DJ 后保留舞台效果。";
 "settings.echostage.high" = "高音";
 "settings.echostage.hit" = "打击乐";
@@ -1304,7 +1304,7 @@
 "settings.echostage.stem_playing" = "正在混合 AI 分离的四条音轨";
 "settings.echostage.stem_playing_cpu" = "正在混合四个音轨 · 仅使用 CPU";
 "settings.echostage.stem_playing_gpu" = "正在混合四条音轨 · CPU + GPU 模式";
-"settings.echostage.stem_preparing" = "原始混音 · 正在缓冲分轨…";
+"settings.echostage.stem_preparing" = "正在缓冲分轨… 准备就绪后将应用设定的音量。";
 "settings.echostage.stem_session" = "此 iPhone 的实时分轨仅使用 CPU，可能会增加耗电量。每次启动时默认使用“频段”模式。";
 "settings.echostage.stem_stopped" = "原始混音 · 无法启动分轨。请轻点“频段”，再轻点“AI 分轨”重试。";
 "settings.echostage.stem_unavailable" = "原始混音 · AI 分轨需要 iOS 18 或更高版本、受支持的设备和兼容的模型。";
