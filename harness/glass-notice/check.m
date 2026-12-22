@@ -110,7 +110,27 @@ static void checkSuccess(PhoneWindow *window) {
     });
 }
 
+// Exercise both DJ calls on the production class. A declaration on an alias alone still compiles but crashes here.
+static void checkDJNotice(PhoneWindow *window) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 20)];
+    UIImage *badge = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [context fillRect:CGRectMake(0, 0, 24, 20)];
+    }];
+    [SGGlassNotice showIn:window title:@"DJ pick" detail:@"Song" image:badge symbol:@"headphones"];
+    SGGlassNotice *pick = (SGGlassNotice *)find(window, SGGlassNotice.class);
+    UIImageView *icon = (UIImageView *)find(pick, UIImageView.class);
+    HARNESS_CHECK(pick && [pick.accessibilityLabel isEqual:@"DJ pick, Song"] && delay == 2.5);
+    HARNESS_CHECK(icon.image.CGImage == badge.CGImage && icon.image.renderingMode == UIImageRenderingModeAlwaysTemplate);
+    [SGGlassNotice showIn:window title:@"DJ pick" detail:@"Song" image:badge symbol:@"headphones" stay:5.25];
+    HARNESS_CHECK(find(window, SGGlassNotice.class) == pick && delay == 5.25);
+    [SGGlassNotice showIn:window title:@"DJ pick" detail:@"Song" image:nil symbol:@"headphones" stay:0];
+    SGGlassNotice *fallback = (SGGlassNotice *)find(window, SGGlassNotice.class);
+    HARNESS_CHECK(!pick.superview && fallback && delay == 2.5);
+    HARNESS_CHECK(((UIImageView *)find(fallback, UIImageView.class)).image.isSymbolImage);
+}
+
 static void checkNotice(PhoneWindow *window) {
+    checkDJNotice(window);
     prefs = @{SGKeyQueueToastStyle: @2, SGKeyQueueToastSeconds: @1, SGKeyQueueToastSwipe: @YES};
     SGAlbumQueueRow *row = [[SGAlbumQueueRow alloc] initWithFrame:CGRectZero];
     row.menu = window.rootViewController;

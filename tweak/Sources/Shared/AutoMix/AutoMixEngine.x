@@ -241,6 +241,13 @@ static double transition(void) {
 static void letGo(NSString *why) {
     cancelGatherWake();
     sg_transition++;
+    // Only fixed labels belong in the saved log. The full reason can contain a track URI.
+    if (sg_gathering) {
+        if ([why isEqualToString:@"seek"]) SGPlaybackTransition(@"Read-ahead reset by a seek");
+        else if ([why isEqualToString:@"skip"] || [why isEqualToString:@"skip back"]) SGPlaybackTransition(@"Read-ahead reset by a skip");
+        else if ([why isEqualToString:@"stop"]) SGPlaybackTransition(@"Read-ahead reset by a stop");
+        else SGPlaybackTransition(@"Read-ahead reset by a track change or preview");
+    }
     BOOL held = sg_gathering || (SGAutoMixEngineIsSetUp() && SGAutoMixEnginePhase() != SGAutoMixIdle);
     sg_gathering = NO;
     sg_exit = sg_exitEnd = 0;
@@ -269,6 +276,7 @@ static void letGo(NSString *why) {
 static void release(NSString *why) {
     cancelGatherWake();
     sg_transition++;
+    if (sg_gathering) SGPlaybackTransition(@"Read-ahead released when AutoMix switched off");
     sg_guardWatch++;
     BOOL held = sg_gathering || (SGAutoMixEngineIsSetUp() && SGAutoMixEnginePhase() != SGAutoMixIdle);
     sg_gathering = NO;
@@ -1311,6 +1319,7 @@ static void outputNow(AudioUnit output, BOOL force) {
     SGAutoMixEngineSetFormat(format.mSampleRate, takes);
     dispatch_async(dispatch_get_main_queue(), ^{
         if (takes) SGAutoMixEngineMakeStretch(format.mSampleRate);
+        if (sg_gathering) SGPlaybackTransition(@"Read-ahead reset by an audio output change");
         sg_gathering = NO;
         sg_skippedOut = NO;
         sg_exit = sg_exitEnd = 0;

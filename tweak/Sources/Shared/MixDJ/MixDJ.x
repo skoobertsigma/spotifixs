@@ -53,7 +53,7 @@
 #import "Shared/Player/PlaybackLog.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
-#import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/GlassNotice/SGGlassNotice.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/SGAutoMixEngine.h"
 #import "MixDJBadge.h"
@@ -2531,7 +2531,7 @@ static void showSteerNotice(NSString *title, NSString *detail, NSTimeInterval st
         });
         return;
     }
-    [SGAlbumQueueNotice showIn:window title:title detail:detail image:SGMixDJBadge(YES, 20) symbol:@"circle.hexagongrid.fill" stay:stay];
+    [SGGlassNotice showIn:window title:title detail:detail image:SGMixDJBadge(YES, 20) symbol:@"circle.hexagongrid.fill" stay:stay];
 }
 
 static void steerFeedback(NSString *text) {
@@ -3260,10 +3260,17 @@ static void showNote(NSDictionary *pick) {
                    : [pick[@"artist"] length] ? [@"by " stringByAppendingString:pick[@"artist"]] : @"";
     NSString *title = [NSString stringWithFormat:@"DJ %@ picked %@", SGMixDJPersonaName(), pick[@"title"]];
     // The DJ's headphones, as on the player and in Mod Settings (MixDJBadge.h).
-    [SGAlbumQueueNotice showIn:window title:title detail:line image:SGMixDJBadge(YES, 20) symbol:@"circle.hexagongrid.fill"];
+    [SGGlassNotice showIn:window title:title detail:line image:SGMixDJBadge(YES, 20) symbol:@"circle.hexagongrid.fill"];
+    if (SGAutoMixEngineOn()) SGPlaybackTransition(@"DJ displayed the pick notice");
 }
 
 static BOOL blendingInto(NSDictionary *pick) {
+    // Spotify can report the pick before the render thread has accepted the boundary, or while AutoMix is
+    // still reading the intro. There is no scheduled blend yet in either case.
+    if (SGAutoMixEngineOn()) {
+        SGAutoMixPhase phase = SGAutoMixEnginePhase();
+        if (phase == SGAutoMixLookahead || phase == SGAutoMixGathering) return YES;
+    }
     if (SGAutoMixEngineMixProgress() >= 0) return YES;
     NSDate *start, *end;
     NSString *into;

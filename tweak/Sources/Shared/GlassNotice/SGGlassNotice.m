@@ -7,16 +7,17 @@
     UIVisualEffectView *_glass;
     UIStackView *_content;
     NSString *_symbol;
+    UIImage *_badge;
     BOOL _leaving;
     BOOL _compact;
 }
 
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    [self showIn:window title:title detail:detail symbol:symbol compact:NO swipe:NO seconds:0];
+    [self showIn:window title:title detail:detail image:nil symbol:symbol compact:NO swipe:NO seconds:0];
 }
 
-+ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol
-       compact:(BOOL)compact swipe:(BOOL)swipe seconds:(NSInteger)seconds {
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail image:(UIImage *)image symbol:(NSString *)symbol
+       compact:(BOOL)compact swipe:(BOOL)swipe seconds:(NSTimeInterval)seconds {
     if (!window) return;
     NSString *message = detail.length ? [NSString stringWithFormat:@"%@, %@", title, detail] : title;
     SGGlassNotice *notice;
@@ -28,10 +29,11 @@
     }
     if (notice) [NSObject cancelPreviousPerformRequestsWithTarget:notice selector:@selector(dismiss) object:nil];
     if (!notice || notice->_leaving || notice->_compact != compact || notice.userInteractionEnabled != swipe ||
-        ![notice.accessibilityLabel isEqual:message] || ![notice->_symbol isEqual:symbol]) {
+        ![notice.accessibilityLabel isEqual:message] || ![notice->_symbol isEqual:symbol] || notice->_badge != image) {
         [notice removeFromSuperview];
         notice = [self new];
         notice->_compact = compact;
+        notice->_badge = image;
         notice.userInteractionEnabled = swipe;
         if (swipe) {
             UISwipeGestureRecognizer *down = [[UISwipeGestureRecognizer alloc] initWithTarget:notice action:@selector(dismiss)];
@@ -57,8 +59,9 @@
     _glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self addSubview:_glass];
     _symbol = [symbol copy];
-    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
-    icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
+    UIImage *glyph = _badge ? [_badge imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : [UIImage systemImageNamed:symbol];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:glyph];
+    if (!_badge) icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
     icon.tintColor = UIColor.whiteColor;
     icon.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -157,10 +160,21 @@
 }
 @end
 
+@implementation SGGlassNotice (Badge)
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail image:(UIImage *)image symbol:(NSString *)symbol {
+    [self showIn:window title:title detail:detail image:image symbol:symbol stay:0];
+}
+
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail image:(UIImage *)image symbol:(NSString *)symbol
+          stay:(NSTimeInterval)stay {
+    [self showIn:window title:title detail:detail image:image symbol:symbol compact:NO swipe:NO seconds:stay];
+}
+@end
+
 void SGShowQueueConfirmation(UIWindow *window, NSString *detail) {
     SGQueueToastStyle style = SGInt(SGKeyQueueToastStyle, SGQueueToastDefault);
     if (style == SGQueueToastHidden) return;
     [SGGlassNotice showIn:window title:SGL(@"settings.album.queue.added", @"Added to Queue")
-                   detail:detail symbol:@"text.line.last.and.arrowtriangle.forward"
+                   detail:detail image:nil symbol:@"text.line.last.and.arrowtriangle.forward"
                   compact:style == SGQueueToastCompact swipe:SGFlag(SGKeyQueueToastSwipe, NO) seconds:SGQueueToastSeconds()];
 }
