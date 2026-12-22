@@ -38,6 +38,7 @@ class Stems(torch.nn.Module):
     def __init__(self, tensors):
         super().__init__()
         self.keys = {}
+        self.probe = False
         for name, tensor in tensors.items():
             if name.startswith("mask_estimators.2."):
                 continue
@@ -60,16 +61,18 @@ class Stems(torch.nn.Module):
         # Some late residuals exceed 27000. On a half-precision backend the
         # reciprocal can flush to zero before x / scale is evaluated. Bound
         # both ends so scale, its reciprocal and the scaled squares fit FP16.
-        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.001, max=1024.0)
-        y = x / scale
-        eps = 0.001 / scale
-        return y * torch.rsqrt((y * y).mean(-1, keepdim=True) + eps * eps) * self.weight(key + ".weight")
+        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.0625, max=1024.0)
+        inv = torch.reciprocal(scale)
+        y = x * inv
+        eps = inv * 0.001
+        ms = (y * y).mean(-1, keepdim=True) + eps * eps
+        return y * torch.rsqrt(ms.clamp(min=0.00006103515625, max=4096.0)) * self.weight(key + ".weight")
 
     def linear(self, x, key):
         bias = self.weight(key + ".bias") if key + ".bias" in self.keys else None
         return F.linear(x, self.weight(key + ".weight"), bias)
 
-    def layer(self, x, key, cos, sin):
+    def layer(self, x, key, cos, sin, probes):
         batch, length, dim = x.shape
         h = self.norm(x, key + "input_layernorm")
 
@@ -80,8 +83,11 @@ class Stems(torch.nn.Module):
             return y if count == 8 else y.repeat_interleave(2, dim=1)
 
         q, k, v = head("q", 8), head("k", 4), head("v", 4)
-        scores = torch.softmax(torch.matmul(q, k.transpose(-1, -2)) * (32 ** -0.5), dim=-1)
+        logits = torch.matmul(q * (32 ** -0.5), k.transpose(-1, -2))
+        scores = torch.softmax(logits - logits.amax(dim=-1, keepdim=True), dim=-1)
         out = torch.matmul(scores, v).transpose(1, 2).reshape(batch, length, dim)
+        if self.probe and key == "model.layers.0.0.layers.0.":
+            probes.extend((h, q, k, v, scores[:, :, 0], out))
         x = x + self.linear(out, key + "self_attn.o_proj")
         h = self.norm(x, key + "post_attention_layernorm")
         gate = F.gelu(self.linear(h, key + "mlp.gate_proj")) * self.linear(h, key + "mlp.up_proj")
@@ -98,10 +104,17 @@ class Stems(torch.nn.Module):
         top = torch.cat([h, torch.zeros(FRAMES, 4, 256)], dim=1)
         bottom = torch.cat([torch.zeros(4, n, 256), self.weight("model.register_tokens")], dim=1)
         h = torch.cat([top, bottom], dim=0)
+        probes = [h] if self.probe else []
         for i in range(8):
-            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.0.layers.0.", self.time_cos, self.time_sin)
-            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.1.layers.0.", self.freq_cos, self.freq_sin)
+            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.0.layers.0.", self.time_cos, self.time_sin, probes)
+            if self.probe:
+                probes.append(h)
+            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.1.layers.0.", self.freq_cos, self.freq_sin, probes)
+            if self.probe:
+                probes.append(h)
         h = self.norm(h[:FRAMES, :n], "model.final_norm")
+        if self.probe:
+            return (*probes, h)
         sr, si = spectrum[..., 0], spectrum[..., 1]
         result = []
         for stem in OUTPUTS.values():
@@ -152,15 +165,26 @@ def main():
         return
     import coremltools as ct
 
-    def convert(precision):
+    def convert(precision, probe=False):
+        names = list(OUTPUTS)
+        if probe:
+            model.probe = True
+            names = ["bands", "norm", "queries", "keys", "values", "scores", "attended"]
+            names += [f"{axis}_{i}" for i in range(8) for axis in ("time", "frequency")] + ["final"]
         package = ct.convert(
-            traced,
+            torch.jit.trace(model, spectrum, check_trace=False) if probe else traced,
             inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
-            outputs=[ct.TensorType(name=name, dtype=np.float16) for name in OUTPUTS],
+            outputs=[ct.TensorType(name=name, dtype=np.float32) for name in names],
             convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
             compute_precision=precision, compute_units=ct.ComputeUnit.CPU_ONLY,
         )
         predicted = package.predict({"spectrum": spectrum.numpy()})
+        if probe:
+            for name, ref in zip(names, model(spectrum), strict=True):
+                got = predicted[name]
+                delta = np.abs(ref.numpy() - got)
+                print(f"Probe {name}, invalid {int((~np.isfinite(got)).sum())}/{got.size}, max error {np.max(delta)}")
+            return
         compare(expected, [torch.from_numpy(predicted[k].astype(np.float32)) for k in OUTPUTS], 12)
         silence = package.predict({"spectrum": np.zeros_like(spectrum.numpy())})
         if any(np.any(silence[name]) for name in OUTPUTS):
@@ -170,11 +194,11 @@ def main():
     try:
         package = convert(ct.precision.FLOAT16)
     except ValueError as error:
-        # Keep all weight matrices in FP16 even if this compiler needs wider
-        # arithmetic for normalization and reductions.
-        print(f"{error}. Verifying mixed precision.", flush=True)
-        sensitive = {"abs", "reduce_max", "clip", "real_div", "inverse", "mul", "reduce_mean", "add", "rsqrt", "softmax"}
-        package = convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in sensitive))
+        print(f"{error}. Checking intermediate values.", flush=True)
+        convert(ct.precision.FLOAT16, probe=True)
+        model.probe = False
+        # Retain the heavy linear projections in half precision.
+        package = convert(ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type == "linear"))
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "EchoStems.mlpackage"
         package.save(str(path))
