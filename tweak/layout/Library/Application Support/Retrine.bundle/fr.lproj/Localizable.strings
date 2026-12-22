@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "Inclure les bêtas";
 "settings.mod.keychain.action.clear" = "Vider le trousseau";
 "settings.mod.keychain.alert.message" = "Ceci supprime ce que Spotifix a enregistré dans le Keychain : paroles et clés de traduction, la clé fanart.tv, le Deezer ARL, et le profil WireGuard et les identifiants mandataires. WireGuard et les paramètres proxy sont effacés avec eux, et Spotify redémarre si l'une ou l'autre connexion est active. Vos autres réglages restent. Cela ne peut pas être annulé.";
+"settings.mod.keychain.alert.personal" = "Les clés de service, les jetons de connexion et les éventuels profils de connexion des versions précédentes de Spotifix seront supprimés. Les autres réglages seront conservés. Cette action est irréversible.";
 "settings.mod.keychain.alert.title" = "Vider le trousseau ?";
 "settings.mod.keychain.failed.message" = "Le porte-clés ne pouvait pas supprimer toutes les clés, donc certains sont encore enregistrés sur cet iPhone. Utilisez à nouveau Clear Keychain.";
 "settings.mod.keychain.failed.title" = "Porte-clés non effacé";

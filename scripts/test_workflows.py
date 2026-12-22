@@ -35,6 +35,21 @@ class IPABuildTests(unittest.TestCase):
         setup = next(i for i, s in enumerate(self.steps) if s.get("uses") == "./.github/actions/setup-theos")
         self.assertLess(validate, setup)
 
+    def test_personal_settings_follow_the_build_across_runner_changes(self):
+        env = self.jobs["build"]["env"]
+        self.assertIn("vars.SPOTIFIX_AUTO_BUILD == 'true' && '1' || '0'", env["SG_PERSONAL"])
+        self.assertIn("vars.SPOTIFIX_AUTO_BUILD != 'true' && inputs.enable_wireguard", env["WIREGUARD"])
+        watchdog = self.jobs["runner-watchdog"]["steps"][-1]
+        self.assertIn("vars.SPOTIFIX_AUTO_BUILD != 'true'", watchdog["env"]["IN_ENABLE_WIREGUARD"])
+        self.assertIn('os.environ["IN_ENABLE_WIREGUARD"] or "false"', watchdog["run"])
+        for step in self.steps:
+            self.assertNotIn("WIREGUARD", step.get("env", {}))
+            if "actions/setup-go@" in step.get("uses", "") or step.get("name") == "Verify pinned Go release":
+                self.assertEqual(step["if"], "env.WIREGUARD == '1'")
+        build = next(s for s in self.steps if s.get("name") == "Build IPA")
+        self.assertIn("github.event_name == 'push' || inputs.enable_pixie", build["env"]["PIXIE"])
+        self.assertTrue(any("verify_package(archive, app)" in s.get("run", "") for s in self.steps))
+
     def test_test_build_never_publishes_a_raw_ipa(self):
         upload, = [s for s in self.steps if s.get("uses", "").startswith("actions/upload-artifact@")]
         self.assertEqual(upload["with"]["path"], "out/Spotifix.zip")

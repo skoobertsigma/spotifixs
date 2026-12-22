@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "Incluir las betas";
 "settings.mod.keychain.action.clear" = "Vaciar el llavero";
 "settings.mod.keychain.alert.message" = "Esto elimina lo que Spotifix se guarda en el Keychain: letras y claves de traducción, la clave de fanart.tv, el Deezer ARL, y el perfil de WireGuard y las credenciales proxy. Los ajustes WireGuard y proxy se limpian con ellos, y Spotify reinicia si la conexión es activa. Tus otros ajustes se quedan. Esto no puede ser deshecho.";
+"settings.mod.keychain.alert.personal" = "Se eliminarán las claves de servicio, los tokens de inicio de sesión y los perfiles de conexión guardados por versiones anteriores de Spotifix. Se conservarán los demás ajustes. Esta acción no se puede deshacer.";
 "settings.mod.keychain.alert.title" = "¿Vaciar el llavero?";
 "settings.mod.keychain.failed.message" = "El Keychain no podía quitar cada llave, por lo que algunos todavía se guardan en este iPhone. Usa el Keychain claro otra vez.";
 "settings.mod.keychain.failed.title" = "Cadena de llaves no se ha aclarado";

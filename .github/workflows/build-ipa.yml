@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       enable_wireguard:
-        description: "Include app-local WireGuard / proxy (automatic transport preflight; off until enabled)"
+        description: "Include app-local WireGuard / proxy (unavailable in personal builds)"
         type: boolean
         default: true
       enable_pixie:
@@ -92,7 +92,7 @@ jobs:
           IN_IPA_URL: ${{ inputs.ipa_url }}
           IN_UPLOAD_METHOD: ${{ inputs.upload_method }}
           IN_REMOVE_PLUGINS: ${{ inputs.remove_plugins }}
-          IN_ENABLE_WIREGUARD: ${{ inputs.enable_wireguard }}
+          IN_ENABLE_WIREGUARD: ${{ vars.SPOTIFIX_AUTO_BUILD != 'true' && inputs.enable_wireguard }}
           IN_ENABLE_PIXIE: ${{ inputs.enable_pixie }}
           IN_BUNDLE_ID: ${{ inputs.bundle_id }}
         shell: bash
@@ -147,7 +147,7 @@ jobs:
               "ipa_url": os.environ["IN_IPA_URL"],
               "upload_method": os.environ["IN_UPLOAD_METHOD"] or "artifacts",
               "remove_plugins": os.environ["IN_REMOVE_PLUGINS"] or "false",
-              "enable_wireguard": os.environ["IN_ENABLE_WIREGUARD"] or "true",
+              "enable_wireguard": os.environ["IN_ENABLE_WIREGUARD"] or "false",
               "enable_pixie": os.environ["IN_ENABLE_PIXIE"] or "true",
               "bundle_id": os.environ["IN_BUNDLE_ID"],
               "runner": after,
@@ -174,6 +174,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.SPOTIFIX_AUTO_BUILD == 'true'
     runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 40
+    env:
+      SG_PERSONAL: ${{ vars.SPOTIFIX_AUTO_BUILD == 'true' && '1' || '0' }}
+      WIREGUARD: ${{ vars.SPOTIFIX_AUTO_BUILD != 'true' && inputs.enable_wireguard && '1' || '0' }}
     permissions:
       contents: read
     steps:
@@ -244,13 +247,13 @@ jobs:
           } | shasum -a 256 | awk '{print "toolchain=" $1}' >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
-        if: github.event_name == 'push' || inputs.enable_wireguard
+        if: env.WIREGUARD == '1'
         with:
           go-version-file: WireGuard/go.mod
           cache-dependency-path: WireGuard/go.sum
 
       - name: Verify pinned Go release
-        if: github.event_name == 'push' || inputs.enable_wireguard
+        if: env.WIREGUARD == '1'
         env:
           GOTOOLCHAIN: local
         run: test "$(go env GOVERSION)" = "go$(awk '$1 == "go" {print $2}' WireGuard/go.mod)"
@@ -307,7 +310,6 @@ jobs:
           # A cleared field is the default again, never Spotify's ID: a free Apple ID registers the
           # ID it signs under with Apple, so Spotify's has to be asked for by name.
           BUNDLE_ID: ${{ inputs.bundle_id || 'app.spotifix.player' }}
-          WIREGUARD: ${{ (github.event_name == 'push' || inputs.enable_wireguard) && '1' || '0' }}
           PIXIE: ${{ (github.event_name == 'push' || inputs.enable_pixie) && '1' || '0' }}
         run: |
           set -o pipefail
@@ -350,6 +352,9 @@ jobs:
               info, = [name for name in archive.namelist() if name.startswith("Payload/") and name.endswith(".app/Info.plist") and name.count("/") == 2]
               root = info.removesuffix("Info.plist")
               app = plistlib.loads(archive.read(info))
+              if os.environ["SG_PERSONAL"] == "1":
+                  from scripts.personal_settings import verify_package
+                  verify_package(archive, app)
               if app["CFBundleIdentifier"] != os.environ["EXPECTED_BUNDLE_ID"]:
                   raise SystemExit("Packaged bundle ID differs from the selected App ID")
               for key in ("CFBundleIcons", "CFBundleIcons~ipad"):

@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "Включая бета-версии";
 "settings.mod.keychain.action.clear" = "Очистить связку ключей";
 "settings.mod.keychain.alert.message" = "Это удаляет то, что Spotifix сохранил в Keychain: тексты и ключи перевода, ключ fanart.tv, Deezer ARL и профиль WireGuard и прокси-учетные данные. Настройки WireGuard и прокси очищаются вместе с ними, и Spotify перезагружается, если любое соединение является активным. Остальные настройки остаются. Это нельзя отменить.";
+"settings.mod.keychain.alert.personal" = "Будут удалены сохранённые ключи сервисов, токены входа и профили подключения из предыдущих версий Spotifix. Остальные настройки сохранятся. Это действие нельзя отменить.";
 "settings.mod.keychain.alert.title" = "Очистить связку ключей?";
 "settings.mod.keychain.failed.message" = "Keychain не может удалить каждый ключ, поэтому некоторые из них все еще сохраняются на этом iPhone. Используйте Clear Keychain снова.";
 "settings.mod.keychain.failed.title" = "Keychain не расчищен";

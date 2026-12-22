@@ -26,6 +26,7 @@
 # environment on arm64 Linux, where cyan ships no insert_dylib).
 set -euo pipefail
 export WIREGUARD="${WIREGUARD-1}"
+if [ "${SG_PERSONAL-0}" = 1 ]; then export WIREGUARD=0; fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 THEOS="${THEOS:-$HOME/theos}"
@@ -62,6 +63,7 @@ done
 
 KIT_ARG=()
 if [ -n "$PREBUILT" ]; then
+  [ "${SG_PERSONAL-0}" != 1 ] || { echo "Personal settings require a source build. The kit contains the full settings UI." >&2; exit 1; }
   [ -d "$PREBUILT" ] || { echo "no such kit: $PREBUILT" >&2; exit 1; }
   PREBUILT="$(cd "$PREBUILT" && pwd)"
   KIT_ARG=(--kit "$PREBUILT")
@@ -167,6 +169,9 @@ if [ -n "$PREBUILT" ]; then
   cp -R "$ROOT/tweak/CloverShaders" "$WORK/Retrine.bundle/"
 fi
 python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$WORK/Retrine.bundle/flags.plist"
+if [ "${SG_PERSONAL-0}" = 1 ]; then
+  python3 -B "$ROOT/scripts/personal_settings.py" "$WORK/Retrine.bundle/flags.plist"
+fi
 FILES=("$TWEAK_DYLIB" "$WORK/Retrine.bundle")
 [ "$WITH_FLEX" = 1 ] && FILES+=("$FLEX_DEB")
 

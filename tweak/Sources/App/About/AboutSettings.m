@@ -55,7 +55,11 @@ static void confirmReset(void) {
 // by each service's own name, and keeps the settings.
 static void confirmClearKeychain(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.alert.title", @"Clear Keychain?")
+#if SG_PERSONAL
+                                                                  message:SGL(@"settings.mod.keychain.alert.personal", @"This removes saved service keys, login tokens and any connection profiles from earlier Spotifix builds. Other settings stay. This cannot be undone.")
+#else
                                                                   message:SGL(@"settings.mod.keychain.alert.message", @"This removes what Spotifix saved in the Keychain: lyrics and translation keys, the fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.")
+#endif
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.keychain.action.clear", @"Clear Keychain") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Every service is asked even after one refuses, so a locked Keychain leaves as little as possible behind.

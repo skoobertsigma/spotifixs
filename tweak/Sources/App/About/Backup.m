@@ -413,6 +413,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key hasPrefix:SGFlagOverridePrefix]) {
         NSString *flag = [key substringFromIndex:SGFlagOverridePrefix.length];
         if (!flag.length || [flag containsString:@"\0"]) return NO;
+#if SG_PERSONAL
+        if (!SGPersonalFlagAllowed(flag, value)) return NO;
+#endif
         SGFlagCatalog catalog = SGGetFlagCatalog();
         if (!catalog.count) return NO;
         const SGFlagDef *def = bsearch(flag.UTF8String, catalog.entries, catalog.count, sizeof *catalog.entries, compareFlag);

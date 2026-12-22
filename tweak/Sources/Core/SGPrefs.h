@@ -43,6 +43,9 @@ void SGPrefsWriteUnmemoized(void (^write)(void));
 // Overrides of Spotify's remote-config flags, stored under SGFlagOverridePrefix + flag key;
 // nil keeps Spotify's value. Shared/Flags reads them, the All flags page and flag rows write them.
 extern NSString *const SGFlagOverridePrefix;
+#if SG_PERSONAL
+BOOL SGPersonalFlagAllowed(NSString *key, id value);
+#endif
 id SGFlagOverride(NSString *key);
 void SGSetFlagOverride(NSString *key, id value);
 

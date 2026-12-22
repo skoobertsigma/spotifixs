@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "Bao gồm bản beta";
 "settings.mod.keychain.action.clear" = "Xóa Chuỗi khóa";
 "settings.mod.keychain.alert.message" = "Gỡ bỏ các khóa lời bài hát và dịch thuật, Deezer ARL, hồ sơ WireGuard và thông tin đăng nhập proxy. Cài đặt WireGuard và proxy sẽ bị xóa. Spotify sẽ khởi động lại nếu một trong hai kết nối đang hoạt động.";
+"settings.mod.keychain.alert.personal" = "Thao tác này sẽ xoá các khoá dịch vụ, mã thông báo đăng nhập đã lưu và mọi hồ sơ kết nối từ các bản Spotifix trước. Các cài đặt khác được giữ nguyên. Bạn không thể hoàn tác thao tác này.";
 "settings.mod.keychain.alert.title" = "Xóa Chuỗi khóa?";
 "settings.mod.keychain.failed.message" = "Chuỗi khóa không thể gỡ bỏ mọi khóa, nên một số khóa vẫn còn lưu trên iPhone này. Vui lòng thử lại.";
 "settings.mod.keychain.failed.title" = "Chưa xóa được Chuỗi khóa";

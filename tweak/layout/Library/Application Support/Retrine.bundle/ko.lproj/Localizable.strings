@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "베타 포함";
 "settings.mod.keychain.action.clear" = "키체인 비우기";
 "settings.mod.keychain.alert.message" = "가사 및 번역 키, fanart.tv 키, Deezer ARL, WireGuard 프로필과 프록시 자격 증명을 삭제합니다. WireGuard와 프록시 설정도 지워지며, 둘 중 하나가 사용 중이면 Spotify를 재시작합니다.";
+"settings.mod.keychain.alert.personal" = "저장된 서비스 키와 로그인 토큰, 이전 버전의 Spotifix에서 저장한 연결 프로필을 삭제합니다. 다른 설정은 유지됩니다. 이 작업은 취소할 수 없습니다.";
 "settings.mod.keychain.alert.title" = "키체인을 비울까요?";
 "settings.mod.keychain.failed.message" = "키체인에서 일부 키를 삭제하지 못해 아직 이 iPhone에 저장되어 있습니다. 다시 시도해 주세요.";
 "settings.mod.keychain.failed.title" = "키체인을 비우지 못했습니다";

@@ -2723,6 +2723,7 @@
 "settings.mod.include_betas.title" = "包含测试版";
 "settings.mod.keychain.action.clear" = "清除钥匙串";
 "settings.mod.keychain.alert.message" = "将移除歌词和翻译密钥、Deezer ARL，以及 WireGuard 配置和代理凭据。WireGuard 和代理设置会被清除。若任一连接正在使用，Spotify 会重启。";
+"settings.mod.keychain.alert.personal" = "这将删除已保存的服务密钥、登录令牌以及旧版 Spotifix 中的连接配置。其他设置将保留。此操作无法撤销。";
 "settings.mod.keychain.alert.title" = "清除钥匙串？";
 "settings.mod.keychain.failed.message" = "钥匙串未能删除所有密钥，因此部分密钥仍存储在此 iPhone 上。请重试。";
 "settings.mod.keychain.failed.title" = "钥匙串未清除";

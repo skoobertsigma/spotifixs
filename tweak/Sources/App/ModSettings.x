@@ -57,6 +57,7 @@
 #import "Pages.h"
 #import "RootHeader.h"
 
+#if !SG_PERSONAL
 static atomic_bool sg_flagOverrideCountDirty = true;
 static _Atomic(NSUInteger) sg_flagOverrideCount;
 
@@ -80,6 +81,7 @@ static NSUInteger cachedFlagOverrideCount(void) {
     atomic_store_explicit(&sg_flagOverrideCount, forced, memory_order_release);
     return forced;
 }
+#endif
 
 static const CGFloat kRowHeight = 56;
 static char kRowKey, kInsetKey;
@@ -441,6 +443,10 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *backup = foundBy(pageRow(SGL(@"settings.main.backup.title", @"Backup & reset"), @"externaldrive.fill", SGColorRGB(0x636366), ^UIViewController *{ return SGBackupPage(); }),
                                namedFor(@"backup"),
                                SGL(@"settings.search.backup.keywords", @"export import backup restore reset keychain diagnostics report"));
+#if SG_PERSONAL
+    [sections addObject:category(@"advanced", SGL(@"settings.main.advanced.header", @"Advanced & about"),
+        nil, @"gearshape.fill", UIColor.systemGrayColor, @[about, backup], nil)];
+#else
     SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
                               namedFor(@"allflags"),
                               SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides"));
@@ -458,6 +464,7 @@ static UIViewController *modSettingsPage(void) {
             about,
             backup,
     ], nil)];
+#endif
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:sections footer:nil];
     // The wordmark under the bar says the name, so the bar does not say it again: the page keeps its title (what reads
     // the controller's still finds it) and only the bar's is empty. Pages pushed from here still go back to "Spotifix".

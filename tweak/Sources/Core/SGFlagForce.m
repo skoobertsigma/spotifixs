@@ -42,7 +42,12 @@ static NSDictionary<NSString *, id> *overridesAtLaunch(void) {
     dispatch_once(&once, ^{
         NSMutableDictionary<NSString *, id> *found = [NSMutableDictionary dictionary];
         [NSUserDefaults.standardUserDefaults.dictionaryRepresentation enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
-            if ([key hasPrefix:SGFlagOverridePrefix]) found[[key substringFromIndex:SGFlagOverridePrefix.length]] = value;
+            if (![key hasPrefix:SGFlagOverridePrefix]) return;
+            NSString *flag = [key substringFromIndex:SGFlagOverridePrefix.length];
+#if SG_PERSONAL
+            if (!SGPersonalFlagAllowed(flag, value)) return;
+#endif
+            found[flag] = value;
         }];
         overrides = [found copy];
     });
