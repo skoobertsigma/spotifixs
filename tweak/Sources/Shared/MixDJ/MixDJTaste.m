@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "MixDJ.h"
 #import "MixDJTaste.h"
+#import "MixDJTasteBackup.h"
 
 static const NSTimeInterval kHalfLife = 14 * 86400, kBanFor = 30 * 86400;
 // What a ban takes from the artist's standing.
@@ -35,6 +36,7 @@ static void load(void) {
             [entry[@"s"] isKindOfClass:NSNumber.class])
             sg_songs[key] = [entry mutableCopy];
     }];
+    SGMixDJTasteBackupResume();
 }
 
 static double scoreNow(NSDictionary *entry, NSTimeInterval now) {
@@ -68,6 +70,7 @@ static void store(void) {
     trim(sg_songs, kMostSongs, now);
     NSDictionary *all = @{@"artists": [sg_artists copy], @"songs": [sg_songs copy]};
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:all forKey:SGKeyMixDJTaste]; });
+    SGMixDJTasteBackupChanged();
 }
 
 // Brings `key`'s score up to now and adds `by` to it, capped either way so one artist never runs away.
@@ -246,6 +249,7 @@ NSUInteger SGMixDJTasteRemembered(void) {
 }
 
 void SGMixDJTasteReset(void) {
+    SGMixDJTasteBackupStop();
     load();
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     // Bans stay until their time is up (DJ Settings' Not for now lets one go): each keeps only what the ban took.
@@ -259,6 +263,15 @@ void SGMixDJTasteReset(void) {
     sg_artists = kept;
     [sg_songs removeAllObjects];
     store();
+}
+
+void SGMixDJTasteRestore(NSDictionary *memory) {
+    SGMixDJTasteBackupStop();
+    SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:memory forKey:SGKeyMixDJTaste]; });
+    // Rebuild mutable entries as on a fresh launch. The next pick sees the restored scores and bans immediately.
+    sg_artists = nil;
+    sg_songs = nil;
+    load();
 }
 
 NSString *SGMixDJTasteSummary(void) {

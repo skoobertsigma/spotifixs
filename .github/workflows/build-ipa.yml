@@ -185,6 +185,9 @@ jobs:
           ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
 
+      - name: Check DJ picks, memory backups and Echo Stage
+        run: sh harness/mix-dj/check.sh
+
       - name: Check stereo stem rendering
         run: |
           export OUT="$RUNNER_TEMP/stem-render"

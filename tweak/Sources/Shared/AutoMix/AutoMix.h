@@ -93,6 +93,10 @@ BOOL SGAutoMixPlannedBlend(NSString **from, double *exit, double *entry, double 
 // The URI of the song a gather under way goes into (the skip out of the song or its natural end), nil while none is.
 // Main queue.
 NSString *SGAutoMixGatheringInto(void);
+// Main queue, before the decoder switches tracks. Estimated first second of
+// overlap on the outgoing audible clock, or -1 without a matching gather.
+extern NSNotificationName const SGAutoMixGatherTargetChanged;
+double SGAutoMixGatherStart(NSString *uri, double duration);
 // MixDJ.x: the DJ's pick while it is queued for the song playing and no song queued by hand comes before it, else nil.
 // AutoMix's transition goes into it even when Spotify has it further on than next. Main queue.
 NSString *SGMixDJWantedNext(void);

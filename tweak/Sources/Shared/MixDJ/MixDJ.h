@@ -1,8 +1,8 @@
 // Spotifix DJ: the mod's own DJ, apart from Spotify's AI DJ and from the AI DJ's queue (Shared/Player/DJQueue.x).
 // In Suggestions only, picks stay on the sheet until Play next is tapped. By default the DJ queues them automatically.
 // Each suggestion comes from the current song's own mix (the playlist Spotify's "Go to song
-// radio" opens, asked of spclient's inspiredby-mix), leaning toward the vibe: one of the user's Made For You mixes,
-// one made from their listening (MixDJVibes.h), or none to follow the songs wherever they go.
+// radio" opens, asked of spclient's inspiredby-mix), leaning toward the playlist playing by default. The listener
+// can pin a mix or made vibe (MixDJVibes.h), or follow the song even while a playlist plays.
 // The pick goes first in Spotify's queue (the queue's Play next, else Add to queue), ahead of the mix's own songs but
 // never ahead of a song queued by hand, and the DJ checks Spotify plays it next.
 // Either look; the sheet is opened from the redesigned player's ⋯ menu and from Mod Settings > DJ.
@@ -10,7 +10,9 @@
 
 #define SGKeyMixDJ @"spotifyglass.mixdj"                  // off until switched on
 #define SGKeyMixDJSuggestions @"spotifyglass.mixdj.suggestionsOnly" // require a tap for each new pick
-#define SGKeyMixDJVibe @"spotifyglass.mixdj.vibe"         // the vibe's playlist URI; unset follows the song
+#define SGKeyMixDJVibe @"spotifyglass.mixdj.vibe"         // pinned playlist or made vibe
+#define SGKeyMixDJFollowSong @"spotifyglass.mixdj.followSong" // explicit opt-out from following playlists
+#define SGKeyMixDJTechnical @"spotifyglass.mixdj.technical" // show local ranking and audio facts on the card
 #define SGKeyMixDJVibeName @"spotifyglass.mixdj.vibeName" // its name, as the mix calls itself
 #define SGKeyMixDJSayWhy @"spotifyglass.mixdj.sayWhy"     // on until switched off: a note as the DJ's pick starts
 #define SGKeyMixDJModel @"spotifyglass.mixdj.model"       // the Claude model, an index into SGMixDJModels
@@ -49,6 +51,10 @@ BOOL SGMixDJPlayingPick(void);
 // unless its pick is already queued.
 NSString *SGMixDJVibeURI(void);
 NSString *SGMixDJVibeName(void);
+BOOL SGMixDJFollowsPlaylist(void);
+NSString *SGMixDJPlayingPlaylist(void);
+void SGMixDJFollowPlaylist(void);
+// Passing nil explicitly follows the song, including after the app restarts.
 void SGMixDJSetVibe(NSString *uri, NSString *name);
 // Mix it up: another of the user's mixes or made vibes, at random, becomes the vibe (the DJ says the mood changed), and
 // the DJ is switched on if it was off. The URI chosen, nil when there is no other to choose.
@@ -110,6 +116,7 @@ SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line
 NSString *SGMixDJPickedBy(void);
 // Why the pick was picked, as short tags for the card ("your Discover Weekly · same tempo"); nil when nothing is known.
 NSString *SGMixDJPickWhy(void);
+NSString *SGMixDJPickDetails(void);
 NSString *SGMixDJMenuSubtitle(void);   // under the player menu's item
 // The songs of the set after the pick (cloud or local), "Title · Artist" each; empty when no set is playing.
 NSArray<NSString *> *SGMixDJSetAhead(void);

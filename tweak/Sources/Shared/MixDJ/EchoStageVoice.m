@@ -1,5 +1,6 @@
 #import "EchoStageVoice.h"
 #import "EchoStage.h"
+#import "MixDJVoice.h"
 #import "EchoStageDSP.h"
 
 // AVSpeechSynthesizer can deliver integer or float PCM. Keep a single, bounded
@@ -54,6 +55,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
     void (^_done)(BOOL);
     NSTimer *_motion;
     BOOL _stageActive;
+    float _fadeVolume;
     NSTimeInterval _end, _fadeStart, _fadeTime;
 }
 
@@ -87,6 +89,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
 }
 
 - (void)fade:(NSTimeInterval)seconds {
+    _fadeVolume = _source.volume;
     _fadeStart = CACurrentMediaTime();
     _fadeTime = seconds;
     if (_stageActive) [self syncMotion];
@@ -113,7 +116,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
     float angle = SGEchoVoiceAngle();
     _source.position = AVAudioMake3DPoint(sinf(angle), 0, -cosf(angle));
     if (_fadeTime > 0) {
-        _source.volume = MAX(0, 1 - (CACurrentMediaTime() - _fadeStart) / _fadeTime);
+        _source.volume = _fadeVolume * MAX(0, 1 - (CACurrentMediaTime() - _fadeStart) / _fadeTime);
         if (_source.volume == 0) {
             [_motion invalidate];
             _motion = nil;
@@ -142,6 +145,7 @@ static AVAudioPCMBuffer *decode(NSData *recording) {
         [_engine attachNode:_space];
         [_engine connect:_source to:_space format:mono];
         [_engine connect:_space to:_engine.mainMixerNode format:nil];
+        _source.volume = SGMixDJVoiceGain();
         _source.sourceMode = AVAudio3DMixingSourceModePointSource;
         _source.renderingAlgorithm = AVAudio3DMixingRenderingAlgorithmHRTF;
         _space.reverbParameters.enable = YES;

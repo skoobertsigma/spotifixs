@@ -222,8 +222,6 @@ static UIImage *mixGlyph(void) {
 - (void)pageVisibilityChanged;
 @end
 
-// Global AutoMix toggle state: reflects Spotify's own Playback transitions once read, so turning both Automix and
-// Crossfade off in Spotify's Playback settings turns the queue's toggle off too.
 // Spotifix's AutoMix is its own engine and turns Spotify's Automix and Crossfade off, so its switch alone says it is on.
 static BOOL mixToggleActive(void) {
     return SGFlag(SGKeyAutoMix, NO);
@@ -302,7 +300,7 @@ static BOOL mixToggleActive(void) {
         BOOL on = !mixToggleActive();
         SGSetEnabled(SGKeyAutoMix, on);
         SGAutoMixApply(on);
-        [weakSelf showOptions:YES];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     };
     _toggles = [[UIStackView alloc] initWithArrangedSubviews:@[_shuffle, _repeat, _sleep, _mix]];
     // The transport remains visible below the inline queue. Retain the extra
@@ -333,6 +331,7 @@ static BOOL mixToggleActive(void) {
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(transitionsChanged) name:SGTransitionSettingsDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(transitionsChanged) name:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:SGSleepTimerChangedNotification object:nil];
     [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];

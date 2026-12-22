@@ -63,6 +63,7 @@
 #import "MixDJ.h"
 #import "EchoStage.h"
 #import "MixDJPlaybackIdentity.h"
+#import "MixDJChoice.h"
 #import "MixDJSettle.h"
 #import "MixDJSources.h"
 #import "MixDJClaude.h"
@@ -84,7 +85,7 @@ static const NSUInteger kSounded = 20, kForBrain = 5;
 // A set: the candidates Claude chooses from, how many have their tempo and key asked, and how long it is at most.
 static const NSUInteger kForSet = 24, kSoundedForSet = 28, kSetLength = 15;
 // Spotify's own AI DJ plays from this playlist; its songs are its own business.
-static NSString *const kSpotifyDJ = @"spotify:playlist:37i9dQZF1EYkqdzj48dyYq";
+static NSString *const kSpotifyDJ = @SGSpotifyDJPlaylist;
 // Every Made For You mix's playlist id starts so.
 static NSString *const kMadeForYou = @"spotify:playlist:37i9dQZF1E";
 
@@ -143,14 +144,35 @@ BOOL SGMixDJSuggestionsOnly(void) {
     return SGFlag(SGKeyMixDJSuggestions, NO);
 }
 
-NSString *SGMixDJVibeURI(void) {
+// Following a playlist is session state. Never write an observed context into the
+// preference for a pinned vibe, or it would still be selected on the next album.
+static NSString *sg_playingPlaylist, *sg_vibeFor, *sg_vibeName;
+
+static NSString *pinnedVibe(void) {
     NSString *uri = SGString(SGKeyMixDJVibe);
-    return [uri hasPrefix:@"spotify:playlist:"] || SGMixDJIsMadeVibe(uri) ? uri : nil;
+    return SGMixDJPlaylistContext(uri.UTF8String) || SGMixDJIsMadeVibe(uri) ? uri : nil;
+}
+
+BOOL SGMixDJFollowsPlaylist(void) {
+    return SGMixDJResolveVibe(pinnedVibe() != nil, SGHidden(SGKeyMixDJFollowSong)) == SGMixDJVibeAutomatic;
+}
+
+NSString *SGMixDJPlayingPlaylist(void) {
+    return sg_playingPlaylist;
+}
+
+NSString *SGMixDJVibeURI(void) {
+    NSString *pin = pinnedVibe();
+    SGMixDJVibeMode mode = SGMixDJResolveVibe(pin != nil, SGHidden(SGKeyMixDJFollowSong));
+    return mode == SGMixDJVibeAutomatic ? sg_playingPlaylist : pin;
 }
 
 NSString *SGMixDJVibeName(void) {
-    if (!SGMixDJVibeURI()) return nil;
-    return SGString(SGKeyMixDJVibeName) ?: @"Your mix";
+    NSString *uri = SGMixDJVibeURI();
+    if (!uri) return nil;
+    if ([sg_vibeFor isEqualToString:uri] && sg_vibeName.length) return sg_vibeName;
+    if (pinnedVibe()) return SGString(SGKeyMixDJVibeName) ?: @"Your mix";
+    return SGL(@"settings.mixdj.current_playlist", @"Current playlist");
 }
 
 NSString *SGMixDJSummary(void) {
@@ -408,6 +430,11 @@ SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line
 NSString *SGMixDJPickWhy(void) {
     NSString *why = sg_pick[@"why"];
     return [why isKindOfClass:NSString.class] && why.length ? why : nil;
+}
+
+NSString *SGMixDJPickDetails(void) {
+    // A leftover queue entry can be adopted after a different song.
+    return SGHidden(SGKeyMixDJTechnical) && [sg_for isEqualToString:sg_pick[@"detailsFor"]] ? sg_pick[@"details"] : nil;
 }
 
 NSString *SGMixDJPickedBy(void) {
@@ -720,11 +747,10 @@ static NSString *keyName(NSDictionary *sound) {
 // The Camelot wheel's number (1-12): a fifth up is one step round; a minor key shares its relative major's number.
 // 0 for no key, or one the analysis is too unsure of (key_confidence under 0.2) to mix on.
 static NSInteger camelot(NSDictionary *sound, BOOL *minor) {
-    NSInteger key = sound[@"key"] ? [sound[@"key"] integerValue] : -1;
-    if (key < 0 || key > 11) return 0;
-    if (sound[@"key_confidence"] && [sound[@"key_confidence"] doubleValue] < 0.2) return 0;
-    *minor = [sound[@"mode"] integerValue] != 1;
-    return ((key * 7) % 12 + (*minor ? 4 : 7)) % 12 + 1;
+    int key = sound[@"key"] ? [sound[@"key"] intValue] : -1;
+    int mode = sound[@"mode"] ? [sound[@"mode"] intValue] : -1;
+    *minor = mode == 0;
+    return SGMixDJCamelot(key, mode, sound[@"key_confidence"] ? [sound[@"key_confidence"] doubleValue] : NAN);
 }
 
 static NSString *camelotName(NSDictionary *sound) {
@@ -745,27 +771,16 @@ static NSInteger camelotSteps(NSDictionary *a, NSDictionary *b) {
 
 // How much faster `to` is than `from`, after halving or doubling one (0.08 is 8% faster, -0.08 slower); NAN unknown.
 static double tempoShift(NSDictionary *from, NSDictionary *to) {
-    double x = [to[@"tempo"] doubleValue], y = [from[@"tempo"] doubleValue];
-    if (x <= 0 || y <= 0) return NAN;
-    double ratio = x / y;
-    while (ratio >= 1.5) ratio /= 2;
-    while (ratio < 0.75) ratio *= 2;
-    return ratio - 1;
+    return SGMixDJTempoShift([from[@"tempo"] doubleValue], [to[@"tempo"] doubleValue]);
 }
 
 // How far apart two tempos are, after halving or doubling one: 0 is the same.
 static double tempoGap(NSDictionary *a, NSDictionary *b) {
-    double x = [a[@"tempo"] doubleValue], y = [b[@"tempo"] doubleValue];
-    if (x <= 0 || y <= 0) return NAN;
-    double ratio = x / y;
-    while (ratio >= 1.5) ratio /= 2;
-    while (ratio < 0.75) ratio *= 2;
-    return fabs(ratio - 1);
+    return fabs(tempoShift(b, a));
 }
 
 #pragma mark - the vibe
 
-static NSString *sg_vibeFor;
 static NSArray<NSString *> *sg_vibeTracks;
 static NSSet<NSString *> *sg_vibeArtists;
 static NSArray<NSString *> *sg_vibeSample;
@@ -784,17 +799,21 @@ static void vibeTracks(NSString *uri, void (^got)(NSArray<NSString *> *tracks, N
 }
 
 // The vibe's songs, their artists and a sample to show Claude; asked again after six hours (mixes change daily).
-static void loadVibe(NSString *uri, void (^done)(void)) {
+static void loadVibe(NSString *uri, NSUInteger generation, void (^done)(void)) {
     if (!uri || ([sg_vibeFor isEqualToString:uri] && sg_vibeTracks.count && -sg_vibeAt.timeIntervalSinceNow < 6 * 3600)) {
         done();
         return;
     }
     vibeTracks(uri, ^(NSArray<NSString *> *tracks, NSString *name) {
-        if (!tracks.count) {
+        if (!tracks.count || generation != sg_generation || ![uri isEqualToString:SGMixDJVibeURI()]) {
             done();
             return;
         }
         SGMixDJTrackInfo([tracks subarrayWithRange:NSMakeRange(0, MIN(tracks.count, (NSUInteger)50))], ^(NSDictionary<NSString *, NSDictionary *> *info) {
+            if (generation != sg_generation || ![uri isEqualToString:SGMixDJVibeURI()]) {
+                done();
+                return;
+            }
             NSMutableSet<NSString *> *artists = [NSMutableSet set];
             NSMutableArray<NSString *> *sample = [NSMutableArray array];
             for (NSString *track in tracks) {
@@ -804,6 +823,12 @@ static void loadVibe(NSString *uri, void (^done)(void)) {
                 if (sample.count < 25) [sample addObject:describe(each)];
             }
             sg_vibeFor = uri;
+            sg_vibeName = name;
+            if (name.length && [uri isEqualToString:pinnedVibe()] && ![name isEqualToString:SGString(SGKeyMixDJVibeName)]) {
+                // A manually pinned playlist may initially have only its placeholder.
+                [NSUserDefaults.standardUserDefaults setObject:name forKey:SGKeyMixDJVibeName];
+                SGPrefsChanged();
+            }
             sg_vibeTracks = tracks;
             sg_vibeArtists = artists;
             sg_vibeSample = sample;
@@ -1059,10 +1084,11 @@ NSArray<NSString *> *SGMixDJSetAhead(void) {
 // The mood: moved by each vibe chosen and by the DJ switched on, so the first pick after it is known (its line says so).
 // sg_lineMood is the mood of the last pick made.
 static NSUInteger sg_mood, sg_lineMood;
+static NSString *pickDetails(SGMixDJGathered *g, NSString *uri, NSString *previous);
 
 // `brain` is who picked ("Apple Intelligence" or Claude's model), nil for the DJ's own ranking. `segue` is the line's
 // fixed sentence for ElevenLabs (MixDJLines.h), `why` the tags the card shows, each nil when there is none.
-static void finishPick(NSUInteger generation, NSDictionary *info, NSString *uri, NSString *line, NSString *segue, NSString *why,
+static void finishPick(NSUInteger generation, SGMixDJGathered *g, NSDictionary *info, NSString *uri, NSString *line, NSString *segue, NSString *why,
                        NSString *brain, NSString *how, NSString *status) {
     if (generation != sg_generation) return;
     NSArray *artists = info[@"artists"];
@@ -1070,6 +1096,7 @@ static void finishPick(NSUInteger generation, NSDictionary *info, NSString *uri,
     sg_pick = @{@"uri": uri, @"title": info[@"title"] ?: @"A song", @"artist": artists.firstObject ?: @"",
                 @"artistIDs": [info[@"artistIDs"] isKindOfClass:NSArray.class] ? info[@"artistIDs"] : @[],
                 @"artists": [artists isKindOfClass:NSArray.class] ? artists : @[],
+                @"details": pickDetails(g, uri, sg_for) ?: @"", @"detailsFor": sg_for ?: @"",
                 @"line": line ?: @"", @"segue": segue ?: @"", @"why": why ?: @"", @"claude": @(brain != nil), @"brain": brain ?: @""};
     sg_lineMood = sg_mood;
     sg_heldNoted = nil;
@@ -1116,6 +1143,37 @@ static void finishPick(NSUInteger generation, NSDictionary *info, NSString *uri,
     }];
 }
 @end
+
+// Snapshot the actual ranking before a nudge can reorder it. The score belongs
+// to the local pool even when a model chose the song. The two audio rows compare
+// the actual pair, which can differ from the original seed later in a set.
+static NSString *pickDetails(SGMixDJGathered *g, NSString *uri, NSString *previous) {
+    if (!g.scores[uri] || !previous) return nil;
+    NSUInteger rank = [g.ranked indexOfObject:uri];
+    if (rank == NSNotFound) return nil;
+    SGMixDJScore s = [g scoreOf:uri];
+    NSString *unknown = SGL(@"settings.mixdj.pick_unknown", @"Unknown");
+    NSMutableArray<NSString *> *rows = [NSMutableArray array];
+    if (![previous isEqualToString:g.current])
+        [rows addObject:[NSString stringWithFormat:SGL(@"settings.mixdj.pick_reference", @"Ranked against %@"), g.now[@"title"] ?: unknown]];
+    [rows addObject:[NSString stringWithFormat:SGL(@"settings.mixdj.local_rank", @"Local rank %lu/%lu · score %.1f"),
+                     (unsigned long)rank + 1, (unsigned long)g.ranked.count, s.score]];
+    double audio = s.score - s.taste - s.steer;
+    [rows addObject:[NSString stringWithFormat:SGL(@"settings.mixdj.pick_weights", @"Taste %.1f · audio %+.1f · steering %+.1f"),
+                     s.taste, fabs(audio) < 0.05 ? 0 : audio, s.steer]];
+    NSDictionary *a = [previous isEqualToString:g.current] ? g.nowSound : g.sounds[previous], *b = g.sounds[uri];
+    double from = [a[@"tempo"] doubleValue], to = [b[@"tempo"] doubleValue], gap = tempoGap(b, a);
+    NSString *before = from > 0 ? [NSString stringWithFormat:@"%.1f", from] : unknown;
+    NSString *after = to > 0 ? [NSString stringWithFormat:@"%.1f", to] : unknown;
+    NSString *tempo = [NSString stringWithFormat:@"BPM  %@ → %@", before, after];
+    if (isfinite(gap)) tempo = [tempo stringByAppendingFormat:@" · %@", [NSString stringWithFormat:SGL(@"settings.mixdj.pick_gap", @"Beat gap %.1f%%"), gap * 100]];
+    [rows addObject:tempo];
+    NSString *keyA = camelotName(a), *keyB = camelotName(b);
+    NSString *keys = [NSString stringWithFormat:@"Camelot  %@ → %@", keyA ?: unknown, keyB ?: unknown];
+    if (keyA && keyB) keys = [keys stringByAppendingFormat:@" · %@", [NSString stringWithFormat:SGL(@"settings.mixdj.pick_steps", @"Key distance %ld"), (long)camelotSteps(a, b)]];
+    [rows addObject:keys];
+    return [rows componentsJoinedByString:@"\n"];
+}
 
 #pragma mark - steering, as it weighs
 
@@ -1535,7 +1593,7 @@ static void finishLocal(NSUInteger generation, SGMixDJGathered *g, NSString *uri
     if (generation != sg_generation) return;
     NSString *why;
     SGMixDJLine *line = localLineFor(g, uri, nil, YES, &why);
-    finishPick(generation, g.info[uri], uri, line.text, line.segue, why, nil, how, status);
+    finishPick(generation, g, g.info[uri], uri, line.text, line.segue, why, nil, how, status);
 }
 
 // The set's lines, fixed sentences and whys, the DJ's own, for songs `set` in play order; `missing` the songs to write
@@ -1599,7 +1657,7 @@ static void pickOne(NSUInteger generation, SGMixDJGathered *g, NSString *status)
             line = own.text;
             segue = own.segue;
         } else why = SGMixDJWhyTags(factsFor(g, chosen, nil, NO));
-        finishPick(generation, g.info[chosen], chosen, line, segue, why, brain,
+        finishPick(generation, g, g.info[chosen], chosen, line, segue, why, brain,
                    [NSString stringWithFormat:@"%@, #%ld of %lu: %@", brain, (long)pick + 1, (unsigned long)shortlist.count, whyOf(g, chosen)], nil);
         applyPending(generation);
     });
@@ -1725,7 +1783,7 @@ static void planLocalSet(NSUInteger generation, SGMixDJGathered *g, NSString *st
     }
     SGMixDJNote([NSString stringWithFormat:@"set: the DJ chose %lu of %lu ranked; %@; in order by tempo, key and energy: %@", (unsigned long)set.count,
                  (unsigned long)g.ranked.count, arc > 0 ? @"building" : arc < 0 ? @"easing off" : @"steady", [named componentsJoinedByString:@" → "]]);
-    finishPick(generation, g.info[set.firstObject], set.firstObject, lines[set.firstObject], segues[set.firstObject], whys[set.firstObject], nil,
+    finishPick(generation, g, g.info[set.firstObject], set.firstObject, lines[set.firstObject], segues[set.firstObject], whys[set.firstObject], nil,
                [NSString stringWithFormat:@"the set the DJ chose, 1 of %lu: %@", (unsigned long)set.count, whyOf(g, set.firstObject)],
                status ?: [NSString stringWithFormat:@"DJ %@ lined up the next %lu songs.", SGMixDJPersonaName(), (unsigned long)set.count]);
     if (generation == sg_generation && sg_pick) {
@@ -1803,7 +1861,7 @@ static void planSet(NSUInteger generation, SGMixDJGathered *g) {
         }
         SGMixDJNote([NSString stringWithFormat:@"set: the cloud model chose %lu of %lu; in the DJ's order by tempo, key and energy: %@", (unsigned long)set.count,
                      (unsigned long)shortlist.count, [named componentsJoinedByString:@" → "]]);
-        finishPick(generation, g.info[set.firstObject], set.firstObject, setLines[set.firstObject], setSegues[set.firstObject],
+        finishPick(generation, g, g.info[set.firstObject], set.firstObject, setLines[set.firstObject], setSegues[set.firstObject],
                    setWhy[set.firstObject], SGMixDJModelName(),
                    [NSString stringWithFormat:@"the set, 1 of %lu: %@", (unsigned long)set.count, whyOf(g, set.firstObject)],
                    [NSString stringWithFormat:@"%@ chose the next %lu songs.", SGMixDJModelName(), (unsigned long)set.count]);
@@ -1828,7 +1886,7 @@ static BOOL pickFromSet(NSUInteger generation, NSUInteger from, NSString *after)
         if (SGMixDJTasteBanned(sg_setInfo[next][@"artistIDs"]) || isSuperseded(next)) continue;
         // A song steering put in Claude's set is the DJ's own.
         NSString *brain = [sg_setOwn containsObject:next] ? nil : sg_setBrain;
-        finishPick(generation, sg_setInfo[next], next, sg_setLines[next], sg_setSegues[next], sg_setWhy[next], brain,
+        finishPick(generation, sg_setG, sg_setInfo[next], next, sg_setLines[next], sg_setSegues[next], sg_setWhy[next], brain,
                    [NSString stringWithFormat:@"the set%@, %lu of %lu%@", brain ? @"" : @" the DJ chose", (unsigned long)i + 1,
                     (unsigned long)sg_set.count, after ?: @""],
                    sg_setBrain ? [NSString stringWithFormat:@"Song %lu of the set.", (unsigned long)i + 1]
@@ -1947,7 +2005,7 @@ static void pickFor(SPTPlayerState *state) {
         });
     });
     dispatch_group_enter(group);
-    loadVibe(vibe, ^{ dispatch_group_leave(group); });
+    loadVibe(vibe, generation, ^{ dispatch_group_leave(group); });
     dispatch_group_enter(group);
     loadLists(^{ dispatch_group_leave(group); });
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
@@ -3656,12 +3714,50 @@ static void takeOutReplaced(SPTPlayerState *state) {
     keepSuperseded();
 }
 
+// An old set and any pending steering request belong to the previous vibe.
+// Keep the physical queue and long-lived artist bans intact.
+static BOOL resetVibe(void) {
+    sg_set = nil;
+    sg_setAt = NSNotFound;
+    sg_setG = sg_lastG = nil;
+    sg_mood++;
+    BOOL steered = energyNow() || likeNow();
+    sg_energy = 0;
+    sg_likeSeed = nil;
+    if (sg_steerPending >= 0) {
+        sg_steerPending = -1;
+        sg_steerPendingWhat = nil;
+        sg_steersApplied++;
+    }
+    sg_steerOutcome = nil;
+    sg_steerResetAt = steered ? CFAbsoluteTimeGetCurrent() : 0;
+    return steered;
+}
+
+// Check only on playback changes and activation. A playlist switch can leave the
+// song URI unchanged, and a queued pick can temporarily lose the original context.
+static BOOL observePlaylist(SPTPlayerState *state) {
+    NSString *track = trackURIOf(state.track), *context = SGURIString(state.contextURI);
+    SGMixDJPlaybackIdentity queued = {sg_queued[@"uri"], sg_queuedEntry, nil};
+    SGMixDJPlaybackIdentity playing = {track, entryOf(state.track), context};
+    BOOL echoPick = SGMixDJMatchesPlayingPick(SGMixDJOn(), NO, queued, playing) || SGMixDJPlayingPick();
+    SGMixDJPlaylistAction action = SGMixDJPlaylistForTrack(context.UTF8String, SGMixDJIsTrackURI(track), spotifyDJPlaying(state), echoPick);
+    if (action == SGMixDJKeepPlaylist) return NO;
+    NSString *next = action == SGMixDJUsePlaylist ? context : nil;
+    if (next == sg_playingPlaylist || [next isEqualToString:sg_playingPlaylist]) return NO;
+    sg_playingPlaylist = [next copy];
+    if (!SGMixDJFollowsPlaylist()) return NO;
+    resetVibe();
+    return YES;
+}
+
 void SGMixDJSetOn(BOOL on) {
     cancelSettle();
     sg_retiredCopy = nil;
     BOOL switchedOn = on && !sg_wasOn;
     sg_wasOn = on;
     SGSetEnabled(SGKeyMixDJ, on);
+    if (on) observePlaylist(SGPlayerState());
     SGEchoStagePlayback(SGPlayerState());
     SGMixDJNote(on ? @"on" : @"off");
     sg_generation++;
@@ -3705,22 +3801,27 @@ void SGMixDJSetOn(BOOL on) {
     else setStage(SGMixDJStageIdle, nil);
 }
 
-void SGMixDJSetVibe(NSString *uri, NSString *name) {
+static void selectVibe(NSString *uri, NSString *name, BOOL automatic) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if ([uri hasPrefix:@"spotify:playlist:"] || SGMixDJIsMadeVibe(uri)) {
+    NSString *previous = SGMixDJVibeURI();
+    BOOL pin = SGMixDJPlaylistContext(uri.UTF8String) || SGMixDJIsMadeVibe(uri);
+    if (pin) {
         [defaults setObject:uri forKey:SGKeyMixDJVibe];
         [defaults setObject:name.length ? name : @"Your mix" forKey:SGKeyMixDJVibeName];
     } else {
         [defaults removeObjectForKey:SGKeyMixDJVibe];
         [defaults removeObjectForKey:SGKeyMixDJVibeName];
     }
+    if (pin || automatic) [defaults removeObjectForKey:SGKeyMixDJFollowSong];
+    else [defaults setBool:YES forKey:SGKeyMixDJFollowSong];
     SGPrefsChanged();
-    sg_mood++;
-    // A new mood ends the leanings asked for the last one, and says so; an artist said not to play stays out.
-    BOOL steered = energyNow() || likeNow();
-    sg_energy = 0;
-    sg_likeSeed = nil;
-    sg_steerResetAt = steered ? CFAbsoluteTimeGetCurrent() : 0;
+    NSString *current = SGMixDJVibeURI();
+    if (previous == current || [previous isEqualToString:current]) {
+        // Pinning what is already playing changes future behaviour only.
+        changed();
+        return;
+    }
+    BOOL steered = resetVibe();
     SGMixDJNote([NSString stringWithFormat:@"vibe: %@", SGMixDJVibeName() ?: @"follow the song"]);
     SGMixDJMoodChanged(SGMixDJVibeURI(), SGMixDJVibeName());
     // What the last nudge did is about the old vibe's picks, whatever the stage. That steering starts over is said once:
@@ -3738,6 +3839,14 @@ void SGMixDJSetVibe(NSString *uri, NSString *name) {
         return;
     }
     pickFor(SGPlayerState());
+}
+
+void SGMixDJSetVibe(NSString *uri, NSString *name) {
+    selectVibe(uri, name, NO);
+}
+
+void SGMixDJFollowPlaylist(void) {
+    selectVibe(nil, nil, YES);
 }
 
 // The mixes and made vibes Mix it up can switch to: all but the vibe chosen now.
@@ -3817,14 +3926,20 @@ static void noteNextBefore(SPTPlayerState *state) {
     }
     NSString *track = trackURIOf(state.track);
     if (!track) return;
+    BOOL playlistChanged = observePlaylist(state);
     if ([track isEqualToString:self.track]) {
         noteNextBefore(state);
+        // Give the new context the same settling window as a track change.
+        // Preserve anything already in the listener's queue.
+        if (playlistChanged && SGMixDJOn() && sg_stage != SGMixDJStageQueued) pickAfterSettle(track);
+        else if (playlistChanged) changed();
         return;
     }
     SPTPlayerState *previous = self.lastSong;
     self.track = track;
     self.lastSong = state;
     songStarted(state, previous);
+    if (playlistChanged && !SGMixDJOn()) changed();
     // What was next before this song is used up: from now on it is this one's next.
     sg_nextBefore = nil;
     noteNextBefore(state);
@@ -3836,6 +3951,7 @@ static void noteNextBefore(SPTPlayerState *state) {
     dispatch_async(dispatch_get_main_queue(), ^{
         sg_wasOn = SGMixDJOn();
         SGEchoStageStart();
+        observePlaylist(SGPlayerState());
         watcher = [SGMixDJWatcher new];
         SGAddPlayerStateObserver(watcher);
     });

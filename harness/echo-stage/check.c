@@ -235,7 +235,73 @@ static void changes(void) {
     memset(right, 0, sizeof right);
     assert(SGEchoRenderScene(&room, neutral(SGEchoClub), 0, 42, left, right, 8192, 48000));
     for (int i = 0; i < 8192; ++i) assert(left[i] == 0 && right[i] == 0);
+    // A brief bypass, even without a route change, must discard the room.
+    scene = SGEchoPreset(SGEchoFestival, 75);
+    for (int i = 0; i < 8192; ++i) left[i] = right[i] = .25f * sinf(.081f * i);
+    assert(SGEchoRenderScene(&room, scene, 0, 42, left, right, 8192, 48000));
+    scene.amount = 0;
+    memset(left, 0, sizeof left);
+    memset(right, 0, sizeof right);
+    assert(!SGEchoRenderScene(&room, scene, 0, 42, left, right, 128, 48000));
+    scene.amount = 75;
+    assert(SGEchoRenderScene(&room, scene, 0, 42, left, right, 8192, 48000));
+    for (int i = 0; i < 8192; ++i) assert(left[i] == 0 && right[i] == 0);
     puts("PASS smooth mute during venue and head movement, no stale room tail on unmute");
+}
+
+// Measure a short, centred hit with the venue defaults after fade-in.
+// Integrate backwards from silence so isolated echoes cannot pass as a tail.
+static int tail(int venue, bool stems, int rate) {
+    SGEchoScene scene = SGEchoPreset(venue, 75);
+    unsigned generation = room.generation + 1;
+    double bins[200] = {0}, direct = 0, late = 0, stereo = 0;
+    int frames = rate / 100;
+    for (int block = -3; block < 200; ++block) {
+        if (stems) SGEchoStemBegin(&room, scene, 0, generation, rate);
+        for (int i = 0; i < frames; ++i) {
+            float x = block == 0 ? .5f * sinf(6.2831853f * 700 * i / rate) : 0;
+            if (stems) SGEchoStemFrame(&room, x, x, 0, 0, 0, 0, x, x, &left[i], &right[i]);
+            else left[i] = right[i] = x;
+        }
+        if (!stems) assert(SGEchoRenderScene(&room, scene, 0, generation, left, right, frames, rate));
+        for (int i = 0; i < frames; ++i) {
+            float l = left[i], r = right[i];
+            assert(isfinite(l) && isfinite(r) && fabsf(l) <= .981f && fabsf(r) <= .981f);
+            if (block < 0) { assert(!l && !r); continue; }
+            double power = l * l + r * r;
+            bins[block] += power;
+            if (!block) direct += power;
+            if (block >= 10) { late += power; stereo += (l - r) * (l - r); }
+        }
+    }
+    assert(direct > 0 && late > direct * 1e-7 && late < direct * .5 && stereo > late * .05);
+    assert(bins[199] < late * 1e-6);
+    int active = 0;
+    double remaining = 0;
+    for (int i = 199; i >= 10; --i) {
+        remaining += bins[i];
+        if (remaining >= .01 * late) {
+            for (int j = 10; j <= i; ++j) if (bins[j] > late * .0001) ++active;
+            assert(active >= (i - 9) * .8);
+            return (i - 9) * 10;
+        }
+    }
+    assert(0);
+    return 0;
+}
+
+static void reverb(void) {
+    for (int stems = 0; stems <= 1; ++stems) {
+        int studio = tail(SGEchoStudio, stems, 48000), front = tail(SGEchoFrontRow, stems, 48000);
+        int club = tail(SGEchoClub, stems, 48000), festival = tail(SGEchoFestival, stems, 48000);
+        printf("%s: 20 dB energy decay after 100 ms (Studio, Front Row, Club, Festival): %d %d %d %d ms\n",
+               stems ? "Stems" : "Bands", studio, front, club, festival);
+        assert(studio >= 50 && front >= studio + 30 && club >= front + 30 && festival >= club + 90);
+    }
+    assert(tail(SGEchoFestival, false, 8000) > 250);
+    assert(tail(SGEchoClub, true, 44100) > 150);
+    assert(tail(SGEchoClub, true, 192000) > 150);
+    puts("PASS diffuse stereo tails, ordered venue decay, silence and rate independence");
 }
 
 static void stemFaders(void) {
@@ -291,7 +357,7 @@ static void stemSpatial(void) {
     SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
     for (int i = 0; i < 4096; ++i) SGEchoStemFrame(&room, .4f, 0, 0, 0, 0, 0, .4f, 0, &a, &b);
     assert(b > a * 1.4f);
-    assert(!room.quick && !room.slow && room.filled == 4096);
+    assert(!room.quick && !room.slow && room.filled == SGEchoEar && room.verb.state.filled == SGEchoRing);
     SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
     for (int i = 0; i < 2048; ++i) {
         SGEchoStemFrame(&room, 0, 0, 0, 0, 0, 0, 0, 0, &a, &b);
@@ -334,6 +400,24 @@ static void stemMotion(void) {
     assert(SGEchoRenderScene(&room, scene, 0, generation, &a, &b, 1, 44100));
     assert(fabsf(a - .12f) < 1e-6f && fabsf(b + .18f) < 1e-6f);
     puts("PASS motion-independent stem fade, full stem mute, unchanged estimated mix");
+}
+
+static void stemUnity(void) {
+    SGEchoScene scene = SGEchoPreset(SGEchoClub, 75);
+    scene.point[SGEchoLead].level = 0;
+    SGEchoStemBegin(&room, scene, 0, room.generation + 1, 44100);
+    scene.point[SGEchoLead].level = 100;
+    SGEchoStemBegin(&room, scene, 0, room.generation, 44100);
+    float l, r;
+    for (int i = 0; i < 2205; ++i)
+        SGEchoStemFrame(&room, .25f, -.125f, 0, 0, 0, 0, .25f, -.125f, &l, &r);
+    assert(!room.faders[SGEchoLead].remaining && room.faders[SGEchoLead].value == 1);
+    room.metering = true;
+    SGEchoStemBegin(&room, scene, 0, room.generation, 44100);
+    SGEchoStemFrame(&room, .25f, -.125f, 0, 0, 0, 0, .25f, -.125f, &l, &r);
+    assert(room.meters[SGEchoLead] == .25f && !room.meters[SGEchoBass] && !room.meters[SGEchoAir]);
+    room.metering = false;
+    puts("PASS final fader step and meters at steady stem unity");
 }
 
 static void transitions(void) {
@@ -437,9 +521,11 @@ int main(void) {
     venues();
     mixer();
     changes();
+    reverb();
     stemFaders();
     stemSpatial();
     stemMotion();
+    stemUnity();
     transitions();
     return 0;
 }

@@ -22,6 +22,9 @@
 #import <stdatomic.h>
 
 static NSString *const venueKey = @"spotifyglass.mixdj.stage.venue";
+static NSString *const independentKey = @"spotifyglass.mixdj.stage.independent";
+BOOL SGEchoMusicEnabled(void) { return SGMixDJOn() || SGFlag(independentKey, NO); }
+
 static NSString *const stemsKey = @"spotifyglass.mixdj.stage.stems";
 
 // Never auto-start live separation from a saved selection on restricted devices.
@@ -190,7 +193,7 @@ static void moved(CMDeviceMotion *motion) {
 }
 
 static void applyScene(SGEchoScene scene) {
-    BOOL local = scene.venue && SGMixDJOn() && !SGPlayerPlaybackIsRemote();
+    BOOL local = scene.venue && SGEchoMusicEnabled() && !SGPlayerPlaybackIsRemote();
     BOOL ai = SGEchoStemsRequested();
     BOOL gpu = ai && SGSingGPUStems();
     NSProcessInfo *info = NSProcessInfo.processInfo;
@@ -292,9 +295,21 @@ void SGEchoStageVoiceActive(BOOL active) {
 
 void SGEchoStagePlayback(SPTPlayerState *state) {
     BOOL song = [SGURIString(state.track.URI) hasPrefix:@"spotify:track:"];
+    // Position-only updates cannot affect Bands. Power, route, preference and
+    // gesture changes refresh independently. Keep the per-song GPU job updated.
+    static BOOL lastEnabled, lastRemote;
+    static int lastVenue;
+    int venue = SGEchoCurrentVenue();
+    BOOL enabled = venue && SGEchoMusicEnabled(), remote = enabled && SGPlayerPlaybackIsRemote();
+    BOOL changed = lastEnabled != enabled || lastRemote != remote || lastVenue != venue
+        || pausedSong != (song && state.isPaused) || playing != (song && state.isPlaying && !state.isPaused);
+    lastEnabled = enabled;
+    lastRemote = remote;
+    lastVenue = venue;
+    if (!changed && !stemsAttached && !editing && (!venue || !SGEchoStemsRequested())) return;
     pausedSong = song && state.isPaused;
     playing = song && state.isPlaying && !state.isPaused;
-    if (installed || stemsAttached || listening || editing || SGEchoCurrentVenue()) SGEchoStageRefresh();
+    if (installed || stemsAttached || listening || editing || venue) SGEchoStageRefresh();
 }
 
 static void route(void) {
@@ -383,12 +398,15 @@ static SGModPage *stagePage(void) {
     SGModRow *room = SGChoiceRow(SGL(@"settings.echostage.venue", @"Venue"), nil, venueKey, SGEchoVenues(), 0);
     room.choiceNotes = @[
         SGL(@"settings.echostage.dry", @"Keep the original mix."),
-        SGL(@"settings.echostage.clubnote", @"Punchier bass and short reflections."),
-        SGL(@"settings.echostage.festivalnote", @"A wider stage with a longer echo."),
-        SGL(@"settings.echostage.studionote", @"A clear, dry mix for precise placement."),
+        SGL(@"settings.echostage.clubnote", @"Punchy bass and tight room reverb."),
+        SGL(@"settings.echostage.festivalnote", @"A wide stage with a long reverb tail."),
+        SGL(@"settings.echostage.studionote", @"Subtle room ambience for precise placement."),
         SGL(@"settings.echostage.frontnote", @"Bring the lead forward and spread the backing music.")
     ];
     room.chosen = ^(NSInteger index) { SGEchoStageRefresh(); [owner refreshVisibility]; };
+    SGModRow *independent = SGOptionRow(SGL(@"settings.echostage.independent", @"Keep the stage on without DJ"),
+        SGL(@"settings.echostage.independent_hint", @"For a lighter setup, choose Bands and turn off DJ and AutoMix. Your venue stays on."), independentKey);
+    independent.changed = ^(BOOL on) { SGEchoStageRefresh(); };
     SGModRow *voice = SGSwitchRow(SGL(@"settings.echostage.voice", @"Spatial Echo"),
         SGL(@"settings.echostage.voicenote", @"Place the DJ in front of you during announcements."), voiceKey);
     SGModRow *track = SGOptionRow(SGL(@"settings.echostage.track", @"Head tracking"),
@@ -410,7 +428,7 @@ static SGModPage *stagePage(void) {
     mixer.value = ^NSString *{ return [NSString stringWithFormat:@"%ld%%", (long)SGInt(amountKey(), 75)]; };
     SGSearchKeywords(mixer, SGL(@"settings.echostage.position", @"Sound positions"));
     voice.changed = ^(BOOL on) { SGEchoStageRefresh(); };
-    NSMutableArray *controls = [@[room, mixer] mutableCopy];
+    NSMutableArray *controls = [@[room, mixer, independent] mutableCopy];
     if (SGEchoSixAvailable()) {
         SGModRow *six = SGPageRow(SGL(@"settings.echo6.title", @"Offline stems"), ^{ return SGEchoSixPage(); });
         six.symbol = @"waveform.badge.plus";
@@ -418,7 +436,7 @@ static SGModPage *stagePage(void) {
     }
     SGModPage *page = [[SGModPage alloc] initWithTitle:title() intro:nil sections:@[
         SGNotedSection(nil, controls,
-            SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.")),
+            SGL(@"settings.echostage.help", @"Choose a venue, then turn on DJ or enable the stage without DJ in Echo Stage settings.")),
         SGNotedSection(nil, @[voice, track, preview, moves], nil)
     ] footer:nil];
     owner = page;

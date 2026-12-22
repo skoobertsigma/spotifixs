@@ -2117,7 +2117,7 @@ static void run(void) {
           @"the offscreen empty Music queue lays out its message below the sections and settles");
 
     // Issue #74: Music queue grip drags immediately even inside an outer scroll view, toggles still cancel into scroll,
-    // reordering submits the moved track order, and the AutoMix toggle follows Spotify Playback settings.
+    // reordering submits the moved track order, and the AutoMix toggle follows the shared mod preference.
     QueueTrack *moveA = song(@"moveA", @"Move First"), *moveB = song(@"moveB", @"Move Second");
     [moveA setValue:@"spotify:track:moveA" forKey:@"URI"];
     [moveB setValue:@"spotify:track:moveB" forKey:@"URI"];
@@ -2241,11 +2241,19 @@ static void run(void) {
           @"Music queue AutoMix toggle starts on when AutoMix and Spotify transitions are active");
     stubTransitionSettings = (SGTransitionSettings){NO, NO, 0};
     [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
+    check([[mixToggle valueForKey:@"on"] boolValue],
+          @"the mod keeps its own engine active with both Spotify transitions off");
+    stubAutoMixFlag = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     check(![[mixToggle valueForKey:@"on"] boolValue],
-          @"Music queue AutoMix toggle turns off when Spotify Playback disables both Automix and Crossfade");
+          @"a change from AutoMix Settings refreshes the queue without a playback event");
+    __block NSInteger changes = 0;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification
+        object:nil queue:nil usingBlock:^(NSNotification *note) { changes++; }];
     [mixToggle sendActionsForControlEvents:UIControlEventTouchUpInside];
-    check(stubAutoMixApplies == 1 && stubAutoMixApplied && [[mixToggle valueForKey:@"on"] boolValue],
-          @"tapping the AutoMix toggle after Spotify disabled transitions re-applies AutoMix");
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    check(changes == 1 && stubAutoMixFlag && stubAutoMixApplies == 1 && stubAutoMixApplied && [[mixToggle valueForKey:@"on"] boolValue],
+          @"the queue applies AutoMix and tells the rest of the player once");
     checkQueueVisibility(musicList, musicPage, outer);
     checkHiddenHistory(musicList);
     checkQueueDrag(musicList, musicPage, outer, past);

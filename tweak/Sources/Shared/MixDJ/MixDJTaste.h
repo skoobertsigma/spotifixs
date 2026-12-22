@@ -41,5 +41,7 @@ NSString *SGMixDJTasteHint(void);
 NSString *SGMixDJTasteLearned(void);
 NSUInteger SGMixDJTasteRemembered(void);
 void SGMixDJTasteReset(void);
+// Called only after validating a Files backup and confirming replacement with the listener.
+void SGMixDJTasteRestore(NSDictionary *memory);
 // For the log: how many artists and songs it remembers, and the strongest of each side.
 NSString *SGMixDJTasteSummary(void);

@@ -10,6 +10,8 @@
 // session, so neither interrupts Spotify. Main thread only.
 #import <Foundation/Foundation.h>
 
+#define SGKeyMixDJVoiceLevel @"spotifyglass.mixdj.voiceLevel"
+#define SGKeyMixDJAnnounceBefore @"spotifyglass.mixdj.announceBefore"
 #define SGKeyMixDJTalk @"spotifyglass.mixdj.talk"         // an index into SGMixDJTalkChoices; unset is "Every few songs"
 #define SGKeyMixDJVoice @"spotifyglass.mixdj.voice"       // an AVSpeechSynthesisVoice identifier; unset picks by the DJ
 #define SGKeyMixDJPersonas @"spotifyglass.mixdj.personas" // {vibe URI, or "" for none: {name, voice: female|male}}
@@ -22,6 +24,8 @@ typedef NS_ENUM(NSInteger, SGMixDJTalk) {
 };
 NSArray<NSString *> *SGMixDJTalkChoices(void);
 SGMixDJTalk SGMixDJTalkMode(void);
+float SGMixDJVoiceGain(void);
+void SGMixDJVoiceSettingsChanged(void);
 
 // The DJ of the vibe chosen now: "Velvet". Named from the mix's name until Claude names it.
 NSString *SGMixDJPersonaName(void);
@@ -44,7 +48,9 @@ BOOL SGMixDJSayAside(NSString *line);
 // that would. Without a map or lyrics it talks as before. nil for a song that is not the DJ's: talk about the last pick
 // stops, and so does a line still waiting for its blend.
 void SGMixDJTalkOverPick(NSDictionary *pick);
-// The DJ's pick is next in Spotify's queue (said on each player report while it is): without AutoMix, a line that would
+// With early announcements enabled, name a scheduled pick locally before the audible
+// blend or track end, rechecking the queue, timing and Talk setting at playback.
+// Otherwise, without AutoMix, a line that would
 // not fit before the pick starts singing (within 2.5 s) begins over the old song's last seconds instead. Waits for the
 // song's last seconds itself; each call re-arms that one wait.
 void SGMixDJTalkBeforePick(NSDictionary *pick);

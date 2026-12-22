@@ -382,11 +382,12 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     SPTPlayerState *player = SGPlayerState();
     SGEchoStemState state = _stems ? SGEchoStemStatus() : SGEchoStemOff;
     BOOL mixing = NO;
-    if (!_dj.on || !_scene.venue || state == SGEchoStemUnavailable) [self clearRouteCheck];
+    BOOL enabled = SGEchoMusicEnabled() && _scene.venue;
+    if (!enabled || state == SGEchoStemUnavailable) [self clearRouteCheck];
     if (state == SGEchoStemUnavailable)
         status = SGL(@"settings.echostage.stem_unavailable", @"Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.");
-    else if (!_dj.on || !_scene.venue)
-        status = SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.");
+    else if (!enabled)
+        status = SGL(@"settings.echostage.help", @"Choose a venue, then turn on DJ or enable the stage without DJ in Echo Stage settings.");
     else if ([self confirmedRemote:player])
         status = SGL(@"settings.echostage.remote", @"Spotify Connect is playing on another device. Echo Stage only affects audio on this iPhone.");
     else if (_stems) {

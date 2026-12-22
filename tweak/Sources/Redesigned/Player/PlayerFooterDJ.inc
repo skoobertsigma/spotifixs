@@ -63,12 +63,20 @@ static UIMenu *djMenu(void) {
                                       handler:^(UIAction *action) { SGMixDJMixItUp(); }];
     if (!others) mix.attributes = UIMenuElementAttributesDisabled;
     NSMutableArray<UIMenuElement *> *choices = [NSMutableArray array];
+    BOOL automatic = SGMixDJFollowsPlaylist();
+    UIAction *playlist = [UIAction actionWithTitle:SGL(@"settings.mixdj.auto_vibe", @"Follow playlist") image:[UIImage systemImageNamed:@"music.note.list"] identifier:nil
+                                           handler:^(UIAction *action) {
+        SGMixDJFollowPlaylist();
+        if (!SGMixDJOn()) SGMixDJSetOn(YES);
+    }];
+    playlist.state = automatic ? UIMenuElementStateOn : UIMenuElementStateOff;
+    [choices addObject:playlist];
     UIAction *follow = [UIAction actionWithTitle:SGL(@"settings.mixdj.follow", @"Follow the song") image:[UIImage systemImageNamed:@"arrow.triangle.branch"] identifier:nil
                                          handler:^(UIAction *action) {
         SGMixDJSetVibe(nil, nil);
         if (!SGMixDJOn()) SGMixDJSetOn(YES);
     }];
-    follow.state = current ? UIMenuElementStateOff : UIMenuElementStateOn;
+    follow.state = automatic || current ? UIMenuElementStateOff : UIMenuElementStateOn;
     [choices addObject:follow];
     BOOL listed = !current;
     for (NSDictionary *vibe in vibes) {
@@ -79,16 +87,20 @@ static UIMenu *djMenu(void) {
             if (!SGMixDJOn()) SGMixDJSetOn(YES);
         }];
         if ([uri isEqualToString:current]) {
-            choice.state = UIMenuElementStateOn;
+            if (!automatic) choice.state = UIMenuElementStateOn;
             listed = YES;
         }
         [choices addObject:choice];
     }
-    // A vibe chosen from a playlist that is neither a mix nor a made vibe still shows, checked, as the sheet shows it.
+    // The playing playlist may be outside the mixes. Tapping it pins it.
     if (!listed) {
-        UIAction *mine = [UIAction actionWithTitle:SGMixDJVibeName() ?: @"Your vibe" image:nil identifier:nil handler:^(UIAction *action) {}];
-        mine.state = UIMenuElementStateOn;
-        [choices insertObject:mine atIndex:1];
+        NSString *name = SGMixDJVibeName() ?: @"Your vibe";
+        UIAction *mine = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *action) {
+            SGMixDJSetVibe(current, name);
+            if (!SGMixDJOn()) SGMixDJSetOn(YES);
+        }];
+        if (!automatic) mine.state = UIMenuElementStateOn;
+        [choices insertObject:mine atIndex:2];
     }
     UIMenu *vibeMenu = [UIMenu menuWithTitle:SGL(@"settings.mixdj.vibe", @"Vibe") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:choices];
     UIAction *open = [UIAction actionWithTitle:SGL(@"settings.mixdj.open", @"Open DJ…") image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil

@@ -326,9 +326,26 @@ Turn on **Suggestions only** in **DJ**, then switch on the DJ. Open **View sugge
 what fits the song playing now. Tap **Play next** to queue that pick, or leave it alone and your
 playlist keeps going. Switching modes leaves songs already in the queue in place.
 
-For a full set, turn **Suggestions only** off. Choose a mix under **Vibe**, or use **Follow the song**
-to let each track guide the next. The DJ learns from skips and replays. Under **Talk**, choose how
-often you want to hear introductions.
+For a full set, turn **Suggestions only** off. **Follow playlist** uses the playing playlist as
+the default vibe and follows the song elsewhere. Pin a mix or choose **Follow the song** to
+override it. Turn on **Show pick details** for the local ranking, score breakdown, tempo and
+key where available. A cloud model can choose a different song from the local favourite.
+
+Use **Talk** to choose how often Echo speaks and **DJ voice volume** to adjust the next line.
+**Announce before the transition** uses the iPhone voice to name the next pick without spending
+voice credits. Echo skips the announcement if the transition is too close.
+
+Under **DJ memory backup**, choose a private folder in iCloud Drive or Files to save learned
+preferences and exclusions automatically. Anyone with folder access can read the backup.
+**Restore from Files** asks before replacing local memory. Restoring or forgetting stops
+automatic backups and leaves existing files in place.
+
+### Hear a venue without running the DJ
+
+Open **DJ → Echo Stage**, choose **Club**, enable **Keep the stage on without DJ** and select
+**Bands** in **Spatial mixer**. You can now switch off DJ and AutoMix. Bands gives you stereo
+placement and room reverb without running live stem separation. Try **Festival** for a longer
+tail or **Studio** for a subtler effect. Adjust **Music effect** to blend in the original mix.
 
 ### Mix two tracks by ear
 

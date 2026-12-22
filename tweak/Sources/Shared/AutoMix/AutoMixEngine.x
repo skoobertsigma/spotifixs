@@ -657,6 +657,7 @@ static void gather(SPTPlayerState *state, double remaining, double exit, double 
     if (exit > 0) NOTE(@"chooser at the gather: %@", sg_chosen ? choiceText(&sg_choice) : @"no map of the next song yet, room kept for Spotify's fallback");
     SGPlaybackNote([NSString stringWithFormat:@"AutoMix reads %.1f s ahead at %.2fx, %.1f s before the song ends%@", sg_leadTarget,
                     1 + gatherRatio(), remaining, sg_gentle ? @" (gentle mode)" : @""]);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixGatherTargetChanged object:nil];
     sg_gaveUpNoted = NO;
     NSUInteger guardWatch = ++sg_guardWatch;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ watchGuard(guardWatch); });
@@ -708,6 +709,7 @@ static void nextChanged(SPTPlayerState *state, NSString *next, NSString *why) {
                 : further ? @"too late to skip to it; NOT the song Spotify plays next"
                           : @"this song plays to its end into the new one";
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixGatherTargetChanged object:nil];
     NOTE(@"the next song changed during the gather (%@): %@ → %@, %.1f s of this song pulled; %@", why, was ?: @"none", next, pulled, outcome);
 }
 
@@ -1388,6 +1390,16 @@ void SGAutoMixMapsArrived(void) {
     else if (sg_nextChanged && !sg_chosen && !sg_skippedOut && !sg_preview && sg_exitNext.length
              && SGAutoMixEngineGivenUp() == SGAutoMixKept)
         nextChanged(SGPlayerState(), sg_exitNext, @"a map came");
+}
+
+NSNotificationName const SGAutoMixGatherTargetChanged = @"SGAutoMixGatherTargetChanged";
+
+double SGAutoMixGatherStart(NSString *uri, double duration) {
+    if (!sg_gathering || sg_preview || ![uri isEqualToString:sg_exitNext] || !(duration > 0)) return -1;
+    if (sg_exit > 0) return MAX(0, sg_exit - (sg_chosen ? sg_choice.before : transition() * 0.5));
+    // Unmapped songs run to their end. Reserve the configured overlap until the
+    // engine has both tracks and can give the voice the actual start.
+    return MAX(0, duration - transition());
 }
 
 NSString *SGAutoMixGatheringInto(void) {

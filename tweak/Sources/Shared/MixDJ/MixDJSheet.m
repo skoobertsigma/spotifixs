@@ -1,6 +1,6 @@
 // The DJ's sheet (SGMixDJShowSheet), from the redesigned player's ⋯ menu and Mod Settings > DJ: the switch, what it
 // picked for the song playing and why, and the vibe, picked from the user's mixes as a grid of covers. The first
-// tile follows the song (no vibe); a playlist playing that is not among the mixes is offered as "What's Playing".
+// tile follows the playing playlist. A separate song-only option and pins override it until changed.
 // Below the mixes, the vibes Claude made from the listener's own listening (MixDJVibes.h), and the button that makes them.
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
@@ -13,7 +13,6 @@
 #import "Headers/SPTPlayer.h"
 #import "MixDJ.h"
 #import "MixDJBadge.h"
-#import "MixDJSources.h"
 #import "MixDJVoice.h"
 #import "MixDJVibes.h"
 #import "MixDJClaude.h"
@@ -150,6 +149,7 @@ static UIImage *sleeve(UIColor *tint) {
 @property (nonatomic, strong) UIImageView *glyph, *check;
 @property (nonatomic, strong) UILabel *title, *detail;
 @property (nonatomic) BOOL chosen;
+@property (nonatomic) BOOL automatic;
 @property (nonatomic) BOOL stated;   // given its state once: only a change after that animates
 @end
 
@@ -158,6 +158,7 @@ static UIImage *sleeve(UIColor *tint) {
 - (instancetype)initWithMix:(NSDictionary *)mix symbol:(NSString *)symbol {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _uri = mix[@"uri"];
+    _automatic = [mix[@"automatic"] boolValue];
     _name = mix[@"name"];
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -170,7 +171,7 @@ static UIImage *sleeve(UIColor *tint) {
     if (symbol || ![mix[@"image"] isKindOfClass:NSString.class] || ![mix[@"image"] length]) {
         symbol = symbol ?: @"music.note";
         _cover.image = sleeve([mix[@"tint"] isKindOfClass:UIColor.class] ? mix[@"tint"] : SGBrandUltraviolet());
-        UIImage *labelArt = _uri ? [UIImage systemImageNamed:symbol
+        UIImage *labelArt = _uri || _automatic ? [UIImage systemImageNamed:symbol
             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:32 weight:UIImageSymbolWeightBold]]
             : SGMixDJBadge(YES, 36);
         _glyph = [[UIImageView alloc] initWithImage:labelArt];
@@ -199,7 +200,7 @@ static UIImage *sleeve(UIColor *tint) {
     _detail = quietLabel(12, UIFontWeightRegular);
     followTextSize(_detail, UIFontTextStyleCaption1);
     _detail.text = mix[@"detail"];
-    _detail.numberOfLines = 1;
+    _detail.numberOfLines = _automatic ? 2 : 1;
     [self addSubview:_detail];
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = mix[@"name"];
@@ -280,7 +281,9 @@ static UIImage *sleeve(UIColor *tint) {
     self.check.center = CGPointMake(w - 21, 21);
     CGFloat titleHeight = ceil([self.title sizeThatFits:CGSizeMake(w - 4, CGFLOAT_MAX)].height);
     self.title.frame = CGRectMake(2, w + 8, w - 4, titleHeight);
-    self.detail.frame = CGRectMake(2, w + 8 + titleHeight + 3, w - 4, ceil(self.detail.font.lineHeight));
+    CGFloat detailY = w + 8 + titleHeight + 3;
+    CGFloat detailHeight = self.automatic ? ceil([self.detail sizeThatFits:CGSizeMake(w - 4, CGFLOAT_MAX)].height) : ceil(self.detail.font.lineHeight);
+    self.detail.frame = CGRectMake(2, detailY, w - 4, MIN(detailHeight, MAX(0, self.bounds.size.height - detailY)));
 }
 
 @end
@@ -1077,8 +1080,8 @@ static NSString *talkShort(SGMixDJTalk mode) {
     for (NSUInteger i = 0; i < choices.count; i++) {
         UIAction *choice = [UIAction actionWithTitle:choices[i] image:nil identifier:nil handler:^(UIAction *action) {
             SGSetInt(SGKeyMixDJTalk, (NSInteger)i);
-            // Off mid-sentence: the DJ stops now rather than finishing its line.
-            if (i == SGMixDJTalkOff) SGMixDJHush();
+            // Apply changes immediately, including stopping a line when switched off.
+            SGMixDJVoiceSettingsChanged();
             [[UISelectionFeedbackGenerator new] selectionChanged];
             [weak showTalk];
         }];
@@ -1142,16 +1145,20 @@ static NSString *makeErrorText(NSString *error) {
 
 // The playlist playing, when it is not a mix offered already.
 - (NSDictionary *)playingPlaylist:(NSArray<NSDictionary *> *)mixes {
-    NSString *context = SGURIString(SGPlayerState().contextURI);
-    if (![context hasPrefix:@"spotify:playlist:"] || [context isEqualToString:@"spotify:playlist:37i9dQZF1EYkqdzj48dyYq"]) return nil;
+    NSString *context = SGMixDJPlayingPlaylist();
+    if (!context) return nil;
     for (NSDictionary *mix in mixes) if ([mix[@"uri"] isEqualToString:context]) return nil;
     BOOL chosen = [SGMixDJVibeURI() isEqualToString:context];
-    return @{@"uri": context, @"name": chosen ? SGMixDJVibeName() : @"What's Playing", @"detail": @"The playlist playing now"};
+    return @{@"uri": context, @"name": chosen ? SGMixDJVibeName() : SGL(@"settings.mixdj.current_playlist", @"Current playlist"),
+             @"detail": @"The playlist playing now"};
 }
 
 - (void)buildTiles {
     for (SGMixDJTile *tile in self.tiles) [tile removeFromSuperview];
     NSMutableArray<SGMixDJTile *> *tiles = [NSMutableArray array];
+    [tiles addObject:[[SGMixDJTile alloc] initWithMix:@{@"name": SGL(@"settings.mixdj.auto_vibe", @"Follow playlist"), @"automatic": @YES,
+                                                        @"detail": SGL(@"settings.mixdj.auto_vibe_detail", @"Otherwise follow the song")}
+                                                symbol:@"music.note.list"]];
     [tiles addObject:[[SGMixDJTile alloc] initWithMix:@{@"name": SGL(@"settings.mixdj.follow", @"Follow the song"), @"detail": @"No vibe, just flow"} symbol:@"arrow.triangle.branch"]];
     NSArray<NSDictionary *> *mixes = SGMixDJKnownMixes();
     NSDictionary *playing = [self playingPlaylist:mixes];
@@ -1192,21 +1199,10 @@ static NSString *makeErrorText(NSString *error) {
 
 - (void)chose:(SGMixDJTile *)tile {
     [[UISelectionFeedbackGenerator new] selectionChanged];
-    if (!tile.uri) {
+    if (tile.automatic) {
+        SGMixDJFollowPlaylist();
+    } else if (!tile.uri) {
         SGMixDJSetVibe(nil, nil);
-    } else if ([tile.name isEqualToString:@"What's Playing"]) {
-        // The playing playlist's own name, from its page, before it is kept as the vibe.
-        NSString *uri = tile.uri;
-        SGMixDJSetVibe(uri, @"What's Playing");
-        __weak typeof(self) weak = self;
-        SGMixDJPlaylistTracks(uri, 1, ^(NSArray<NSString *> *tracks, NSString *name) {
-            if (name.length && [SGMixDJVibeURI() isEqualToString:uri]) {
-                [NSUserDefaults.standardUserDefaults setObject:name forKey:SGKeyMixDJVibeName];
-                SGPrefsChanged();
-                [weak buildTiles];
-                [weak update];
-            }
-        });
     } else {
         SGMixDJSetVibe(tile.uri, tile.name);
     }
@@ -1317,7 +1313,7 @@ static NSAttributedString *sayLine(NSString *line) {
 }
 
 // The mixes as the tiles show them: names and covers filled in later redraw the tiles, and so do the tiles that come and
-// go with what plays (What's Playing) and with a vibe chosen from elsewhere. Which tile is chosen is not part of it, so a
+// go with the current playlist and with a vibe chosen from elsewhere. Which tile is chosen is not part of it, so a
 // pick animates on the tiles there are rather than building them again.
 - (NSString *)tilesSignature {
     NSMutableString *signature = [NSMutableString string];
@@ -1397,7 +1393,8 @@ static NSAttributedString *sayLine(NSString *line) {
             NSString *note = byBrain ? [held stringByAppendingString:@"."] : [NSString stringWithFormat:@"%@. DJ %@ carries on meanwhile.", held, dj];
             by = by ? [NSString stringWithFormat:@"%@ %@", by, note] : note;
         }
-        self.cardBy.text = by;
+        NSString *details = picked ? SGMixDJPickDetails() : nil;
+        self.cardBy.text = details.length ? [by stringByAppendingFormat:@"\n\n%@", details] : by;
         // The rest of Claude's set, the next few in order.
         self.cardAhead.attributedText = aheadList(picked && !SGMixDJSuggestionsOnly() ? SGMixDJSetAhead() : @[]);
         // Prepared only once the pick is in Spotify's queue.
@@ -1435,7 +1432,14 @@ static NSAttributedString *sayLine(NSString *line) {
     [self refreshClock];
 
     NSString *vibe = SGMixDJVibeURI();
-    for (SGMixDJTile *tile in self.tiles) tile.chosen = vibe ? [tile.uri isEqualToString:vibe] : !tile.uri;
+    BOOL automatic = SGMixDJFollowsPlaylist();
+    for (SGMixDJTile *tile in self.tiles) {
+        if (tile.automatic) {
+            tile.detail.text = automatic && vibe ? SGMixDJVibeName() : SGL(@"settings.mixdj.auto_vibe_detail", @"Otherwise follow the song");
+            tile.accessibilityValue = tile.detail.text;
+            tile.chosen = automatic;
+        } else tile.chosen = !automatic && (vibe ? [tile.uri isEqualToString:vibe] : !tile.uri);
+    }
     for (SGMixDJTile *tile in self.madeTiles) tile.chosen = vibe && [tile.uri isEqualToString:vibe];
     BOOL making = SGMixDJMakingVibes(), madeAny = self.madeTiles.count > 0;
     // Claude on hold makes none: the button waits, and the note says why and what to do (wait, or check the key or model).
