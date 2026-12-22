@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "Bán kính";
 "settings.echostage.remote" = "Spotify Connect đang phát trên thiết bị khác. Echo Stage chỉ tác động đến âm thanh trên iPhone này.";
 "settings.echostage.reset" = "Đặt lại vị trí";
+"settings.echostage.reverb_hint" = "Ở mức 100%, bạn nghe độ vang gốc của địa điểm. Ở mức 0%, vị trí âm thanh vẫn được giữ nhưng không còn tiếng vang. Mỗi địa điểm ghi nhớ mức riêng.";
 "settings.echostage.spin" = "Xoay ngược đĩa";
 "settings.echostage.spread" = "Độ rộng";
 "settings.echostage.stem_behind" = "Bản phối gốc · Tốc độ tách không theo kịp nhạc";

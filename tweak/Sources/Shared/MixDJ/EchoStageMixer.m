@@ -41,6 +41,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UIImageView *_cover, *_backdrop;
     CAGradientLayer *_shade;
     UILabel *_titleLabel, *_artist, *_status, *_effectName, *_effectNumber, *_reading;
+    UILabel *_reverbName, *_reverbNumber;
     UIButton *_previous, *_play, *_next, *_venue, *_mode, *_reset, *_seat, *_focus, *_offline;
     UISwitch *_dj;
     UIStackView *_toggle;
@@ -49,7 +50,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     SGEchoStageMap *_map;
     SGEchoStageFaders *_rack;
     UISegmentedControl *_source, *_parameter;
-    UISlider *_position, *_amount;
+    UISlider *_position, *_amount, *_reverb;
     SGEchoScene _scene;
     NSInteger _selection;
     BOOL _visible, _resting, _expanded, _dirty, _stems;
@@ -185,11 +186,20 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _effectName.text = SGL(@"settings.echostage.mix", @"Music effect");
     _effectNumber = caption(14, UIFontWeightSemibold, .88);
     _effectNumber.textAlignment = NSTextAlignmentRight;
+    _reverbName = caption(14, UIFontWeightSemibold, .88);
+    _reverbName.text = SGL(@"settings.audioeffects.reverb.title", @"Reverb");
+    _reverbNumber = caption(14, UIFontWeightSemibold, .88);
+    _reverbNumber.textAlignment = NSTextAlignmentRight;
     _position = [UISlider new];
     _amount = [UISlider new];
     _amount.maximumValue = 100;
     _amount.accessibilityLabel = _effectName.text;
-    for (UISlider *control in @[_position, _amount]) {
+    _reverb = [UISlider new];
+    _reverb.maximumValue = SGEchoReverbMax;
+    _reverb.accessibilityIdentifier = @"echo.stage.reverb";
+    _reverb.accessibilityLabel = _reverbName.text;
+    _reverb.accessibilityHint = SGL(@"settings.echostage.reverb_hint", @"At 100%, you hear the venue’s original reverb. At 0%, placement stays on without the room sound. Each venue remembers its level.");
+    for (UISlider *control in @[_position, _amount, _reverb]) {
         control.minimumTrackTintColor = self.view.tintColor;
         control.exclusiveTouch = YES;
         [control addTarget:self action:@selector(slide:) forControlEvents:UIControlEventValueChanged];
@@ -197,7 +207,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
                                       UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     }
     for (UIView *view in @[_cover, _titleLabel, _artist, _previous, _play, _next, _source, _venue, _seat, _mode, _reset, _status,
-                           _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount, _toggle])
+                           _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount,
+                           _reverbName, _reverbNumber, _reverb, _toggle])
         [_scroll addSubview:view];
     _map.accessibilityIdentifier = @"echo.stage.map";
     _rack.accessibilityIdentifier = @"echo.stage.levels";
@@ -289,7 +300,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         mix = [NSString stringWithFormat:@"%@\n\n%@", cpu, mix];
     }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:self.navigationItem.rightBarButtonItem.accessibilityLabel
-        message:[NSString stringWithFormat:@"%@\n\n%@", guide, mix] preferredStyle:UIAlertControllerStyleAlert];
+        message:[NSString stringWithFormat:@"%@\n\n%@\n\n%@", guide, _reverb.accessibilityHint, mix] preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.done", @"Done") style:UIAlertActionStyleDefault handler:nil]];
     SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
@@ -344,7 +355,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _backdrop.hidden = UIAccessibilityIsReduceTransparencyEnabled();
     _dj.on = SGMixDJOn();
     // The status is above the controls. Don't shift them under a moving finger.
-    if (!_dirty && !_amount.isTracking && !_position.isTracking) [self refreshStatus];
+    if (!_dirty && !_amount.isTracking && !_reverb.isTracking && !_position.isTracking) [self refreshStatus];
     [self updateLighting];
 }
 
@@ -534,6 +545,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _map.userInteractionEnabled = _rack.userInteractionEnabled = _scene.venue != 0;
     _rack.accessibilityElementsHidden = !_scene.venue;
     _reset.enabled = _mode.enabled = _focus.enabled = _parameter.enabled = _position.enabled = _scene.venue != 0;
+    _reverb.enabled = _scene.venue != 0;
+    _reverbName.alpha = _reverbNumber.alpha = _reverb.enabled ? 1 : .5;
     _seat.enabled = !_expanded && _scene.venue;
     if (!_scene.venue && _expanded) [self toggleMode];
     _rack.alpha = _scene.venue ? 1 : .5;
@@ -587,11 +600,15 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _effectNumber.text = [NSString stringWithFormat:@"%d%%", _scene.amount];
     _amount.accessibilityValue = _effectNumber.text;
     if (!_amount.isTracking) _amount.value = _scene.amount;
+    _reverbNumber.text = [NSString stringWithFormat:@"%d%%", _scene.reverb];
+    _reverb.accessibilityValue = _reverbNumber.text;
+    if (!_reverb.isTracking) _reverb.value = _scene.reverb;
 }
 
 - (void)slide:(UISlider *)slider {
     int value = (int)lround(slider.value);
     if (slider == _amount) _scene.amount = value;
+    else if (slider == _reverb) _scene.reverb = abs(value - SGEchoReverbDefault) <= 2 ? SGEchoReverbDefault : value;
     else if (_selection < 0) _scene.distance = value;
     else {
         SGEchoPoint *p = &_scene.point[_selection];
@@ -602,7 +619,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         }
     }
     [self publish:!slider.isTracking];
-    [_map showScene:_scene selection:_selection animated:NO];
+    if (slider == _position) [_map showScene:_scene selection:_selection animated:NO];
     [self updateReadout];
 }
 
@@ -730,7 +747,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     CGFloat statusHeight = _status.text.length ? ceil([_status sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) + 8 : 0;
     _status.frame = CGRectMake(x, y, inner, statusHeight);
     y += statusHeight;
-    SGEchoStageLayout fit = SGEchoStageFit(inner, _scroll.bounds.size.height - y, _expanded);
+    CGFloat labelWidth = MAX(_effectName.intrinsicContentSize.width, _reverbName.intrinsicContentSize.width);
+    SGEchoStageLayout fit = SGEchoStageFit(inner, _scroll.bounds.size.height - y, _expanded, labelWidth);
     _map.frame = CGRectMake(x, y, inner, fit.map);
     _rack.frame = CGRectMake(x, y + (_expanded ? 0 : fit.map), inner, fit.rack);
     y = CGRectGetMaxY(_rack.frame) + 4;
@@ -745,10 +763,15 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
         _position.frame = CGRectMake(x, y, inner, 44);
         y += 44;
     }
-    _effectName.frame = CGRectMake(x, y, inner - 65, 22);
-    _effectNumber.frame = CGRectMake(end - 65, y, 65, 22);
-    _amount.frame = CGRectMake(x, y + 22, inner, 44);
-    _scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_amount.frame) + 2);
+    CGFloat w = fit.sliderWidth;
+    _effectName.frame = CGRectMake(x, y, w - 62, 22);
+    _effectNumber.frame = CGRectMake(x + w - 56, y, 56, 22);
+    _amount.frame = CGRectMake(x, y + 22, w, 44);
+    y += fit.sliderOffset;
+    _reverbName.frame = CGRectMake(end - w, y, w - 62, 22);
+    _reverbNumber.frame = CGRectMake(end - 56, y, 56, 22);
+    _reverb.frame = CGRectMake(end - w, y + 22, w, 44);
+    _scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_reverb.frame) + 2);
     [self updateLighting];
 }
 @end

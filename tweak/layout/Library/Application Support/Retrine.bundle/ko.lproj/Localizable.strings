@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "반경";
 "settings.echostage.remote" = "Spotify Connect가 다른 기기에서 재생 중입니다. Echo Stage는 이 iPhone의 오디오에만 적용됩니다.";
 "settings.echostage.reset" = "위치 초기화";
+"settings.echostage.reverb_hint" = "100%는 공연장의 기본 잔향입니다. 0%에서는 잔향 없이 소리 위치가 유지됩니다. 각 공연장의 설정이 따로 저장됩니다.";
 "settings.echostage.spin" = "역회전";
 "settings.echostage.spread" = "퍼짐";
 "settings.echostage.stem_behind" = "원본 믹스 · 음원 분리 지연";

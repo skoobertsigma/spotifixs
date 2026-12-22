@@ -7,11 +7,12 @@
 
 enum { SGEchoOff, SGEchoClub, SGEchoFestival, SGEchoStudio, SGEchoFrontRow };
 enum { SGEchoBass, SGEchoAttack, SGEchoLead, SGEchoAir, SGEchoBands };
+enum { SGEchoReverbDefault = 100, SGEchoReverbMax = 200 };
 typedef struct {
     int angle, radius, spread, level;
 } SGEchoPoint;
 typedef struct {
-    int venue, amount, distance;
+    int venue, amount, distance, reverb;
     SGEchoPoint point[SGEchoBands];
 } SGEchoScene;
 typedef struct { float x, y; } SGEchoXY;
@@ -89,6 +90,7 @@ static inline SGEchoScene SGEchoPreset(int venue, int amount) {
     SGEchoScene layout = layouts[venue ? venue : SGEchoClub];
     layout.venue = venue;
     layout.amount = SGEchoBound(amount, 0, 100);
+    layout.reverb = SGEchoReverbDefault;
     return layout;
 }
 

@@ -186,7 +186,7 @@ Releases do not include a `.deb` either: injected by hand, the tweak alone misse
 | Remove every app extension (PlugIns/) | Off | Removes every app extension from the IPA. See [Signing and bundle ID](#signing-and-bundle-id). |
 | Include app-local WireGuard / proxy | On | See [WireGuard and proxy](#wireguard-and-proxy) for routing requirements and limits. |
 | Include Pixie native downloads | On | For a Spotify build without a checked-in profile, patch sites are discovered automatically in the IPA; if any site cannot be proven, the build fails. |
-| Bundle ID | `app.retrine.player` | Must match your signing App ID; extension IDs follow it. Type `com.spotify.client` to keep Spotify’s ID. |
+| Bundle ID | `app.spotifix.player` | Must match your signing App ID; extension IDs follow it. Type `com.spotify.client` to keep Spotify’s ID. |
 | macOS runner | `macos-latest` | Both `macos-latest` (Apple Silicon) and `macos-26-intel` (Intel) use Xcode 26.6. If queued for over 30 seconds, the build retries the same commit on the other runner; after five switches it waits on the last runner. |
 
 GitHub Actions queues macOS immediately and validates the download before installing build tools. It reuses the compiled Clover library when the source, toolchain and runner architecture match. A separate Linux job watches for runner delays.
@@ -217,7 +217,7 @@ make release NO_PLUGINS=1    # remove every app extension
 make install                 # build, sign with your certificate, and install on device
 ```
 
-On a Mac, `make release` keeps Spotify’s `com.spotify.client` unless you set `BUNDLE_ID=<your App ID> make release` (GitHub Actions defaults to `BUNDLE_ID=app.retrine.player`).
+On a Mac, `make release` keeps Spotify’s `com.spotify.client` unless you set `BUNDLE_ID=<your App ID> make release` (GitHub Actions defaults to `BUNDLE_ID=app.spotifix.player`).
 
 `make install` reads `SIGN_P12`, `SIGN_PROFILE`, and `SIGN_P12_PASSWORD` from `.signing.env`; copy `.signing.env.example` and fill it in. The first build spends about a minute extracting Spotify’s flags from your IPA; `make flags` regenerates them.
 
@@ -246,7 +246,7 @@ If Safari remains on `spotify.link` or `spotify.app.link`, tap the button. If th
 
 | Bundle ID | Installation behavior |
 |---|---|
-| `app.retrine.player` · GitHub Actions default | Installs alongside Spotify. Login, settings, and downloads from an install using the old default stay in that app. |
+| `app.spotifix.player` · GitHub Actions default | Installs alongside Spotify. Login, settings, and downloads from an install using the old default stay in that app. |
 | `com.spotify.client` · Mac `make release` default | Replaces Spotify if the final signing ID is `com.spotify.client`. Sign with this ID to update an existing Retrine install made with the old default. |
 
 On a Mac, `make install` re-signs the app with the explicit App ID in your provisioning profile. A wildcard profile preserves the IPA’s bundle ID.

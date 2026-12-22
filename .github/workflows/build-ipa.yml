@@ -29,7 +29,7 @@ on:
         default: true
       bundle_id:
         description: "Bundle ID must match the signing App ID; extension IDs follow it (type com.spotify.client to keep Spotify's ID)"
-        default: "app.retrine.player"
+        default: "app.spotifix.player"
         required: false
         type: string
       runner:
@@ -261,7 +261,7 @@ jobs:
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: out/extension
-          key: extension-${{ steps.spotify.outputs.version }}-${{ hashFiles('extension/LiveActivity/**', 'extension/OpenInRetrine/**', 'extension/OpenInRetrineSafari/**', 'icons/Retrine.png', 'tweak/Sources/Shared/LiveActivity/**', 'tweak/Sources/Shared/Navigation/LinkURL.*', 'scripts/build-extension.sh', 'scripts/extension-plist.py') }}
+          key: extension-${{ steps.spotify.outputs.version }}-${{ hashFiles('extension/LiveActivity/**', 'extension/OpenInRetrine/**', 'extension/OpenInRetrineSafari/**', 'icons/Disco_Violet.png', 'tweak/Sources/Shared/LiveActivity/**', 'tweak/Sources/Shared/Navigation/LinkURL.*', 'scripts/build-extension.sh', 'scripts/extension-plist.py') }}
 
       - name: Check Safari link mapping
         run: node --test harness/open-in-retrine-safari.test.js
@@ -306,7 +306,7 @@ jobs:
           SG_CLOVER_PREBUILT: "1"
           # A cleared field is the default again, never Spotify's ID: a free Apple ID registers the
           # ID it signs under with Apple, so Spotify's has to be asked for by name.
-          BUNDLE_ID: ${{ inputs.bundle_id || 'app.retrine.player' }}
+          BUNDLE_ID: ${{ inputs.bundle_id || 'app.spotifix.player' }}
           WIREGUARD: ${{ (github.event_name == 'push' || inputs.enable_wireguard) && '1' || '0' }}
           PIXIE: ${{ (github.event_name == 'push' || inputs.enable_pixie) && '1' || '0' }}
         run: |
@@ -339,12 +339,28 @@ jobs:
           PY
           exit "$status"
 
-      - name: Verify bundled stem model
+      - name: Verify app identity, Disco Violet icon and bundled stem model
+        env:
+          EXPECTED_BUNDLE_ID: ${{ inputs.bundle_id || 'app.spotifix.player' }}
         run: |
           python3 -B - <<'PY'
-          import pathlib, zipfile
+          import os, pathlib, plistlib, struct, zipfile
           ipa, = pathlib.Path("out").glob("*.ipa")
           with zipfile.ZipFile(ipa) as archive:
+              info, = [name for name in archive.namelist() if name.startswith("Payload/") and name.endswith(".app/Info.plist") and name.count("/") == 2]
+              root = info.removesuffix("Info.plist")
+              app = plistlib.loads(archive.read(info))
+              if app["CFBundleIdentifier"] != os.environ["EXPECTED_BUNDLE_ID"]:
+                  raise SystemExit("Packaged bundle ID differs from the selected App ID")
+              for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+                  group = app[key]
+                  if group["CFBundlePrimaryIcon"] != {"CFBundleIconFiles": ["Disco_Violet"]} or "Disco_Violet" in group.get("CFBundleAlternateIcons", {}):
+                      raise SystemExit("Unexpected primary icon or duplicate alternate")
+              for size, suffix in ((120, "@2x"), (180, "@3x"), (152, "@2x~ipad")):
+                  image = archive.read(root + "Disco_Violet" + suffix + ".png")
+                  if image[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", image[16:24]) != (size, size):
+                      raise SystemExit("Missing or malformed Disco Violet icon")
+              print("Verified bundle ID and Disco Violet artwork for iPhone and iPad")
               files = [f for f in archive.infolist() if "/Retrine.bundle/EchoStems.mlmodelc/" in f.filename]
               if not any(f.filename.endswith("/model.mil") for f in files) or sum(f.file_size for f in files) < 30000000:
                   raise SystemExit("EchoStems model missing or incomplete")

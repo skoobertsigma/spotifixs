@@ -110,3 +110,44 @@ class IconPackTests(unittest.TestCase):
         (self.stage / "Missing@2x.png").write_bytes(self.one)
         with self.assertRaises(FileNotFoundError):
             install_prebuilt(self.root, self.stage)
+
+    def test_release_home_icon(self):
+        app = self.root / "App"
+        app.mkdir()
+        path = app / "Info.plist"
+        old = {"CFBundleIdentifier": "app.spotifix.player", "CFBundleIconName": "AppIcon",
+               "CFBundleIconFiles": ["AppIcon"], "CFBundleIcons": {
+                   "CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"},
+                   "CFBundleAlternateIcons": {"Disco_Violet": {}, "Existing": {}}}}
+        icons = {name: ROOT / (name + ".png") for name in ("Disco_Violet", "Chrome")}
+        for name, source in icons.items():
+            for suffix in ("@2x.png", "@3x.png", "@2x~ipad.png"):
+                (self.stage / (name + suffix)).write_bytes(source.read_bytes())
+        for prebuilt in (False, True):
+            path.write_bytes(plistlib.dumps(old, fmt=plistlib.FMT_BINARY))
+            if prebuilt:
+                install_prebuilt(app, self.stage, "Disco_Violet")
+            else:
+                with patch("icon_pack.render") as scale:
+                    install(app, icons, False, "Disco_Violet")
+                    scale.assert_called_once_with(app, icons)
+            info = plistlib.loads(path.read_bytes())
+            self.assertEqual(info["CFBundleIdentifier"], "app.spotifix.player")
+            self.assertNotIn("CFBundleIconName", info)
+            self.assertNotIn("CFBundleIconFiles", info)
+            for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+                self.assertEqual(info[key]["CFBundlePrimaryIcon"], {"CFBundleIconFiles": ["Disco_Violet"]})
+                self.assertNotIn("Disco_Violet", info[key]["CFBundleAlternateIcons"])
+                self.assertIn("Chrome", info[key]["CFBundleAlternateIcons"])
+            self.assertIn("Existing", info["CFBundleIcons"]["CFBundleAlternateIcons"])
+
+    def test_primary_outside_custom_gallery(self):
+        path = self.root / "Info.plist"
+        path.write_bytes(plistlib.dumps({}))
+        with patch("icon_pack.render") as scale:
+            install(self.root, {}, True, "Disco_Violet")
+            scale.assert_called_with(self.root, {"Disco_Violet": ROOT / "Disco_Violet.png"})
+        info = plistlib.loads(path.read_bytes())
+        self.assertNotIn("CFBundleAlternateIcons", info["CFBundleIcons"])
+        with self.assertRaisesRegex(ValueError, "Missing Home Screen icon"):
+            install(self.root, {}, True, "../Bad")

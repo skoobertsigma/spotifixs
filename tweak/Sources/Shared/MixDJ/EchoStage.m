@@ -50,8 +50,15 @@ static NSString *positionKey(int place, int index) {
     return [NSString stringWithFormat:@"spotifyglass.mixdj.stage.room.%d.%d", place, index];
 }
 
+// The same room follows a venue across Bands, live stems and the lock-screen fallback.
+static NSString *reverbKey(int place) {
+    return [NSString stringWithFormat:@"spotifyglass.mixdj.stage.reverb.%d", place];
+}
+
 SGEchoScene SGEchoStoredScene(int place) {
     SGEchoScene scene = SGEchoPreset(place, (int)MAX(0, MIN(100, SGInt(amountKey(), 75))));
+    NSInteger reverb = SGInt(reverbKey(scene.venue), SGEchoReverbDefault);
+    scene.reverb = (int)MAX(0, MIN(SGEchoReverbMax, reverb));
     NSInteger distance = SGInt(positionKey(scene.venue, SGEchoBands), scene.distance);
     scene.distance = (int)MAX(0, MIN(100, distance));
     for (int b = 0; b < SGEchoBands; b++) {
@@ -266,6 +273,7 @@ void SGEchoEditScene(SGEchoScene scene, BOOL finished) {
         storeNumber(venueKey, scene.venue);
         storeNumber(amountKey(), scene.amount);
         if (scene.venue) {
+            storeNumber(reverbKey(scene.venue), scene.reverb);
             storeNumber(positionKey(scene.venue, SGEchoBands), scene.distance);
             for (int b = 0; b < SGEchoBands; b++)
                 storeNumber(positionKey(scene.venue, b), SGEchoPackPoint(scene.point[b]));

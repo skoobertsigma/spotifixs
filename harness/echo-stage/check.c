@@ -43,6 +43,7 @@ static void coordinates(void) {
 static void edits(void) {
     SGEchoScene saved = SGEchoPreset(SGEchoClub, 75), drag = saved;
     saved.amount = 0;
+    saved.reverb = 178;
     for (int b = 0; b < SGEchoBands; ++b) saved.point[b].level = 0;
     assert(!SGEchoHasLevels(saved));
     assert(!SGEchoApplyDrag(&saved, drag, SGEchoLead));
@@ -54,7 +55,7 @@ static void edits(void) {
     assert(saved.distance == 0 && saved.amount == 0 && !SGEchoHasLevels(saved));
     saved.point[SGEchoBass].level = 11;
     assert(SGEchoHasLevels(saved) && SGEchoApplyDrag(&saved, drag, -1));
-    assert(saved.distance == 50 && saved.amount == 0 && saved.point[SGEchoBass].level == 11);
+    assert(saved.distance == 50 && saved.amount == 0 && saved.reverb == 178 && saved.point[SGEchoBass].level == 11);
     drag.venue = SGEchoStudio;
     assert(!SGEchoApplyDrag(&saved, drag, SGEchoBass));
     puts("PASS dragging a source or listener preserves the current mix, mute and venue");
@@ -64,10 +65,12 @@ static void snapshots(void) {
     SGEchoBus bus = {0};
     SGEchoSnapshot last = {0};
     SGEchoScene scene = SGEchoPreset(SGEchoFestival, 86);
+    assert(scene.reverb == 100);
+    scene.reverb = 193;
     SGEchoPublish(&bus, scene, 15);
     SGEchoRead(&bus, &last);
     assert(last.generation == 15 && last.scene.venue == scene.venue && last.scene.amount == 86);
-    assert(last.scene.distance == scene.distance);
+    assert(last.scene.distance == scene.distance && last.scene.reverb == 193);
     for (int b = 0; b < SGEchoBands; ++b)
         assert(SGEchoPackPoint(last.scene.point[b]) == SGEchoPackPoint(scene.point[b]));
     // Interrupt a writer halfway between two point updates. The renderer
@@ -83,6 +86,14 @@ static void snapshots(void) {
     SGEchoRead(&bus, &last);
     assert(last.sequence != before && last.generation == 16);
     assert(last.scene.point[0].level == 0 && last.scene.point[1].level == 0);
+    scene.reverb = -1;
+    SGEchoPublish(&bus, scene, 17);
+    SGEchoRead(&bus, &last);
+    assert(!last.scene.reverb && last.scene.amount == 86);
+    scene.reverb = 999;
+    SGEchoPublish(&bus, scene, 18);
+    SGEchoRead(&bus, &last);
+    assert(last.scene.reverb == 200 && last.scene.distance == scene.distance);
     assert(!SGEchoNeedsMotion(false, false, true, true));
     assert(!SGEchoNeedsMotion(true, true, true, true));
     assert(!SGEchoNeedsMotion(true, false, false, false));
@@ -99,7 +110,7 @@ static void snapshots(void) {
 }
 
 static SGEchoScene neutral(int venue) {
-    SGEchoScene scene = {.venue = venue, .amount = 100};
+    SGEchoScene scene = {.venue = venue, .amount = 100, .reverb = SGEchoReverbDefault};
     for (int b = 0; b < SGEchoBands; ++b)
         scene.point[b] = (SGEchoPoint){.radius = 50, .spread = 40, .level = 100};
     return scene;
@@ -304,6 +315,52 @@ static void reverb(void) {
     puts("PASS diffuse stereo tails, ordered venue decay, silence and rate independence");
 }
 
+static double sliderBlock(SGEchoScene scene, bool stems, unsigned generation, float turn, bool hit) {
+    if (stems) SGEchoStemBegin(&room, scene, turn, generation, 48000);
+    for (int i = 0; i < 64; i++) {
+        float x = hit ? .18f * sinf(6.2831853f * i / 64) : 0;
+        if (stems) SGEchoStemFrame(&room, x, x, 0, 0, 0, 0, x, x, &left[i], &right[i]);
+        else left[i] = right[i] = x;
+    }
+    if (!stems) assert(SGEchoRenderScene(&room, scene, turn, generation, left, right, 64, 48000));
+    double power = 0;
+    for (int i = 0; i < 64; i++) power += left[i] * left[i] + right[i] * right[i];
+    return power;
+}
+
+static void reverbSlider(void) {
+    for (int stems = 0; stems <= 1; stems++) {
+        SGEchoScene scene = SGEchoPreset(SGEchoClub, 75);
+        double direct[3] = {0}, tailPower[3] = {0};
+        for (int level = 0; level <= 2; level++) {
+            scene.reverb = level * 100;
+            unsigned generation = room.generation + 1;
+            for (int block = -20; block < 160; block++) {
+                double power = sliderBlock(scene, stems, generation, 0, block == 0);
+                if (block == 0) direct[level] = power;
+                if (block > 80) tailPower[level] += power;
+            }
+            if (!level) assert(!room.verb.state.filled);
+        }
+        assert(direct[0] > 0 && direct[0] == direct[1] && direct[0] == direct[2]);
+        assert(tailPower[0] < 1e-14 && tailPower[1] > 1e-8);
+        assert(fabs(tailPower[2] / tailPower[1] - 4) < .001);
+        // Turning off reverb mid-tail fades it out within 18 ms, even while
+        // tracking. The ear delays stay active and a later unmute starts clean.
+        float old = room.current.room;
+        scene.reverb = 0;
+        for (int i = 0; i < 14; i++) {
+            sliderBlock(scene, stems, room.generation, .005f * i, false);
+            if (i == 0) assert(room.current.room < old && room.current.room > .8f * old);
+        }
+        assert(!room.current.room && !room.verb.state.filled && room.filled);
+        scene.reverb = 100;
+        for (int i = 0; i < 90; i++)
+            assert(sliderBlock(scene, stems, room.generation, 0, false) < 1e-14);
+    }
+    puts("PASS reverb gain, unchanged direct sound, smooth bypass under head motion and clean restart");
+}
+
 static void stemFaders(void) {
     // Four independent stereo sources. The fourth is present only in the
     // input mix. Include hard-left, hard-right and anti-phase signals.
@@ -479,12 +536,17 @@ static void layout(void) {
     }
     for (int height = 330; height <= 920; height += 5) {
         for (int width = 288; width <= 460; width += 8) {
-            SGEchoStageLayout fit = SGEchoStageFit(width, height, false);
-            assert(fit.map >= 196 && fit.map <= width && fit.rack - 48 >= 44);
-            if (height >= 512) assert(fit.map + fit.rack + fit.controls <= height);
-            SGEchoStageLayout full = SGEchoStageFit(width, height, true);
-            assert(full.rack >= 312);
-            if (height >= 384) assert(full.rack + full.controls <= height);
+            for (int label = 80; label <= 180; label += 100) {
+                SGEchoStageLayout fit = SGEchoStageFit(width, height, false, label);
+                assert(fit.sliderWidth >= 144);
+                if (fit.sliderOffset) assert(fit.sliderOffset >= 66 && fit.sliderWidth == width);
+                else assert(2 * fit.sliderWidth + 22 <= width && label + 62 <= fit.sliderWidth);
+                assert(fit.map >= 196 && fit.map <= width && fit.rack - 48 >= 44);
+                if (height >= 196 + fit.rack + fit.controls) assert(fit.map + fit.rack + fit.controls <= height);
+                SGEchoStageLayout full = SGEchoStageFit(width, height, true, label);
+                assert(full.rack >= 312);
+                if (height >= 384 + full.sliderOffset) assert(full.rack + full.controls <= height);
+            }
         }
     }
     puts("PASS paused, loading and remote playback states, compact and expanded mixer bounds");
@@ -522,6 +584,7 @@ int main(void) {
     mixer();
     changes();
     reverb();
+    reverbSlider();
     stemFaders();
     stemSpatial();
     stemMotion();

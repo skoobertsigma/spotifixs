@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "Rayon";
 "settings.echostage.remote" = "La lecture via Spotify Connect se fait sur un autre appareil. Echo Stage agit uniquement sur le son de cet iPhone.";
 "settings.echostage.reset" = "Réinitialiser les positions";
+"settings.echostage.reverb_hint" = "À 100%, vous entendez la réverbération d’origine de la salle. À 0%, le placement des sons reste actif sans réverbération. Chaque salle conserve son niveau.";
 "settings.echostage.spin" = "Retour de disque";
 "settings.echostage.spread" = "Largeur";
 "settings.echostage.stem_behind" = "Mixage original · La séparation a pris du retard";

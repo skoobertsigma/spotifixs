@@ -1,4 +1,4 @@
-"""Choose Home Screen alternates, then scale and register them before signing."""
+"""Choose the Home Screen icons, then scale and register them before signing."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -135,7 +135,7 @@ def render(output, icons):
         list(pool.map(scale, icons.items()))
 
 
-def install_prebuilt(app, directory):
+def install_prebuilt(app, directory, home=None):
     names = sorted({path.name.split("@", 1)[0] for path in directory.glob("*.png")})
     if not names:
         raise ValueError(f"No icons in {directory}")
@@ -144,27 +144,43 @@ def install_prebuilt(app, directory):
             raise ValueError(f"Invalid alternate icon name: {name}")
         for _, suffix in SIZES:
             shutil.copyfile(directory / (name + suffix), app / (name + suffix))
-    register(app, names, (directory / ".replace").is_file())
+    register(app, names, (directory / ".replace").is_file(), home)
 
 
-def install(app, icons, replace):
+def install(app, icons, replace, home=None):
     render(app, icons)
-    register(app, icons, replace)
+    register(app, icons, replace, home)
 
 
-def register(app, icons, replace):
+def register(app, icons, replace, home=None):
     plist = app / "Info.plist"
     raw = plist.read_bytes()
     data = plistlib.loads(raw)
+    if home:
+        # omit.txt filters the gallery. The release icon must still be available
+        # when the user chooses a custom-only gallery.
+        if home not in icons:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", home) or not (ROOT / (home + ".png")).is_file():
+                raise ValueError(f"Missing Home Screen icon: {home}")
+            render(app, {home: ROOT / (home + ".png")})
+        # Remove stale references to the source app's compiled AppIcon.
+        for legacy in ("CFBundleIconName", "CFBundleIconFile", "CFBundleIconFiles"):
+            data.pop(legacy, None)
     for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
         section = data.get(key)
         if not isinstance(section, dict):
-            continue
+            if not home:
+                continue
+            section = data[key] = {}
+        if home:
+            section["CFBundlePrimaryIcon"] = {"CFBundleIconFiles": [home]}
         alternates = section.get("CFBundleAlternateIcons")
         if replace or not isinstance(alternates, dict):
             alternates = {}
         for name in icons:
             alternates[name] = {"CFBundleIconFiles": [name]}
+        if home:
+            alternates.pop(home, None)
         if alternates:
             section["CFBundleAlternateIcons"] = alternates
         else:
@@ -182,11 +198,12 @@ if __name__ == "__main__":
     target.add_argument("--render", type=Path)
     parser.add_argument("--prebuilt", type=Path)
     args = parser.parse_args()
+    home = os.environ.get("SPOTIFIX_HOME_ICON") or None
     try:
         if args.prebuilt:
             if not args.app or args.primary:
                 parser.error("--prebuilt requires --app and cannot be used with --primary")
-            install_prebuilt(args.app, args.prebuilt)
+            install_prebuilt(args.app, args.prebuilt, home)
             raise SystemExit(0)
         with tempfile.TemporaryDirectory() as tmp:
             selected, replace = select_icons(ROOT, args.pack, args.primary, Path(tmp))
@@ -201,6 +218,6 @@ if __name__ == "__main__":
                 else:
                     marker.unlink(missing_ok=True)
             elif args.app:
-                install(args.app, selected, replace)
+                install(args.app, selected, replace, home)
     except (ValueError, OSError, zipfile.BadZipFile) as error:
         parser.error(str(error))

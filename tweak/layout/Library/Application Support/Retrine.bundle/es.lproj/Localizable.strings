@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "Radio";
 "settings.echostage.remote" = "Spotify Connect está reproduciendo música en otro dispositivo. Echo Stage solo afecta al audio de este iPhone.";
 "settings.echostage.reset" = "Restablecer posiciones";
+"settings.echostage.reverb_hint" = "Al 100% oyes la reverberación original del lugar. Al 0% mantienes la posición de los sonidos sin reverberación. Cada lugar recuerda su nivel.";
 "settings.echostage.spin" = "Giro inverso";
 "settings.echostage.spread" = "Amplitud";
 "settings.echostage.stem_behind" = "Mezcla original · La separación se ha retrasado";

@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "Радиус";
 "settings.echostage.remote" = "Spotify Connect воспроизводит музыку на другом устройстве. Echo Stage обрабатывает звук только на этом iPhone.";
 "settings.echostage.reset" = "Сбросить позиции";
+"settings.echostage.reverb_hint" = "При 100% звучит исходная реверберация зала. При 0% расположение звуков сохраняется без реверберации. Уровень запоминается для каждого зала.";
 "settings.echostage.spin" = "Обратная прокрутка";
 "settings.echostage.spread" = "Ширина";
 "settings.echostage.stem_behind" = "Исходный микс · Разделение не успевает за музыкой";

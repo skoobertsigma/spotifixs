@@ -3,18 +3,20 @@
 #include <stdbool.h>
 
 typedef struct {
-    double map, rack, controls;
+    double map, rack, controls, sliderWidth, sliderOffset;
 } SGEchoStageLayout;
 
 // Reserve the parameter row even for the listener so that picking up a
 // marker never changes the map's coordinate system during a drag. Short
 // screens scroll instead of shrinking the touch targets.
-static inline SGEchoStageLayout SGEchoStageFit(double width, double available, bool expanded) {
-    double controls = expanded ? 72 : 4 + 44 + 36 + 44 + 72;
+static inline SGEchoStageLayout SGEchoStageFit(double width, double available, bool expanded, double labelWidth) {
+    double half = floor((width - 22) / 2);
+    bool stack = half < fmax(144, labelWidth + 62);
+    double controls = (expanded ? 72 : 4 + 44 + 36 + 44 + 72) + (stack ? 70 : 0);
     double rack = available < 540 ? 116 : 128;
     double map = fmin(width, fmin(346, fmax(196, available - rack - controls)));
     if (expanded) rack = fmax(map + rack, available - controls);
-    return (SGEchoStageLayout){map, rack, controls};
+    return (SGEchoStageLayout){map, rack, controls, stack ? width : half, stack ? 70 : 0};
 }
 
 typedef struct {

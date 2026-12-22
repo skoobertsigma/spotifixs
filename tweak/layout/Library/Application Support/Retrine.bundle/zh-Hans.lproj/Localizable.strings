@@ -1288,6 +1288,7 @@
 "settings.echostage.radius" = "半径";
 "settings.echostage.remote" = "Spotify Connect 正在其他设备上播放。Echo Stage 仅处理本机音频。";
 "settings.echostage.reset" = "重置位置";
+"settings.echostage.reverb_hint" = "100% 为场地的原始混响。设为 0% 时会关闭混响并保留声音位置。每个场地会分别记住混响强度。";
 "settings.echostage.spin" = "倒转唱盘";
 "settings.echostage.spread" = "扩散";
 "settings.echostage.stem_behind" = "原始混音 · 分轨速度跟不上播放进度";

@@ -37,8 +37,10 @@ DEV_ICON ?= docs/icon.png
 .PHONY: build release install quick trees session log flags
 build:    ## FLEX + glass IPA into out/
 	./scripts/pipeline.sh $${IPA:+"$$IPA"} $(PIXIE_ARG) $(NO_PLUGINS_ARG)
+# Promote the same artwork on fresh builds and prebuilt kits. An empty value keeps the host icon.
+SPOTIFIX_HOME_ICON ?= Disco_Violet
 release:  ## Pixie IPA by default (PIXIE=0 to exclude), no FLEX; PREBUILT=<kit dir> assembles from a prebuilt kit (Linux too)
-	./scripts/pipeline.sh $${IPA:+"$$IPA"} --no-flex $(PIXIE_ARG) $(NO_PLUGINS_ARG) $${PREBUILT:+--prebuilt "$$PREBUILT"}
+	SPOTIFIX_HOME_ICON="$(SPOTIFIX_HOME_ICON)" ./scripts/pipeline.sh $${IPA:+"$$IPA"} --no-flex $(PIXIE_ARG) $(NO_PLUGINS_ARG) $${PREBUILT:+--prebuilt "$$PREBUILT"}
 install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1 to take FLEX too)
 	./scripts/pipeline.sh $${IPA:+"$$IPA"} --install $(FLEX_ARG) $(PIXIE_ARG) $(NO_PLUGINS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds

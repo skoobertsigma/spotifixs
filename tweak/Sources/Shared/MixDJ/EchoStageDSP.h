@@ -59,7 +59,7 @@ typedef struct {
     SGEchoScene scene;
     float turn;
     SGEchoGains current, target;
-    unsigned ramp, rampFrames, wetRamp;
+    unsigned ramp, rampFrames, wetRamp, roomRamp;
     bool muted, metering, separated, unity;
     SGEchoStemFader faders[SGEchoBands];
     float meters[SGEchoBands];
@@ -80,9 +80,14 @@ static inline SGEchoPlacement SGEchoPlacementAt(float pan, float level, float wi
 }
 
 // Invalidate the read heads without clearing the delay lines on the audio thread.
-static inline void SGEchoClearRoom(SGEchoRoom *s) {
-    s->filled = s->verb.fade = 0;
+static inline void SGEchoClearReverb(SGEchoRoom *s) {
+    s->verb.fade = 0;
     memset(&s->verb.state, 0, sizeof s->verb.state);
+}
+
+static inline void SGEchoClearRoom(SGEchoRoom *s) {
+    s->filled = 0;
+    SGEchoClearReverb(s);
 }
 
 // Only the controls and head motion need geometry. At steady state the sample
@@ -162,7 +167,11 @@ static inline void SGEchoPrepareScene(SGEchoRoom *s, SGEchoScene scene, float tu
         s->placement[b] = SGEchoPlacementAt(s->target.pan[b], s->target.level[b], s->target.width[b],
                                              separated, (float)rate * .00056f);
     }
-    s->target.room = muted ? 0 : v.send * (1 + .005f * distance);
+    // Scale the return only. A louder room must never increase feedback or
+    // change the direct sound, the faders or the preset's decay time.
+    float room = muted ? 0 : v.send * (1 + .005f * distance) * (SGEchoBound(scene.reverb, 0, SGEchoReverbMax) * .01f);
+    if (reset || room != s->target.room) s->roomRamp = reset ? 0 : s->rampFrames;
+    s->target.room = room;
     float wet = SGEchoBound(scene.amount, 0, 100) * .01f;
     if (reset || wet != s->target.wet) s->wetRamp = s->rampFrames;
     s->target.wet = wet;
@@ -179,8 +188,9 @@ static inline void SGEchoRamp(SGEchoRoom *s) {
     float step = 1.f / s->ramp;
     if (--s->ramp == 0) {
         s->current = s->target;
-        s->wetRamp = 0;
+        s->wetRamp = s->roomRamp = 0;
         if (s->muted) SGEchoClearRoom(s);
+        else if (!s->current.room) SGEchoClearReverb(s);
         return;
     }
     for (int b = 0; b < SGEchoBands; ++b) {
@@ -188,7 +198,14 @@ static inline void SGEchoRamp(SGEchoRoom *s) {
         s->current.width[b] += step * (s->target.width[b] - s->current.width[b]);
         s->current.pan[b] += step * (s->target.pan[b] - s->current.pan[b]);
     }
-    s->current.room += step * (s->target.room - s->current.room);
+    // Finish the fade even if head tracking keeps retargeting the pan ramp.
+    if (s->roomRamp) {
+        s->current.room += (s->target.room - s->current.room) / s->roomRamp;
+        if (!--s->roomRamp) {
+            s->current.room = s->target.room;
+            if (!s->current.room) SGEchoClearReverb(s);
+        }
+    }
     s->current.feedback += step * (s->target.feedback - s->current.feedback);
     if (!s->separated) s->current.wet += step * (s->target.wet - s->current.wet);
     else if (s->wetRamp) {
@@ -295,7 +312,7 @@ static inline void SGEchoPlaceSource(SGEchoRoom *s, int b, float center, float s
 
 static inline void SGEchoRoomMix(SGEchoRoom *s, float x, float y, float left, float right,
                                  float *outL, float *outR) {
-    SGEchoReverberate(s, left, right);
+    if (s->current.room > 0) SGEchoReverberate(s, left, right);
     ++s->cursor;
     if (s->filled < SGEchoEar) ++s->filled;
     left = x + s->current.wet * (left + s->current.room * s->verb.state.left - x);

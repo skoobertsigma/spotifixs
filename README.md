@@ -346,6 +346,9 @@ Open **DJ → Echo Stage**, choose **Club**, enable **Keep the stage on without 
 **Bands** in **Spatial mixer**. You can now switch off DJ and AutoMix. Bands gives you stereo
 placement and room reverb without running live stem separation. Try **Festival** for a longer
 tail or **Studio** for a subtler effect. Adjust **Music effect** to blend in the original mix.
+**Reverb** controls the room sound independently of placement. Each venue remembers the level
+across Bands and AI stems. At 100% you hear the preset, 0% turns off its reverb and 200% doubles
+the reverb signal. **Music effect** at 0% bypasses the whole stage, including reverb.
 
 ### Mix two tracks by ear
 
@@ -387,7 +390,9 @@ identifies the upstream code it builds on.
 4. When the run finishes, download the build under **Artifacts**. Extract the IPA from the archive
    and sign it with your preferred signer, such as SideStore or Feather.
 
-The default bundle ID is `app.retrine.player`. Reusing it can replace an existing installation.
+The GitHub Actions build uses Disco Violet and defaults to `app.spotifix.player`.
+It can install alongside the earlier `app.retrine.player` build. Each app keeps its own settings
+and downloads. Reusing an existing bundle ID can replace that installation.
 A mismatch with your signing App ID can stop the Lock Screen player from opening the app.
 
 <details>
