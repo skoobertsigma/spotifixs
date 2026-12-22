@@ -43,6 +43,17 @@ enum {
 
 typedef struct SGSingEngine SGSingEngine;
 
+// Immutable for the lifetime of the process. Called only on the render thread, with no locks or
+// allocation. A new generation means the previous audio is discontinuous. A successful begin is
+// paired with one end and a frame for each available sample. If begin declines, Karaoke's level
+// still applies. The fourth stem is input less the three explicit stems, all at their Karaoke gains.
+typedef struct {
+    bool (*begin)(double rate, unsigned generation);
+    void (*frame)(float inputL, float inputR, float bassL, float bassR, float drumsL, float drumsR,
+                  float vocalL, float vocalR, float *outL, float *outR);
+    void (*end)(void);
+} SGSingStemMixer;
+
 // Fills `frames` frames of each channel with the next of Spotify's sound. With `sounding` set, it stops at the first
 // part Spotify's mixer marks silent (none of Spotify's sound there yet), leaves the rest silent and sets the frames
 // before it.
@@ -56,6 +67,9 @@ void SGSingEngineChangeOutput(SGSingEngine *engine, double rate);
 void SGSingEngineDestroy(SGSingEngine *engine);
 // The separator the worker runs, nil for none (what plays is then dry).
 void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator);
+// NULL restores vocals-only separation. Switches keep the lead and start dry while new windows fill.
+// Called off the render thread. On allocation failure leaves the old mixer in place and returns false.
+bool SGSingEngineSetStemMixer(SGSingEngine *engine, const SGSingStemMixer *mixer);
 void SGSingEngineSetOn(SGSingEngine *engine, bool on);
 bool SGSingEngineOn(SGSingEngine *engine);
 // On, not held, with a separator and not given up: the lead is kept up for the vocals.

@@ -185,6 +185,22 @@ jobs:
           ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
 
+      - name: Check stereo stem rendering
+        run: |
+          export OUT="$RUNNER_TEMP/stem-render"
+          sh harness/sing/build.sh
+          "$OUT/sing" spatial
+          sh harness/sing/render-regressions-build.sh
+
+      - name: Compile and verify Echo Stage stems
+        run: |
+          python3 -m venv "$RUNNER_TEMP/stem-tools"
+          "$RUNNER_TEMP/stem-tools/bin/python" -m pip install --only-binary=:all: uv==0.9.18
+          "$RUNNER_TEMP/stem-tools/bin/uv" run --no-project --python 3.11 harness/sing/export_stems.py \
+            "tweak/layout/Library/Application Support/Retrine.bundle"
+          "$RUNNER_TEMP/stem-render/render-regressions" \
+            "tweak/layout/Library/Application Support/Retrine.bundle/EchoStems.mlmodelc"
+
       - name: Download IPA
         timeout-minutes: 10
         env:
@@ -314,6 +330,18 @@ jobs:
                       print(f"::error::{escape(line)}")
           PY
           exit "$status"
+
+      - name: Verify bundled stem model
+        run: |
+          python3 -B - <<'PY'
+          import pathlib, zipfile
+          ipa, = pathlib.Path("out").glob("*.ipa")
+          with zipfile.ZipFile(ipa) as archive:
+              files = [f for f in archive.infolist() if "/Retrine.bundle/EchoStems.mlmodelc/" in f.filename]
+              if not any(f.filename.endswith("/model.mil") for f in files) or sum(f.file_size for f in files) < 30000000:
+                  raise SystemExit("EchoStems model missing or incomplete")
+              print("Bundled EchoStems bytes", sum(f.file_size for f in files))
+          PY
 
       - run: ccache --show-stats
         if: ${{ !cancelled() && env.CCACHE_DIR != '' }}

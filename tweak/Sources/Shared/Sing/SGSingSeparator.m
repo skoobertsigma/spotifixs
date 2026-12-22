@@ -1,5 +1,6 @@
 #import <Accelerate/Accelerate.h>
 #import <CoreML/CoreML.h>
+#import <errno.h>
 #import <mach/mach.h>
 #import <os/lock.h>
 #import "Core/SGLog.h"
@@ -11,7 +12,9 @@ enum {
     kHalf = kSGSingFFT / 2,
 };
 
-static NSString *const kInput = @"spectrum", *const kOutput = @"vocals_spectrum";
+static NSString *const kInput = @"spectrum";
+static NSString *const kOutputs[] = {@"vocals_spectrum", @"bass_spectrum", @"drums_spectrum"};
+typedef struct { float *left, *right; } SeparatedAudio;
 // This many windows on each copy are logged with their time.
 static const unsigned long long kLoggedWindows = 5;
 // Twenty successful predictions on this copy cover ~30 s at the engine's 1.5 s hop. Silence warm-up,
@@ -41,6 +44,13 @@ static inline size_t at(int bin, int channel, int frame) {
     return ((size_t)(2 * bin + channel) * kSGSingSTFTFrames + frame) * 2;
 }
 
+static MLMultiArray *modelInput(float *spectrum, NSError **error) {
+    return [[MLMultiArray alloc] initWithDataPointer:spectrum shape:@[@1, @(2 * kSGSingBins), @(kSGSingSTFTFrames), @2]
+                                           dataType:MLMultiArrayDataTypeFloat32
+                                            strides:@[@(kSGSingSpectrumFloats), @(kSGSingSTFTFrames * 2), @2, @1]
+                                        deallocator:nil error:error];
+}
+
 @implementation SGSingSeparator {
     MLModel *_model;
     os_unfair_lock _lock;        // the faster copy and its name
@@ -55,7 +65,7 @@ static inline size_t at(int bin, int channel, int frame) {
     float _frame[kSGSingFFT];
     float _real[kHalf], _imag[kHalf], _outReal[kHalf], _outImag[kHalf];
     float _sum[kPadded];
-    float *_spectrum, *_vocals;
+    float *_spectrum, *_output;
 }
 
 - (instancetype)initWithModel:(MLModel *)model {
@@ -65,8 +75,8 @@ static inline size_t at(int bin, int channel, int frame) {
     _forward = vDSP_DFT_zrop_CreateSetup(NULL, kSGSingFFT, vDSP_DFT_FORWARD);
     _inverse = vDSP_DFT_zrop_CreateSetup(_forward, kSGSingFFT, vDSP_DFT_INVERSE);
     _spectrum = calloc(kSGSingSpectrumFloats, sizeof(float));
-    _vocals = calloc(kSGSingSpectrumFloats, sizeof(float));
-    if (!_forward || !_inverse || !_spectrum || !_vocals) return nil;
+    _output = calloc(kSGSingSpectrumFloats, sizeof(float));
+    if (!_forward || !_inverse || !_spectrum || !_output) return nil;
     // torch.hann_window's default, periodic: the denominator is N, not N - 1.
     for (int n = 0; n < kSGSingFFT; n++) _window[n] = 0.5f * (1 - cosf(2 * (float)M_PI * n / kSGSingFFT));
     float squares[kSGSingFFT];
@@ -74,22 +84,18 @@ static inline size_t at(int bin, int channel, int frame) {
     memset(_sum, 0, sizeof _sum);
     for (int t = 0; t < kSGSingSTFTFrames; t++) vDSP_vadd(_sum + t * kSGSingHop, 1, squares, 1, _sum + t * kSGSingHop, 1, kSGSingFFT);
     for (int i = 0; i < kSGSingWindowFrames; i++) _envelope[i] = 1 / _sum[i + kPad];
-    if (model) {
-        NSError *error;
-        _input = [[MLMultiArray alloc] initWithDataPointer:_spectrum shape:@[@1, @(2 * kSGSingBins), @(kSGSingSTFTFrames), @2]
-                                                  dataType:MLMultiArrayDataTypeFloat32
-                                                   strides:@[@(2 * kSGSingBins * kSGSingSTFTFrames * 2), @(kSGSingSTFTFrames * 2), @2, @1]
-                                               deallocator:nil error:&error];
-        if (!_input) return nil;
-    }
+    // Echo Stage installs only a fast copy, after initWithModel:nil.
+    _input = modelInput(_spectrum, NULL);
+    if (!_input) return nil;
     return self;
 }
 
 - (void)dealloc {
     if (_inverse) vDSP_DFT_DestroySetup(_inverse);
     if (_forward) vDSP_DFT_DestroySetup(_forward);
+    _input = nil;
     free(_spectrum);
-    free(_vocals);
+    free(_output);
 }
 
 #pragma mark - the STFT
@@ -154,18 +160,21 @@ static inline size_t at(int bin, int channel, int frame) {
 
 #pragma mark - the model
 
-// The model's output into `_vocals`, by its strides, whatever they are and whether it is float32 or 16.
+// One model output into the shared scratch space, by its strides, whether float32 or 16.
 static BOOL readOutput(MLMultiArray *array, float *into) {
     NSArray<NSNumber *> *shape = array.shape, *strides = array.strides;
-    if (shape.count != 4 || shape[1].intValue != 2 * kSGSingBins || shape[2].intValue != kSGSingSTFTFrames || shape[3].intValue != 2) return NO;
+    if (shape.count != 4 || strides.count != 4 || shape[0].integerValue != 1 || shape[1].integerValue != 2 * kSGSingBins
+        || shape[2].integerValue != kSGSingSTFTFrames || shape[3].integerValue != 2) return NO;
     MLMultiArrayDataType type = array.dataType;
     if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16) return NO;
     NSInteger s1 = strides[1].integerValue, s2 = strides[2].integerValue, s3 = strides[3].integerValue;
+    if (s1 <= 0 || s2 <= 0 || s3 <= 0) return NO;
     __block BOOL ok = YES;
     [array getBytesWithHandler:^(const void *bytes, NSInteger size) {
         NSInteger elementSize = type == MLMultiArrayDataTypeFloat32 ? 4 : 2;
-        NSInteger last = ((2 * kSGSingBins - 1) * s1 + (kSGSingSTFTFrames - 1) * s2 + s3) * elementSize;
-        if (last >= size) {
+        NSInteger count = size / elementSize;
+        if (!bytes || s3 >= count || s2 > (count - 1 - s3) / (kSGSingSTFTFrames - 1)
+            || s1 > (count - 1 - s3 - (kSGSingSTFTFrames - 1) * s2) / (2 * kSGSingBins - 1)) {
             ok = NO;
             return;
         }
@@ -206,38 +215,49 @@ static BOOL readOutput(MLMultiArray *array, float *into) {
     return stats;
 }
 
-// The vocals' spectrum of `features` from `model` into `into`, NO and `error` when it failed.
-static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float *into, NSError **error) {
+// Keep one result provider alive while decoding its spectra in turn. Warm-up performs the same
+// validation without synthesizing. A failure on any stem rejects the entire prediction.
+static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float *scratch, BOOL stems,
+                    SGSingSeparator *separator, const SeparatedAudio *audio, NSError **error) {
     id<MLFeatureProvider> result = [model predictionFromFeatures:features error:error];
-    MLMultiArray *output = [result featureValueForName:kOutput].multiArrayValue;
-    if (output && readOutput(output, into)) return YES;
-    if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:1 userInfo:@{NSLocalizedDescriptionKey: @"The model answered in a shape Karaoke does not read"}];
-    return NO;
+    for (int n = 0; n < (stems ? 3 : 1); n++) {
+        MLMultiArray *output = [result featureValueForName:kOutputs[n]].multiArrayValue;
+        if (!output || !readOutput(output, scratch)) {
+            if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:1 userInfo:@{
+                NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Missing or incompatible model output: %@", kOutputs[n]]}];
+            return NO;
+        }
+        for (int i = 0; i < kSGSingSpectrumFloats; i++) {
+            if (isfinite(scratch[i])) continue;
+            if (error) *error = [NSError errorWithDomain:@"SGSing" code:2 userInfo:@{
+                NSLocalizedDescriptionKey: [NSString stringWithFormat:@"Non-finite model output: %@", kOutputs[n]]}];
+            return NO;
+        }
+        if (separator) [separator synthesize:scratch left:audio[n].left right:audio[n].right];
+    }
+    return YES;
 }
 
 + (double)warmUp:(MLModel *)model error:(NSError **)error {
+    return [self warmUp:model stems:NO error:error];
+}
+
++ (double)warmUp:(MLModel *)model stems:(BOOL)stems error:(NSError **)error {
     float *silence = calloc(kSGSingSpectrumFloats, sizeof(float)), *out = malloc(kSGSingSpectrumFloats * sizeof(float));
     double took = -1;
-    MLMultiArray *input = silence && out ? [[MLMultiArray alloc] initWithDataPointer:silence shape:@[@1, @(2 * kSGSingBins), @(kSGSingSTFTFrames), @2]
-                                                                           dataType:MLMultiArrayDataTypeFloat32
-                                                                            strides:@[@(2 * kSGSingBins * kSGSingSTFTFrames * 2), @(kSGSingSTFTFrames * 2), @2, @1]
-                                                                        deallocator:nil error:error] : nil;
+    MLMultiArray *input = silence && out ? modelInput(silence, error) : nil;
     MLDictionaryFeatureProvider *features = input ? [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: input} error:error] : nil;
     if (features) {
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSError *localError = nil;
         @autoreleasepool {
-            if (predict(model, features, out, &localError)) took = CFAbsoluteTimeGetCurrent() - began;
+            if (predict(model, features, out, stems, nil, NULL, &localError)) took = CFAbsoluteTimeGetCurrent() - began;
         }
         if (error) *error = localError;
-        // Silence must come back as silence, not as the non-finite numbers a half-precision floor makes of it.
-        for (int i = 0; took >= 0 && i < kSGSingSpectrumFloats; i++) {
-            if (!isfinite(out[i])) {
-                took = -1;
-                if (error) *error = [NSError errorWithDomain:@"SGSing" code:2 userInfo:@{NSLocalizedDescriptionKey: @"The model turned silence into numbers that are not finite"}];
-            }
-        }
+    } else if ((!silence || !out) && error) {
+        *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:ENOMEM userInfo:nil];
     }
+    features = nil;
     input = nil;   // before the memory it points into
     free(silence);
     free(out);
@@ -265,6 +285,19 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
 
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error {
+    return [self separateLeft:left right:right vocalsLeft:vocalsLeft vocalsRight:vocalsRight
+                      bassLeft:NULL bassRight:NULL drumsLeft:NULL drumsRight:NULL error:error];
+}
+
+- (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
+         vocalsRight:(float *)vocalsRight bassLeft:(float *)bassLeft bassRight:(float *)bassRight
+           drumsLeft:(float *)drumsLeft drumsRight:(float *)drumsRight error:(NSError **)error {
+    BOOL stems = bassLeft || bassRight || drumsLeft || drumsRight;
+    if (!left || !right || !vocalsLeft || !vocalsRight || (stems && !(bassLeft && bassRight && drumsLeft && drumsRight))) {
+        if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:EINVAL userInfo:nil];
+        return NO;
+    }
+    SeparatedAudio audio[] = {{vocalsLeft, vocalsRight}, {bassLeft, bassRight}, {drumsLeft, drumsRight}};
     os_unfair_lock_lock(&_lock);
     MLModel *cpu = _model;
     MLModel *fast = _stats.fastFailed ? nil : _fast;
@@ -277,9 +310,8 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
     if (fast) {
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSError *fastError;
-        if (predict(fast, features, _vocals, &fastError)) {
+        if (predict(fast, features, _output, stems, self, audio, &fastError)) {
             [self count:1 took:CFAbsoluteTimeGetCurrent() - began named:fastName fastModel:fast];
-            [self synthesize:_vocals left:vocalsLeft right:vocalsRight];
             return YES;
         }
         os_unfair_lock_lock(&_lock);
@@ -288,16 +320,15 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
         os_unfair_lock_unlock(&_lock);
         if (!cpu) {
             if (error) *error = fastError;
-            SGLog(@"sing: the proven %@ copy failed a window (%@); dry until CPU reload", fastName, fastError.localizedDescription);
+            SGLog(@"sing: the %@ copy failed a window (%@), no fallback available", fastName, fastError.localizedDescription);
             return NO;
         }
         SGLog(@"sing: the %@ copy failed a window (%@), so it is done on the CPU's, and the %@ copy is not used again",
               fastName, fastError.localizedDescription, fastName);
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-    if (!predict(cpu, features, _vocals, error)) return NO;
+    if (!predict(cpu, features, _output, stems, self, audio, error)) return NO;
     [self count:0 took:CFAbsoluteTimeGetCurrent() - began named:@"CPU" fastModel:nil];
-    [self synthesize:_vocals left:vocalsLeft right:vocalsRight];
     return YES;
 }
 

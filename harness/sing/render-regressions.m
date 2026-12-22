@@ -4,6 +4,7 @@
 #endif
 #import <pthread.h>
 #import <Foundation/Foundation.h>
+#import <CoreML/CoreML.h>
 static int handoffLock(pthread_mutex_t *lock);
 static int handoffUnlock(pthread_mutex_t *lock);
 #define pthread_mutex_lock handoffLock
@@ -65,6 +66,133 @@ static SGSingEngine *fixture(float amplitude, float angle, float room) {
     SGSingEngineSetVoiceAngle(engine, angle);
     SGSingEngineSetSpatial(engine, true, 1, room, 1);
     return engine;
+}
+
+// One model pass that returns the input as bass, silence elsewhere. Exercise real STFT and
+// Core ML feature decoding without depending on downloaded weights.
+@interface StemModel : MLModel
+@property unsigned predictions;
+@property BOOL missingDrums, badDrums;
+@end
+@implementation StemModel
+- (id<MLFeatureProvider>)predictionFromFeatures:(id<MLFeatureProvider>)input error:(NSError **)error {
+    _predictions++;
+    MLMultiArray *spectrum = [input featureValueForName:@"spectrum"].multiArrayValue;
+    MLMultiArray *zero = [[MLMultiArray alloc] initWithShape:spectrum.shape dataType:MLMultiArrayDataTypeFloat32 error:error];
+    if (!zero) return nil;
+    [zero getMutableBytesWithHandler:^(void *bytes, NSInteger size, NSArray<NSNumber *> *strides) { memset(bytes, 0, size); }];
+    NSMutableDictionary *outputs = [@{@"vocals_spectrum": zero, @"bass_spectrum": spectrum} mutableCopy];
+    if (!_missingDrums) outputs[@"drums_spectrum"] = zero;
+    if (_badDrums) {
+        MLMultiArray *bad = [[MLMultiArray alloc] initWithShape:spectrum.shape dataType:MLMultiArrayDataTypeFloat16 error:error];
+        if (!bad) return nil;
+        [bad getMutableBytesWithHandler:^(void *bytes, NSInteger size, NSArray<NSNumber *> *strides) {
+            memset(bytes, 0, size);
+            ((_Float16 *)bytes)[0] = NAN;
+        }];
+        outputs[@"drums_spectrum"] = bad;
+    }
+    return [[MLDictionaryFeatureProvider alloc] initWithDictionary:outputs error:error];
+}
+@end
+
+static void stemPrediction(void) {
+    StemModel *cpu = [StemModel alloc], *fast = [StemModel alloc];
+    NSError *error = nil;
+    fast.missingDrums = YES;
+    CHECK([SGSingSeparator warmUp:fast error:NULL] >= 0 && [SGSingSeparator warmUp:fast stems:YES error:&error] < 0
+          && error.code == 1, "only stem warm-up requires the additional outputs");
+    fast.missingDrums = NO;
+    fast.badDrums = YES;
+    CHECK([SGSingSeparator warmUp:fast stems:YES error:&error] < 0 && error.code == 2, "warm-up rejects non-finite drums");
+    SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:cpu];
+    [separator setFastModel:fast named:@"test"];
+    fast.predictions = 0;
+    float (*samples)[kSGSingWindowFrames] = calloc(8, sizeof *samples);
+    samples[0][21000] = 0.25f;
+    samples[1][42000] = -0.5f;
+    BOOL ok = [separator separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
+                              bassLeft:samples[4] bassRight:samples[5] drumsLeft:samples[6] drumsRight:samples[7] error:&error];
+    CHECK(ok && fast.predictions == 1 && cpu.predictions == 1 && separator.stats.fallbacks == 1
+          && fabsf(samples[4][21000] - 0.25f) < 1e-5 && fabsf(samples[5][42000] + 0.5f) < 1e-5
+          && !samples[2][21000] && !samples[7][42000], "one shared prediction per copy, failed drums retry the whole window");
+    SGSingSeparator *fastOnly = [[SGSingSeparator alloc] initWithModel:nil];
+    fast.badDrums = NO;
+    fast.predictions = 0;
+    [fastOnly setFastModel:fast named:@"test"];
+    memset(samples[4], 0, sizeof *samples);
+    ok = [fastOnly separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
+                        bassLeft:samples[4] bassRight:samples[5] drumsLeft:samples[6] drumsRight:samples[7] error:NULL];
+    CHECK(ok && fast.predictions == 1 && !fastOnly.stats.fallbacks && fabsf(samples[4][21000] - 0.25f) < 1e-5,
+          "fast-only stem loader can predict without a CPU copy");
+    free(samples);
+}
+
+static struct {
+    unsigned begins, frames, ends, generation;
+    float input, bass, drums, vocals;
+} probe;
+static bool beginStems(double rate, unsigned generation) {
+    probe.begins++;
+    probe.generation = generation;
+    return true;
+}
+static void mixStems(float x, float y, float b, float d, float p, float q, float v, float w, float *outL, float *outR) {
+    probe.frames++;
+    probe.input = x;
+    probe.bass = b;
+    probe.drums = q;
+    probe.vocals = v;
+    *outL = x / 2;
+    *outR = y / 2;
+}
+static void endStems(void) { probe.ends++; }
+static const SGSingStemMixer stemMixer = {beginStems, mixStems, endStems};
+
+static void stemPlayback(void) {
+    float left[8192], right[8192], amplitude = 0.75f;
+    SGSingEngine *engine = fixture(amplitude, M_PI_2, 1);
+    CHECK(!engine->extra && SGSingEngineSetStemMixer(engine, &stemMixer) && engine->extra,
+          "extra channels allocated only for stem playback");
+    SGSingEngineSetLevel(engine, 0.5f);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(!probe.begins && left[1023] == amplitude && right[0] == amplitude && SGSingEngineLead(engine) == 3,
+          "enabling stems preserves the lead, rejects stale vocals and starts at full dry gain");
+    for (unsigned i = 0; i < 3 * kSGSingRate; i++) {
+        engine->vocalsLeft[i] = engine->vocalsRight[i] = 0.25f;
+        engine->extra[kBass].ring[0][i] = 0.125f;
+        engine->extra[kDrums].ring[1][i] = 0.0625f;
+    }
+    atomic_store(&engine->ready, 3 * kSGSingRate);
+    SGSingEngineRender(engine, 8192, left, right, pullVocal, &amplitude);
+    CHECK(probe.begins == 1 && probe.ends == 1 && probe.frames == 8192 && probe.input == 0.625f
+          && probe.vocals == 0.125f && probe.bass == 0.125f && probe.drums == 0.0625f
+          && !engine->room->rendered && left[0] > 0.749f && left[8191] == 0.3125f,
+          "one render pass fades into leveled stems, without a second spatial or room pass");
+    SGSingEngineSetLevel(engine, 1);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(probe.input == amplitude && probe.vocals == 0.25f, "as sung preserves the original stereo sum");
+    SGSingEngineSetLevel(engine, 1.5f);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(probe.input == 0.5f && probe.vocals == 0.25f && probe.bass == 0.0625f && probe.drums == 0.03125f,
+          "above unity, accompaniment and residual fall together");
+    unsigned generation = probe.generation;
+    atomic_store(&engine->ready, atomic_load(&engine->played));
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(left[0] == amplitude && probe.begins == 3, "no stale stems or ducking when the worker falls behind");
+    atomic_store(&engine->ready, 3 * kSGSingRate);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(probe.generation != generation && probe.ends == 4, "resuming after starvation starts fresh DSP state");
+    SGSingEngineSetStemMixer(engine, NULL);
+    SGSingEngineSetStemMixer(engine, &stemMixer);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(left[1023] == amplitude && probe.begins == 4 && SGSingEngineLead(engine) == 3,
+          "switching away and back discards old stems without dropping held input");
+    atomic_store(&engine->ready, 3 * kSGSingRate);
+    SGSingEngineFlush(engine);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(right[1023] == amplitude && probe.begins == 4, "seek leaves no old stems or quiet startup");
+    SGSingEngineDestroy(engine);
 }
 
 static void headroom(void) {
@@ -210,6 +338,7 @@ static int handoffUnlock(pthread_mutex_t *lock) {
 }
 
 @interface IdentitySeparator : SGSingSeparator
+@property (nonatomic, strong) dispatch_semaphore_t entered, resume;
 @end
 @implementation IdentitySeparator
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)l vocalsRight:(float *)r error:(NSError **)error {
@@ -217,7 +346,49 @@ static int handoffUnlock(pthread_mutex_t *lock) {
     memcpy(r, right, kSGSingWindowFrames * sizeof(float));
     return YES;
 }
+- (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vl vocalsRight:(float *)vr
+            bassLeft:(float *)bl bassRight:(float *)br drumsLeft:(float *)dl drumsRight:(float *)dr error:(NSError **)error {
+    dispatch_semaphore_signal(_entered);
+    waitForSignal(_resume);
+    for (unsigned i = 0; i < kSGSingWindowFrames; i++) {
+        vl[i] = left[i] / 2; vr[i] = right[i] / 2;
+        bl[i] = left[i] / 4; br[i] = right[i] / 4;
+        dl[i] = left[i] / 8; dr[i] = right[i] / 8;
+    }
+    return YES;
+}
 @end
+
+static void staleStems(void) {
+    SGSingEngine *engine = SGSingEngineCreate();
+    IdentitySeparator *separator = [[IdentitySeparator alloc] initWithModel:nil];
+    separator.entered = dispatch_semaphore_create(0);
+    separator.resume = dispatch_semaphore_create(0);
+    SGSingEngineSetPlaybackPaused(engine, true);
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetStemMixer(engine, &stemMixer);
+    SGSingEngineSetOn(engine, true);
+    SGSingEngineChangeOutput(engine, 48000);
+    float left[1024], right[1024], amplitude = 0.5f;
+    for (int n = 0; n < 3 * 48000; n += 1024) SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    SGSingEngineSetPlaybackPaused(engine, false);
+    waitForSignal(separator.entered);
+    SGSingEngineSetStemMixer(engine, NULL);
+    SGSingEngineSetStemMixer(engine, &stemMixer);
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    dispatch_semaphore_signal(separator.resume);
+    waitForSignal(separator.entered);
+    SGSingEngineStats stats = SGSingEngineReadStats(engine);
+    CHECK(stats.windows == 0 && stats.ready <= 0 && stats.lead > 3, "in-flight result rejected across a rapid mixer toggle");
+    dispatch_semaphore_signal(separator.resume);
+    for (int i = 0; i < 500 && SGSingEngineReadStats(engine).ready < 1; i++) usleep(10000);
+    unsigned before = probe.begins;
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(probe.begins == before + 1 && fabsf(probe.vocals - 0.25f) < 1e-5f &&
+          fabsf(probe.bass - 0.125f) < 1e-5f && fabsf(probe.drums - 0.0625f) < 1e-5f,
+          "replacement window publishes three aligned, resampled outputs at 48 kHz");
+    SGSingEngineDestroy(engine);
+}
 
 static void concurrentHandoff(void) {
     float left[1024], right[1024], amplitude = 0.75;
@@ -247,7 +418,37 @@ static void concurrentHandoff(void) {
     CHECK(isolated, "switches during input copy and hop publication discard old lead, levels and vocals");
 }
 
-int main(void) {
-    @autoreleasepool { headroom(); missingFirstMix(); tail(); clientSpatial(); concurrentHandoff(); }
+// Exercise the compiled bundle with the production STFT and the same single
+// model setup the phone uses. The test runner can lack a Neural Engine.
+static void bundledStems(NSString *path) {
+    MLModelConfiguration *config = [MLModelConfiguration new];
+    config.computeUnits = MLComputeUnitsCPUOnly;
+    NSError *error = nil;
+    MLModel *model = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:path] configuration:config error:&error];
+    SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:nil];
+    [separator setFastModel:model named:@"compiled stems"];
+    static float samples[8][kSGSingWindowFrames];
+    for (int i = 0; i < kSGSingWindowFrames; i++) {
+        samples[0][i] = 0.25f * sinf(i * 2 * M_PI * 65 / kSGSingRate);
+        samples[1][i] = samples[0][i] + 0.1f * sinf(i * 2 * M_PI * 440 / kSGSingRate);
+    }
+    BOOL valid = model && [SGSingSeparator warmUp:model stems:YES error:&error] >= 0 &&
+        [separator separateLeft:samples[0] right:samples[1] vocalsLeft:samples[2] vocalsRight:samples[3]
+                      bassLeft:samples[4] bassRight:samples[5] drumsLeft:samples[6] drumsRight:samples[7] error:&error];
+    if (!valid) NSLog(@"Compiled stem validation failed: %@", error.localizedDescription);
+    for (int c = 2; c < 8; c++) {
+        double energy = 0;
+        for (int i = 0; i < kSGSingWindowFrames; i++) energy += samples[c][i] * samples[c][i];
+        valid &= isfinite(energy) && energy > 0;
+    }
+    CHECK(valid && [separator stats].windows[1] == 1, "compiled model returns three finite stereo sources in one prediction");
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2) {
+        @autoreleasepool { bundledStems([NSString stringWithUTF8String:argv[1]]); }
+        return failures ? 1 : 0;
+    }
+    @autoreleasepool { headroom(); missingFirstMix(); tail(); clientSpatial(); concurrentHandoff(); stemPrediction(); stemPlayback(); staleStems(); }
     return failures ? 1 : 0;
 }

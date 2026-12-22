@@ -1218,17 +1218,19 @@
 
 "settings.echostage.angle" = "Ángulo";
 "settings.echostage.auto" = "Que elija Echo";
-"settings.echostage.bands" = "Echo estima estas cuatro partes a partir de la frecuencia y el ataque. Los instrumentos pueden solaparse.";
+"settings.echostage.band_mode" = "Bandas";
+"settings.echostage.bands" = "Sube el efecto de música al máximo para oír solo la mezcla de los cuatro reguladores. Echo estima estas cuatro partes a partir de la frecuencia y el ataque. Los instrumentos pueden solaparse.";
 "settings.echostage.bass" = "Graves";
 "settings.echostage.center" = "Centro";
 "settings.echostage.club" = "Club";
 "settings.echostage.clubnote" = "Graves potentes y reflejos cortos.";
+"settings.echostage.drums" = "Batería";
 "settings.echostage.dry" = "Conserva la mezcla original.";
 "settings.echostage.festival" = "Festival";
 "settings.echostage.festivalnote" = "Escenario más amplio con un eco más largo.";
 "settings.echostage.front" = "Primera fila";
 "settings.echostage.frontnote" = "Acerca la melodía principal y amplía el acompañamiento.";
-"settings.echostage.guide" = "Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud. Sube el efecto de música al máximo para oír solo la mezcla de los cuatro reguladores.";
+"settings.echostage.guide" = "Arrastra un sonido o el punto azul del oyente. Mueve los extremos del arco para cambiar su amplitud.";
 "settings.echostage.help" = "Elige un espacio y activa el DJ. Usa auriculares estéreo para percibir mejor el efecto.";
 "settings.echostage.high" = "Agudos";
 "settings.echostage.hit" = "Percusión";
@@ -1239,6 +1241,7 @@
 "settings.echostage.mixer" = "Mezclador espacial";
 "settings.echostage.move" = "Transiciones del DJ";
 "settings.echostage.movenote" = "AutoMix aplica un efecto en el último pulso antes del cambio. Las transiciones guardadas tienen prioridad.";
+"settings.echostage.other" = "Otros";
 "settings.echostage.position" = "Posiciones de los sonidos";
 "settings.echostage.preview" = "Probar Echo";
 "settings.echostage.previewnote" = "Usa la voz del iPhone sin gastar créditos.";
@@ -1247,6 +1250,15 @@
 "settings.echostage.reset" = "Restablecer posiciones";
 "settings.echostage.spin" = "Giro inverso";
 "settings.echostage.spread" = "Amplitud";
+"settings.echostage.stem_behind" = "Mezcla original · La separación se ha retrasado";
+"settings.echostage.stem_help" = "Echo separa las pistas en este dispositivo. Puede tardar unos segundos. Los reguladores funcionan incluso con la intensidad del efecto al 0 %. En ese caso, sube los cuatro al 100 % para pausar la separación.";
+"settings.echostage.stem_hot" = "Mezcla original · Esperando a que se enfríe el dispositivo";
+"settings.echostage.stem_idle" = "Mezcla original · Separación con IA en pausa";
+"settings.echostage.stem_low_power" = "Mezcla original · Modo de bajo consumo";
+"settings.echostage.stem_mode" = "Pistas con IA";
+"settings.echostage.stem_playing" = "Mezclando cuatro pistas con IA";
+"settings.echostage.stem_preparing" = "Mezcla original · Separando pistas…";
+"settings.echostage.stem_unavailable" = "Mezcla original · Para separar pistas con IA se necesitan iOS 18 o posterior, un dispositivo y un modelo compatibles.";
 "settings.echostage.stop" = "Parada de plato";
 "settings.echostage.studio" = "Estudio";
 "settings.echostage.studionote" = "Mezcla clara y seca para colocar los sonidos con precisión.";
@@ -1255,6 +1267,7 @@
 "settings.echostage.track" = "Seguimiento de la cabeza";
 "settings.echostage.tracknote" = "Los auriculares mantienen el escenario en su sitio al girar la cabeza. Si activas el audio espacial de iOS, iOS se encarga del seguimiento y de la voz.";
 "settings.echostage.venue" = "Espacio";
+"settings.echostage.vocals" = "Voces";
 "settings.echostage.voice" = "Echo espacial";
 "settings.echostage.voicenote" = "La voz del DJ llega de frente.";
 

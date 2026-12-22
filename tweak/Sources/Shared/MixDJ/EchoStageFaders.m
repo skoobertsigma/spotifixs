@@ -126,21 +126,16 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _selection = NSNotFound;
-    UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
     for (int i = 0; i < SGEchoBands; i++) {
-        NSString *name = SGEchoBandName(i);
         SGEchoBandFader *fader = _faders[i] = [SGEchoBandFader new];
         fader.tag = i;
-        fader.accessibilityLabel = name;
         [fader addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         [fader addTarget:self action:@selector(finished:) forControlEvents:UIControlEventEditingDidEnd];
         [self addSubview:fader];
         UIButtonConfiguration *style = [UIButtonConfiguration plainButtonConfiguration];
-        style.image = [UIImage systemImageNamed:SGEchoBandSymbol(i) withConfiguration:symbol];
         style.contentInsets = NSDirectionalEdgeInsetsZero;
         UIButton *button = _buttons[i] = [UIButton buttonWithConfiguration:style primaryAction:nil];
         button.tag = i;
-        button.accessibilityLabel = name;
         [button addTarget:self action:@selector(choose:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:button];
         UILabel *title = _names[i] = [UILabel new];
@@ -148,12 +143,22 @@
         title.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = .72;
-        title.text = name;
         title.alpha = 0;
         title.isAccessibilityElement = NO;
         [button addSubview:title];
     }
+    [self reloadSources];
     return self;
+}
+
+- (void)reloadSources {
+    UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+    for (int i = 0; i < SGEchoBands; i++) {
+        _names[i].text = _buttons[i].accessibilityLabel = _faders[i].accessibilityLabel = SGEchoBandName(i);
+        UIButtonConfiguration *style = _buttons[i].configuration;
+        style.image = [UIImage systemImageNamed:SGEchoBandSymbol(i) withConfiguration:symbol];
+        _buttons[i].configuration = style;
+    }
 }
 
 - (void)changed:(SGEchoBandFader *)fader {

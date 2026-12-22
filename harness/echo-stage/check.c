@@ -234,6 +234,104 @@ static void changes(void) {
     puts("PASS smooth mute during venue and head movement, no stale room tail on unmute");
 }
 
+static void stemFaders(void) {
+    // Four independent stereo sources. The fourth is present only in the
+    // input mix. Include hard-left, hard-right and anti-phase signals.
+    const float l[] = {.125f, 0, .25f, -.0625f}, r[] = {0, -.5f, -.25f, .125f};
+    SGEchoScene scene = SGEchoPreset(SGEchoClub, 0);
+    float a, b;
+    room.metering = true;
+    SGEchoStemBegin(&room, scene, 0, 100, 48000);
+    SGEchoStemFrame(&room, .9999f, -1, 1.2f, 0, -1.4f, .5f, .03f, -.19f, &a, &b);
+    assert(a == .9999f && b == -1);
+    assert(room.meters[SGEchoBass] == 1 && room.meters[SGEchoAttack] == 1);
+    SGEchoStemBegin(&room, scene, 0, 100, 48000);
+    for (int i = 0; i < SGEchoBands; i++) assert(room.meters[i] == 0);
+    for (int solo = 0; solo < SGEchoBands; ++solo) {
+        for (int i = 0; i < SGEchoBands; ++i) scene.point[i].level = i == solo ? 50 : 0;
+        SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
+        SGEchoStemFrame(&room, .3125f, -.625f, l[0], r[0], l[1], r[1], l[2], r[2], &a, &b);
+        assert(a == l[solo] * .5f && b == r[solo] * .5f);
+        for (int i = 0; i < SGEchoBands; i++)
+            assert(room.meters[i] == (i == solo ? .5f * fmaxf(fabsf(l[i]), fabsf(r[i])) : 0));
+    }
+    room.metering = false;
+    scene = SGEchoPreset(SGEchoOff, 100);
+    scene.point[SGEchoLead].level = 0;
+    SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
+    SGEchoStemFrame(&room, .3125f, -.625f, l[0], r[0], l[1], r[1], l[2], r[2], &a, &b);
+    assert(a == .0625f && b == -.375f);
+    assert(!room.filled && !room.quick && !room.slow);
+    for (int i = 0; i < SGEchoBands; i++) assert(room.meters[i] == 0);
+    puts("PASS independent stereo stem faders, residual Other, exact dry unity and peak meters");
+}
+
+static void stemSpatial(void) {
+    float a, b;
+    for (int muted = 0; muted < SGEchoBands; ++muted) {
+        // With another fader up, muting the only playing source must still
+        // silence both paths, including during the initial spatial fade-in.
+        SGEchoScene scene = SGEchoPreset(SGEchoFestival, 45);
+        scene.point[muted].level = 0;
+        SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
+        for (int i = 0; i < 6000; i++) {
+            float x = i & 1 ? .3f : 0, y = i & 1 ? 0 : -.15f;
+            SGEchoStemFrame(&room, x, y, muted == 0 ? x : 0, muted == 0 ? y : 0,
+                            muted == 1 ? x : 0, muted == 1 ? y : 0,
+                            muted == 2 ? x : 0, muted == 2 ? y : 0, &a, &b);
+            assert(a == 0 && b == 0);
+        }
+    }
+    SGEchoScene scene = neutral(SGEchoStudio);
+    scene.point[SGEchoLead].angle = 90;
+    SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
+    for (int i = 0; i < 4096; ++i) SGEchoStemFrame(&room, .4f, 0, 0, 0, 0, 0, .4f, 0, &a, &b);
+    assert(b > a * 1.4f);
+    assert(!room.quick && !room.slow && room.filled == 4096);
+    SGEchoStemBegin(&room, scene, 0, room.generation + 1, 48000);
+    for (int i = 0; i < 2048; ++i) {
+        SGEchoStemFrame(&room, 0, 0, 0, 0, 0, 0, 0, 0, &a, &b);
+        assert(a == 0 && b == 0);
+    }
+    SGEchoStemFrame(&room, 4, -6, NAN, .1f, 0, 0, 0, 0, &a, &b);
+    assert(fabsf(a) <= .981f && fabsf(b) <= .981f);
+    puts("PASS no dry leakage on partial wet stem mutes, placement, limiter and discontinuity");
+}
+
+static void stemMotion(void) {
+    float a = .25f, b = 0;
+    SGEchoScene scene = SGEchoPreset(SGEchoClub, 0);
+    unsigned generation = room.generation + 1;
+    SGEchoStemBegin(&room, scene, 0, generation, 48000);
+    scene.point[SGEchoAttack].level = 0;
+    for (int i = 0; i < 2048; ++i) {
+        if (i % 64 == 0) SGEchoStemBegin(&room, scene, i * .0004f, generation, 48000);
+        float prev = a;
+        SGEchoStemFrame(&room, .25f, 0, 0, 0, .25f, 0, 0, 0, &a, &b);
+        assert(a <= prev && prev - a < .001f && b == 0);
+        if (i >= 864) assert(a == 0);
+    }
+    scene = SGEchoPreset(SGEchoClub, 90);
+    SGEchoStemBegin(&room, scene, 0, generation, 48000);
+    for (int i = 0; i < 2048; ++i) SGEchoStemFrame(&room, .25f, 0, 0, 0, .25f, 0, 0, 0, &a, &b);
+    scene.amount = 0;
+    for (int i = 0; i < 2048; ++i) {
+        if (i % 64 == 0) SGEchoStemBegin(&room, scene, i * .0004f, generation, 48000);
+        SGEchoStemFrame(&room, .25f, 0, 0, 0, .25f, 0, 0, 0, &a, &b);
+        if (i >= 864) assert(a == .25f && b == 0 && !room.filled);
+    }
+    scene.amount = 60;
+    for (int i = 0; i < SGEchoBands; ++i) scene.point[i].level = 0;
+    SGEchoStemBegin(&room, scene, 0, generation, 44100);
+    SGEchoStemFrame(&room, .3f, -.45f, 0, 0, 0, 0, 0, 0, &a, &b);
+    assert(a == 0 && b == 0 && !room.filled);
+    // Switching back to the old estimator retains its original wet/dry rule.
+    a = .3f; b = -.45f;
+    assert(SGEchoRenderScene(&room, scene, 0, generation, &a, &b, 1, 44100));
+    assert(fabsf(a - .12f) < 1e-6f && fabsf(b + .18f) < 1e-6f);
+    puts("PASS motion-independent stem fade, full stem mute, unchanged estimated mix");
+}
+
 static void transitions(void) {
     SGAutoMixPlan p = {.beatmatched = true, .barFrames = 4000, .introFrames = 4100, .bpmA = 120, .bpmB = 122};
     assert(SGEchoChooseMove(&p, SGEchoAuto, false) == SGEchoLoop);
@@ -282,6 +380,9 @@ int main(void) {
     venues();
     mixer();
     changes();
+    stemFaders();
+    stemSpatial();
+    stemMotion();
     transitions();
     return 0;
 }

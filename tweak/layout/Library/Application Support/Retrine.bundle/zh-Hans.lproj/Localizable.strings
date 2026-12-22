@@ -1218,17 +1218,19 @@
 
 "settings.echostage.angle" = "角度";
 "settings.echostage.auto" = "由 Echo 选择";
-"settings.echostage.bands" = "Echo 根据频率和起音估算这四个声部，乐器声可能会重叠。";
+"settings.echostage.band_mode" = "频段";
+"settings.echostage.bands" = "将音乐效果调到最大，即可只听到四个推子控制的混音。Echo 根据频率和起音估算这四个声部，乐器声可能会重叠。";
 "settings.echostage.bass" = "低音";
 "settings.echostage.center" = "居中";
 "settings.echostage.club" = "俱乐部";
 "settings.echostage.clubnote" = "低音更有力，反射声更短。";
+"settings.echostage.drums" = "鼓";
 "settings.echostage.dry" = "保留原始混音。";
 "settings.echostage.festival" = "音乐节";
 "settings.echostage.festivalnote" = "舞台更宽广，回声更持久。";
 "settings.echostage.front" = "前排";
 "settings.echostage.frontnote" = "突出主旋律，拓宽伴奏声场。";
-"settings.echostage.guide" = "拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。将音乐效果调到最大，即可只听到四个推子控制的混音。";
+"settings.echostage.guide" = "拖动声源或代表听众的蓝点。拖动弧线两端即可调整扩散范围。";
 "settings.echostage.help" = "选择场地并开启 DJ。使用立体声耳机可获得更清晰的效果。";
 "settings.echostage.high" = "高音";
 "settings.echostage.hit" = "打击乐";
@@ -1239,6 +1241,7 @@
 "settings.echostage.mixer" = "空间混音器";
 "settings.echostage.move" = "DJ 转场";
 "settings.echostage.movenote" = "AutoMix 在切入点前的最后一拍加入效果。优先使用已保存的转场。";
+"settings.echostage.other" = "其他";
 "settings.echostage.position" = "声音位置";
 "settings.echostage.preview" = "试听 Echo";
 "settings.echostage.previewnote" = "使用 iPhone 语音，不消耗点数。";
@@ -1247,6 +1250,15 @@
 "settings.echostage.reset" = "重置位置";
 "settings.echostage.spin" = "倒转唱盘";
 "settings.echostage.spread" = "扩散";
+"settings.echostage.stem_behind" = "原始混音 · 分轨速度跟不上播放进度";
+"settings.echostage.stem_help" = "Echo 在本机分离音轨，可能需要几秒钟。即使将音乐效果强度设为 0%，推子仍可调节音量。此时将四个推子都调至 100% 即可暂停分轨。";
+"settings.echostage.stem_hot" = "原始混音 · 正在等待设备降温";
+"settings.echostage.stem_idle" = "原始混音 · AI 分轨待机中";
+"settings.echostage.stem_low_power" = "原始混音 · 低电量模式";
+"settings.echostage.stem_mode" = "AI 分轨";
+"settings.echostage.stem_playing" = "正在混合 AI 分离的四条音轨";
+"settings.echostage.stem_preparing" = "原始混音 · 正在分离音轨…";
+"settings.echostage.stem_unavailable" = "原始混音 · AI 分轨需要 iOS 18 或更高版本、受支持的设备和兼容的模型。";
 "settings.echostage.stop" = "唱盘停转";
 "settings.echostage.studio" = "录音室";
 "settings.echostage.studionote" = "清晰的干声，便于精确定位。";
@@ -1255,6 +1267,7 @@
 "settings.echostage.track" = "头部跟踪";
 "settings.echostage.tracknote" = "利用耳机运动数据固定舞台位置。开启 iOS 空间音频时，跟踪和语音由系统处理。";
 "settings.echostage.venue" = "场地";
+"settings.echostage.vocals" = "人声";
 "settings.echostage.voice" = "Echo 空间语音";
 "settings.echostage.voicenote" = "让 DJ 在你前方播报。";
 

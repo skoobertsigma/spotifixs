@@ -68,6 +68,7 @@ UIViewController *SGLicensesPage(void) {
         SGNotedSection(nil, @[lightVoice], [@"Mini-BS-RoFormer-18M by HiDolen, revision d3ff400db0c72c236775ecc82e038f3117e52bf8, whose model card "
                                             @"declares the MIT License. Its code is adapted from lucidrains/BS-RoFormer (MIT, Copyright (c) 2023 "
                                             @"Phil Wang, above).\n"
+                                            @"Echo Stage uses the vocals, bass and drums from this model in a shared float16 Core ML export.\n"
                                             @"Core ML export of its vocals, the light model Karaoke downloads: Vitrine, in float16, from "
                                             @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
                                             @"Copyright (c) HiDolen (the model card gives no year)\n\n" stringByAppendingString:kMIT]),

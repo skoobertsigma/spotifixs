@@ -43,10 +43,8 @@ static CALayer *disc(CGFloat size, UIColor *color) {
     return layer;
 }
 
-// Rasterize the small symbols once. Only layer geometry changes as they move.
-static CALayer *instrument(NSInteger band) {
-    CALayer *button = disc(kButton, [UIColor colorWithRed:.15 green:.22 blue:.31 alpha:.93]);
-    button.borderWidth = 1;
+// Only changing the source mode needs fresh symbols. Preserve each layer's geometry and selection.
+static void setInstrument(CALayer *button, NSInteger band) {
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
     UIImage *icon = [UIImage systemImageNamed:SGEchoBandSymbol(band) withConfiguration:config];
     icon = [icon imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
@@ -56,7 +54,6 @@ static CALayer *instrument(NSInteger band) {
     }];
     button.contentsScale = image.scale;
     button.contents = (__bridge id)image.CGImage;
-    return button;
 }
 
 @interface SGEchoStageMap () <UIGestureRecognizerDelegate>
@@ -114,9 +111,11 @@ static CALayer *instrument(NSInteger band) {
         _ties[i] = [CALayer layer];
         _ties[i].backgroundColor = [UIColor colorWithWhite:1 alpha:.50].CGColor;
         [self.layer addSublayer:_ties[i]];
-        _markers[i] = instrument(i);
+        _markers[i] = disc(kButton, [UIColor colorWithRed:.15 green:.22 blue:.31 alpha:.93]);
+        _markers[i].borderWidth = 1;
         [self.layer addSublayer:_markers[i]];
     }
+    [self reloadSources];
     [self showLevels:NULL];
     for (int i = 0; i < 2; i++) {
         _handles[i] = disc(10, UIColor.whiteColor);
@@ -147,6 +146,13 @@ static CALayer *instrument(NSInteger band) {
     drag.delegate = self;
     [self addGestureRecognizer:drag];
     return self;
+}
+
+- (void)reloadSources {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (int i = 0; i < SGEchoBands; i++) setInstrument(_markers[i], i);
+    [CATransaction commit];
 }
 
 - (CGPoint)location:(SGEchoXY)xy {

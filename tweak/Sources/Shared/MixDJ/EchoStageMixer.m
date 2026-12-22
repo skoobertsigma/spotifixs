@@ -40,11 +40,11 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     UISwitch *_dj;
     SGEchoStageMap *_map;
     SGEchoStageFaders *_rack;
-    UISegmentedControl *_parameter;
+    UISegmentedControl *_source, *_parameter;
     UISlider *_position, *_amount;
     SGEchoScene _scene;
     NSInteger _selection;
-    BOOL _visible, _resting, _expanded, _dirty;
+    BOOL _visible, _resting, _expanded, _dirty, _stems;
     NSTimer *_clock;
     int _frequency;
     float _levels[SGEchoBands];
@@ -58,6 +58,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.view.backgroundColor = [UIColor colorWithRed:.047 green:.084 blue:.143 alpha:1];
     self.view.tintColor = [UIColor colorWithRed:.57 green:.90 blue:1 alpha:1];
+    _stems = SGEchoStemsRequested();
     _scene = SGEchoStoredScene(SGEchoCurrentVenue());
     _selection = -1;
     _backdrop = [UIImageView new];
@@ -86,6 +87,13 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _previous = symbolButton(@"backward.fill", SGL(@"settings.keyboard.previous", @"Previous track"), self, @selector(transport:));
     _play = symbolButton(@"play.fill", SGL(@"settings.karaoke.card.play.a11y", @"Play"), self, @selector(transport:));
     _next = symbolButton(@"forward.fill", SGL(@"settings.keyboard.next", @"Next track"), self, @selector(transport:));
+    _source = [[UISegmentedControl alloc] initWithItems:@[SGL(@"settings.echostage.band_mode", @"Bands"),
+        SGL(@"settings.echostage.stem_mode", @"AI stems")]];
+    _source.exclusiveTouch = YES;
+    _source.selectedSegmentTintColor = self.view.tintColor;
+    [_source setTitleTextAttributes:@{NSForegroundColorAttributeName:UIColor.blackColor} forState:UIControlStateSelected];
+    _source.selectedSegmentIndex = _stems ? 1 : 0;
+    [_source addTarget:self action:@selector(changeSource) forControlEvents:UIControlEventValueChanged];
     _venue = [UIButton buttonWithType:UIButtonTypeSystem];
     _venue.showsMenuAsPrimaryAction = YES;
     _venue.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -144,14 +152,13 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _help = caption(13, UIFontWeightRegular, .68);
     _help.numberOfLines = 0;
     _help.adjustsFontSizeToFitWidth = NO;
-    _help.text = [NSString stringWithFormat:@"%@\n\n%@",
-        SGL(@"settings.echostage.guide", @"Drag a sound or the blue listener. Pull the ends of an arc to change its spread. Turn Music effect all the way up to hear only the mix from the four faders."),
-        SGL(@"settings.echostage.bands", @"Echo estimates these four parts from frequency and attack. Instruments can overlap.")];
-    for (UIView *view in @[_cover, _titleLabel, _artist, _previous, _play, _next, _venue, _seat, _mode, _reset, _status,
+    [self updateHelp];
+    for (UIView *view in @[_cover, _titleLabel, _artist, _previous, _play, _next, _source, _venue, _seat, _mode, _reset, _status,
                            _map, _rack, _focus, _reading, _parameter, _position, _effectName, _effectNumber, _amount, _help])
         [_scroll addSubview:view];
     _map.accessibilityIdentifier = @"echo.stage.map";
     _rack.accessibilityIdentifier = @"echo.stage.levels";
+    _source.accessibilityIdentifier = @"echo.stage.source";
     _venue.accessibilityIdentifier = @"echo.stage.venue";
     _mode.accessibilityIdentifier = @"echo.stage.expand";
     [self refreshScene:NO];
@@ -219,7 +226,34 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     } else if ([player respondsToSelector:@selector(pause:)]) [player pause:nil];
 }
 
+- (void)updateHelp {
+    NSString *guide = SGL(@"settings.echostage.guide", @"Drag a sound or the blue listener. Pull the ends of an arc to change its spread.");
+    NSString *mix = _stems ?
+        SGL(@"settings.echostage.stem_help", @"Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.") :
+        SGL(@"settings.echostage.bands", @"Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.");
+    _help.text = [NSString stringWithFormat:@"%@\n\n%@", guide, mix];
+}
+
+- (void)changeSource {
+    [self finishEdits];
+    SGEchoSetStemsRequested(_source.selectedSegmentIndex == 1);
+    [self refreshPlayer];
+}
+
 - (void)refreshPlayer {
+    BOOL stems = SGEchoStemsRequested();
+    if (_stems != stems) {
+        [self setFrequency:0];
+        _stems = stems;
+        _source.selectedSegmentIndex = stems ? 1 : 0;
+        _scene = SGEchoStoredScene(SGEchoCurrentVenue());
+        _selection = -1;
+        _parameter.selectedSegmentIndex = 0;
+        [_map reloadSources];
+        [_rack reloadSources];
+        [self updateHelp];
+        [self refreshScene:YES];
+    }
     SPTPlayerState *state = SGPlayerState();
     _titleLabel.text = state.track.trackTitle ?: self.title;
     _artist.text = state.track.artistName;
@@ -249,19 +283,51 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     }
     _backdrop.hidden = UIAccessibilityIsReduceTransparencyEnabled();
     _dj.on = SGMixDJOn();
-    // The status is above the slider. Keep its height fixed during a drag through zero.
-    if (!_amount.isTracking) [self refreshStatus];
+    // The status is above the controls. Don't shift them under a moving finger.
+    if (!_dirty && !_amount.isTracking && !_position.isTracking) [self refreshStatus];
     [self updateLighting];
 }
 
 - (void)refreshStatus {
     NSString *status = nil;
-    if (!_dj.on || !_scene.venue)
+    SGEchoStemState state = _stems ? SGEchoStemStatus() : SGEchoStemOff;
+    BOOL mixing = NO;
+    if (state == SGEchoStemUnavailable)
+        status = SGL(@"settings.echostage.stem_unavailable", @"Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.");
+    else if (!_dj.on || !_scene.venue)
         status = SGL(@"settings.echostage.help", @"Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.");
     else if (SGPlayerPlaybackIsRemote()) status = SGL(@"settings.echostage.remote", @"Play on this iPhone to hear the stage.");
-    else if (!_scene.amount) status = SGL(@"settings.echostage.dry", @"Keep the original mix.");
+    else if (_stems) {
+        // The player can report a pause before the separation worker stops.
+        if (state == SGEchoStemPlaying || state == SGEchoStemPreparing) {
+            SPTPlayerState *player = SGPlayerState();
+            if (!player.isPlaying || player.isPaused) state = SGEchoStemIdle;
+        }
+        switch (state) {
+            case SGEchoStemLowPower:
+                status = SGL(@"settings.echostage.stem_low_power", @"Original mix · Low Power Mode");
+                break;
+            case SGEchoStemHot:
+                status = SGL(@"settings.echostage.stem_hot", @"Original mix · Waiting for the device to cool");
+                break;
+            case SGEchoStemBehind:
+                status = SGL(@"settings.echostage.stem_behind", @"Original mix · Separation fell behind");
+                break;
+            case SGEchoStemPreparing:
+                status = SGL(@"settings.echostage.stem_preparing", @"Original mix · Separating stems…");
+                break;
+            case SGEchoStemPlaying:
+                mixing = YES;
+                status = SGL(@"settings.echostage.stem_playing", @"Mixing four AI stems");
+                break;
+            default:
+                status = SGL(@"settings.echostage.stem_idle", @"Original mix · AI stems idle");
+                break;
+        }
+    } else if (!_scene.amount) status = SGL(@"settings.echostage.dry", @"Keep the original mix.");
     if (_status.text == status || [_status.text isEqualToString:status]) return;
     _status.text = status;
+    _status.textColor = mixing ? self.view.tintColor : [UIColor colorWithWhite:1 alpha:.86];
     [self.view setNeedsLayout];
 }
 
@@ -275,6 +341,7 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
 - (void)publish:(BOOL)finished {
     _dirty = !finished;
     SGEchoEditScene(_scene, finished);
+    if (finished) [self refreshStatus];
 }
 
 - (void)finishEdits {
@@ -428,14 +495,13 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     }
     [self publish:!slider.isTracking];
     [_map showScene:_scene selection:_selection animated:NO];
-    if (slider == _amount && !slider.isTracking) [self refreshStatus];
     [self updateReadout];
 }
 
 - (void)releaseSlider:(UISlider *)slider {
-    [self finishEdits];
+    if (_dirty) [self finishEdits];
+    else [self refreshStatus];
     [self updateReadout];
-    if (slider == _amount) [self refreshStatus];
 }
 
 - (void)toggleMode {
@@ -468,7 +534,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     BOOL visible = _visible && !_resting && !_expanded && window && CGRectIntersectsRect(_scroll.bounds, _map.frame) &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
         (!window.windowScene || window.windowScene.activationState == UISceneActivationStateForegroundActive);
-    int hz = SGEchoLightRate(visible, SGEchoMusicActive(), UIAccessibilityIsReduceMotionEnabled(),
+    BOOL playing = visible && SGEchoMusicActive() && (!_stems || SGEchoStemStatus() == SGEchoStemPlaying);
+    int hz = SGEchoLightRate(visible, playing, UIAccessibilityIsReduceMotionEnabled(),
                              process.lowPowerModeEnabled, process.thermalState >= NSProcessInfoThermalStateSerious,
                              process.thermalState == NSProcessInfoThermalStateFair);
     if (_frequency == 4 && hz) return;
@@ -536,6 +603,8 @@ static NSString *listenerName(void) { return SGL(@"settings.echostage.listener",
     _play.frame = CGRectMake(end - 88, y, 44, 46);
     _next.frame = CGRectMake(end - 44, y, 44, 46);
     y += 54;
+    _source.frame = CGRectMake(x, y, inner, 32);
+    y += 40;
     _venue.frame = CGRectMake(x, y, MIN(inner - 132, ceil([_venue sizeThatFits:CGSizeMake(inner, 44)].width)), 44);
     _seat.frame = CGRectMake(end - 132, y, 44, 44);
     _reset.frame = CGRectMake(end - 88, y, 44, 44);

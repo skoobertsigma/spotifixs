@@ -1218,17 +1218,19 @@
 
 "settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Let Echo choose";
-"settings.echostage.bands" = "Echo estimates these four parts from frequency and attack. Instruments can overlap.";
+"settings.echostage.band_mode" = "Bands";
+"settings.echostage.bands" = "Turn Music effect all the way up to hear only the mix from the four faders. Echo estimates these four parts from frequency and attack. Instruments can overlap.";
 "settings.echostage.bass" = "Bass";
 "settings.echostage.center" = "Centre";
 "settings.echostage.club" = "Club";
 "settings.echostage.clubnote" = "Punchier bass and short reflections.";
+"settings.echostage.drums" = "Drums";
 "settings.echostage.dry" = "Keep the original mix.";
 "settings.echostage.festival" = "Festival";
 "settings.echostage.festivalnote" = "A wider stage with a longer echo.";
 "settings.echostage.front" = "Front Row";
 "settings.echostage.frontnote" = "Bring the lead forward and spread the backing music.";
-"settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread. Turn Music effect all the way up to hear only the mix from the four faders.";
+"settings.echostage.guide" = "Drag a sound or the blue listener. Pull the ends of an arc to change its spread.";
 "settings.echostage.help" = "Choose a venue and turn on DJ to hear the stage. Use stereo headphones for the clearest effect.";
 "settings.echostage.high" = "Highs";
 "settings.echostage.hit" = "Percussion";
@@ -1239,6 +1241,7 @@
 "settings.echostage.mixer" = "Spatial mixer";
 "settings.echostage.move" = "DJ transitions";
 "settings.echostage.movenote" = "AutoMix plays an effect on the last beat before the cue. Saved transitions take priority.";
+"settings.echostage.other" = "Other";
 "settings.echostage.position" = "Sound positions";
 "settings.echostage.preview" = "Preview Echo";
 "settings.echostage.previewnote" = "Uses the iPhone voice without spending any credits.";
@@ -1247,6 +1250,15 @@
 "settings.echostage.reset" = "Reset positions";
 "settings.echostage.spin" = "Spinback";
 "settings.echostage.spread" = "Spread";
+"settings.echostage.stem_behind" = "Original mix · Separation fell behind";
+"settings.echostage.stem_help" = "Echo separates the song on this device. This can take a few seconds. Faders still work with Music effect at 0%. At that setting, raise all four faders to 100% to pause separation.";
+"settings.echostage.stem_hot" = "Original mix · Waiting for the device to cool";
+"settings.echostage.stem_idle" = "Original mix · AI stems idle";
+"settings.echostage.stem_low_power" = "Original mix · Low Power Mode";
+"settings.echostage.stem_mode" = "AI stems";
+"settings.echostage.stem_playing" = "Mixing four AI stems";
+"settings.echostage.stem_preparing" = "Original mix · Separating stems…";
+"settings.echostage.stem_unavailable" = "Original mix · AI stems require iOS 18 or later, a supported device and a compatible model.";
 "settings.echostage.stop" = "Turntable stop";
 "settings.echostage.studio" = "Studio";
 "settings.echostage.studionote" = "A clear, dry mix for precise placement.";
@@ -1255,6 +1267,7 @@
 "settings.echostage.track" = "Head tracking";
 "settings.echostage.tracknote" = "Use headphone motion to keep the stage in place. With iOS spatial audio on, iOS handles tracking and speech.";
 "settings.echostage.venue" = "Venue";
+"settings.echostage.vocals" = "Vocals";
 "settings.echostage.voice" = "Spatial Echo";
 "settings.echostage.voicenote" = "Place the DJ in front of you during announcements.";
 

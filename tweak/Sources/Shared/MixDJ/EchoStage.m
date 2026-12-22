@@ -12,12 +12,19 @@
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
-#import "Shared/Sing/SGSingEngine.h"
+#import "Shared/Sing/SGSingStems.h"
+#import "Core/SGLocalize.h"
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 
 static NSString *const venueKey = @"spotifyglass.mixdj.stage.venue";
-static NSString *const amountKey = @"spotifyglass.mixdj.stage.amount";
+static NSString *const stemsKey = @"spotifyglass.mixdj.stage.stems";
+
+BOOL SGEchoStemsRequested(void) { return SGHidden(stemsKey); }
+
+static NSString *amountKey(void) {
+    return SGEchoStemsRequested() ? @"spotifyglass.mixdj.stage.stems.amount" : @"spotifyglass.mixdj.stage.amount";
+}
 static NSString *const voiceKey = @"spotifyglass.mixdj.stage.voice";
 static NSString *const trackingKey = @"spotifyglass.mixdj.stage.tracking";
 static NSString *const movesKey = @"spotifyglass.mixdj.stage.move";
@@ -29,17 +36,18 @@ int SGEchoCurrentVenue(void) {
 }
 
 static NSString *positionKey(int place, int index) {
+    if (SGEchoStemsRequested()) return [NSString stringWithFormat:@"spotifyglass.mixdj.stage.stems.room.%d.%d", place, index];
     return [NSString stringWithFormat:@"spotifyglass.mixdj.stage.room.%d.%d", place, index];
 }
 
 SGEchoScene SGEchoStoredScene(int place) {
-    SGEchoScene scene = SGEchoPreset(place, (int)MAX(0, MIN(100, SGInt(amountKey, 75))));
+    SGEchoScene scene = SGEchoPreset(place, (int)MAX(0, MIN(100, SGInt(amountKey(), 75))));
     NSInteger distance = SGInt(positionKey(scene.venue, SGEchoBands), scene.distance);
     scene.distance = (int)MAX(0, MIN(100, distance));
     for (int b = 0; b < SGEchoBands; b++) {
         NSInteger value = SGInt(positionKey(scene.venue, b), -1);
         if (value >= 0 && value <= INT32_MAX) scene.point[b] = SGEchoUnpackPoint((uint32_t)value);
-        else {
+        else if (!SGEchoStemsRequested()) {
             // Preserve explicit positions from the old left/right sliders.
             NSInteger legacy = SGInt(pans[b], NSIntegerMax);
             if (legacy >= -100 && legacy <= 100) {
@@ -62,7 +70,14 @@ static SGEchoSnapshot snapshot;
 static _Atomic float sg_angle;
 static _Atomic bool wantsPeaks;
 static _Atomic uint32_t peaks;
-static SGEchoRoom sg_room;
+static SGEchoRoom sg_room, stemRoom;
+static SGEchoBus stemBus;
+static SGEchoSnapshot stemSnapshot;
+static BOOL stemsAttached, pausedSong;
+static SGEchoStemState stemState, engineState;
+static void SGEchoStageRefresh(void);
+
+SGEchoStemState SGEchoStemStatus(void) { return stemState; }
 static BOOL installed, audible, listening, trackingVoice, playing, systemSpatial;
 static unsigned generation, voices;
 static BOOL editing;
@@ -76,22 +91,64 @@ void SGEchoMetering(BOOL on) {
 }
 uint32_t SGEchoPeaks(void) { return atomic_exchange(&peaks, 0); }
 
+static void publishMeters(const SGEchoRoom *room) {
+    if (room->metering) {
+        // Preserve short attacks between visual samples. A simultaneous read
+        // can repeat a peak for one visual tick, never block the audio thread.
+        uint32_t prior = atomic_load_explicit(&peaks, memory_order_relaxed), levels = 0;
+        for (int b = 0; b < SGEchoBands; b++) {
+            uint32_t old = (prior >> (8 * b)) & 255, next = (uint32_t)(room->meters[b] * 255.f);
+            levels |= (old > next ? old : next) << (8 * b);
+        }
+        atomic_store_explicit(&peaks, levels, memory_order_relaxed);
+    }
+}
+
 static BOOL process(float *left, float *right, UInt32 frames, double rate) {
     SGEchoRead(&bus, &snapshot);
     sg_room.metering = atomic_load_explicit(&wantsPeaks, memory_order_relaxed);
     BOOL rendered = SGEchoRenderScene(&sg_room, snapshot.scene, -atomic_load_explicit(&sg_angle, memory_order_relaxed),
                                      snapshot.generation, left, right, frames, rate);
-    if (rendered && sg_room.metering) {
-        // Preserve short attacks between visual samples. A simultaneous read
-        // can repeat a peak for one visual tick, never block the audio thread.
-        uint32_t prior = atomic_load_explicit(&peaks, memory_order_relaxed), levels = 0;
-        for (int b = 0; b < SGEchoBands; b++) {
-            uint32_t old = (prior >> (8 * b)) & 255, next = (uint32_t)(sg_room.meters[b] * 255.f);
-            levels |= (old > next ? old : next) << (8 * b);
-        }
-        atomic_store_explicit(&peaks, levels, memory_order_relaxed);
-    }
+    if (rendered) publishMeters(&sg_room);
     return rendered;
+}
+
+// The Sing render callback uses a separate scene and room. No model access,
+// UI calls, allocations or locks occur here, even when switching modes.
+static bool beginStems(double rate, unsigned epoch) {
+    SGEchoRead(&stemBus, &stemSnapshot);
+    if (!stemSnapshot.scene.venue) return false;
+    stemRoom.metering = atomic_load_explicit(&wantsPeaks, memory_order_relaxed);
+    SGEchoStemBegin(&stemRoom, stemSnapshot.scene, -atomic_load_explicit(&sg_angle, memory_order_relaxed),
+                    stemSnapshot.generation + epoch, rate);
+    return true;
+}
+
+static void mixStems(float l, float r, float bl, float br, float dl, float dr, float vl, float vr, float *outL, float *outR) {
+    SGEchoStemFrame(&stemRoom, l, r, bl, br, dl, dr, vl, vr, outL, outR);
+}
+
+static void endStems(void) { publishMeters(&stemRoom); }
+static const SGSingStemMixer stemMixer = {beginStems, mixStems, endStems};
+
+static void stemChanged(SGSingStemState state) {
+    switch (state) {
+        case SGSingStemsPreparing: engineState = SGEchoStemPreparing; break;
+        case SGSingStemsPlaying: engineState = SGEchoStemPlaying; break;
+        case SGSingStemsUnavailable: engineState = SGEchoStemUnavailable; break;
+        case SGSingStemsBehind: engineState = SGEchoStemBehind; break;
+    }
+    // A failed allocation may report immediately during applyScene.
+    dispatch_async(dispatch_get_main_queue(), ^{ SGEchoStageRefresh(); });
+}
+
+static NSURL *stemModel(void) {
+    static NSURL *url;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (@available(iOS 18.0, *)) url = [SGResourceBundle() URLForResource:@"EchoStems" withExtension:@"mlmodelc"];
+    });
+    return url;
 }
 
 static void moved(CMDeviceMotion *motion) {
@@ -105,13 +162,30 @@ static void moved(CMDeviceMotion *motion) {
 
 static void applyScene(SGEchoScene scene) {
     BOOL local = scene.venue && SGMixDJOn() && !SGPlayerPlaybackIsRemote();
-    BOOL active = local && playing && scene.amount;
+    BOOL ai = SGEchoStemsRequested();
+    BOOL active = !ai && local && playing && scene.amount;
+    BOOL needsMix = scene.amount > 0;
+    for (int b = 0; b < SGEchoBands; ++b) needsMix |= scene.point[b].level != 100;
+    SGEchoStemState previous = stemState;
+    stemState = ai ? SGEchoStemIdle : SGEchoStemOff;
+    BOOL attach = NO;
+    if (ai && !stemModel()) stemState = SGEchoStemUnavailable;
+    else if (ai && local && needsMix) {
+        NSProcessInfo *info = NSProcessInfo.processInfo;
+        if (info.lowPowerModeEnabled) stemState = SGEchoStemLowPower;
+        else if (info.thermalState >= NSProcessInfoThermalStateSerious) stemState = SGEchoStemHot;
+        else {
+            // The worker parks on pause. Keep buffered audio and never initiate a load for a paused song.
+            attach = playing || (stemsAttached && pausedSong);
+            if (playing) stemState = stemsAttached ? engineState : SGEchoStemPreparing;
+        }
+    }
     // The audio callback must still render the mute or dry portion with all
     // faders down, but the stage then has no source to light or track.
-    BOOL hasSound = active && SGEchoHasLevels(scene);
+    BOOL hasSound = (active || stemState == SGEchoStemPlaying) && SGEchoHasLevels(scene);
     BOOL hasVoice = voices > 0 && SGEnabled(voiceKey);
-    BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, hasSound, hasVoice);
-    BOOL changed = listening != track || audible != hasSound || trackingVoice != (track && hasVoice);
+    BOOL track = SGEchoNeedsMotion(local && SGHidden(trackingKey), systemSpatial, hasSound && scene.amount, hasVoice);
+    BOOL changed = previous != stemState || listening != track || audible != hasSound || trackingVoice != (track && hasVoice);
     trackingVoice = track && hasVoice;
     audible = hasSound;
     if (listening != track) {
@@ -119,13 +193,21 @@ static void applyScene(SGEchoScene scene) {
         SGHeadMotionListen(@"echo-stage", track ? ^(CMDeviceMotion *m) { moved(m); } : nil);
         if (!track) atomic_store(&sg_angle, 0);
     }
-    if (active != installed) generation++;
-    if (!active) scene.venue = SGEchoOff;
-    SGEchoPublish(&bus, scene, generation);
-    if (active != installed) {
-        installed = active;
-        SGPlayerSetSceneEffects(active ? process : NULL);
+    if (active != installed || attach != stemsAttached) {
+        generation++;
+        atomic_store(&peaks, 0);
     }
+    SGEchoScene off = {0};
+    SGEchoPublish(&bus, active ? scene : off, generation);
+    SGEchoPublish(&stemBus, attach && playing ? scene : off, generation);
+    if (installed && !active) SGPlayerSetSceneEffects(NULL);
+    if (attach != stemsAttached) {
+        stemsAttached = attach;
+        engineState = SGEchoStemPreparing;
+        SGSingUseStems(attach ? stemModel() : nil, attach ? &stemMixer : NULL, attach ? stemChanged : NULL);
+    }
+    if (active && !installed) SGPlayerSetSceneEffects(process);
+    installed = active;
     if (changed) [NSNotificationCenter.defaultCenter postNotificationName:SGEchoStageActivityChanged object:nil];
 }
 
@@ -134,7 +216,7 @@ void SGEchoEditScene(SGEchoScene scene, BOOL finished) {
     previewScene = scene;
     if (finished) {
         storeNumber(venueKey, scene.venue);
-        storeNumber(amountKey, scene.amount);
+        storeNumber(amountKey(), scene.amount);
         if (scene.venue) {
             storeNumber(positionKey(scene.venue, SGEchoBands), scene.distance);
             for (int b = 0; b < SGEchoBands; b++)
@@ -148,6 +230,13 @@ static void SGEchoStageRefresh(void) {
     applyScene(editing ? previewScene : SGEchoStoredScene(SGEchoCurrentVenue()));
 }
 
+void SGEchoSetStemsRequested(BOOL enabled) {
+    if (enabled == SGEchoStemsRequested()) return;
+    editing = NO;
+    SGSetEnabled(stemsKey, enabled);
+    SGEchoStageRefresh();
+}
+
 void SGEchoStageVoiceActive(BOOL active) {
     if (active) voices++;
     else if (voices) voices--;
@@ -155,8 +244,10 @@ void SGEchoStageVoiceActive(BOOL active) {
 }
 
 void SGEchoStagePlayback(SPTPlayerState *state) {
-    playing = state && state.isPlaying && !state.isPaused && [SGURIString(state.track.URI) hasPrefix:@"spotify:track:"];
-    if (installed || listening || editing || SGEchoCurrentVenue()) SGEchoStageRefresh();
+    BOOL song = [SGURIString(state.track.URI) hasPrefix:@"spotify:track:"];
+    pausedSong = song && state.isPaused;
+    playing = song && state.isPlaying && !state.isPaused;
+    if (installed || stemsAttached || listening || editing || SGEchoCurrentVenue()) SGEchoStageRefresh();
 }
 
 static void route(void) {
@@ -175,6 +266,11 @@ void SGEchoStageStart(void) {
     for (NSNotificationName name in @[AVAudioSessionRouteChangeNotification, AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ route(); });
+        }];
+    }
+    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ if (SGEchoStemsRequested()) SGEchoStageRefresh(); });
         }];
     }
     route();
@@ -208,6 +304,11 @@ NSArray<NSString *> *SGEchoVenues(void) {
 }
 
 NSString *SGEchoBandName(NSInteger band) {
+    if (SGEchoStemsRequested()) {
+        if (band == SGEchoAttack) return SGL(@"settings.echostage.drums", @"Drums");
+        if (band == SGEchoLead) return SGL(@"settings.echostage.vocals", @"Vocals");
+        if (band == SGEchoAir) return SGL(@"settings.echostage.other", @"Other");
+    }
     switch (band) {
         case SGEchoBass: return SGL(@"settings.echostage.bass", @"Bass");
         case SGEchoAttack: return SGL(@"settings.echostage.hit", @"Percussion");
@@ -218,6 +319,7 @@ NSString *SGEchoBandName(NSInteger band) {
 
 NSString *SGEchoBandSymbol(NSInteger band) {
     NSString *name = @[@"guitars", @"drum", @"music.mic", @"sparkles"][band];
+    if (band == SGEchoAir && SGEchoStemsRequested()) name = @"music.note.list";
     return [UIImage systemImageNamed:name] ? name : @"waveform";
 }
 
@@ -250,7 +352,7 @@ static SGModPage *stagePage(void) {
                     SGL(@"settings.echostage.sweep", @"Stereo sweep"), SGL(@"common.off", @"Off")], SGEchoAuto);
     SGModRow *mixer = SGPageRow(SGL(@"settings.echostage.mixer", @"Spatial mixer"), ^{ return SGEchoStageMixer(); });
     mixer.symbol = @"slider.horizontal.3";
-    mixer.value = ^NSString *{ return [NSString stringWithFormat:@"%ld%%", (long)SGInt(amountKey, 75)]; };
+    mixer.value = ^NSString *{ return [NSString stringWithFormat:@"%ld%%", (long)SGInt(amountKey(), 75)]; };
     SGSearchKeywords(mixer, SGL(@"settings.echostage.position", @"Sound positions"));
     voice.changed = ^(BOOL on) { SGEchoStageRefresh(); };
     SGModPage *page = [[SGModPage alloc] initWithTitle:title() intro:nil sections:@[

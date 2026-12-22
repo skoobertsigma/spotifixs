@@ -1218,17 +1218,19 @@
 
 "settings.echostage.angle" = "Góc";
 "settings.echostage.auto" = "Để Echo chọn";
-"settings.echostage.bands" = "Echo ước tính bốn phần này dựa trên tần số và độ khởi âm. Âm thanh của các nhạc cụ có thể chồng lên nhau.";
+"settings.echostage.band_mode" = "Dải tần";
+"settings.echostage.bands" = "Tăng hiệu ứng nhạc lên tối đa để chỉ nghe bản phối từ bốn thanh trượt. Echo ước tính bốn phần này dựa trên tần số và độ khởi âm. Âm thanh của các nhạc cụ có thể chồng lên nhau.";
 "settings.echostage.bass" = "Âm trầm";
 "settings.echostage.center" = "Ở giữa";
 "settings.echostage.club" = "Câu lạc bộ";
 "settings.echostage.clubnote" = "Âm trầm mạnh và phản xạ âm ngắn.";
+"settings.echostage.drums" = "Trống";
 "settings.echostage.dry" = "Giữ nguyên bản phối.";
 "settings.echostage.festival" = "Lễ hội";
 "settings.echostage.festivalnote" = "Sân khấu rộng với tiếng vang dài hơn.";
 "settings.echostage.front" = "Hàng đầu";
 "settings.echostage.frontnote" = "Đưa giai điệu chính lại gần và mở rộng phần đệm.";
-"settings.echostage.guide" = "Kéo nguồn âm hoặc chấm xanh biểu thị người nghe. Kéo hai đầu cung để thay đổi độ rộng. Tăng hiệu ứng nhạc lên tối đa để chỉ nghe bản phối từ bốn thanh trượt.";
+"settings.echostage.guide" = "Kéo nguồn âm hoặc chấm xanh biểu thị người nghe. Kéo hai đầu cung để thay đổi độ rộng.";
 "settings.echostage.help" = "Chọn không gian và bật DJ. Dùng tai nghe stereo để nghe hiệu ứng rõ nhất.";
 "settings.echostage.high" = "Âm cao";
 "settings.echostage.hit" = "Bộ gõ";
@@ -1239,6 +1241,7 @@
 "settings.echostage.mixer" = "Bộ trộn không gian";
 "settings.echostage.move" = "Chuyển bài của DJ";
 "settings.echostage.movenote" = "AutoMix thêm hiệu ứng ở nhịp cuối trước điểm chuyển. Ưu tiên đoạn chuyển đã lưu.";
+"settings.echostage.other" = "Khác";
 "settings.echostage.position" = "Vị trí âm thanh";
 "settings.echostage.preview" = "Nghe thử Echo";
 "settings.echostage.previewnote" = "Dùng giọng iPhone mà không tốn điểm.";
@@ -1247,6 +1250,15 @@
 "settings.echostage.reset" = "Đặt lại vị trí";
 "settings.echostage.spin" = "Xoay ngược đĩa";
 "settings.echostage.spread" = "Độ rộng";
+"settings.echostage.stem_behind" = "Bản phối gốc · Tốc độ tách không theo kịp nhạc";
+"settings.echostage.stem_help" = "Echo tách các phần của bài hát ngay trên thiết bị này. Quá trình này có thể mất vài giây. Các thanh trượt vẫn hoạt động khi mức hiệu ứng là 0%. Ở mức này, hãy tăng cả bốn thanh trượt lên 100% để tạm dừng tách nhạc.";
+"settings.echostage.stem_hot" = "Bản phối gốc · Đang chờ thiết bị nguội";
+"settings.echostage.stem_idle" = "Bản phối gốc · Tính năng tách nhạc bằng AI đang chờ";
+"settings.echostage.stem_low_power" = "Bản phối gốc · Chế độ nguồn điện thấp";
+"settings.echostage.stem_mode" = "Tách nhạc AI";
+"settings.echostage.stem_playing" = "Đang trộn bốn phần nhạc đã tách bằng AI";
+"settings.echostage.stem_preparing" = "Bản phối gốc · Đang tách nhạc…";
+"settings.echostage.stem_unavailable" = "Bản phối gốc · Tính năng tách nhạc bằng AI cần iOS 18 trở lên, thiết bị được hỗ trợ và mô hình tương thích.";
 "settings.echostage.stop" = "Dừng đĩa";
 "settings.echostage.studio" = "Phòng thu";
 "settings.echostage.studionote" = "Âm thanh rõ, ít vang để định vị chính xác.";
@@ -1255,6 +1267,7 @@
 "settings.echostage.track" = "Theo dõi chuyển động đầu";
 "settings.echostage.tracknote" = "Dùng chuyển động tai nghe để cố định sân khấu. Khi bật âm thanh không gian của iOS, iOS sẽ xử lý việc theo dõi và giọng nói.";
 "settings.echostage.venue" = "Không gian";
+"settings.echostage.vocals" = "Giọng hát";
 "settings.echostage.voice" = "Giọng Echo không gian";
 "settings.echostage.voicenote" = "Đặt giọng DJ trước mặt bạn.";
 

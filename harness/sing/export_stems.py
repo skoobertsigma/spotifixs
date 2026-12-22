@@ -1,0 +1,165 @@
+# /// script
+# requires-python = "==3.11.*"
+# dependencies = [
+#     "numpy==1.26.4",
+#     "packaging==25.0",
+#     "safetensors==0.6.2",
+#     "torch==2.2.2",
+#     "coremltools==9.0; sys_platform == 'darwin'",
+# ]
+# ///
+"""uv run harness/sing/export_stems.py <Retrine.bundle> (macOS), or --check anywhere.
+
+HiDolen/Mini-BS-RoFormer-18M (MIT). Fetch only hash-checked tensor data. Both Mac
+runner architectures have these wheels. Match export_light.py's STFT, complex
+packing, register tokens and overflow-safe RMSNorm. Split the three masks from
+one encoder pass. Echo Stage derives Other after resampling and overlap-add.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+import urllib.request
+
+import numpy as np
+from safetensors.torch import load
+import torch
+import torch.nn.functional as F
+
+REV = "d3ff400db0c72c236775ecc82e038f3117e52bf8"
+URL = f"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M/resolve/{REV}/model.safetensors"
+SHA256 = "61b54904c702c3a4ff52f761bab8ad364554179f493df468439b4fc3a3930d6e"
+OUTPUTS = {"vocals_spectrum": 3, "bass_spectrum": 0, "drums_spectrum": 1}
+FRAMES = 201
+
+
+class Stems(torch.nn.Module):
+    def __init__(self, tensors):
+        super().__init__()
+        self.keys = {}
+        for name, tensor in tensors.items():
+            if name.startswith("mask_estimators.2."):
+                continue
+            key = name.replace(".", "_")
+            self.keys[name] = key
+            self.register_buffer(key, tensor)
+        n = sum(k.startswith("model.band_split.") and k.endswith(".1.weight") for k in tensors)
+        self.widths = [tensors[f"model.band_split.to_features.{i}.1.weight"].shape[1] for i in range(n)]
+        assert sum(self.widths) == 4100
+        for name, length in (("time", FRAMES), ("freq", n)):
+            angles = torch.arange(length).float()[:, None] * tensors["model.rotary_emb.inv_freq"][None, :]
+            angles = F.pad(torch.cat((angles, angles), -1), (0, 0, 0, 4))
+            self.register_buffer(name + "_cos", angles.cos())
+            self.register_buffer(name + "_sin", angles.sin())
+
+    def weight(self, key):
+        return getattr(self, self.keys[key])
+
+    def norm(self, x, key):
+        scale = x.abs().amax(dim=-1, keepdim=True).clamp(min=0.001)
+        y = x / scale
+        return y * torch.rsqrt(y.pow(2).mean(-1, keepdim=True) + (0.001 / scale).pow(2)) * self.weight(key + ".weight")
+
+    def linear(self, x, key):
+        bias = self.weight(key + ".bias") if key + ".bias" in self.keys else None
+        return F.linear(x, self.weight(key + ".weight"), bias)
+
+    def layer(self, x, key, cos, sin):
+        batch, length, dim = x.shape
+        h = self.norm(x, key + "input_layernorm")
+
+        def head(name, count):
+            y = self.linear(h, key + "self_attn." + name + "_proj").reshape(batch, length, count, 32).transpose(1, 2)
+            if name != "v":
+                y = y * cos + torch.cat((-y[..., 16:], y[..., :16]), dim=-1) * sin
+            return y if count == 8 else y.repeat_interleave(2, dim=1)
+
+        q, k, v = head("q", 8), head("k", 4), head("v", 4)
+        scores = torch.softmax(torch.matmul(q, k.transpose(-1, -2)) * (32 ** -0.5), dim=-1)
+        out = torch.matmul(scores, v).transpose(1, 2).reshape(batch, length, dim)
+        x = x + self.linear(out, key + "self_attn.o_proj")
+        h = self.norm(x, key + "post_attention_layernorm")
+        gate = F.gelu(self.linear(h, key + "mlp.gate_proj")) * self.linear(h, key + "mlp.up_proj")
+        return x + self.linear(gate, key + "mlp.down_proj")
+
+    def forward(self, spectrum):
+        x = spectrum.permute(0, 2, 1, 3).reshape(FRAMES, 4100)
+        bands = []
+        for i, band in enumerate(torch.split(x, self.widths, dim=-1)):
+            key = f"model.band_split.to_features.{i}."
+            bands.append(self.linear(self.norm(band, key + "0"), key + "1"))
+        h = torch.stack(bands, 1)
+        n = len(bands)
+        top = torch.cat([h, torch.zeros(FRAMES, 4, 256)], dim=1)
+        bottom = torch.cat([torch.zeros(4, n, 256), self.weight("model.register_tokens")], dim=1)
+        h = torch.cat([top, bottom], dim=0)
+        for i in range(8):
+            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.0.layers.0.", self.time_cos, self.time_sin)
+            h = self.layer(h.transpose(0, 1), f"model.layers.{i}.1.layers.0.", self.freq_cos, self.freq_sin)
+        h = self.norm(h[:FRAMES, :n], "model.final_norm")
+        sr, si = spectrum[..., 0], spectrum[..., 1]
+        result = []
+        for stem in OUTPUTS.values():
+            masks = [self.linear(h[:, i], f"mask_estimators.{stem}.to_freq_mlps.{i}") for i in range(n)]
+            mask = torch.cat(masks, dim=-1).reshape(1, FRAMES, 2050, 2).permute(0, 2, 1, 3)
+            mr, mi = mask[..., 0], mask[..., 1]
+            result.append(torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1))
+        return tuple(result)
+
+
+def compare(expected, actual, minimum):
+    for name, ref, output in zip(OUTPUTS, expected, actual, strict=True):
+        assert ref.shape == output.shape == (1, 2050, FRAMES, 2)
+        power = float(ref.square().sum())
+        snr = 10 * np.log10(power / max(float((ref - output).square().sum()), 1e-30))
+        print(f"{name} energy {power:.2f}, SNR vs float32 {snr:.1f} dB")
+        if not np.isfinite(snr) or snr < minimum or power <= 0:
+            raise ValueError(f"Unusable {name}")
+
+
+@torch.no_grad()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle", nargs="?", type=Path)
+    parser.add_argument("--check", action="store_true", help="Run the portable trace check only")
+    args = parser.parse_args()
+    if not args.check and not (args.bundle and args.bundle.is_dir()):
+        parser.error("Pass the path to Retrine.bundle")
+    torch.set_num_threads(2)
+    with urllib.request.urlopen(URL, timeout=120) as response:
+        raw = response.read(71609409)
+    if hashlib.sha256(raw).hexdigest() != SHA256:
+        raise ValueError("Unexpected Mini-BS-RoFormer weights")
+    model = Stems(load(raw)).eval()
+    torch.manual_seed(1)
+    t = torch.arange(88200).float() / 44100
+    mix = 0.15 * torch.sin(2 * torch.pi * 65 * t) + 0.1 * torch.sin(2 * torch.pi * 440 * t)
+    audio = mix + 0.05 * torch.randn(2, len(t)) * torch.exp(-20 * (t % 0.5))
+    stft = torch.stft(audio, 2048, 441, window=torch.hann_window(2048), return_complex=True)
+    spectrum = torch.view_as_real(stft).permute(1, 0, 2, 3).reshape(1, 2050, FRAMES, 2).contiguous()
+    expected = model(spectrum)
+    traced = torch.jit.trace(model, spectrum, check_trace=False)
+    compare(expected, traced(spectrum), 70)
+    if args.check:
+        return
+    import coremltools as ct
+    package = ct.convert(
+        traced,
+        inputs=[ct.TensorType(name="spectrum", shape=tuple(spectrum.shape), dtype=np.float32)],
+        outputs=[ct.TensorType(name=name, dtype=np.float16) for name in OUTPUTS],
+        convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
+        compute_precision=ct.precision.FLOAT16, compute_units=ct.ComputeUnit.CPU_ONLY,
+    )
+    predicted = package.predict({"spectrum": spectrum.numpy()})
+    compare(expected, [torch.from_numpy(predicted[k].astype(np.float32)) for k in OUTPUTS], 12)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "EchoStems.mlpackage"
+        package.save(str(path))
+        subprocess.run(["xcrun", "coremlcompiler", "compile", path, args.bundle], check=True)
+    if not (args.bundle / "EchoStems.mlmodelc" / "model.mil").is_file():
+        raise FileNotFoundError("Core ML compilation did not produce EchoStems")
+
+
+if __name__ == "__main__":
+    main()

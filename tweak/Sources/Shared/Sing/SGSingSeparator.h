@@ -47,7 +47,7 @@ typedef struct {
 } SGSingSeparatorStats;
 
 @interface SGSingSeparator : NSObject
-// Nil `model` makes one that only does the STFT, for the harness.
+// Nil `model` leaves the CPU copy empty. A fast-only model may then be installed with setFastModel:named:.
 - (instancetype)initWithModel:(MLModel *)model;
 // Nil removes the fast copy. Returns whether the CPU fallback is still resident after the change.
 - (BOOL)setFastModel:(MLModel *)model named:(NSString *)name;
@@ -56,6 +56,8 @@ typedef struct {
 // does not; its time in seconds, or a negative number and `error` when the model failed or answered in a shape the
 // separator does not read.
 + (double)warmUp:(MLModel *)model error:(NSError **)error;
+// Also validate bass_spectrum and drums_spectrum for a four-stem model.
++ (double)warmUp:(MLModel *)model stems:(BOOL)stems error:(NSError **)error;
 // The window's spectrum in the model's layout, `spectrum` holding kSGSingSpectrumFloats.
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum;
 // The inverse: kSGSingWindowFrames frames per channel out of a spectrum in the model's layout.
@@ -63,4 +65,8 @@ typedef struct {
 // The vocals of kSGSingWindowFrames frames of stereo; NO and `error` when the model failed.
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error;
+// The same stereo layout for all three outputs, from a single prediction. The rest stays in the input.
+- (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
+         vocalsRight:(float *)vocalsRight bassLeft:(float *)bassLeft bassRight:(float *)bassRight
+           drumsLeft:(float *)drumsLeft drumsRight:(float *)drumsRight error:(NSError **)error;
 @end

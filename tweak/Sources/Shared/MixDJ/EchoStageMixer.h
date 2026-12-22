@@ -10,3 +10,11 @@ int SGEchoCurrentVenue(void);
 void SGEchoMetering(BOOL on);
 uint32_t SGEchoPeaks(void);
 BOOL SGEchoMusicActive(void);
+
+typedef NS_ENUM(NSInteger, SGEchoStemState) {
+    SGEchoStemOff, SGEchoStemIdle, SGEchoStemPreparing, SGEchoStemPlaying,
+    SGEchoStemLowPower, SGEchoStemHot, SGEchoStemUnavailable, SGEchoStemBehind
+};
+BOOL SGEchoStemsRequested(void);
+void SGEchoSetStemsRequested(BOOL enabled);
+SGEchoStemState SGEchoStemStatus(void);

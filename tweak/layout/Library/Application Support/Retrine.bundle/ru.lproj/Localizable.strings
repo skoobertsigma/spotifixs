@@ -1218,17 +1218,19 @@
 
 "settings.echostage.angle" = "Угол";
 "settings.echostage.auto" = "Выбирает Echo";
-"settings.echostage.bands" = "Echo выделяет четыре партии по частоте и атаке звука. Инструменты могут пересекаться.";
+"settings.echostage.band_mode" = "Полосы";
+"settings.echostage.bands" = "Чтобы слышать только микс четырёх фейдеров, установите музыкальный эффект на максимум. Echo выделяет четыре партии по частоте и атаке звука. Инструменты могут пересекаться.";
 "settings.echostage.bass" = "Бас";
 "settings.echostage.center" = "По центру";
 "settings.echostage.club" = "Клуб";
 "settings.echostage.clubnote" = "Мощный бас и короткие отражения.";
+"settings.echostage.drums" = "Ударные";
 "settings.echostage.dry" = "Оригинальное звучание.";
 "settings.echostage.festival" = "Фестиваль";
 "settings.echostage.festivalnote" = "Широкая сцена и долгое эхо.";
 "settings.echostage.front" = "Первый ряд";
 "settings.echostage.frontnote" = "Мелодия ближе, аккомпанемент шире.";
-"settings.echostage.guide" = "Перетащите источник звука или синюю точку слушателя. Потяните за края дуги, чтобы изменить ширину звучания. Чтобы слышать только микс четырёх фейдеров, установите музыкальный эффект на максимум.";
+"settings.echostage.guide" = "Перетащите источник звука или синюю точку слушателя. Потяните за края дуги, чтобы изменить ширину звучания.";
 "settings.echostage.help" = "Выберите площадку и включите диджея. Эффект лучше слышен в стереонаушниках.";
 "settings.echostage.high" = "Высокие частоты";
 "settings.echostage.hit" = "Ударные";
@@ -1239,6 +1241,7 @@
 "settings.echostage.mixer" = "Пространственный микшер";
 "settings.echostage.move" = "Переходы диджея";
 "settings.echostage.movenote" = "AutoMix добавляет эффект на последней доле перед переходом. Сохранённые переходы важнее.";
+"settings.echostage.other" = "Прочее";
 "settings.echostage.position" = "Расположение звуков";
 "settings.echostage.preview" = "Послушать Echo";
 "settings.echostage.previewnote" = "Использует голос iPhone и не расходует кредиты.";
@@ -1247,6 +1250,15 @@
 "settings.echostage.reset" = "Сбросить позиции";
 "settings.echostage.spin" = "Обратная прокрутка";
 "settings.echostage.spread" = "Ширина";
+"settings.echostage.stem_behind" = "Исходный микс · Разделение не успевает за музыкой";
+"settings.echostage.stem_help" = "Echo разделяет трек на партии на этом устройстве. Это может занять несколько секунд. Фейдеры работают даже при силе эффекта 0 %. Чтобы приостановить разделение при таком значении, поднимите все четыре фейдера до 100 %.";
+"settings.echostage.stem_hot" = "Исходный микс · Ожидание охлаждения устройства";
+"settings.echostage.stem_idle" = "Исходный микс · ИИ-стемы в режиме ожидания";
+"settings.echostage.stem_low_power" = "Исходный микс · Режим энергосбережения";
+"settings.echostage.stem_mode" = "ИИ-стемы";
+"settings.echostage.stem_playing" = "Сведение четырёх ИИ-стемов";
+"settings.echostage.stem_preparing" = "Исходный микс · Разделение на партии…";
+"settings.echostage.stem_unavailable" = "Исходный микс · Для ИИ-стемов нужны iOS 18 или новее, поддерживаемое устройство и совместимая модель.";
 "settings.echostage.stop" = "Остановка пластинки";
 "settings.echostage.studio" = "Студия";
 "settings.echostage.studionote" = "Чистый сухой звук для точного размещения.";
@@ -1255,6 +1267,7 @@
 "settings.echostage.track" = "Отслеживание головы";
 "settings.echostage.tracknote" = "Датчики наушников удерживают сцену на месте. При включённом пространственном аудио iOS управляет отслеживанием и голосом.";
 "settings.echostage.venue" = "Площадка";
+"settings.echostage.vocals" = "Вокал";
 "settings.echostage.voice" = "Пространственный Echo";
 "settings.echostage.voicenote" = "Голос диджея звучит перед вами.";
 

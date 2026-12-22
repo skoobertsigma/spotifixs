@@ -198,9 +198,12 @@ int main(void) {
 - (BOOL)setFastModel:(MLModel *)model named:(NSString *)name { return NO; }
 - (SGSingSeparatorStats)stats { return (SGSingSeparatorStats){0}; }
 + (double)warmUp:(MLModel *)model error:(NSError **)error { return 0; }
++ (double)warmUp:(MLModel *)model stems:(BOOL)stems error:(NSError **)error { return 0; }
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum {}
 - (void)synthesize:(const float *)spectrum left:(float *)left right:(float *)right {}
 - (BOOL)separateLeft:(const float *)l right:(const float *)r vocalsLeft:(float *)vl vocalsRight:(float *)vr error:(NSError **)e { return NO; }
+- (BOOL)separateLeft:(const float *)l right:(const float *)r vocalsLeft:(float *)vl vocalsRight:(float *)vr
+            bassLeft:(float *)bl bassRight:(float *)br drumsLeft:(float *)dl drumsRight:(float *)dr error:(NSError **)e { return NO; }
 @end
 
 typedef struct SGDSPReverb SGDSPReverb;
