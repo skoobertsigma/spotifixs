@@ -18,8 +18,10 @@ import zipfile
 VERSION = "1.23.2"
 PACKAGE = f"https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/{VERSION}/microsoft.ml.onnxruntime.{VERSION}.nupkg"
 RUNTIME_SHA = "25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a"
-MODEL = ("https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/"
-         "49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s_fp16weights.onnx")
+MODEL_REPO = "StemSplitio/htdemucs-6s-onnx"
+MODEL_REV = "49df9b6989cf2150840ea65b0bef77a2e471b678"
+MODEL_FILE = "htdemucs_6s_fp16weights.onnx"
+MODEL = f"https://huggingface.co/{MODEL_REPO}/resolve/{MODEL_REV}/{MODEL_FILE}"
 MODEL_SHA = "7ce55792e2231c93fbf92de95f5fd5b3a5e6c89f7db690dfd693e8f1dce56869"
 
 
@@ -32,10 +34,23 @@ def checked(url, digest, path):
         path.write_bytes(data)
 
 
+def test_model(folder, hub):
+    if hub:
+        from huggingface_hub import hf_hub_download
+        path = Path(hf_hub_download(MODEL_REPO, MODEL_FILE, revision=MODEL_REV, token=False))
+        if hashlib.sha256(path.read_bytes()).hexdigest() != MODEL_SHA:
+            raise ValueError(f"Unexpected contents of {MODEL_FILE}")
+    else:
+        path = folder / MODEL_FILE
+        checked(MODEL, MODEL_SHA, path)
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--hub", action="store_true", help="Fetch test weights with huggingface_hub")
     args = parser.parse_args()
     folder = args.destination.resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -53,8 +68,7 @@ def main():
         arch = "arm64" if platform.machine() == "arm64" else "x64"
         dylib = folder / f"libonnxruntime.{VERSION}.dylib"
         dylib.write_bytes(outer.read(f"runtimes/osx-{arch}/native/libonnxruntime.dylib"))
-    model = folder / "htdemucs_6s_fp16weights.onnx"
-    checked(MODEL, MODEL_SHA, model)
+    model = test_model(folder, args.hub)
     binary = folder / "six-test"
     subprocess.run(["xcrun", "clang", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-isystem", folder, "harness/echo-stage/six.c", "-DSIX_MODEL=1",

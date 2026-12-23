@@ -29,8 +29,9 @@ from safetensors.torch import load
 import torch
 import torch.nn.functional as F
 
+REPO = "HiDolen/Mini-BS-RoFormer-18M"
 REV = "d3ff400db0c72c236775ecc82e038f3117e52bf8"
-URL = f"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M/resolve/{REV}/model.safetensors"
+URL = f"https://huggingface.co/{REPO}/resolve/{REV}/model.safetensors"
 SHA256 = "61b54904c702c3a4ff52f761bab8ad364554179f493df468439b4fc3a3930d6e"
 OUTPUTS = {"vocals_spectrum": 3, "bass_spectrum": 0, "drums_spectrum": 1}
 FRAMES = 201
@@ -146,19 +147,29 @@ def compare(expected, actual, minimum):
         raise ValueError(f"Unusable {failed}")
 
 
+def weights(hub):
+    if hub:
+        from huggingface_hub import hf_hub_download
+        raw = Path(hf_hub_download(REPO, "model.safetensors", revision=REV, token=False)).read_bytes()
+    else:
+        with urllib.request.urlopen(URL, timeout=120) as response:
+            raw = response.read(71609409)
+    if hashlib.sha256(raw).hexdigest() != SHA256:
+        raise ValueError("Unexpected Mini-BS-RoFormer weights")
+    return raw
+
+
 @torch.no_grad()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", nargs="?", type=Path)
     parser.add_argument("--check", action="store_true", help="Run the portable trace check only")
+    parser.add_argument("--hub", action="store_true", help="Fetch weights with huggingface_hub")
     args = parser.parse_args()
     if not args.check and not (args.bundle and args.bundle.is_dir()):
         parser.error("Pass the path to Retrine.bundle")
     torch.set_num_threads(2)
-    with urllib.request.urlopen(URL, timeout=120) as response:
-        raw = response.read(71609409)
-    if hashlib.sha256(raw).hexdigest() != SHA256:
-        raise ValueError("Unexpected Mini-BS-RoFormer weights")
+    raw = weights(args.hub)
     model = Stems(load(raw)).eval()
     torch.manual_seed(1)
     t = torch.arange(88200).float() / 44100

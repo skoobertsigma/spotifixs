@@ -198,17 +198,25 @@ jobs:
           "$OUT/sing" spatial
           sh harness/sing/render-regressions-build.sh
 
+      - name: Prepare stem tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/stem-tools"
+          "$RUNNER_TEMP/stem-tools/bin/python" -m pip install --only-binary=:all: uv==0.9.18
+
+      # Use the Hub's chunked transfer for the pinned weights. The direct CDN
+      # can time out before sending a byte. Both tests still verify SHA-256.
       - name: Verify offline six-source separation
         run: |
-          python3 -B scripts/echo-six-runtime.py "$RUNNER_TEMP/echo-ort" --test
+          "$RUNNER_TEMP/stem-tools/bin/uv" run --no-project --python 3.11 \
+            --with huggingface-hub==2.4.0 --with hf-xet==1.8.0 \
+            scripts/echo-six-runtime.py "$RUNNER_TEMP/echo-ort" --test --hub
           echo "SG_ECHO_ORT=$RUNNER_TEMP/echo-ort" >> "$GITHUB_ENV"
 
       - name: Compile and verify Echo Stage stems
         run: |
-          python3 -m venv "$RUNNER_TEMP/stem-tools"
-          "$RUNNER_TEMP/stem-tools/bin/python" -m pip install --only-binary=:all: uv==0.9.18
-          "$RUNNER_TEMP/stem-tools/bin/uv" run --no-project --python 3.11 harness/sing/export_stems.py \
-            "tweak/layout/Library/Application Support/Retrine.bundle"
+          "$RUNNER_TEMP/stem-tools/bin/uv" run --no-project --python 3.11 \
+            --with huggingface-hub==2.4.0 --with hf-xet==1.8.0 \
+            harness/sing/export_stems.py --hub "tweak/layout/Library/Application Support/Retrine.bundle"
           "$RUNNER_TEMP/stem-render/render-regressions" \
             "tweak/layout/Library/Application Support/Retrine.bundle/EchoStems.mlmodelc"
 
