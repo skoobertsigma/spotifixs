@@ -16,9 +16,9 @@ make release IPA=ipa/Spotify-9.2.10.ipa     # experimental compatibility lane
 make release IPA=ipa/Spotify-9.2.0.ipa      # compatibility lane
 ```
 
-These produce `out/retrine-<version>-pixie.ipa`,
-`out/retrine-<version>-pixie-spotify-9.1.90.ipa` and `out/retrine-<version>-pixie-spotify-9.2.0.ipa`, separately from the input and ordinary
-Retrine output. An explicit `IPA=` overrides the Pixie primary target.
+These produce `out/Spotifix-<version>-pixie.ipa`,
+`out/Spotifix-<version>-pixie-spotify-9.2.10.ipa` and `out/Spotifix-<version>-pixie-spotify-9.2.0.ipa`.
+Here `<version>` is the Spotifix release. An explicit `IPA=` overrides the Pixie primary target.
 `make build` and `make install` use the same overlay (the latter also signs and installs).
 The direct pipeline includes Pixie unless given `--no-pixie` or `PIXIE=0`.
 `make quick` reuses the last full IPA; rebuild it with the desired setting to change variants.

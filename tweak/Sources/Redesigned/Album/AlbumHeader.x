@@ -620,6 +620,7 @@ static char kScrollContext;
     if (_render) art = [art arrayByAddingObject:_render];
     _veil.art = square ? @[] : art;
     _veil.surface = square ? _picture : _artwork;
+    _veil.keepsArtCoveringHero = !square && CGRectIsEmpty(_besideFrame);
 }
 
 - (CGRect)sgr_mediaFrame {

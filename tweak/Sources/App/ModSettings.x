@@ -280,12 +280,11 @@ static UIViewController *modSettingsPage(void) {
     // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
 #if SG_CLOVER
     NSString *cloverTitle = SGL(@"clover.settings.title", @"Clover");
-    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemGreenColor, ^UIViewController *{
+    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemTealColor, ^UIViewController *{
         SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
         page.tiles = YES;
         return page;
     }), SGKeyShaderPort, SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
-    clover.tileImage = SGCloverTile();
     clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
 #endif
     [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),

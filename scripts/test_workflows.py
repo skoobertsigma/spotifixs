@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import yaml
 
@@ -49,6 +51,46 @@ class IPABuildTests(unittest.TestCase):
         build = next(s for s in self.steps if s.get("name") == "Build IPA")
         self.assertIn("github.event_name == 'push' || inputs.enable_pixie", build["env"]["PIXIE"])
         self.assertTrue(any("verify_package(archive, app)" in s.get("run", "") for s in self.steps))
+
+    def test_manual_upload_and_retry_package_only_spotifix(self):
+        action = GITHUB / "actions/publish-ipa/action.yml"
+        steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
+        prepare = steps[0]
+        self.assertNotIn("if", prepare)
+        self.assertEqual(prepare["env"]["REMOVE_PLUGINS"], "${{ inputs.remove_plugins }}")
+        upload, retry = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+        for step in (upload, retry):
+            self.assertEqual(step["with"]["name"], "Spotifix.ipa")
+            self.assertEqual(step["with"]["path"], "out/Spotifix.ipa")
+            self.assertEqual(step["with"]["if-no-files-found"], "error")
+        filebin = next(s for s in steps if "BIN" in s.get("env", {}))
+        self.assertEqual(filebin["env"]["BIN"], "spotifix-${{ github.run_id }}")
+        self.assertIn("@out/Spotifix.ipa", filebin["run"])
+        self.assertIn("https://filebin.net/$BIN/Spotifix.ipa", filebin["run"])
+
+        script = 'python3() { "$PYTHON" "$@"; }\n' + prepare["run"]
+        for remove, extensions, count in [(False, True, 1), (True, False, 1), (True, True, 1),
+                                          (False, False, 0), (False, False, 2)]:
+            with self.subTest(remove=remove, extensions=extensions, count=count), TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                out.mkdir()
+                for index in range(count):
+                    source = out / f"Spotifix-1.2.{index}-pixie-spotify-9.2.10.ipa"
+                    with ZipFile(source, "w") as ipa:
+                        ipa.writestr("Payload/Spotify.app/Info.plist", b"test")
+                        if extensions:
+                            ipa.writestr("Payload/Spotify.app/PlugIns/Widget.appex/Info.plist", b"test")
+                    original = source.read_bytes()
+                env = dict(os.environ, PYTHON=Path(sys.executable).as_posix(), REMOVE_PLUGINS=str(remove).lower())
+                result = subprocess.run(["bash", "-ec", script], cwd=tmp, capture_output=True, env=env)
+                target = Path(tmp) / upload["with"]["path"]
+                if count != 1 or (remove and extensions):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(target.exists())
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(list(out.glob("*.ipa")), [target])
+                    self.assertEqual(target.read_bytes(), original)
 
     def test_test_build_never_publishes_a_raw_ipa(self):
         upload, = [s for s in self.steps if s.get("uses", "").startswith("actions/upload-artifact@")]

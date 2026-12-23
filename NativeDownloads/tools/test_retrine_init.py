@@ -1,4 +1,4 @@
-"""Open Pixie from both mod settings roots and check production init ownership."""
+"""Open Pixie from all supported mod settings roots and check production init ownership."""
 from pathlib import Path
 import argparse
 import os

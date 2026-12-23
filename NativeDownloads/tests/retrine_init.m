@@ -70,7 +70,7 @@ FixtureGroup *SGSection(NSString *title,NSArray *rows) {FixtureGroup *group=[Fix
 int main(void) {
     @autoreleasepool {
         SAPInstallDownloadSettings();
-        for(NSString *title in @[@"Retrine",@"Vitrine"]) for(mode=0;mode<3;mode++) {
+        for(NSString *title in @[@"Spotifix",@"Retrine",@"Vitrine"]) for(mode=0;mode<3;mode++) {
             NSUInteger before=destroyed;
             __weak id result;
             @autoreleasepool {
@@ -123,7 +123,7 @@ int main(void) {
         UIViewController *child=[UIViewController new];
         SAPShowPixiePage(incomplete,child);
         HARNESS_CHECK(sheet.topViewController==child);
-        puts("PASS: both roots open Pixie; incompatible page presents separately with working nested navigation");
+        puts("PASS: Spotifix, Retrine and Vitrine open Pixie. Incompatible pages use separate navigation.");
     }
     return 0;
 }

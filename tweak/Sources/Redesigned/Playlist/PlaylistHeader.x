@@ -435,6 +435,7 @@ static void bindBarPlay(UIView *page) {
     _picture.hidden = _squareOnly;
     _veil.art = _squareOnly ? @[] : _clip ? @[_picture.layer, _clip.layer] : @[_picture.layer];
     _veil.surface = _squareOnly ? _cover : _surface;
+    _veil.keepsArtCoveringHero = !_squareOnly && CGRectIsEmpty(_besideFrame);
     [_info sgr_updateHeroStatus];
     [self setNeedsLayout];
 }
@@ -1355,17 +1356,27 @@ static void applyHeader(UIView *layout) {
     UIView *toolbar = applyToolbar(headerRoot, scroll);
     BOOL tabletCover = cover && plane && layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
 
-    // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
-    // so nothing is measured then. Rest is the smallest the plane has been.
+    // The header and list can resize on separate passes. Keep the last measured Find
+    // inset through that gap, but never carry it across to a different list.
+    CGFloat restOffset = SGRPlaylistRestingOffset(scroll);
+    SGRPlaylistHero *existingHero = objc_getAssociatedObject(plane, &kHeroKey);
+    if (!isfinite(restOffset) && scroll && existingHero.list == scroll && info.reservedTopInset > 0)
+        restOffset = info.reservedTopInset - scroll.adjustedContentInset.top;
+    info.reservedTopInset = isfinite(restOffset) ? MAX(0, restOffset + scroll.adjustedContentInset.top) : 0;
+    CGFloat scrolled = scroll.contentOffset.y + scroll.adjustedContentInset.top - info.reservedTopInset;
+    // Spotify can resize the plane during collapse. Don't learn a smaller resting cover
+    // there or mistake its return to normal height for a pull.
+    BOOL collapsing = isfinite(restOffset) && scrolled > 0.5;
     CGFloat planeHeight = plane.bounds.size.height;
     CGFloat restPlane = [objc_getAssociatedObject(plane, &kRestPlaneKey) doubleValue];
-    if (planeHeight > 0 && (restPlane <= 0 || planeHeight < restPlane - 0.5)) {
+    if (planeHeight > 0 && (restPlane <= 0 || (!collapsing && planeHeight < restPlane - 0.5))) {
         restPlane = planeHeight;
         objc_setAssociatedObject(plane, &kRestPlaneKey, @(restPlane), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(objc_getAssociatedObject(plane, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(existingHero, &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(block, &kBlockHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat stretch = MAX(0, planeHeight - restPlane);
+    if (isfinite(restOffset)) stretch = MIN(stretch, MAX(0, -scrolled));
 
     // How far into the block the picture reaches: past the block's top by the title and the creator. The
     // block's height only grows (loading the description grows it, collapsing shrinks it).
@@ -1377,10 +1388,7 @@ static void applyHeader(UIView *layout) {
     CGFloat top = cover ? CGRectGetMinY(cover.frame) : 0;
     CGRect available = CGRectMake(20, top, layout.bounds.size.width - 40,
         CGRectGetMaxY(block.frame) - top - SGRHeaderInfoBottom);
-    CGFloat restOffset = SGRPlaylistRestingOffset(scroll);
-    info.reservedTopInset = isfinite(restOffset) ? restOffset + scroll.adjustedContentInset.top : 0;
-    if (tabletCover) available = besideAvailable(layout, page, plane, available,
-        scroll.contentOffset.y + scroll.adjustedContentInset.top - info.reservedTopInset);
+    if (tabletCover) available = besideAvailable(layout, page, plane, available, scrolled);
     __weak UIView *weakLayout = layout;
     SGRMirrorButton *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
     SGRMirrorButton *download = objc_getAssociatedObject(page, &kPinnedDownloadKey);
@@ -1425,6 +1433,7 @@ static void applyHeader(UIView *layout) {
     SGRHeroVeil *veil = hero.veil;
     if (veil) {
         [veil followScroll:scroll];
+        veil.hiddenToolbarHeight = info.reservedTopInset;
         [veil update];
     }
 }

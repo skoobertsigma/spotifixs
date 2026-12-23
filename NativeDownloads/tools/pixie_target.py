@@ -160,7 +160,7 @@ def artifact_name(mod_version, profile=None):
     if profile is not None:
         validate_metadata(profile.version, profile.build)
     suffix = "" if profile is None else "-pixie" + ("" if profile.primary else f"-spotify-{profile.version}")
-    return f"retrine-{mod_version}{suffix}.ipa"
+    return f"Spotifix-{mod_version}{suffix}.ipa"
 
 
 def select_profile(info, main_uuid, shared_uuid, *, require_enabled=True, jailbreak=False, native=None):

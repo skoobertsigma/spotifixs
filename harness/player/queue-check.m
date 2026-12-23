@@ -1017,22 +1017,23 @@ static void checkSearch(UIView *host) {
     UIViewController *page = SGRPlayerQueuePage();
     page.view.frame = host.bounds;
     [host addSubview:page.view];
-    SGRPlayerQueuePageConfigure(page, queueHeadHeight, nil);
+    __block CGFloat listHeight = 0;
+    SGRPlayerQueuePageConfigure(page, queueHeadHeight, ^(CGFloat shift, CGFloat height) { listHeight = height; });
     [page.view layoutIfNeeded];
     SGRPlayerQueueController *music = (id)page.childViewControllers.firstObject;
     music.traitOverrides.displayScale = 2;
     UIView *bar = [music valueForKey:@"searchBar"];
     CGFloat fullHeight = CGRectGetHeight(page.view.bounds);
-    check(CGRectGetMaxY(bar.frame) == fullHeight && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
-          @"the list reaches the search bar before any keyboard frame is available");
+    check(CGRectGetMaxY(bar.frame) == fullHeight && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame) &&
+          listHeight == CGRectGetMinY(bar.frame), @"the list and the playing header stop at search before the keyboard opens");
     CGRect keyboard = [page.view convertRect:CGRectMake(0, fullHeight - 120, page.view.bounds.size.width, 120)
                            toCoordinateSpace:page.view.window.screen.coordinateSpace];
     [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillChangeFrameNotification object:page.view.window.screen
         userInfo:@{UIKeyboardFrameEndUserInfoKey:[NSValue valueWithCGRect:keyboard]}];
-    check(fabs(CGRectGetMaxY(bar.frame) - (fullHeight - 120)) < 1 && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
-          @"a keyboard frame in screen coordinates leaves the search bar above it and the list above the bar");
+    check(fabs(CGRectGetMaxY(bar.frame) - (fullHeight - 120)) < 1 && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame) &&
+          listHeight == CGRectGetMinY(bar.frame), @"the keyboard raises search and the list and playing header stay above it");
     [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:page.view.window.screen];
-    check(CGRectGetMaxY(bar.frame) == fullHeight, @"keyboard dismissal restores the full page");
+    check(CGRectGetMaxY(bar.frame) == fullHeight && listHeight == CGRectGetMinY(bar.frame), @"keyboard dismissal restores the full page");
     SGRPlayerQueueController *side = (id)SGRPlayerQueueList();
     side.view.frame = CGRectMake(0, 0, 320, 360);
     side.traitOverrides.displayScale = 2;
@@ -1184,7 +1185,7 @@ static void checkSearch(UIView *host) {
     style(2);
     playerPalette = nil;
     check(!editor.isFirstResponder && !editor.isEditing, @"hiding an active queue search closes editing");
-    check(bar.hidden && strip.hidden && CGRectGetHeight(music.tableView.bounds) == fullHeight &&
+    check(bar.hidden && strip.hidden && CGRectGetHeight(music.tableView.bounds) == fullHeight && listHeight == fullHeight &&
           !side.tableView.contentInset.top && !side.tableView.verticalScrollIndicatorInsets.top,
           @"hidden search releases both list reservations");
     for (SGRPlayerQueueController *list in @[side, music]) {

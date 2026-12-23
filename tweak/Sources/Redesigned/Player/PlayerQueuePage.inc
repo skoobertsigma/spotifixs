@@ -218,7 +218,7 @@ static UIImage *mixGlyph(void) {
 #pragma mark - the Music app's page
 
 @interface SGRPlayerQueuePageController : UIViewController <SGPlayerStateObserver>
-- (void)setHeadHeight:(CGFloat)height scrolled:(void (^)(CGFloat shift))scrolled;
+- (void)setHeadHeight:(CGFloat)height scrolled:(SGRQueuePageScroll)scrolled;
 - (void)pageVisibilityChanged;
 @end
 
@@ -246,7 +246,7 @@ static BOOL mixToggleActive(void) {
 
 @implementation SGRPlayerQueuePageController {
     CGFloat _headHeight;
-    void (^_scrolled)(CGFloat shift);
+    SGRQueuePageScroll _scrolled;
     SGRQueueToggle *_shuffle, *_repeat, *_sleep, *_mix;
     UIStackView *_toggles;
     UIView *_holder;
@@ -444,7 +444,7 @@ static BOOL restricted(SPTPlayerState *state, NSString *name) {
     [self showOptions:YES];
 }
 
-- (void)setHeadHeight:(CGFloat)height scrolled:(void (^)(CGFloat shift))scrolled {
+- (void)setHeadHeight:(CGFloat)height scrolled:(SGRQueuePageScroll)scrolled {
     _headHeight = height;
     _scrolled = [scrolled copy];
     if (!self.isViewLoaded) return;

@@ -82,6 +82,55 @@ class IconPackTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "collection"):
             self.choose()
 
+    def test_normalized_imports_keep_distinct_variants(self):
+        group = self.root / "Collections" / "Characters"
+        group.mkdir(parents=True)
+        for name in ("Miku_Spotify", "Spotify_Miku", "Hello_Kittify"):
+            (self.root / (name + ".png")).write_bytes((ROOT / (name + ".png")).read_bytes())
+        for name in ("Miku", "Miku_Alt", "Hello_Kittify"):
+            filename = name + ".png"
+            (group / filename).write_bytes((ROOT / "Collections" / "Characters" / filename).read_bytes())
+        icons, _ = self.choose()
+        key = "SGIcon_Characters_Miku"
+        self.assertEqual(set(icons), {"BuiltIn", key, key + "_Alt", "Hello_Kittify", "SGIcon_Characters_Hello_Kittify"})
+        self.assertEqual(icons[key], self.root / "Miku_Spotify.png")
+        self.assertEqual(icons[key + "_Alt"], self.root / "Spotify_Miku.png")
+        for primary in (group / "Miku.png", self.root / "Miku_Spotify.png"):
+            self.assertEqual(set(self.choose(primary)[0]), set(icons) - {key})
+        for omit in ("Miku_Spotify.png", key):
+            (self.root / "omit.txt").write_text(omit)
+            self.assertEqual(set(self.choose()[0]), set(icons) - {key})
+
+    def test_saved_ids_share_one_icon_in_fresh_and_prebuilt_apps(self):
+        alias, key = "Retrine_Cobalt", "SGIcon_Retrine_Cobalt"
+        app = self.root / "App"
+        app.mkdir()
+        info = app / "Info.plist"
+        (self.root / (alias + ".png")).write_bytes((ROOT / (alias + ".png")).read_bytes())
+        icons, _ = self.choose()
+        self.assertEqual(set(icons), {"BuiltIn", key})
+        for prebuilt in (False, True):
+            info.write_bytes(plistlib.dumps({"CFBundleIcons": {}, "CFBundleIcons~ipad": {}}))
+            if prebuilt:
+                for name in (key, alias):  # older kit with both encodings
+                    for suffix in ("@2x.png", "@3x.png", "@2x~ipad.png"):
+                        (self.stage / (name + suffix)).write_bytes(self.one)
+                install_prebuilt(app, self.stage)
+                self.assertEqual(len(list(app.glob("*.png"))), 3)
+                self.assertTrue((app / (key + "@3x.png")).is_file())
+            else:
+                with patch("icon_pack.render") as scale:
+                    install(app, icons, False)
+                    scale.assert_called_once_with(app, icons)
+            for section in plistlib.loads(info.read_bytes()).values():
+                alternates = section["CFBundleAlternateIcons"]
+                self.assertEqual(alternates[alias], alternates[key])
+                self.assertEqual(alternates[key], {"CFBundleIconFiles": [key]})
+        install_prebuilt(app, self.stage, alias)
+        for section in plistlib.loads(info.read_bytes()).values():
+            self.assertEqual(section["CFBundlePrimaryIcon"], {"CFBundleIconFiles": [key]})
+            self.assertNotIn("CFBundleAlternateIcons", section)
+
     def test_unknown_exclusion(self):
         (self.root / "omit.txt").write_text("BultIn.png")
         with self.assertRaises(ValueError):

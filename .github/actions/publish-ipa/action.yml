@@ -1,5 +1,5 @@
 name: Publish the built IPA
-description: Check an extension-free build when asked for one, then upload out/*.ipa as an artifact and/or to filebin.net.
+description: Check the single built IPA and publish it as Spotifix.ipa to Actions and/or filebin.net.
 inputs:
   upload_method:
     description: artifacts, filebin or both
@@ -10,19 +10,26 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Verify app extensions removed
-      if: inputs.remove_plugins == 'true'
+    - name: Prepare Spotifix.ipa
       shell: bash
+      env:
+        REMOVE_PLUGINS: ${{ inputs.remove_plugins }}
       run: |
         python3 -B - <<'PY'
+        import os
         from pathlib import Path
         import zipfile
-        for ipa in Path("out").glob("*.ipa"):
+        files = list(Path("out").glob("*.ipa"))
+        if len(files) != 1 or not files[0].is_file() or files[0].is_symlink():
+            raise SystemExit("Expected one built IPA")
+        ipa = files[0]
+        if os.environ["REMOVE_PLUGINS"] == "true":
             with zipfile.ZipFile(ipa) as archive:
                 if any(part == "PlugIns" or part.endswith(".appex")
                        for name in archive.namelist() for part in name.split("/")):
                     raise SystemExit(f"{ipa} still contains an app extension")
             print(f"{ipa}: no app extensions")
+        ipa.rename("out/Spotifix.ipa")
         PY
 
     # The artifact service is sometimes out of reach for a moment (run 35: "Failed to CreateArtifact: Unable to
@@ -32,8 +39,8 @@ runs:
       if: inputs.upload_method != 'filebin'
       continue-on-error: true
       with:
-        name: retrine.ipa
-        path: out/*.ipa
+        name: Spotifix.ipa
+        path: out/Spotifix.ipa
         if-no-files-found: error
 
     - name: Wait before uploading again
@@ -44,8 +51,8 @@ runs:
     - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: steps.upload.outcome == 'failure'
       with:
-        name: retrine.ipa
-        path: out/*.ipa
+        name: Spotifix.ipa
+        path: out/Spotifix.ipa
         if-no-files-found: error
         overwrite: true
 
@@ -53,11 +60,10 @@ runs:
       if: inputs.upload_method != 'artifacts'
       shell: bash
       env:
-        BIN: retrine-${{ github.run_id }}
+        BIN: spotifix-${{ github.run_id }}
       run: |
         echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-        for f in out/*.ipa; do
-          curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-          echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
-        done
+        url="https://filebin.net/$BIN/Spotifix.ipa"
+        curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@out/Spotifix.ipa" "$url" >/dev/null
+        echo "- $url" >> "$GITHUB_STEP_SUMMARY"
         echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"

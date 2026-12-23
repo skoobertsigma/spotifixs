@@ -1,9 +1,14 @@
 # Alternate icons
 
-Each `NAME.png` here becomes an alternate icon in Appearance > App icon. Both the IPA and tweaked simulator
+Appearance > App icon lists each built-in design once. Both the IPA and tweaked simulator
 builds run `scripts/add-icons.sh` to scale the images for iPhone and iPad and register them in Spotify's
 `Info.plist`. Release builds use Disco Violet as the primary icon. Choose **Default** to return to it.
 Use `make release SPOTIFIX_HOME_ICON=` to keep the original app icon instead.
+
+When a normalized import matches artwork in `Collections/`, `GALLERY_IDS` in
+[`icon_pack.py`](../scripts/icon_pack.py) links both iOS identifiers to one set of images.
+Either ID in `omit.txt` excludes that design. If you replace one copy with distinct artwork,
+remove its mapping so both variants appear.
 
 - Square, 1024 × 1024, no transparency.
 - `NAME` is letters, digits, `_` and `-`. An `_` shows as a space in the list.

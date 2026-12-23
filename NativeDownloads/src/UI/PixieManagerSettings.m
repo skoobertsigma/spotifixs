@@ -1050,7 +1050,7 @@ static void SAPAttachSettings(UIViewController *host) {
 static void SAPSettingsLoaded(id self,SEL selector) {originalSettingsLoad(self,selector);SAPAttachSettings(self);}
 static void SAPSettingsLayout(id self,SEL selector) {originalSettingsLayout(self,selector);SAPAttachSettings(self);}
 static void *SAPModPageInit(void *self,SEL selector,NSString *title,NSString *intro,NSArray *sections,NSString *footer) {
-    if([title isEqualToString:@"Retrine"] || [title isEqualToString:@"Vitrine"]) {
+    if([title isEqualToString:@"Spotifix"] || [title isEqualToString:@"Retrine"] || [title isEqualToString:@"Vitrine"]) {
         id (*pageRow)(NSString *,UIViewController *(^)(void))=dlsym(RTLD_DEFAULT,"SGPageRow");
         id (*identify)(id,NSString *)=dlsym(RTLD_DEFAULT,"SGSearchIdentified");
         id (*keywords)(id,NSString *)=dlsym(RTLD_DEFAULT,"SGSearchKeywords");

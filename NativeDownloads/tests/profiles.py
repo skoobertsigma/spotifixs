@@ -46,6 +46,14 @@ def require_ipa(version):
 
 
 class Metadata(unittest.TestCase):
+    def test_primary_compatibility_and_ordinary_artifact_names(self):
+        self.assertEqual(artifact_name("1.2.3"), "Spotifix-1.2.3.ipa")
+        self.assertEqual(artifact_name("1.2.3", V9206), "Spotifix-1.2.3-pixie.ipa")
+        for profile in (V9190, V9200, V9202, V9204, V9210):
+            with self.subTest(version=profile.version):
+                self.assertEqual(artifact_name("1.2.3", profile),
+                                 f"Spotifix-1.2.3-pixie-spotify-{profile.version}.ipa")
+
     def test_unsafe_identity_rejected_before_binary_access_or_output(self):
         for version, build in (("../../9.2.6", "920602785"), ('9.2.6"\n#define X', "920602785"),
                                ("9.2.6", "920602785\n"), ("9.2.6", 920602785), ("9.2.6", "９")):
@@ -80,9 +88,8 @@ class StaticProfile922(unittest.TestCase):
         with ZipFile(require_ipa("9.2.2")) as archive:
             cls.raw,cls.profile=input_profile(archive)
 
-    def test_selection_shift_and_artifact(self):
+    def test_selection_and_shift(self):
         self.assertEqual(self.profile,V9202)
-        self.assertEqual(artifact_name("1.2.3",V9202),"retrine-1.2.3-pixie-spotify-9.2.2.ipa")
         with ZipFile(require_ipa("9.2.2")) as archive,self.assertRaisesRegex(ValueError,"Jailbreak"):
             input_profile(archive,jailbreak=True)
         # Independent setter loads: 9.2.0's +0x2c8/+0x2c0/+0x2d8/+0x2d0/+0x2e0, each +0x80.
@@ -139,8 +146,6 @@ class StaticProfile92x(unittest.TestCase):
                 with ZipFile(path) as archive:
                     raw,selected=input_profile(archive)
                     self.assertEqual(selected,profile)
-                    expected_name="retrine-1.2.3-pixie.ipa" if profile == V9206 else "retrine-1.2.3-pixie-spotify-9.2.4.ipa"
-                    self.assertEqual(artifact_name("1.2.3",profile),expected_name)
                     with self.assertRaisesRegex(ValueError,"Jailbreak"):input_profile(archive,jailbreak=True)
                     for address,expected in loads.items():
                         start=address-0x100000000
@@ -168,7 +173,6 @@ class StaticProfile9210(unittest.TestCase):
             self.assertEqual(selected,V9210)
             self.assertFalse(V9210.primary)
             self.assertTrue(V9210.quota_indirect)
-            self.assertEqual(artifact_name("1.2.3",V9210),"retrine-1.2.3-pixie-spotify-9.2.10.ipa")
             with self.assertRaisesRegex(ValueError,"Jailbreak"):input_profile(archive,jailbreak=True)
         # The setter and reservation compares load each field through a pointer, then dereference it.
         for address,expected in {
@@ -306,11 +310,6 @@ class StaticProfile(unittest.TestCase):
         self.assertEqual(read_input(self.ipa,False)[0],self.raw)
         with ZipFile(self.ipa) as archive,self.assertRaisesRegex(ValueError,"Jailbreak"):
             input_profile(archive,require_enabled=False,jailbreak=True)
-
-    def test_primary_compatibility_and_ordinary_artifact_names(self):
-        self.assertEqual(artifact_name("1.2.3",V9200),"retrine-1.2.3-pixie-spotify-9.2.0.ipa")
-        self.assertEqual(artifact_name("1.2.3",V9190),"retrine-1.2.3-pixie-spotify-9.1.90.ipa")
-        self.assertEqual(artifact_name("1.2.3"),"retrine-1.2.3.ipa")
 
     def test_isolated_headers_reject_cross_profile(self):
         with tempfile.TemporaryDirectory(prefix="pixie-headers-") as temporary:

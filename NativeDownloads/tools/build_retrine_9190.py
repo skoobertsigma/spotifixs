@@ -319,8 +319,11 @@ def main():
         print(artifact_name(args.artifact_name, profile) if args.artifact_name else
               f"Pixie input accepted: Spotify {profile.version}, UUID {profile.main_uuid.hex()}; all patch guards passed")
         return
-    if not args.in_place:
-        output = output or ROOT.parent / "out" / artifact_name((ROOT.parent / "version.txt").read_text().strip(), profile)
+    if not args.in_place and output is None:
+        version = ROOT.parent / "spotifix-version.txt"
+        mod_version = version.read_text().strip() if version.is_file() else ""
+        mod_version = mod_version or (ROOT.parent / "version.txt").read_text().strip() or "0.0.0"
+        output = ROOT.parent / "out" / artifact_name(mod_version, profile)
     patched, exports = patch_export.patch(patched, profile)
     patched, offline_lyrics = patch_lyrics_offline_cache(patched, profile.version)
     patched, backup = offline_backup(patched)

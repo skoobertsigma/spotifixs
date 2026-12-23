@@ -531,7 +531,7 @@ static const CGFloat kPreviewHeight = 262;
     if (_hasIcons) {
         _iconCaption = caption(@"App icon");
         [self addSubview:_iconCaption];
-        _hiddenIcons = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"SGHiddenAppIcons"] ?: @[]];
+        _hiddenIcons = SGAppIconHiddenNames();
         _editIcons = [UIButton buttonWithType:UIButtonTypeSystem];
         _editIcons.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
         _editIcons.contentHorizontalAlignment = UIControlContentHorizontalAlignmentTrailing;

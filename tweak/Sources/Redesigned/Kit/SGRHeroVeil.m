@@ -225,13 +225,20 @@ static NSNumber *radiusNumber(CGFloat radius) {
     }
     // A page never seen at rest (opened scrolled) is taken to have moved its hero with the scroll.
     CGFloat rest = _rested ? _restTop : top + scrolled;
-    CGFloat displacement = MAX(0, rest - top), beyond = MAX(0, scrolled - displacement);
+    CGFloat displacement = MAX(0, rest - top);
+    // Offset notifications and the header's layout can land on different passes. A stale
+    // frame must not keep a full-bleed cover blurred on the way back down.
+    if (_keepsArtCoveringHero) displacement = MIN(displacement, MAX(0, scrolled));
+    CGFloat beyond = MAX(0, scrolled - displacement);
     CGFloat distance = displacement + beyond, pull = _stretchesItself ? 0 : MAX(0, -scrolled);
     SGRHeroArtPlace place = SGRHeroVeilArtPlace(pull, hero.bounds.size.height, displacement, beyond);
     if (_keepsArtCoveringHero) {
         // Once the header stops, the list can keep scrolling. Moving the picture above the
-        // mask exposes a straight edge through the fade. Only give back space lost above the window.
-        place.shift = MIN(MAX(0, -top), MAX(0, place.shift));
+        // mask exposes a straight edge through the fade. Only give back space above the visible viewport.
+        CGFloat edge = 0;
+        if (top + place.shift > 0 && scroll.clipsToBounds && [hero isDescendantOfView:scroll])
+            edge = MAX(0, [scroll convertPoint:scroll.bounds.origin toView:nil].y);
+        place.shift = MIN(MAX(0, edge - top), MAX(0, place.shift));
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

@@ -1786,6 +1786,31 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 });
                 if (SGRPageFullCover(SGRKeyPlaylistFullCover)) checkPhotoDissolve(veilFind(root, @"SGRPlaylistHero"));
                 dispatch_block_t finish = ^{
+                    if (SGRPageFullCover(SGRKeyPlaylistFullCover)) {
+                        // The top 134pt of the 608pt inset belong to Find. Reverse the scroll
+                        // before the wash has caught up, then let it settle back at rest.
+                        list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+                        list.contentInset = UIEdgeInsetsMake(608, 0, 0, 0);
+                        list.contentOffset = CGPointMake(0, -474);
+                        setState(@"rest");
+                        SGRPlaylistHero *hero = (id)veilFind(root, @"SGRPlaylistHero");
+                        UIView *surface = hero.picture.superview;
+                        HARNESS_CHECK(surface && veilNear(hero.veil.hiddenToolbarHeight, 134));
+                        CGRect resting = hero.frame;
+                        for (NSNumber *offset in @[@90, @20, @0, @-40, @0]) {
+                            CGFloat d = offset.doubleValue;
+                            // One layout pass sees a header that no longer matches the list inset.
+                            header.frame = CGRectMake(0, -134, W, d == 20 ? 600 : 608);
+                            wash.frame = CGRectMake(0, d > 0 ? -90 : 0, W, d > 0 ? 450 : 474);
+                            list.contentOffset = CGPointMake(0, d - 474);
+                            [layout setNeedsLayout];
+                            [layout layoutIfNeeded];
+                            [hero layoutIfNeeded];
+                            HARNESS_CHECK(CGRectEqualToRect(hero.frame, resting));
+                            HARNESS_CHECK(veilNear(veilRadius(surface), d == 90 ? 0.25 : 0));
+                            HARNESS_CHECK(veilNear(hero.picture.layer.affineTransform.ty, MAX(0, d) / 4));
+                        }
+                    }
                     [header removeFromSuperview];
                     [bar layoutIfNeeded];
                     HARNESS_CHECK(!compact.superview && !native.layer.mask && !native.accessibilityElementsHidden);

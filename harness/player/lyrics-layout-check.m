@@ -11,6 +11,7 @@ static char kColumnKey;
 static CGRect artworkArea, artworkCover;
 static const CGFloat SGRSideMargin = 24, SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
+static BOOL SGRFocus(void) { return NO; }
 static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
 static UIView *SGRowIn(UIView *view) { return view; }
 static void SGRShownTitleSlide(CGFloat slide) {}
@@ -235,10 +236,21 @@ static void checkQueueRide(void) {
             HARNESS_FAIL(@"live row to 98, list %.1f pt up: thumbnail and title from %.1f drawn at alpha %.2f", shift, top,
                          pageRideAlpha(dj));
     }
+    // Pulling down into History carries the player header toward the fixed search field.
+    sg_pageListHeight = put.stage.size.height - 48;
+    sg_pageShift = put.head - sg_pageListHeight;
+    if (pageRideAlpha(put) != 0) HARNESS_FAIL(@"the playing header reaches into queue search");
+    sg_pageShift += 20;
+    if (fabs(pageRideAlpha(put) - 0.5) > 0.001) HARNESS_FAIL(@"the playing header should fade over the last 40 pt above search");
+    sg_pageListHeight -= 120;
+    if (pageRideAlpha(put) != 0) HARNESS_FAIL(@"the raised search bar overlaps the playing header");
+    sg_pageListHeight = put.stage.size.height;
+    if (pageRideAlpha(put) != 1) HARNESS_FAIL(@"hidden search still shortens the playing header's travel");
+    sg_pageListHeight = CGFLOAT_MAX;
     sg_pageShift = 0;
     sg_open = NO;
     sg_queuePage = NO;
-    NSLog(@"PASS the scrolled queue fades the thumbnail and title out before a live row's bottom, over 40 pt without one");
+    NSLog(@"PASS the scrolled queue fades the thumbnail and title at the live header and above search");
 }
 
 // Issue #95: the thumbnail and the title row keep where they are seen through a page turn until they are hidden. Turned
@@ -465,6 +477,31 @@ static void checkCarriedReversal(void) {
     NSLog(@"PASS a page fading out leaves the stage only once its own fade out has ended");
 }
 
+static void checkPageTitleHandoff(void) {
+    UIView *first = [UIView new], *next = [UIView new];
+    setPageTitleAlpha(first, 0);
+    setPageTitleAlpha(next, 0.5);
+    HARNESS_CHECK(first.alpha == 1 && next.alpha == 0.5);
+    // The player can close after the old unit detached and before its replacement laid out.
+    setPageTitleAlpha(nil, 1);
+    HARNESS_CHECK(next.alpha == 1);
+
+    fadeOut(@[first], first);
+    HARNESS_CHECK(first.alpha == 0);
+    abandonStageTurn();
+    next.alpha = 0;
+    setPageTitleAlpha(next, 0.5);
+    HARNESS_CHECK(next.alpha == 0);
+    setPageTitleAlpha(next, 1);
+    deliverFades(NSUIntegerMax);
+    HARNESS_CHECK(first.alpha == 1 && next.alpha == 0);
+    setPageTitleAlpha(first, 0);
+    first.alpha = 0.75;
+    setPageTitleAlpha(nil, 1);
+    HARNESS_CHECK(first.alpha == 0.75);
+    NSLog(@"PASS a reused title row recovers after a scroll or interrupted fade without overwriting Spotify's opacity");
+}
+
 static void checkPausedPanels(UIView *host) {
     host.traitOverrides.displayScale = 3;
     artworkArea = CGRectMake(0, 106, 393, 444);
@@ -535,6 +572,7 @@ int main(void) {
         checkHeldRide();
         checkPageTurn();
         checkCarriedReversal();
+        checkPageTitleHandoff();
     }
     return 0;
 }

@@ -3,6 +3,7 @@
 #import "Core/SGFileHash.h"
 #import "Core/SGLog.h"
 #import "Shared/LocalFiles/LocalMusicCache.h"
+#import "Shared/Player/PlaybackLog.h"
 #import "Shared/Player/PlayerState.h"
 #import <AudioToolbox/AudioToolbox.h>
 #import <os/proc.h>
@@ -130,34 +131,63 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
     [self show:SixIdle];
 }
 
+- (void)downloadAttempt:(unsigned)attempt resume:(NSData *)resume {
+    NSURLSessionConfiguration *cfg = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    cfg.timeoutIntervalForResource = 1800;
+    cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg];
+    void (^finish)(NSURL *, NSURLResponse *, NSError *) = ^(NSURL *temp, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        NSNumber *size = nil;
+        [temp getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+        // A resumed task can return 206. Only install a complete, pinned file.
+        BOOL verified = !error && (status == 200 || status == 206) && size.unsignedLongLongValue == modelBytes &&
+            [SGFileSHA256(temp) isEqual:modelDigest];
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSURL *staging = [sixRoot() URLByAppendingPathComponent:@".model-download"];
+        [fm removeItemAtURL:staging error:nil];
+        BOOL staged = verified && [fm moveItemAtURL:temp toURL:staging error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL cancelled = self->_state == SixCancelling;
+            self->_task = nil;
+            if (cancelled) {
+                [fm removeItemAtURL:staging error:nil];
+                [self show:SixIdle];
+                return;
+            }
+            if (verified) {
+                if (!staged) { [self show:SixNoSpace]; return; }
+                [fm removeItemAtURL:modelURL() error:nil];
+                BOOL installed = [fm moveItemAtURL:staging toURL:modelURL() error:nil];
+                if (!installed) [fm removeItemAtURL:staging error:nil];
+                [self show:installed ? SixIdle : SixNoSpace];
+                return;
+            }
+            SGPlaybackNote([NSString stringWithFormat:@"Echo Six: model attempt %u, HTTP %ld, error %ld, %llu bytes",
+                attempt, (long)status, (long)error.code, size.unsignedLongLongValue]);
+            // Retry one dropped transfer. A stale resume URL gets one fresh
+            // request to the pinned revision, never another resume loop.
+            BOOL interrupted = [error.domain isEqual:NSURLErrorDomain] &&
+                (error.code == NSURLErrorNetworkConnectionLost || error.code == NSURLErrorTimedOut);
+            if (attempt == 1 && interrupted)
+                [self downloadAttempt:2 resume:error.userInfo[NSURLSessionDownloadTaskResumeData]];
+            else if (resume.length)
+                [self downloadAttempt:3 resume:nil];
+            else [self show:SixFailedDownload];
+        });
+    };
+    _task = resume.length ? [session downloadTaskWithResumeData:resume completionHandler:finish]
+                          : [session downloadTaskWithURL:[NSURL URLWithString:modelSource] completionHandler:finish];
+    [_task resume];
+    [session finishTasksAndInvalidate];
+}
+
 - (void)download {
     if (self.busy || !SGEchoSixAvailable() || self.hasModel) return;
     if (!hasSpace(2 * modelBytes)) { [self show:SixNoSpace]; return; }
     self.fraction = 0;
+    [self downloadAttempt:1 resume:nil];
     [self show:SixDownload];
-    NSURLSessionConfiguration *cfg = NSURLSessionConfiguration.ephemeralSessionConfiguration;
-    cfg.timeoutIntervalForResource = 1800;
-    NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg];
-    _task = [session downloadTaskWithURL:[NSURL URLWithString:modelSource] completionHandler:^(NSURL *temp, NSURLResponse *response, NSError *error) {
-        BOOL good = !error && temp && [(NSHTTPURLResponse *)response statusCode] == 200 && [SGFileSHA256(temp) isEqual:modelDigest];
-        NSFileManager *fm = NSFileManager.defaultManager;
-        NSURL *staging = [sixRoot() URLByAppendingPathComponent:@".model-download"];
-        [fm removeItemAtURL:staging error:nil];
-        good = good && [fm moveItemAtURL:temp toURL:staging error:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            BOOL cancelled = self->_state == SixCancelling;
-            self->_task = nil;
-            BOOL installed = NO;
-            if (good && !cancelled) {
-                [fm removeItemAtURL:modelURL() error:nil];
-                installed = [fm moveItemAtURL:staging toURL:modelURL() error:nil];
-            }
-            [fm removeItemAtURL:staging error:nil];
-            [self show:installed || cancelled ? SixIdle : SixFailedDownload];
-        });
-    }];
-    [_task resume];
-    [session finishTasksAndInvalidate];
 }
 
 - (void)cancel {
@@ -226,7 +256,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         if (cancelled) return SixIdle;
         if (!model->api) {
             size_t available = os_proc_available_memory();
-            if (available && available < 1450000000) return SixNoMemory;
+            if (available && available < SixMemoryRequired) return SixNoMemory;
             if (!SixOpen(model, modelURL().fileSystemRepresentation, audio)) return SixFailedInference;
         }
         [_gate lock];
@@ -301,7 +331,14 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         .mFormatFlags = kAudioFormatFlagsNativeFloatPacked, .mFramesPerPacket = 1, .mChannelsPerFrame = channels,
         .mBytesPerFrame = stride, .mBytesPerPacket = stride, .mBitsPerChannel = 32};
     if (ExtAudioFileSetProperty(source, kExtAudioFileProperty_ClientDataFormat, sizeof client, &client) != noErr) return SixBadFile;
-    if (![SGFileSHA256(modelURL()) isEqual:modelDigest]) {
+    NSString *digest = SGFileSHA256(modelURL());
+    if (!digest) {
+        // A temporary read error does not establish corruption.
+        SGPlaybackNote(@"Echo Six: installed model unreadable");
+        return SixFailedInference;
+    }
+    if (![digest isEqual:modelDigest]) {
+        SGPlaybackNote(@"Echo Six: installed model checksum mismatch");
         [NSFileManager.defaultManager removeItemAtURL:modelURL() error:nil];
         return SixFailedDownload;
     }
@@ -327,7 +364,9 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
 
 - (void)separate:(NSURL *)url identity:(NSArray *)identity {
 #if ECHO_ORT
-    if (self.busy || !url.isFileURL || !self.hasModel) return;
+    if (self.busy) return;
+    if (!url.isFileURL) { [self show:SixBadFile]; return; }
+    if (!self.hasModel) { [self show:SixFailedDownload]; return; }
     _cancelled = _memoryWarning = NO;
     _latest = nil;
     self.fraction = 0;

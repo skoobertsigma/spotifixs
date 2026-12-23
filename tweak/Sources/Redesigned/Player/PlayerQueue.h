@@ -23,10 +23,11 @@ UIViewController *SGRPlayerQueueList(void);
 // their grips. A pick skips ahead and the page stays.
 // Added as a child of the player's controller by its caller.
 UIViewController *SGRPlayerQueuePage(void);
-// The page's room over its toggles, where the caller puts the player's thumbnail and title, and what is told how far the
-// list has moved from where it rests (positive as it scrolls up) whenever it moves, so they ride with the list as the
-// Music app's do. Called again whenever the room changes; the list goes back to rest for a new room.
-void SGRPlayerQueuePageConfigure(UIViewController *page, CGFloat headHeight, void (^scrolled)(CGFloat shift));
+// The thumbnail and title follow the list's shift from rest (positive up) and fade at its visible edges.
+// The list ends above search and the keyboard, so it can be shorter than the page.
+typedef void (^SGRQueuePageScroll)(CGFloat shift, CGFloat listHeight);
+// A new height for the thumbnail and title above the toggles returns the list to rest.
+void SGRPlayerQueuePageConfigure(UIViewController *page, CGFloat headHeight, SGRQueuePageScroll scrolled);
 // An ancestor of a queue page or list (SGRPlayerQueuePage, SGRPlayerQueueList) changed its `hidden`, which UIKit does
 // not tell the views under it: the queue stops while out of sight and syncs its list, covers and toggles once back.
 void SGRPlayerQueueVisibilityChanged(UIViewController *queue);

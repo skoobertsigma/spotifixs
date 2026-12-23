@@ -80,7 +80,9 @@ fi
 
 # Fail closed before flag generation, tweak compilation or any output mutation.
 # This accepts the original decrypted IPA; the overlay later requires Retrine too.
-MOD_VERSION="$(cat "$ROOT/version.txt" 2>/dev/null || true)"
+# Match the app version selected by tweak/Makefile.
+MOD_VERSION="$(cat "$ROOT/spotifix-version.txt" 2>/dev/null || true)"
+if [ -z "$MOD_VERSION" ]; then MOD_VERSION="$(cat "$ROOT/version.txt" 2>/dev/null || true)"; fi
 : "${MOD_VERSION:=0.0.0}"
 if [ "$PIXIE" = 1 ]; then
   PIXIE_NAME="$(python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-input --artifact-name "$MOD_VERSION" ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"})"
@@ -111,11 +113,9 @@ if [ -n "$ICON" ]; then
     || { echo "cyan has no Pillow for --icon -> uv tool install --force --with pillow 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'" >&2; exit 1; }
 fi
 
-# The name carries the mod's version, not Spotify's: it is the one the About page shows and the one
-# worth telling builds apart by. version.txt is read the way tweak/Makefile reads it, so a build from
-# a fork left behind by a release is named for the version it really is.
+# Keep local variants distinct. The manual upload uses a stable filename.
 if [ -z "$OUT" ] && [ "$INSTALL" = 0 ]; then
-  OUT="$ROOT/out/${PIXIE_NAME:-retrine-$MOD_VERSION.ipa}"
+  OUT="$ROOT/out/${PIXIE_NAME:-Spotifix-$MOD_VERSION.ipa}"
   python3 -B - "$ROOT/NativeDownloads/tools" "$IN" "$OUT" <<'PY'
 import sys
 from pathlib import Path
@@ -137,7 +137,7 @@ APP_DIR="Payload/Spotify.app/"
 HOST_INFO_PLIST="$WORK/Info.plist"
 unzip -p "$IN" "${APP_DIR}Info.plist" > "$HOST_INFO_PLIST"
 SPOTIFY_VERSION="$(python3 -B -c 'import plistlib, sys; print(plistlib.load(sys.stdin.buffer)["CFBundleShortVersionString"])' < "$HOST_INFO_PLIST")"
-echo "==> Retrine $MOD_VERSION on Spotify $SPOTIFY_VERSION -> ${OUT:-local install}"
+echo "==> Spotifix $MOD_VERSION on Spotify $SPOTIFY_VERSION -> ${OUT:-local install}"
 
 if [ -n "$PREBUILT" ]; then
   echo "==> taking the $KIT_VARIANT tweak from the prebuilt kit"

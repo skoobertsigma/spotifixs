@@ -387,8 +387,8 @@ identifies the upstream code it builds on.
 3. Enter a direct download URL for your original decrypted IPA. Dropbox share links work too.
    Keep **artifacts** selected and set **Bundle ID** to match your signing App ID.
    Start with **macos-latest**. The workflow switches to **macos-26-intel** if a runner stays unavailable.
-4. When the run finishes, download the build under **Artifacts**. Extract the IPA from the archive
-   and sign it with your preferred signer, such as SideStore or Feather.
+4. When the run finishes, download **Artifacts → Spotifix.ipa**. Extract `Spotifix.ipa` from the
+   archive and sign it with your preferred signer, such as SideStore or Feather.
 
 The GitHub Actions build uses Disco Violet and defaults to `app.spotifix.player`.
 It can install alongside the earlier `app.retrine.player` build. Each app keeps its own settings
@@ -424,7 +424,7 @@ uv tool install --with pillow "cyan @ git+https://github.com/asdfzxcvbn/pyzule-r
 make release PIXIE=0 WIREGUARD=0
 ```
 
-Sign the resulting `out/retrine-<version>.ipa`. To include both optional modules, install the exact
+Sign the resulting `out/Spotifix-<version>.ipa`. To include both optional modules, install the exact
 Go version in [WireGuard/go.mod](WireGuard/go.mod) and run `make release`.
 
 For a development install, install `zsign` and `libimobiledevice` with Homebrew, copy

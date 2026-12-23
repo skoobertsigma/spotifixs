@@ -31,9 +31,8 @@ transformer alone does not enable the delegates, even on a supported Spotify
 version. Install the matching tweak and companion together, as shipped in the IPA.
 
 IPA builds include Pixie by default and require an enabled exact or discovered profile.
-The primary 9.2.6 artifact is
-`out/retrine-<version>-pixie.ipa`; the compatibility artifacts are
-`out/retrine-<version>-pixie-spotify-<spotify-version>.ipa`. Make's Pixie default input follows
+Local 9.2.6 builds produce `out/Spotifix-<version>-pixie.ipa`. Compatibility builds produce
+`out/Spotifix-<version>-pixie-spotify-<spotify-version>.ipa`. Make's Pixie default input follows
 the JSON primary target if present, then the first `ipa/*.ipa`; an explicit `IPA` overrides discovery.
 A checked-in version, build or executable whose other metadata or UUIDs differ, or failed discovery, is fatal when Pixie is requested.
 `PIXIE=0` / `--no-pixie` explicitly excludes it. WireGuard uses an independent

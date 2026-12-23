@@ -223,8 +223,8 @@ static void applyChoice(SGLockArtwork choice) {
     if (sg_choice == SGLockArtworkMotion) {
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         // Clearing an animated extra resends its own dictionary. A standalone still has no extra to clear.
-        restore = !info[MPNowPlayingInfoProperty3x4AnimatedArtwork] && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork]
-            && standaloneStill(info);
+        restore = !info[MPMediaItemPropertyArtwork] && !info[MPNowPlayingInfoProperty3x4AnimatedArtwork]
+            && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork] && standaloneStill(info);
         @synchronized (SGLockCoverOffer.class) { sg_currentCover = sg_nextCover = nil; }
     }
     sg_choice = choice;

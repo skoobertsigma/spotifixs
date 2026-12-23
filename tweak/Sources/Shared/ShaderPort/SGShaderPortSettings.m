@@ -7,35 +7,6 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
-UIImage *SGCloverTile(void) {
-    static UIImage *tile;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        CGRect box = CGRectMake(0, 0, 29, 29);
-        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:box.size];
-        tile = [[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-            [[UIColor colorWithRed:.045 green:.075 blue:.065 alpha:1] setFill];
-            [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
-            CGContextRef c = ctx.CGContext;
-            CGContextTranslateCTM(c, 14.5, 14.5);
-            CGContextRotateCTM(c, -M_PI / 12);
-            UIBezierPath *leaf = [UIBezierPath bezierPath];
-            [leaf moveToPoint:CGPointMake(0, -.55)];
-            [leaf addCurveToPoint:CGPointMake(0, -9.5) controlPoint1:CGPointMake(-10, -7)
-                     controlPoint2:CGPointMake(-3.2, -14)];
-            [leaf addCurveToPoint:CGPointMake(0, -.55) controlPoint1:CGPointMake(3.2, -14)
-                     controlPoint2:CGPointMake(10, -7)];
-            [leaf closePath];
-            for (int i = 0; i < 4; i++) {
-                [[UIColor colorWithRed:.18 green:i % 2 ? .78 : .95 blue:.48 alpha:1] setFill];
-                [leaf fill];
-                CGContextRotateCTM(c, M_PI_2);
-            }
-        }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
-    });
-    return tile;
-}
-
 static NSString *spotSubtitle(SGShaderPortSpot spot) {
     switch (spot) {
         case SGShaderPortSpotPlayer: return SGL(@"clover.settings.player_note", @"Draws over the player background");
@@ -406,8 +377,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
         : SGL(@"clover.settings.redesign", @"Enable Redesigned UI and restart Spotify for in-app shaders"), SGKeyShaderPort);
     toggle.changed = ^(BOOL on) { SGShaderPortChanged(); };
     toggle.symbol = SGCloverSymbol;
-    toggle.tint = UIColor.systemGreenColor;
-    toggle.tileImage = SGCloverTile();
+    toggle.tint = UIColor.systemTealColor;
     toggle.info = SGL(@"clover.settings.info", @"Import a WGSL draft ZIP, Workshop JSON package or Metal file from Files. Clover compiles shaders on your device. They can react to the music, playback position and cover colors. Lock Screen videos are prepared while Spotify is active.");
 
     SGModRow *hdr = SGOptionRow(SGL(@"clover.settings.hdr", @"HDR highlights"),

@@ -49,12 +49,33 @@ static BOOL onScreen(UIView *view) {
     return view.alpha > 0 || [sg_fadingOut containsObject:view];
 }
 
-static void fadeOut(NSArray<UIView *> *views) {
+// Spotify can replace or detach the whole information unit during a fade. Give back
+// the row we actually faded before it is reused, unless another owner changed it.
+static __weak UIView *sg_fadedPageTitle;
+static CGFloat sg_pageTitleAlpha;
+
+static void setPageTitleAlpha(UIView *info, CGFloat alpha) {
+    UIView *previous = sg_fadedPageTitle;
+    if (previous && (previous != info || alpha == 1)) {
+        sg_fadedPageTitle = nil;
+        if (previous.alpha == sg_pageTitleAlpha) previous.alpha = 1;
+    }
+    if (!info || alpha == 1 || info.alpha == alpha) return;
+    if (info.alpha == 0 && previous != info) return;
+    info.alpha = alpha;
+    sg_fadedPageTitle = info;
+    sg_pageTitleAlpha = info.alpha;
+}
+
+static void fadeOut(NSArray<UIView *> *views, UIView *title) {
     if (!sg_fadingOut) sg_fadingOut = [NSCountedSet set];
     NSCountedSet *batch = sg_fadingOut;
     for (UIView *view in views) [batch addObject:view];
     SGRAnimate(SGRMotionFade, ^{
-        for (UIView *view in views) view.alpha = 0;
+        for (UIView *view in views) {
+            if (view == title) setPageTitleAlpha(view, 0);
+            else view.alpha = 0;
+        }
     }, ^(BOOL finished) {
         if (batch != sg_fadingOut) return;
         for (UIView *view in views) [batch removeObject:view];
@@ -87,6 +108,7 @@ typedef struct {
     void (^place)(void);          // lays the stage out for `coming`
     void (^prepare)(void);        // readies `coming` at its place, before it is laid out
     NSArray<UIView *> *carried;   // what stands over the stage with the page (the thumbnail, the title row)
+    UIView *title;                // the information unit in carried, if present
     void (^settle)(void);         // moves `carried` while it is hidden; nil when it stays where it is
     void (^arrive)(void);         // `carried`'s alpha with `coming`, faded in with it
     void (^shown)(void);          // once `coming` has faded in
@@ -150,7 +172,7 @@ static void turnStage(SGRStageTurn t) {
     };
     NSMutableArray<UIView *> *fading = [NSMutableArray array];
     for (UIView *view in hiding) if (view.alpha > 0) [fading addObject:view];
-    if (fading.count) fadeOut(fading);
+    if (fading.count) fadeOut(fading, t.title);
 }
 
 // The layout the queue page was last placed with, for moving the thumbnail and the title row as its list scrolls.
@@ -165,17 +187,17 @@ static void ridePage(void) {
     placeTitleRow(l);
     CGFloat alpha = pageRideAlpha(l);
     if (overlay.thumb.alpha != alpha) overlay.thumb.alpha = alpha;
-    UIView *info = sg_info.viewIfLoaded;
-    if (info && info.alpha != alpha) info.alpha = alpha;
+    setPageTitleAlpha(sg_info.viewIfLoaded, alpha);
 }
 
 // The queue page told the room over its toggles, and given the way to move the thumbnail and title with its list.
 static void configurePage(SGRPlayerLyricsOverlay *overlay, SGRLyricsLayout l) {
     sg_pageLayout = l;
-    SGRPlayerQueuePageConfigure(queuePageOf(overlay), l.head, ^(CGFloat shift) {
+    SGRPlayerQueuePageConfigure(queuePageOf(overlay), l.head, ^(CGFloat shift, CGFloat listHeight) {
         // Every pixel of the list's move (PlayerQueue.m reports it to the pixel), not every half point.
-        if (fabs(shift - sg_pageShift) < 0.01) return;
+        if (fabs(shift - sg_pageShift) < 0.01 && listHeight == sg_pageListHeight) return;
         sg_pageShift = shift;
+        sg_pageListHeight = listHeight;
         ridePage();
     });
 }
@@ -183,11 +205,11 @@ static void configurePage(SGRPlayerLyricsOverlay *overlay, SGRLyricsLayout l) {
 // Back to rest, the thumbnail and the title row seen whole.
 static void stopRiding(void) {
     sg_pageShift = 0;
+    sg_pageListHeight = CGFLOAT_MAX;
     sg_heldShift = NAN;
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
     if (overlay.thumb.alpha < 1 && !sg_alone) overlay.thumb.alpha = 1;
-    UIView *info = sg_info.viewIfLoaded;
-    if (info && info.alpha < 1 && !sg_alone) info.alpha = 1;
+    if (!sg_alone) setPageTitleAlpha(nil, 1);
 }
 
 // The one column's stage shows the lines or the queue page. The one going leaves the stage, so the lines' display link
@@ -246,13 +268,15 @@ static void switchPage(BOOL queue) {
             pose();
         };
         turn.carried = carried;
+        turn.title = info;
         if (moves) turn.settle = ^{
             settleRide();
             pose();
         };
         turn.arrive = ^{
             CGFloat alpha = sg_queuePage ? pageRideAlpha(l) : 1;
-            for (UIView *view in carried) view.alpha = alpha;
+            overlay.thumb.alpha = alpha;
+            setPageTitleAlpha(sg_info.viewIfLoaded, alpha);
         };
     }
     fillStage(overlay, queue, l, turn);

@@ -33,7 +33,6 @@ typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
 
 @class SGModSection;
 #define SGCloverSymbol @"suit.club.fill"
-UIImage *SGCloverTile(void);
 NSArray<SGModSection *> *SGShaderPortSections(void);
 extern NSNotificationName const SGShaderPortDidChangeNotification;
 extern NSNotificationName const SGShaderPortPaletteReadyNotification;

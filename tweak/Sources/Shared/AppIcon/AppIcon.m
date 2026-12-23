@@ -12,6 +12,16 @@ static NSDictionary *alternateIcons(void) {
     return ofClass(icons[@"CFBundleAlternateIcons"], NSDictionary.class);
 }
 
+// icon_pack.py keeps both iOS IDs registered for merged artwork. Only follow a
+// shared file when it names another alternate with exactly the same declaration.
+static NSString *galleryName(NSDictionary *icons, NSString *name) {
+    if (!name) return nil;
+    NSDictionary *entry = ofClass(icons[name], NSDictionary.class);
+    NSArray *files = ofClass(entry[@"CFBundleIconFiles"], NSArray.class);
+    NSString *file = files.count == 1 ? ofClass(files.firstObject, NSString.class) : nil;
+    return file && [entry isEqual:icons[file]] ? file : name;
+}
+
 // An alternate's identifier is persisted by iOS. The original artwork keeps
 // its identifiers and joins the matching collections in newer builds.
 static NSString *collectionKey(NSString *name) {
@@ -38,7 +48,21 @@ static NSString *collectionKey(NSString *name) {
 }
 
 NSArray<NSString *> *SGAppIconNames(void) {
-    return [alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[];
+    NSDictionary *icons = alternateIcons();
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *name in icons) {
+        if ([name isEqual:galleryName(icons, name)]) [names addObject:name];
+    }
+    return [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+}
+
+NSMutableSet<NSString *> *SGAppIconHiddenNames(void) {
+    NSDictionary *icons = alternateIcons();
+    NSMutableSet *hidden = [NSMutableSet set];
+    for (NSString *name in [NSUserDefaults.standardUserDefaults stringArrayForKey:@"SGHiddenAppIcons"]) {
+        [hidden addObject:galleryName(icons, name)];
+    }
+    return hidden;
 }
 
 NSArray<NSArray<NSString *> *> *SGAppIconCollections(NSArray<NSString *> *names) {
@@ -88,6 +112,7 @@ NSString *SGAppIconLabel(NSString *name) {
         NSRange separator = [name rangeOfString:@"_" options:0 range:NSMakeRange(start, name.length - start)];
         if (separator.location != NSNotFound) name = [name substringFromIndex:NSMaxRange(separator)];
     } else if ([name isEqual:@"Chrome"]) return @"Silver Chrome";
+    else if ([name isEqual:@"Hello_Kittify"]) return @"Hello Kittify Glass";
     else if ([name isEqual:@"20th_Anniversary"]) return @"Original";
     else if ([name hasPrefix:@"Spotify_"] && [collectionKey(name) isEqual:@"Retrine"]) name = [name substringFromIndex:@"Spotify_".length];
     if ([name hasPrefix:@"Spotifix_"]) name = [name substringFromIndex:@"Spotifix_".length];
@@ -143,7 +168,7 @@ static UIImage *thumbnail(NSString *icon) {
 }
 
 NSString *SGAppIconCurrent(void) {
-    return UIApplication.sharedApplication.alternateIconName;
+    return galleryName(alternateIcons(), UIApplication.sharedApplication.alternateIconName);
 }
 
 static BOOL isCurrent(NSString *icon) {

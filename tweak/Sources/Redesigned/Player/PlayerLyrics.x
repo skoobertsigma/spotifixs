@@ -671,6 +671,7 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
 // moved beside the thumbnail would run into the controls it moved toward, so PlayerTitle.x narrows it by as much.
 // How far the queue page's list has moved from rest (positive up): the thumbnail and the title row ride with it.
 static CGFloat sg_pageShift;
+static CGFloat sg_pageListHeight = CGFLOAT_MAX;
 // Where they are seen as the page turns away from where they are wanted: they keep there until they are hidden
 // (settleRide), whatever the list does meanwhile. NAN when they are where the page wants them.
 static CGFloat sg_heldShift = NAN;
@@ -772,19 +773,17 @@ static CGAffineTransform pageThumbTransform(SGRLyricsLayout l) {
     return CGAffineTransformConcat(thumbTransform(l), CGAffineTransformMakeTranslation(0, -pageShift()));
 }
 
-// The thumbnail and the title row fade as the list carries them out of the page: up past its top, or down toward the
-// progress bar, where the Music app's list fades them under its edges. They stand at the page's very top, and the Music
-// app's list (whose first item they are) clips them there, so going up they are gone within kQueueRideFade rather than
-// drawn over the grabber and the status bar. Under a live header row (PlayerArtwork.x) they are gone as they reach its
-// bottom, sooner when there is less room, rather than drawn over its controls.
+// The thumbnail and title live outside the list's mask. Fade them before they reach the live header
+// above the queue or the search bar below it, even when the keyboard shortens the list.
 static CGFloat pageRideAlpha(SGRLyricsLayout l) {
     CGFloat shift = pageShift();
+    CGFloat room = MIN(l.stage.size.height, sg_pageListHeight) - l.head;
+    if (room + shift <= 0) return 0;
     if (shift > 0) {
         CGFloat fade = MIN(kQueueRideFade, l.clear);
         return fade > 0 ? MAX(0, MIN(1, 1 - shift / fade)) : 0;
     }
-    CGFloat room = l.stage.size.height - l.head - kQueueRideFade;
-    return MAX(0, MIN(1, 1 - (-shift - room) / kQueueRideFade));
+    return MIN(1, (room + shift) / MIN(kQueueRideFade, room));
 }
 
 // The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.

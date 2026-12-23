@@ -3,6 +3,9 @@
 #include <assert.h>
 #ifdef SIX_MODEL
 #include "../../tweak/Sources/Shared/MixDJ/EchoSixModel.h"
+#ifdef __APPLE__
+#include <sys/resource.h>
+#endif
 #endif
 
 static void render(int total, int channels) {
@@ -63,16 +66,31 @@ static void render(int total, int channels) {
 }
 
 #ifdef SIX_MODEL
+static void checkPeak(const char *phase) {
+#ifdef __APPLE__
+    // The Mac model test runs in its own process. Darwin reports bytes and
+    // includes transient allocations that have gone by the time SixOpen returns.
+    struct rusage usage;
+    assert(getrusage(RUSAGE_SELF, &usage) == 0);
+    fprintf(stderr, "Echo Six peak RSS after %s: %ld bytes\n", phase, usage.ru_maxrss);
+    assert(usage.ru_maxrss > 0 && usage.ru_maxrss <= SixMemoryRequired);
+#else
+    (void)phase;
+#endif
+}
+
 static void predict(const ORTCHAR_T *path) {
     EchoSixAudio *audio = calloc(1, sizeof *audio);
     EchoSixModel model = {0};
     assert(audio);
     if (!SixOpen(&model, path, audio)) { fprintf(stderr, "%s\n", model.error); exit(1); }
+    checkPeak("session creation");
     for (int i = 0; i < SixWindow; i++) {
         audio->input[0][i] = 0.2f * sinf(0.01311f * i);
         audio->input[1][i] = 0.2f * sinf(0.03135f * i);
     }
     if (!SixPredict(&model)) { fprintf(stderr, "%s\n", model.error); exit(1); }
+    checkPeak("prediction");
     for (int s = 0; s < SixCount; s++) {
         double energy = 0;
         for (int c = 0; c < 2; c++) for (int i = 0; i < SixWindow; i++) {

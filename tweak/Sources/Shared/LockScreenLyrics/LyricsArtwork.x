@@ -548,7 +548,12 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
 #if SG_CLOVER
     if (!SGShaderPortLockOverride())
 #endif
-        still = objc_getAssociatedObject(animated, &sg_stillKey) ?: SGLockMotionStillForInfo(info);
+    {
+        // Control Center uses the ordinary cover. A motion poster only fills a gap.
+        // Lyric cards decide separately whether to supply their own widget image.
+        still = objc_getAssociatedObject(animated, &sg_stillKey);
+        if (!still && !native) still = SGLockMotionStillForInfo(info);
+    }
     if (!still && native == supplied) {
         %orig;
         return;

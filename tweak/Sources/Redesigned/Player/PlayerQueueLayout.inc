@@ -221,7 +221,8 @@ static const CFTimeInterval kSlideDuration = 0.45;
     // To the pixel: the thumbnail and the title ride on it with the rows, which the list moves by the pixel. Whole points
     // stepped them against the rows (three pixels at a time on a 3x screen), which read as a lower frame rate.
     CGFloat pixels = self.tableView.traitCollection.displayScale ?: UIScreen.mainScreen.scale;
-    if (self.scrolled) self.scrolled(round((self.tableView.contentOffset.y - [self restOffset]) * pixels) / pixels);
+    if (self.scrolled) self.scrolled(round((self.tableView.contentOffset.y - [self restOffset]) * pixels) / pixels,
+                                     CGRectGetHeight(self.tableView.bounds));
 }
 
 // The rows' fade into what is held at the top: they are gone this far over its bottom edge.

@@ -1,5 +1,6 @@
 // NowPlayingExtras.h says what this is and why it stores nothing of Spotify's.
 #import <MediaPlayer/MediaPlayer.h>
+#import <objc/runtime.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/NowPlayingExtras.h"
@@ -23,6 +24,8 @@ static _Thread_local NSUInteger sg_suppressInfoChange;
 // only on an actual resend, not on every report when nobody needs metadata.
 static atomic_bool sg_playerClockNewer;
 static atomic_bool sg_hideExplicit;
+static NSArray<NSString *> *sg_animatedKeys;
+static char sg_artworkOwnerKey;
 
 static void ensureInit(void) {
     static dispatch_once_t once;
@@ -33,6 +36,8 @@ static void ensureInit(void) {
         sg_cleared = [NSMutableDictionary dictionary];
         sg_clearedTitles = [NSMutableDictionary dictionary];
         sg_clearedRetires = [NSMutableDictionary dictionary];
+        if (@available(iOS 26.0, *))
+            sg_animatedKeys = @[MPNowPlayingInfoProperty1x1AnimatedArtwork, MPNowPlayingInfoProperty3x4AnimatedArtwork];
     });
 }
 
@@ -113,6 +118,12 @@ void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
 
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) {
     ensureInit();
+    // A copy of the info can come back after this offer has been cleared. Mark
+    // only our animated artwork so Spotify's own metadata is left alone.
+    for (NSString *key in sg_animatedKeys) {
+        id artwork = extras[key];
+        if (artwork) objc_setAssociatedObject(artwork, &sg_artworkOwnerKey, owner, OBJC_ASSOCIATION_COPY);
+    }
     NSDictionary *old, *cleared;
     NSString *clearedTitle;
     void (^retired)(void) = nil;
@@ -248,19 +259,19 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
                 }
             }
             for (NSString *owner in sg_extras) {
-                if (![title isEqual:sg_titles[owner]]) {
-                    // Spotify can copy the outgoing dictionary before the new player report.
-                    if (![owner isEqual:@"motion"]) continue;
-                    NSDictionary *stale = sg_extras[owner];
-                    for (id key in stale) {
-                        if (info[key] != stale[key]) continue;
-                        if (!removed) removed = [NSMutableArray array];
-                        [removed addObject:key];
-                    }
-                    continue;
-                }
+                if (![title isEqual:sg_titles[owner]]) continue;
                 if (!added) added = [NSMutableDictionary dictionary];
                 [added addEntriesFromDictionary:sg_extras[owner]];
+            }
+            // Only a current Lock Screen offer may reattach a video. Keep an
+            // outgoing offer live while Spotify still reports its old title.
+            for (NSString *key in sg_animatedKeys) {
+                id artwork = info[key];
+                if (!artwork || added[key]) continue;
+                NSString *owner = objc_getAssociatedObject(artwork, &sg_artworkOwnerKey);
+                if (!owner || (sg_cleared[owner][key] == artwork && [title isEqual:sg_clearedTitles[owner]])) continue;
+                if (!removed) removed = [NSMutableArray array];
+                [removed addObject:key];
             }
         }
         if (hideExplicit && info[MPMediaItemPropertyIsExplicit]) {

@@ -168,7 +168,7 @@ Retrine hooks Spotify’s internal classes, which change between releases, so ve
 
 ## Build it yourself
 
-You need a decrypted Spotify IPA of a supported version. On 9.2.6 the default output is `retrine-<version>-pixie.ipa`, ready to sign with SideStore, Feather, or any certificate signer.
+You need a decrypted Spotify IPA of a supported version. On 9.2.6 the default local output is `Spotifix-<version>-pixie.ipa`, ready to sign with SideStore, Feather, or any certificate signer.
 
 Releases do not include a `.deb` either: injected by hand, the tweak alone misses the app patches required by the redesign (its glass tab bar), Live Activity, background Music Haptics, and Connect’s local discovery. Build the IPA instead.
 
@@ -177,7 +177,7 @@ Releases do not include a `.deb` either: injected by hand, the tweak alone misse
 1. Fork this repository and enable Actions in your fork’s **Actions** tab.
 2. In your fork, open **Actions → Build IPA from your own Spotify IPA → Run workflow**.
 3. Fill in the inputs below and start the run.
-4. With the default destination, download **Artifacts → retrine.ipa** from the completed run and unzip it. For `filebin`, open the download link in the run summary.
+4. With the default destination, download **Artifacts → Spotifix.ipa** from the completed run and extract `Spotifix.ipa`. For `filebin`, open the download link in the run summary.
 
 | Input | Default | Description |
 |---|---|---|
@@ -211,8 +211,8 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 Place the decrypted `.ipa` in `ipa/` (`Spotify-9.2.6.ipa` is picked first if present; select another with `IPA=`), then run:
 
 ```sh
-make release                 # out/retrine-<version>-pixie.ipa on 9.2.6
-make release PIXIE=0         # without Pixie: out/retrine-<version>.ipa
+make release                 # out/Spotifix-<version>-pixie.ipa on 9.2.6
+make release PIXIE=0         # out/Spotifix-<version>.ipa without Pixie
 make release NO_PLUGINS=1    # remove every app extension
 make install                 # build, sign with your certificate, and install on device
 ```

@@ -341,7 +341,7 @@ static NSString *blendInto(SPTPlayerTrack *next) {
 // sight under them. Both are drawn over the rows in the list's scroll view.
 @property (nonatomic, strong) UIView *controls;
 @property (nonatomic, readonly) UIView *searchBar;
-@property (nonatomic, copy) void (^scrolled)(CGFloat shift);
+@property (nonatomic, copy) SGRQueuePageScroll scrolled;
 // Back to rest at once, unless a finger is on the list.
 - (void)goToRest;
 - (void)placeAtUpcomingForcingLayout:(BOOL)forceLayout;
@@ -1273,7 +1273,7 @@ UIViewController *SGRPlayerQueuePage(void) {
     return [SGRPlayerQueuePageController new];
 }
 
-void SGRPlayerQueuePageConfigure(UIViewController *page, CGFloat headHeight, void (^scrolled)(CGFloat shift)) {
+void SGRPlayerQueuePageConfigure(UIViewController *page, CGFloat headHeight, SGRQueuePageScroll scrolled) {
     if ([page isKindOfClass:SGRPlayerQueuePageController.class]) [(SGRPlayerQueuePageController *)page setHeadHeight:headHeight scrolled:scrolled];
 }
 

@@ -2,6 +2,8 @@
 #include "EchoSixAudio.h"
 #include <onnxruntime_c_api.h>
 
+enum { SixMemoryRequired = 1450000000 };
+
 // One serial worker owns the session. The only cross-thread call is ORT's
 // RunOptionsSetTerminate, with its lifetime protected by the job.
 typedef struct {
@@ -43,6 +45,9 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
     bool ok = SixCheck(m, a->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "EchoSix", &m->env)) &&
         SixCheck(m, a->DisableTelemetryEvents(m->env)) &&
         SixCheck(m, a->CreateSessionOptions(&options)) &&
+        // Optimizing this graph can use over 4 GB during CreateSession,
+        // before the first audio window. Keep the original graph on device.
+        SixCheck(m, a->SetSessionGraphOptimizationLevel(options, ORT_DISABLE_ALL)) &&
         SixCheck(m, a->SetIntraOpNumThreads(options, 2)) &&
         SixCheck(m, a->SetInterOpNumThreads(options, 1)) &&
         SixCheck(m, a->AddSessionConfigEntry(options, "session.intra_op.allow_spinning", "0")) &&

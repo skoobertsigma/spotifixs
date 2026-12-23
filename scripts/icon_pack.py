@@ -16,6 +16,38 @@ ROOT = Path(__file__).resolve().parents[1] / "icons"
 LIMIT = 8 * 1024 * 1024
 MAX_ICONS = 128
 
+# Normalized Retrine imports of existing designs. Keep the original collection
+# IDs in the picker and register the other IDs against the same files for iOS.
+# Compare by reviewed pairs: re-encoding, scaling and flattening alpha changed
+# PNG hashes, and similar colours or names alone don't imply the same design.
+GALLERY_IDS = {
+    "Retrine": "SGIcon_Retrine_Original",
+    "Retrine_Monochrome": "SGIcon_Retrine_Mono",
+    **{f"Retrine_{tone}": f"SGIcon_Retrine_{tone}" for tone in (
+        "Cobalt", "Crimson", "Ember", "Emerald", "Glacier", "Ivory", "Smoke", "Twilight")},
+    "Asta_Liebe_Green": "SGIcon_Characters_Asta_Green",
+    "Asta_Liebe_Red": "SGIcon_Characters_Asta_Red",
+    "Eevee_Custom": "SGIcon_Characters_Eevee_Custom",
+    "Eevee_Spotify_Anime": "SGIcon_Characters_Eevee_Anime",
+    "Eevify": "SGIcon_Characters_Eevify",
+    "Miku_Spotify": "SGIcon_Characters_Miku",
+    "Spotify_Miku": "SGIcon_Characters_Miku_Alt",
+    "Spotify_Frieren": "SGIcon_Characters_Frieren",
+    "Superman_Spotify": "SGIcon_Characters_Superman",
+    "Supermanify": "SGIcon_Characters_Supermanify",
+    "Evil_Spotify_Disco": "SGIcon_Remixes_Evil_Disco",
+    "Spotify_2012": "SGIcon_Spotify_2012",
+    "Spotify_Dark_Blue": "SGIcon_Colours_Dark_Blue",
+    "Spotify_Deep_Green": "SGIcon_Colours_Deep_Green",
+    "Spotify_Pink": "SGIcon_Colours_Pink",
+    "Spotify_Gloss": "SGIcon_Finishes_Gloss",
+    "Spotify_Platinum": "SGIcon_Finishes_Platinum",
+    "Spotify_Light": "SGIcon_Minimal_Light",
+    "Spotify_Juicy": "SGIcon_Art_Juicy",
+    "Spotify_Scribble": "SGIcon_Art_Scribble",
+    "Spotify_Tennis": "SGIcon_Art_Tennis",
+}
+
 
 def entries(pack):
     """Read only PNG members. Never extract an archive path to the filesystem."""
@@ -58,13 +90,18 @@ def select_icons(root, pack, primary, staging):
     unknown = omit - {"*"} - {name.casefold() for name, path in builtins}
     if unknown:
         raise ValueError("Unknown icons in omit.txt: " + ", ".join(sorted(unknown)))
+    for alias, key in GALLERY_IDS.items():
+        if alias.casefold() in omit:
+            omit.add(key.casefold())
     icons = {}
     seen = set()
-    if primary and primary.is_file():
-        seen.add(hashlib.sha256(primary.read_bytes()).digest())
+    primary_digest = hashlib.sha256(primary.read_bytes()).digest() if primary and primary.is_file() else None
+    if primary_digest:
+        seen.add(primary_digest)
     names = set()
     for name, path in builtins:
-        if "*" in omit or name.casefold() in omit:
+        key = GALLERY_IDS.get(name, name)
+        if "*" in omit or key.casefold() in omit:
             continue
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", path.stem):
             raise ValueError(f"Rename {path.name} or put it in Custom/")
@@ -72,9 +109,13 @@ def select_icons(root, pack, primary, staging):
             raise ValueError(f"Duplicate icon identifier: {name}")
         names.add(name.casefold())
         digest = hashlib.sha256(path.read_bytes()).digest()
-        if digest not in seen:
-            icons[name] = path
-            seen.add(digest)
+        if digest == primary_digest:
+            omit.add(key.casefold())
+            icons.pop(key, None)
+        elif digest not in seen:
+            # Top-level files come first and have opaque, normalized artwork.
+            icons.setdefault(key, path)
+        seen.add(digest)
 
     if pack is None:
         packs = [p for p in (root / "Custom", root / "Custom.zip") if p.exists()]
@@ -139,12 +180,18 @@ def install_prebuilt(app, directory, home=None):
     names = sorted({path.name.split("@", 1)[0] for path in directory.glob("*.png")})
     if not names:
         raise ValueError(f"No icons in {directory}")
+    # Older kits can contain either or both spellings.
+    sources = {}
     for name in names:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
             raise ValueError(f"Invalid alternate icon name: {name}")
+        key = GALLERY_IDS.get(name, name)
+        if key not in sources or name != key:
+            sources[key] = name
+    for key, name in sources.items():
         for _, suffix in SIZES:
-            shutil.copyfile(directory / (name + suffix), app / (name + suffix))
-    register(app, names, (directory / ".replace").is_file(), home)
+            shutil.copyfile(directory / (name + suffix), app / (key + suffix))
+    register(app, sources, (directory / ".replace").is_file(), home)
 
 
 def install(app, icons, replace, home=None):
@@ -159,7 +206,10 @@ def register(app, icons, replace, home=None):
     if home:
         # omit.txt filters the gallery. The release icon must still be available
         # when the user chooses a custom-only gallery.
-        if home not in icons:
+        key = GALLERY_IDS.get(home, home)
+        if key in icons:
+            home = key
+        else:
             if not re.fullmatch(r"[A-Za-z0-9_-]+", home) or not (ROOT / (home + ".png")).is_file():
                 raise ValueError(f"Missing Home Screen icon: {home}")
             render(app, {home: ROOT / (home + ".png")})
@@ -179,6 +229,11 @@ def register(app, icons, replace, home=None):
             alternates = {}
         for name in icons:
             alternates[name] = {"CFBundleIconFiles": [name]}
+        for alias, name in GALLERY_IDS.items():
+            if name == home:
+                alternates.pop(alias, None)
+            elif name in icons:
+                alternates[alias] = {"CFBundleIconFiles": [name]}
         if home:
             alternates.pop(home, None)
         if alternates:
