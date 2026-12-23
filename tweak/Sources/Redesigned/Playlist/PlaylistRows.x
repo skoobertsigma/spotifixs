@@ -22,6 +22,7 @@
 // trees/continuous/2.txt 2026-09-20). So the paint comes off every cell of the page, the Kit's way, and
 // only the row below is a row.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPress.h"
@@ -74,6 +75,12 @@ static UIView *artHolderIn(UIView *row) {
 // A playlist's row is an Encore.ListRow; the songs liked by one artist have a Track.Row of the same kit.
 static UIView *rowIn(UIView *cell) {
     return SGRFindByIdentifier(cell, @"Encore.ListRow", &kRowKey) ?: SGRFindByIdentifier(cell, @"Track.Row", &kTrackRowKey);
+}
+
+static void resetRowCover(UIView *cell) {
+    if (!SGCurrentVisualMode()) return;
+    UIView *row = rowIn(cell);
+    if (row) SGRModeRemoveReflection(SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row));
 }
 
 @interface SGRPlaylistTextFit : NSObject
@@ -150,7 +157,8 @@ static BOOL applyRow(UIView *cell) {
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
     if (art) {
         CGFloat radius = SGRFocus() ? 5 : SGRRadiusThumb;
-        if (art.layer.cornerRadius != radius) {
+        if (SGCurrentVisualMode()) SGRModeFinishCover(art);
+        else if (art.layer.cornerRadius != radius) {
             art.layer.cornerRadius = radius;
             art.layer.cornerCurve = kCACornerCurveContinuous;
             art.clipsToBounds = YES;
@@ -238,6 +246,7 @@ static void updateBars(UIView *cell, UIView *row) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    resetRowCover((UIView *)self);
     restoreFit((UIView *)self, &kTitleFit);
     restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);
@@ -447,6 +456,7 @@ static void installChipRow(void) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    resetRowCover((UIView *)self);
     restoreFit((UIView *)self, &kTitleFit);
     restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);

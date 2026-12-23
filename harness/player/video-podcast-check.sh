@@ -145,7 +145,9 @@ static BOOL sg_coverKeptHidden = NO;
 static __weak UIView *sg_morphPager;
 static NSMapTable<UIView *, NSNumber *> *sg_morphAlphas;
 static __weak UIImageView *settledHost;
-@interface SGRShadowPlate : UIView @end
+@interface SGRShadowPlate : UIView
+@property(nonatomic) CGFloat cornerRadius;
+@end
 @interface SGRPlayerCoverCDView : UIView
 @property(nonatomic, readonly) CGPoint groupCenter;
 - (void)placeBehindSleeve:(UIView *)sleeve inSlot:(CGRect)slot;

@@ -10,6 +10,7 @@ static NSMapTable<UIView *, SGAppBackgroundView *> *hosts;
 static NSMapTable<UIView *, id> *fills;
 static NSHashTable<UIView *> *decorations;
 static BOOL updating;
+static char drawerBackgroundKey;
 
 @interface SGBackgroundSizing : NSObject
 @end
@@ -64,6 +65,7 @@ static BOOL excluded(UIView *view) {
     if ([owner isKindOfClass:objc_lookUpClass("SGPage")] || [owner isKindOfClass:UIAlertController.class] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")]) return YES;
     Class cls = owner.class;
+    if (SGDrawerContentController(cls)) return NO;
     if (SGClassNamed(cls, @"NowPlaying") || SGClassNamed(cls, @"NPV") || SGClassNamed(cls, @"Lyrics") ||
         SGClassNamed(cls, @"Settings") || SGClassNamed(cls, @"Sheet") || SGClassNamed(cls, @"Menu")) return YES;
     return [(UIViewController *)owner presentingViewController] != nil;
@@ -170,6 +172,10 @@ static void restore(UIView *view) {
     SGAppBackgroundView *host = [hosts objectForKey:view];
     if (host) {
         [hosts removeObjectForKey:view];
+        if ([view isKindOfClass:UICollectionView.class]) {
+            UICollectionView *list = (id)view;
+            if (list.backgroundView == host) list.backgroundView = objc_getAssociatedObject(host, &drawerBackgroundKey);
+        }
         [host removeFromSuperview];
         [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundHostDidChange object:view];
     }
@@ -183,14 +189,23 @@ void SGBackgroundRefreshRoot(UIView *root) {
     [[hosts objectForKey:root] refresh:objc_getAssociatedObject(root, SGBackgroundCanvasKey()) ?: SGPageColors];
 }
 
+static BOOL canHost(UIView *view, NSString *page) {
+    return page && (![view isKindOfClass:UIScrollView.class] ||
+                    ([page isEqual:@"drawer"] && [view isKindOfClass:UICollectionView.class]));
+}
+
 static void scan(UIView *view, BOOL inside) {
     if (excluded(view)) return;
-    if (!inside && SGBrowsingPage(view) && ![view isKindOfClass:UIScrollView.class]) {
+    if (!inside && canHost(view, SGBrowsingPage(view))) {
         inside = YES;
         if (![hosts objectForKey:view]) {
             SGAppBackgroundView *back = [[SGAppBackgroundView alloc] initWithFrame:view.bounds];
             [hosts setObject:back forKey:view];
-            [view insertSubview:back atIndex:0];
+            if ([view isKindOfClass:UICollectionView.class]) {
+                UICollectionView *list = (id)view;
+                objc_setAssociatedObject(back, &drawerBackgroundKey, list.backgroundView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                list.backgroundView = back;
+            } else [view insertSubview:back atIndex:0];
             SGBackgroundRefreshRoot(view);
             [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundHostDidChange object:view];
         }
@@ -206,12 +221,17 @@ static void moved(UIView *view) {
     restore(view);
     if (view.window && !excluded(view)) {
         // A switcher child arrives with its list already painted, without a fresh UIView callback for every descendant.
+        NSString *page = SGBrowsingPage(view);
         if (searchSwitcher(view.superview) && participating(view.superview)) {
             scan(view, YES);
-        } else if (SGBrowsingPage(view) && ![view isKindOfClass:UIScrollView.class]) {
+        } else if (canHost(view, page)) {
+            BOOL drawer = [page isEqual:@"drawer"];
             BOOL allowed = YES;
             for (UIView *v = view.superview; v; v = v.superview) {
-                if (excluded(v) || SGBrowsingPage(v)) { allowed = NO; break; }
+                if (drawer) {
+                    // One stationary wallpaper for the header and its scrolling rows.
+                    if ([SGBrowsingPage(v) isEqual:@"drawer"] && canHost(v, @"drawer")) { allowed = NO; break; }
+                } else if (excluded(v) || SGBrowsingPage(v)) { allowed = NO; break; }
             }
             if (allowed) scan(view, NO);
             else if (participating(view.superview)) scan(view, YES);

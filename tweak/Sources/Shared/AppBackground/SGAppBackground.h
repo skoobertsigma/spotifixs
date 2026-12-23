@@ -1,5 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "Core/SGViewTree.h"
+#import "Core/SGVisualMode.h"
 
 static NSNotificationName const SGBackgroundThemeWillChange = @"SGBackgroundThemeWillChange";
 static inline const void *SGBackgroundCanvasKey(void) { return sel_registerName("sg_backgroundCanvas"); }
@@ -10,6 +12,15 @@ static inline BOOL SGBackgroundLayer(CALayer *layer) {
 extern CGColorRef (*SGBackgroundPaint)(CALayer *layer, CGColorRef color);
 CGColorRef SGBackgroundUnderlyingFill(UIView *view);
 void SGBackgroundRefreshRoot(UIView *root);
+
+// The profile menu is presented over the page. Its content can have a
+// controller of its own, or the list can be the controller's entire view.
+// Leave the presentation container and its tap-to-dismiss area transparent.
+static inline BOOL SGDrawerContentController(Class cls) {
+    return SGCurrentVisualMode() && SGClassNamed(cls, @"SideDrawer") &&
+        (SGClassNamed(cls, @"ListPage") || SGClassNamed(cls, @"Header") ||
+         SGClassNamed(cls, @"Profile") || SGClassNamed(cls, @"Content"));
+}
 
 static inline NSString *SGBrowsingPage(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
@@ -23,8 +34,11 @@ static inline NSString *SGBrowsingPage(UIView *view) {
         [view isKindOfClass:objc_lookUpClass("_TtC22YourLibrary_FolderImpl10FolderView")]) return @"library";
     if ([view isKindOfClass:objc_lookUpClass("_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView")] ||
         [view isKindOfClass:objc_lookUpClass("_TtC32CreativeWorkPlatform_TemplateKit12TemplateView")]) return @"detail";
+    if (SGCurrentVisualMode() && [view isKindOfClass:UICollectionView.class] &&
+        SGClassNamed(view.class, @"SideDrawerListCollectionView")) return @"drawer";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
+    if (SGDrawerContentController(owner.class)) return @"drawer";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC19Home_FunkisPageImpl20FunkisViewController")]) return @"home";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")] ||

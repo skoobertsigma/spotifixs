@@ -44,6 +44,19 @@ static NSInteger pictureSample(CGImageRef image, CGFloat aspect, BOOL light) {
     return samples[light ? quartile : count - 1 - quartile].rgb;
 }
 
+// Static mode art is fixed for the launch. A small, main-thread cache shares
+// contrast samples across screens without retaining decoded bitmaps.
+static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
+    static struct { CGFloat aspect; BOOL light; NSInteger rgb; } cache[8];
+    static NSUInteger cursor;
+    for (NSUInteger i = 0; i < 8; ++i)
+        if (cache[i].aspect == aspect && cache[i].light == light) return cache[i].rgb;
+    NSInteger rgb = pictureSample(image, aspect, light);
+    cache[cursor] = (typeof(cache[0])){aspect, light, rgb};
+    cursor = (cursor + 1) % 8;
+    return rgb;
+}
+
 @implementation SGAppBackgroundView {
     CALayer *_picture;
     SGAppBackgroundLayer *_region;
@@ -71,11 +84,13 @@ static NSInteger pictureSample(CGImageRef image, CGFloat aspect, BOOL light) {
     CGFloat aspect = self.bounds.size.width / self.bounds.size.height;
     if (_sampleAspect == aspect) return;
     _sampleAspect = aspect;
-    NSInteger rgb = pictureSample((__bridge CGImageRef)_picture.contents, aspect, _light);
+    BOOL scene = SGBackgroundEffectiveMode() == SGBackgroundScene;
+    CGImageRef image = (__bridge CGImageRef)_picture.contents;
+    NSInteger rgb = scene ? sceneSample(image, aspect, _light) : pictureSample(image, aspect, _light);
     _picture.opacity = 1 - SGBackgroundBlend(rgb, _light, _target);
     // Also tame isolated highlights (city windows, water and sky) which
     // the photo sampler deliberately ignores.
-    if (SGBackgroundEffectiveMode() == SGBackgroundScene) {
+    if (scene) {
         float cap = SGCurrentVisualMode() == SGModePixelCity ? 0.58 : 0.76;
         _picture.opacity = MIN(_picture.opacity, UIAccessibilityDarkerSystemColorsEnabled() ? 0.42 : cap);
     }

@@ -30,11 +30,17 @@ static void roundCorners(UIView *view, CGFloat radius) {
 
 static void roundCover(UIView *card) {
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kImageKey);
+    if (SGCurrentVisualMode()) {
+        // The shelf can swap in a nested bitmap or an animated cover after layout.
+        // Finish the stable artwork slot once, above all its image variants.
+        if (CGRectIsEmpty(holder.bounds) || holder.bounds.size.width >= 36) SGRModeFinishCover(holder);
+        else SGRModeRemoveReflection(holder);
+        return;
+    }
     if (holder.bounds.size.width < kCoverMinWidth) return;
     for (UIView *sub in holder.subviews) {
         if (![sub isKindOfClass:UIImageView.class]) continue;
-        if (SGCurrentVisualMode()) SGRModeFinishCover(sub);
-        else roundCorners(sub, SGRFocus() ? 8 : SGRRadiusCover);
+        roundCorners(sub, SGRFocus() ? 8 : SGRRadiusCover);
         if (!sub.layer.masksToBounds) sub.layer.masksToBounds = YES;
     }
 }
@@ -150,6 +156,7 @@ static void style(UIView *button) {
     // Spotify reuses a button across kinds (a tile's became a shelf card on the phone, 2026-10-11): what the other
     // kind put on it comes off first.
     if ([identifier isEqualToString:@"Shortcut.Card.Home"]) {
+        if (SGCurrentVisualMode()) SGRModeRemoveReflection(SGRFindByIdentifier(button, @"Encore.ImageView", &kImageKey));
         SGRHomeContentChanged(button);
         settle(button);
         SGRHomeStyleLargeCard(button);

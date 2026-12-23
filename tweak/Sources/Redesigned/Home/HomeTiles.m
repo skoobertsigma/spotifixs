@@ -51,20 +51,23 @@ static UIColor *surfaceColor(UIColor *color, BOOL poster) {
     return [color colorWithAlphaComponent:poster ? 0.64 : (SGRFocus() ? 0.54 : 0.60)];
 }
 
-@interface SGRTileParts : NSObject
-@property (nonatomic, weak) UIView *fill;
-@property (nonatomic, weak) UIView *square;
-@property (nonatomic, weak) UIImageView *cover;
-@end
+// Only used during this layout pass. Keep the three references on the stack.
+typedef struct {
+    UIView *fill, *square;
+    UIImageView *cover;
+} SGRTileParts;
 
-@implementation SGRTileParts
-@end
-
-static SGRTileParts *partsOf(UIView *tile) {
+static SGRTileParts partsOf(UIView *tile) {
     UIView *holder = SGRFindByIdentifier(tile, @"Encore.ImageView", &kImageKey);
-    SGRTileParts *parts = [SGRTileParts new];
+    SGRTileParts parts = {0};
     for (UIView *sub in holder.subviews) {
         if ([sub isKindOfClass:UIImageView.class]) parts.cover = (UIImageView *)sub;
+    }
+    if (!parts.cover && holder && SGCurrentVisualMode()) {
+        static char nestedKey;
+        parts.cover = (id)SGFindRemembered(holder, &nestedKey, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UIImageView.class] && !((UIImageView *)v).image.isSymbolImage;
+        });
     }
     parts.square = holder.superview;
     UIView *first = tile.subviews.firstObject;
@@ -277,13 +280,16 @@ static void setArtworkVisible(UIView *square, BOOL visible) {
 }
 
 void SGRHomeUnstyleTile(UIView *button) {
-    setArtworkVisible(partsOf(button).square, NO);
-    objc_setAssociatedObject(button, &kOwnershipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *surface = objc_getAssociatedObject(button, &kSurfaceKey);
     UILabel *mine = objc_getAssociatedObject(button, &kMineKey);
+    if (!surface && !mine && !objc_getAssociatedObject(button, &kOwnershipKey)) return;
+    UIView *square = partsOf(button).square;
+    setArtworkVisible(square, NO);
+    SGRModeRemoveReflection(square);
+    objc_setAssociatedObject(button, &kOwnershipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!surface && !mine) return;
     if (objc_getAssociatedObject(button, &kPosterKey)) {
-        partsOf(button).square.alpha = 1;
+        square.alpha = 1;
         objc_setAssociatedObject(button, &kPosterKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [surface removeFromSuperview];
@@ -295,7 +301,6 @@ void SGRHomeUnstyleTile(UIView *button) {
     if (theirs.alpha == 0) theirs.alpha = 1;
     UIView *playing = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
     if (playing && !CGAffineTransformIsIdentity(playing.transform)) playing.transform = CGAffineTransformIdentity;
-    UIView *square = partsOf(button).square;
     for (UIView *sibling in square.superview.subviews) {
         if (!CGAffineTransformIsIdentity(sibling.transform)) sibling.transform = CGAffineTransformIdentity;
     }
@@ -353,7 +358,7 @@ static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
 
 // The native button keeps its full title for VoiceOver. A narrow column can fit a second
 // caption line in the space below a full-width square without shrinking the artwork.
-static void poster(UIView *tile, SGRTileParts *parts, UIView *surface, UIImage *artwork) {
+static void poster(UIView *tile, SGRTileParts parts, UIView *surface, UIImage *artwork) {
     CGFloat width = tile.bounds.size.width, height = tile.bounds.size.height;
     UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
         scaledFontForFont:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]
@@ -408,12 +413,15 @@ static void poster(UIView *tile, SGRTileParts *parts, UIView *surface, UIImage *
     if (!CGRectEqualToRect(label.frame, caption)) label.frame = caption;
 }
 
-static void refresh(UIView *tile) {
-    SGRTileParts *parts = partsOf(tile);
+static void refreshParts(UIView *tile, SGRTileParts parts) {
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
     BOOL tall = isPosterTile(tile);
-    if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
+    if (!cover || !square || square == tile) return;
+    if (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width)) {
+        if (CGRectIsEmpty(square.bounds)) SGRModeFinishCover(square);
+        return;
+    }
     UIView *surface = surfaceIn(tile, parts.fill);
     UIImage *image = tall ? SGRHomeSquareCover(cover) : cover.image;
     setArtworkVisible(square, image != nil);
@@ -450,6 +458,10 @@ static void refresh(UIView *tile) {
     });
 }
 
+static void refresh(UIView *tile) {
+    refreshParts(tile, partsOf(tile));
+}
+
 void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor *color)) {
     SGRHomeProbeEnd(SGRHomeProbeTint, SGRHomeProbeBegin());
     UIColor *known = [tints(strong) objectForKey:image];
@@ -465,10 +477,13 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
 
 void SGRHomeStyleTile(UIView *tile) {
     CFTimeInterval began = SGRHomeProbeBegin();
-    UIImageView *cover = partsOf(tile).cover;
+    SGRTileParts parts = partsOf(tile);
+    UIImageView *cover = parts.cover;
     // Clear a reused poster before installing the next image observer.
     if (objc_getAssociatedObject(tile, &kPosterKey) && (!cover || !isPosterTile(tile))) {
         SGRHomeUnstyleTile(tile);
+        parts = partsOf(tile);
+        cover = parts.cover;
     }
     if (!cover) {
         SGRHomeProbeEnd(SGRHomeProbeTiles, began);
@@ -486,6 +501,6 @@ void SGRHomeStyleTile(UIView *tile) {
         if (strongTile && objc_getAssociatedObject(strongTile, &kOwnershipKey) == ownership
             && [view isDescendantOfView:strongTile]) refresh(strongTile);
     });
-    refresh(tile);
+    refreshParts(tile, parts);
     SGRHomeProbeEnd(SGRHomeProbeTiles, began);
 }

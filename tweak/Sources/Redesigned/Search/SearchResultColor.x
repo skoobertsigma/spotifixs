@@ -16,6 +16,7 @@
 // The list owns the displayed color across typing updates. A refresh invalidates the pending read, not the surface
 // behind the next result. Leaving the page or a layout with no results releases both stretches and the card.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRSurface.h"
@@ -411,9 +412,19 @@ static BOOL isCover(UIView *view) {
 
 // Spotify gives a cover square corners and an artist's picture a circle, on the image view or on a holder of its
 // size around it. Only the square takes the thumbnail radius.
+static BOOL shapingResult;
 static void roundCover(UIView *art, UIView *cell) {
     CGSize size = art.bounds.size;
     CGFloat side = MIN(size.width, size.height);
+    if (SGCurrentVisualMode()) {
+        // Reuse the existing row observers. Skip their callbacks for our own radius write.
+        if (shapingResult) return;
+        shapingResult = YES;
+        if (((UIImageView *)art).image.isSymbolImage) SGRModeRemoveReflection(art);
+        else SGRModeFinishCover(art);
+        shapingResult = NO;
+        return;
+    }
     NSMutableArray<UIView *> *frames = [NSMutableArray arrayWithObject:art];
     for (UIView *v = art.superview; v && v != cell; v = v.superview) {
         if (fabs(v.bounds.size.width - size.width) > kSizeSlack || fabs(v.bounds.size.height - size.height) > kSizeSlack) break;
@@ -469,7 +480,8 @@ static void fitCard(SGRSearchCard *card) {
     });
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    if ([path isEqual:@"cornerRadius"] && [change[NSKeyValueChangeNewKey] doubleValue] == SGRRadiusThumb) return;
+    if ([path isEqual:@"cornerRadius"] &&
+        (SGCurrentVisualMode() ? (NSThread.isMainThread && shapingResult) : [change[NSKeyValueChangeNewKey] doubleValue] == SGRRadiusThumb)) return;
     if (NSThread.isMainThread) [self refresh:path];
     else dispatch_async(dispatch_get_main_queue(), ^{ [self refresh:path]; });
 }
@@ -481,6 +493,13 @@ static void fitCard(SGRSearchCard *card) {
 @end
 
 static void followCover(UIView *art, UICollectionViewCell *cell) {
+    if (SGCurrentVisualMode() && !CGRectIsEmpty(art.bounds) && !isCover(art)) return;
+    if (!sg_color) {
+        // A mode can be active with Search result colours turned off. There
+        // is no moving colour card to track in this case.
+        if (SGCurrentVisualMode()) roundCover(art, cell);
+        return;
+    }
     static char key;
     for (UIView *v = art; v && v != cell.contentView; v = v.superview) {
         if (objc_getAssociatedObject(v, &key)) continue;
@@ -760,7 +779,10 @@ static void styleRow(UICollectionViewCell *cell) {
         if (!(wash.row == cell && wash.card.superview == cell))
             themeResultRow(cell, query, nil, sg_color && [query.accessibilityIdentifier isEqual:kSuggestionRow] ? nil : linesIn(cell));
     }
-    if (!sg_color) return;
+    if (!sg_color) {
+        if (result && SGCurrentVisualMode()) roundCovers(cell);
+        return;
+    }
     styleSuggestion(cell, text, field.text);
     SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
     if (wash.row == cell) styleCard(wash, result);
@@ -984,7 +1006,14 @@ static NSHashTable<UICollectionView *> *resultLists;
 - (void)prepareForReuse {
     UICollectionViewCell *cell = (id)self;
     if (SGRThemeStyle && [cell.superview isKindOfClass:sg_listClass] && resultList((id)cell.superview))
-        SGForEachView(cell, ^(UIView *view) { SGRThemeStyle(view, nil, nil); });
+        SGForEachView(cell, ^(UIView *view) {
+            if (SGCurrentVisualMode() && [view isKindOfClass:UIImageView.class]) {
+                shapingResult = YES;
+                SGRModeRemoveReflection(view);
+                shapingResult = NO;
+            }
+            SGRThemeStyle(view, nil, nil);
+        });
     resetActions((UICollectionViewCell *)self);
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     if (wash) {
@@ -1003,7 +1032,7 @@ static NSHashTable<UICollectionView *> *resultLists;
 %hook UIImageView
 - (void)didMoveToWindow {
     %orig;
-    if (!self.window) return;
+    if (!self.window || (!sg_color && !resultLists.count)) return;
     UICollectionViewCell *cell = containingCell(self);
     if (!cell) return;
     if (inResultRow(self, cell)) followCover(self, cell);
@@ -1028,7 +1057,7 @@ static NSHashTable<UICollectionView *> *resultLists;
             }];
         }
         %init(ResultLists, SGRResultList = sg_listClass);
-        if (sg_color) {
+        if (sg_color || SGCurrentVisualMode()) {
             %init(ResultImages);
         }
     }

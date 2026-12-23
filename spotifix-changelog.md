@@ -9,6 +9,8 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Join the Spotifix Discord from the bottom of Spotifix settings.
+* Visual modes now extend to the side drawer and more covers in Search, playlists, albums, artist pages and the queue.
 * Choose Aero Day, Aero Night, Pixel City or Bubbles in Look & navigation → Mode. Restart Spotify to apply the look. Select Normal to bring back your usual theme.
 * Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
 * In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.

@@ -288,7 +288,10 @@ static NSUInteger searchPlacesChecks(void) {
     check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
           [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
     SGModRow *power = nil, *layout = nil, *visual = nil;
-    for (SGModRow *link in page.sections.lastObject.rows) {
+    SGModRow *discord = page.sections.lastObject.rows.firstObject;
+    check(page.sections.lastObject.rows.count == 1 && [discord.searchIdentifier isEqual:@"community.discord"] &&
+          discord.action && discord.subtitle.length && !discord.page, @"Discord is a single link below all settings");
+    for (SGModRow *link in page.sections[page.sections.count - 2].rows) {
         check([link.searchIdentifier hasPrefix:@"category."] && link.subtitle.length, @"categories preview their settings");
         SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
         check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&

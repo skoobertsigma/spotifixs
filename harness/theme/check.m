@@ -2480,7 +2480,18 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
     }];
 }
 
-static void checkModeLaunch(void) {
+@interface HarnessSideDrawer_ListPageController : UIViewController
+@end
+@implementation HarnessSideDrawer_ListPageController
+- (UIViewController *)presentingViewController { return self.viewIfLoaded.window.rootViewController; }
+@end
+
+@interface HarnessSideDrawerListCollectionView : UICollectionView
+@end
+@implementation HarnessSideDrawerListCollectionView
+@end
+
+static void checkModeLaunch(UIWindow *window) {
     NSInteger mode = modeLaunch();
     HARNESS_CHECK(SGCurrentVisualMode() == mode && SGRThemeEnabled());
     HARNESS_CHECK(SGBackgroundSelection() == SGBackgroundDefault && SGBackgroundEffectiveMode() == SGBackgroundScene);
@@ -2488,6 +2499,28 @@ static void checkModeLaunch(void) {
     HARNESS_CHECK((SGRThemeForPage(@"home").style == UIUserInterfaceStyleLight) == (mode == SGModeAeroDay));
     HARNESS_CHECK(SGRThemeForPage(@"player").style == UIUserInterfaceStyleDark);
     HARNESS_CHECK(![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme]);
+    HarnessSideDrawer_ListPageController *drawer = [HarnessSideDrawer_ListPageController new];
+    UIView *menu = drawer.view;
+    menu.frame = CGRectMake(0,0,270,600);
+    UICollectionView *list = [[HarnessSideDrawerListCollectionView alloc] initWithFrame:menu.bounds
+        collectionViewLayout:[UICollectionViewFlowLayout new]];
+    UIView *original = [UIView new];
+    list.backgroundView = original;
+    UILabel *label = [UILabel new];
+    label.textColor = UIColor.whiteColor;
+    [menu addSubview:list];
+    [menu addSubview:label];
+    [window addSubview:menu];
+    HARNESS_CHECK(SGBackgroundForRoot(menu) && !SGBackgroundForRoot(list));
+    HARNESS_CHECK(!SGBackgroundForRoot(menu).userInteractionEnabled && list.backgroundView == original);
+    HARNESS_CHECK(rgb(label.textColor) == rgb(SGRThemeForPage(nil).primary));
+    [menu removeFromSuperview];
+    HARNESS_CHECK(!SGBackgroundForRoot(menu));
+    [list removeFromSuperview];
+    [window addSubview:list];
+    HARNESS_CHECK(SGBackgroundForRoot(list) && list.backgroundView == SGBackgroundForRoot(list));
+    [list removeFromSuperview];
+    HARNESS_CHECK(list.backgroundView == original);
     UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0,0,96,96)];
     SGRModeFinishCover(art);
     CALayer *finish = art.layer.sublayers.lastObject;
@@ -2498,7 +2531,22 @@ static void checkModeLaunch(void) {
     SGRModeFinishCover(art);
     HARNESS_CHECK(CGRectEqualToRect(finish.frame, art.bounds));
     SGRModeRemoveReflection(art);
-    HARNESS_CHECK(!finish.superlayer);
+    HARNESS_CHECK(!finish.superlayer && !art.clipsToBounds && art.layer.cornerRadius == 0);
+    art.bounds = CGRectZero;
+    art.layer.cornerRadius = 5;
+    SGRModeFinishCover(art);
+    SGRModeFinishCover(art);
+    art.bounds = CGRectMake(0,0,44,44);
+    HARNESS_CHECK(art.layer.sublayers.count == 1 && art.layer.sublayers.firstObject.contents == finish.contents);
+    HARNESS_CHECK(art.layer.cornerRadius == SGRModeCoverRadius(44));
+    art.bounds = CGRectMake(0,0,112,56);
+    SGRModeFinishCover(art);
+    HARNESS_CHECK(!art.layer.sublayers.count && art.layer.cornerRadius == 5 && !art.clipsToBounds);
+    art.bounds = CGRectZero;
+    SGRModeFinishCover(art);
+    SGRModeRemoveReflection(art);
+    art.bounds = CGRectMake(0,0,44,44);
+    HARNESS_CHECK(!art.layer.sublayers.count);
     UIView *play = [[UIView alloc] initWithFrame:CGRectMake(0,0,44,44)];
     SGRModeControl(play, SGRModePlay, 36);
     SGRModeControl(play, SGRModePlay, 36);
@@ -2522,7 +2570,7 @@ static void checkModeLaunch(void) {
     home.backgroundColor = UIColor.blackColor;
     [self.window makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (modeLaunch()) { checkModeLaunch(); exit(0); }
+        if (modeLaunch()) { checkModeLaunch(self.window); exit(0); }
         if (themedLaunch()) {
             HARNESS_CHECK(SGRAccentSubstitutionEnabled() && SGRAccentRGB() != SGSpotifyGreen);
             HARNESS_CHECK(rgb(SGRAccentColor()) == rgb(SGRThemeForPage(nil).accent));

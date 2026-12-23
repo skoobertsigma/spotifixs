@@ -1542,6 +1542,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
+    if (SGCurrentVisualMode() && plate.cornerRadius != cover.layer.cornerRadius) plate.cornerRadius = cover.layer.cornerRadius;
     plate.bounds = cover.bounds;
     plate.center = cover.center;
     if (sg_coverKeptHidden) [UIView performWithoutAnimation:^{ concealMorphTilt(tilt); }];

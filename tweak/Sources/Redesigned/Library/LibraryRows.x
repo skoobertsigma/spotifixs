@@ -494,7 +494,7 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid) {
     } else if (badge.image != SGRLikedArtwork()) SGRPaintLikedTarget(badge);
     badge.hidden = NO;
     badge.alpha = 1;
-    badge.layer.cornerRadius = grid ? SGRRadiusCover : SGRRadiusThumb;
+    badge.layer.cornerRadius = SGCurrentVisualMode() ? 0 : grid ? SGRRadiusCover : SGRRadiusThumb;
     if (!CGRectEqualToRect(badge.frame, art.bounds)) badge.frame = art.bounds;
     if (badge.superview != art) [art addSubview:badge];
     else if (art.subviews.lastObject != badge) [art bringSubviewToFront:badge];
@@ -526,6 +526,7 @@ static void style(UIView *cell) {
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
 - (void)prepareForReuse {
+    if (SGCurrentVisualMode()) SGRModeRemoveReflection(artworkIn((UIView *)self));
     if (SGRThemeStyle) SGForEachView((UIView *)self, ^(UIView *v) { SGRThemeStyle(v, nil, nil); });
     watchRow((UIView *)self, nil, nil);
     actionGlass((UIView *)self, nil);

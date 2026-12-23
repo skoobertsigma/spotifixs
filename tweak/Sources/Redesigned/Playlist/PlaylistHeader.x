@@ -29,6 +29,7 @@
 // (the creator, and the length line, already in the app's language). Its buttons draw Spotify's glyphs and
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/ContextMenu/PageURI.h"
@@ -490,6 +491,10 @@ static void bindBarPlay(UIView *page) {
     [_veil artWillLayOut];
     _surface.frame = bounds;
     _picture.frame = _surface.bounds;
+    if (SGCurrentVisualMode()) {
+        if (CGRectIsEmpty(_besideFrame)) SGRModeRemoveReflection(_surface);
+        else SGRModeFinishCover(_surface);
+    }
     [_clip setFrame:_picture.frame];
     SGRHeroTopScrim(_scrim, bounds);
     SGRHeroDissolve(_dissolve, bounds, self.dissolveHeight);
@@ -677,7 +682,10 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
     }
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
 
-    [hero followCover:SGRHeaderArtworkIn(cover)];
+    UIImageView *source = SGRHeaderArtworkIn(cover);
+    if (requestedCard) SGRModeFinishCover(source);
+    else SGRModeRemoveReflection(source);
+    [hero followCover:source];
     hero.veil.color = SGRPlaylistFieldColor(layout);
     [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
     hero.hidden = NO;

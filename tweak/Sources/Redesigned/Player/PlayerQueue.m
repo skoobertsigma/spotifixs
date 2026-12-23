@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/message.h>
 

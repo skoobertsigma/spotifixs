@@ -64,5 +64,13 @@ static inline void SGRModeControl(UIView *host, SGRModeSurface role, CGFloat dia
     [CATransaction commit];
 }
 
+static inline CGFloat SGRModeCoverRadius(CGFloat side) {
+    switch (SGCurrentVisualMode()) {
+        case SGModeBubbles: return side / 2;
+        case SGModePixelCity: return 0;
+        default: return MIN(10, side * 0.075);
+    }
+}
+
 void SGRModeRemoveReflection(UIView *art);
 void SGRModeFinishCover(UIView *art);

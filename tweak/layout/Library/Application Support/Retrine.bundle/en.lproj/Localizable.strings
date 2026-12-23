@@ -2524,6 +2524,8 @@
 "settings.main.audio_effects.title" = "Audio effects";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Backup & reset";
+"settings.main.discord.subtitle" = "Join the Spotifix community";
+"settings.main.discord.title" = "Discord";
 "settings.main.dj.title" = "DJ";
 "settings.main.entry.a11y" = "Spotifix settings";
 "settings.main.entry.title" = "Spotifix";

@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -167,6 +168,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
     _art.clipsToBounds = YES;
     _art.contentMode = UIViewContentModeScaleAspectFill;
     _art.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.1];
+    SGRModeFinishCover(_art);
     _title = [[UILabel alloc] initWithFrame:CGRectMake(0, coverSide + SGRGrid, coverSide, 19)];
     _title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     _title.textColor = SGRPrimary();

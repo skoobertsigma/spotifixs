@@ -27,6 +27,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
@@ -783,7 +784,9 @@ static char kScrollContext;
     CAReplicatorLayer *surface = (CAReplicatorLayer *)_artwork.layer;
     surface.instanceCount = _artwork.frame.origin.y > 0 ? 2 : 1;
     surface.instanceTransform = CATransform3DScale(CATransform3DMakeTranslation(0, -surface.bounds.size.height, 0), 1, -1, 1);
+    UIView *holder = _extension ?: _picture;
     if (beside || _fullCover) {
+        SGRModeRemoveReflection(holder);
         if (beside) {
             self.content.transform = CGAffineTransformIdentity;
             self.content.frame = bounds;
@@ -795,18 +798,21 @@ static char kScrollContext;
         _picture.frame = (CGRect){CGPointZero, [self sgr_fullPicture].size};
     } else {
         // Stays square under an animated cover too: the clip covers the whole hero, so nothing moves under its fade.
-        UIView *holder = _extension ?: _picture;
         holder.frame = card;
-        holder.layer.cornerRadius = kSquareRadius;
-        holder.layer.cornerCurve = kCACornerCurveContinuous;
-        holder.clipsToBounds = YES;
+        if (SGCurrentVisualMode()) SGRModeFinishCover(holder);
+        else {
+            holder.layer.cornerRadius = kSquareRadius;
+            holder.layer.cornerCurve = kCACornerCurveContinuous;
+            holder.clipsToBounds = YES;
+        }
         if (_extension) _picture.frame = _extension.bounds;
         _shadow.hidden = bleeds;
     }
     self.scrim.hidden = !bleeds;
     // A path, so the shadow is drawn from it rather than from an offscreen pass over the layer every frame.
     if (!CGSizeEqualToSize(_shadow.bounds.size, card.size))
-        _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, card.size} cornerRadius:kSquareRadius].CGPath;
+        _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, card.size}
+            cornerRadius:SGCurrentVisualMode() ? SGRModeCoverRadius(card.size.width) : kSquareRadius].CGPath;
     _shadow.frame = CGRectOffset(card, 0, self.stretch);
     [_clip setFrame:_artwork.bounds];
     if (_choiceTicket) SGRDesignMotion(_motion, _motionURI);

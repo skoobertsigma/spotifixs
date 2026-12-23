@@ -2524,6 +2524,8 @@
 "settings.main.audio_effects.title" = "Звуковые эффекты";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Резервная копия и сброс";
+"settings.main.discord.subtitle" = "Присоединяйтесь к сообществу Spotifix";
+"settings.main.discord.title" = "Discord";
 "settings.main.dj.title" = "DJ";
 "settings.main.entry.a11y" = "Настройки Spotifix";
 "settings.main.entry.title" = "Настройки мода";

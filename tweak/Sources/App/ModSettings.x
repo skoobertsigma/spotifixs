@@ -479,6 +479,10 @@ static UIViewController *modSettingsPage(void) {
             about,
             backup,
     ], nil)];
+    SGModRow *discord = SGLinkRow(SGL(@"settings.main.discord.title", @"Discord"),
+        SGL(@"settings.main.discord.subtitle", @"Join the Spotifix community"), @"https://discord.gg/QwBHfgSM9W");
+    SGWithTile(discord, @"bubble.left.and.bubble.right.fill", SGColorRGB(0x5865F2));
+    [sections addObject:SGSection(nil, @[SGSearchIdentified(discord, @"community.discord")])];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:sections footer:nil];
     // The wordmark under the bar says the name, so the bar does not say it again: the page keeps its title (what reads
     // the controller's still finds it) and only the bar's is empty. Pages pushed from here still go back to "Spotifix".
@@ -524,7 +528,10 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(24)];
+    UIImage *mark = SGBrandSettingsMark(24);
+    if (SGCurrentVisualMode()) mark = [mark imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    _icon = [[UIImageView alloc] initWithImage:mark];
+    if (SGCurrentVisualMode()) _icon.tintColor = UIColor.whiteColor;
     _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
     _title.text = SGL(@"settings.main.entry.title", @"Spotifix");
@@ -730,11 +737,14 @@ static void attachDrawerRow(UICollectionView *list) {
 %hook _TtC23SideDrawer_ListPageImpl18ListViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGForEachView(((UIViewController *)self).view, ^(UIView *v) {
-        if (![v isKindOfClass:UICollectionView.class] || !SGClassNamed(v.class, @"SideDrawerListCollectionView")) return;
-        sg_drawerList = v.class;
-        attachDrawerRow((UICollectionView *)v);
+    static char listKey;
+    UIView *root = ((UIViewController *)self).view;
+    UICollectionView *list = (id)SGFindRemembered(root, &listKey, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UICollectionView.class] && SGClassNamed(v.class, @"SideDrawerListCollectionView");
     });
+    if (!list) return;
+    sg_drawerList = list.class;
+    attachDrawerRow(list);
 }
 %end
 

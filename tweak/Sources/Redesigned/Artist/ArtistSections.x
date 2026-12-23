@@ -24,6 +24,7 @@
 // (ArtistReleaseRow.swift), read again on every pass, so a reused or reloaded cell answers for what it shows now.
 // Holding a release row offers to hide it (SGRArtistAddReleaseHold).
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefit.h"
@@ -887,7 +888,11 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (settled && !objc_getAssociatedObject(cell, &kShelvesKey)) SGRCollapseCell(cell, settled.doubleValue, &kSettledKey);
     watchReleaseHold(cell, onPage);
     if (onPage) {
-        if (SGRThemeStyle) SGRThemeArtistPopularRow(itemIdentifier(cell, loadedRowID));
+        if (SGRThemeStyle || SGCurrentVisualMode()) {
+            UIView *loaded = itemIdentifier(cell, loadedRowID);
+            if (SGRThemeStyle) SGRThemeArtistPopularRow(loaded);
+            if (SGCurrentVisualMode() && loaded) SGRModeFinishCover(itemIdentifier(loaded, @"Encore.ImageView"));
+        }
         popularBars(cell);
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).

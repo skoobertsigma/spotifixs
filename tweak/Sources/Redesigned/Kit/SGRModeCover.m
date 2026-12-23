@@ -43,10 +43,36 @@ static UIImage *SGRModeReflection(void) {
 
 static char reflectionKey;
 
+// Keep the original outline on the one layer we already allocate. A recycled
+// cell can become a folder, an action, or a rectangular video in the same pass.
+@interface SGRModeCoverLayer : CALayer
+@property(nonatomic) CGFloat originalRadius;
+@property(nonatomic, copy) CALayerCornerCurve originalCurve;
+@property(nonatomic) BOOL originalClip;
+@property(nonatomic, weak) CALayer *waiting;
+@end
+
+@implementation SGRModeCoverLayer
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(CALayer *)layer change:(NSDictionary *)change context:(void *)context {
+    if (CGRectIsEmpty(layer.bounds)) return;
+    [layer removeObserver:self forKeyPath:@"bounds"];
+    self.waiting = nil;
+    UIView *view = (id)layer.delegate;
+    if ([view isKindOfClass:UIView.class] && view.layer == layer) SGRModeFinishCover(view);
+}
+@end
+
 void SGRModeRemoveReflection(UIView *art) {
     if (!SGCurrentVisualMode() || !art) return;
-    CALayer *shine = objc_getAssociatedObject(art, &reflectionKey);
+    SGRModeCoverLayer *shine = objc_getAssociatedObject(art, &reflectionKey);
     if (!shine) return;
+    [shine.waiting removeObserver:shine forKeyPath:@"bounds"];
+    if (shine.superlayer) {
+        CALayer *host = art.layer;
+        if (host.cornerRadius == shine.cornerRadius) host.cornerRadius = shine.originalRadius;
+        if (host.cornerCurve == shine.cornerCurve) host.cornerCurve = shine.originalCurve;
+        if (host.masksToBounds) host.masksToBounds = shine.originalClip;
+    }
     [shine removeFromSuperlayer];
     objc_setAssociatedObject(art, &reflectionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -54,34 +80,55 @@ void SGRModeRemoveReflection(UIView *art) {
 void SGRModeFinishCover(UIView *art) {
     SGVisualMode mode = SGCurrentVisualMode();
     if (!mode || !art) return;
-    CALayer *shine = objc_getAssociatedObject(art, &reflectionKey);
-    CGSize size = art.bounds.size;
+    SGRModeCoverLayer *shine = objc_getAssociatedObject(art, &reflectionKey);
+    CALayer *host = art.layer;
+    CGRect bounds = art.bounds;
+    CGSize size = bounds.size;
     CGFloat side = MIN(size.width, size.height);
-    if (side < 22 || fabs(size.width - size.height) > 2) {
-        if (shine) shine.hidden = YES;
+    if (side <= 0) {
+        // Only observe an empty slot, and only up to its first real layout.
+        if (!shine) {
+            shine = [SGRModeCoverLayer layer];
+            objc_setAssociatedObject(art, &reflectionKey, shine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (!shine.waiting) {
+            shine.waiting = host;
+            [host addObserver:shine forKeyPath:@"bounds" options:0 context:NULL];
+        }
         return;
     }
-    BOOL circle = mode == SGModeBubbles || art.layer.cornerRadius >= side/2 - 0.5;
-    CGFloat radius = circle ? side/2 : mode == SGModePixelCity ? 0 : MIN(10, side * 0.075);
-    if (art.layer.cornerRadius != radius) art.layer.cornerRadius = radius;
-    if (circle && art.layer.cornerCurve != kCACornerCurveCircular) art.layer.cornerCurve = kCACornerCurveCircular;
-    if (!art.layer.masksToBounds) art.layer.masksToBounds = YES;
-    if (shine && !shine.hidden && CGRectEqualToRect(shine.frame, art.bounds) && shine.cornerRadius == radius) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
+    if (side < 22 || fabs(size.width - size.height) > MAX(2, side * 0.04)) {
+        if (shine) SGRModeRemoveReflection(art);
+        return;
+    }
+    if (shine && shine.superlayer == host && CGRectEqualToRect(shine.frame, bounds) &&
+        shine.cornerRadius == host.cornerRadius && shine.cornerCurve == host.cornerCurve && host.masksToBounds) return;
     if (!shine) {
-        shine = [CALayer layer];
-        shine.contents = (__bridge id)SGRModeReflection().CGImage;
-        shine.zPosition = 1;
-        shine.borderColor = [UIColor colorWithWhite:1 alpha:0.66].CGColor;
-        shine.borderWidth = mode == SGModePixelCity ? 1.5 : 0.8;
-        if (mode == SGModePixelCity) shine.magnificationFilter = kCAFilterNearest;
-        [art.layer addSublayer:shine];
+        shine = [SGRModeCoverLayer layer];
         objc_setAssociatedObject(art, &reflectionKey, shine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    shine.hidden = NO;
-    shine.frame = art.bounds;
-    shine.cornerCurve = art.layer.cornerCurve;
+    if (!shine.superlayer) {
+        shine.originalRadius = host.cornerRadius;
+        shine.originalCurve = host.cornerCurve;
+        shine.originalClip = host.masksToBounds;
+    }
+    BOOL circle = mode == SGModeBubbles || host.cornerRadius >= side/2 - 0.5;
+    CGFloat radius = circle ? side/2 : SGRModeCoverRadius(side);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (host.cornerRadius != radius) host.cornerRadius = radius;
+    if (circle && host.cornerCurve != kCACornerCurveCircular) host.cornerCurve = kCACornerCurveCircular;
+    if (!host.masksToBounds) host.masksToBounds = YES;
+    if (!shine.superlayer) {
+        shine.contents = (__bridge id)SGRModeReflection().CGImage;
+        shine.zPosition = 1;
+        shine.borderColor = [UIColor colorWithWhite:1 alpha:mode == SGModeBubbles ? 0.48 : 0.66].CGColor;
+        if (mode == SGModePixelCity) shine.magnificationFilter = kCAFilterNearest;
+        [host addSublayer:shine];
+    }
+    shine.borderWidth = MIN(side / 72, 1) * (mode == SGModePixelCity ? 1.5 : 0.9);
+    shine.frame = bounds;
+    shine.cornerCurve = host.cornerCurve;
     shine.cornerRadius = radius;
     [CATransaction commit];
 }
