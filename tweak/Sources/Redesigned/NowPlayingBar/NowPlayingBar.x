@@ -71,6 +71,10 @@ static CGFloat sg_glassRadius;
 static void refreshMiniTint(void) {
     UIView *pane = sg_cardGlass;
     if (!pane) return;
+    if (SGCurrentVisualMode()) {
+        SGRPlaceBarFilm(pane, nil, sg_glassRadius, NO);
+        return;
+    }
     NSInteger mode = SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault);
     UIColor *color = mode == SGRMiniTintCustom ? SGColorRGB(SGRMiniTintRGB()) :
                      mode == SGRMiniTintArtwork ? SGRPalette.playingColour : nil;
@@ -203,6 +207,8 @@ static void watchCard(UIView *host, CGRect card, CGFloat radius) {
 }
 
 static CGFloat cardRadius(CGFloat height) {
+    if (SGCurrentVisualMode() == SGModePixelCity) return 2;
+    if (SGAeroMode()) return MIN(16, height/2);
     return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
 }
 
@@ -348,6 +354,9 @@ static CGFloat capsuleSquareRadius(CGFloat radius, CGFloat inset) {
 
 // The cover's corners for the Player page's Artwork shape (SGRKeyBarArtworkShape), on a card `cardHeight` high.
 static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
+    if (SGCurrentVisualMode() == SGModePixelCity) return 2;
+    if (SGCurrentVisualMode() == SGModeBubbles) return width / 2;
+    if (SGAeroMode()) return MIN(8, width * 0.2);
     if (SGInt(SGRKeyBarArtworkShape, SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
     return sg_capsule ? capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2) : kArtworkSquareRadius;
 }
@@ -690,7 +699,7 @@ static SGRBarNextButton *makeNextButton(void) {
     SGRBarNextButton *next = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *glyph = [UIImageSymbolConfiguration configurationWithPointSize:kNextGlyphSize weight:UIImageSymbolWeightRegular];
     [next setImage:[UIImage systemImageNamed:@"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
-    next.tintColor = SGRBarTextInk(NO);
+    next.tintColor = SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
     next.accessibilityIdentifier = kNextId;
     next.accessibilityLabel = SGL(@"settings.gestures.action.next", @"Next track");
     [next setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -1018,6 +1027,7 @@ static void showPlayerOptions(void) {
     SPTPlayerOptions *options = state.options;
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
     UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
+    if (SGCurrentVisualMode() && SGRThemeEnabled()) lit = SGRThemeForPage(nil).accent;
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
     UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
@@ -1534,6 +1544,8 @@ static char kUnitLayers;
 // Capped at Large, so a bar made at one text size and shown at another needs them made again.
 static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *family) {
     UIFont *font = SGCategoryCappedFont(style, weight, UIContentSizeCategoryLarge);
+    if (SGCurrentVisualMode() == SGModePixelCity && !family.length)
+        return [UIFont monospacedSystemFontOfSize:font.pointSize weight:weight];
     if (!family.length) return font;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
         UIFontDescriptorFamilyAttribute: family,
@@ -2055,6 +2067,11 @@ static void styleNowPlayingBar(UIViewController *container) {
     SGRBarButtons layout = buttonRow(bar);
     placeNextButton(bar, layout);
     placeCapsuleButtons(bar, layout, capsule);
+    if (SGCurrentVisualMode()) {
+        layout.buttons.tintColor = SGRBarTextInk(NO);
+        layout.play.tintColor = UIColor.whiteColor;
+        if (SGAeroMode()) SGRModeControl(layout.play, SGRModePlay, 36);
+    }
     CGFloat trim = placeInline(container, layout, strip);
 
     // A Jam's autoresizing host can have its new width before its constrained card has it.
@@ -2085,7 +2102,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     // instead of shifting its fill out of a clipping two-point container.
     if (!legacy && (duration.bounds.size.height <= 3 || !duration.subviews.count ||
                     duration.subviews.firstObject.bounds.size.height > 4)) duration = nil;
-    BOOL roundCard = capsule || compact;
+    BOOL roundCard = (capsule || compact) && !SGAeroMode() && SGCurrentVisualMode() != SGModePixelCity;
     CGFloat radius = cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
@@ -2109,7 +2126,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     glass.frame = frame;
     placeListeningBanner();
     SGShapeGlass(glass, radius, roundCard);
-    if (fresh) addBarShade((UIVisualEffectView *)glass);
+    if (fresh && !SGCurrentVisualMode()) addBarShade((UIVisualEffectView *)glass);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);

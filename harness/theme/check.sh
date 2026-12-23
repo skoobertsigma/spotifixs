@@ -73,11 +73,18 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGGlowSwitch.m" \
     "$SRC/Settings/SGSettingsSearch.m" "$SRC/Settings/SGSettingsIndex.m" \
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGTopController.m" "$SRC/Core/SGLocalize.m" \
+    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGGlassTouch.m" "$HERE/../glass-choices/legacy-renderer.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/AudioEffects/AudioEffectsPresets.m" "$SRC/Shared/AudioEffects/AudioEffectsSettings.m" \
     -DSG_VERSION=\"test\" -framework OSLog -framework UniformTypeIdentifiers -framework Symbols \
     -framework UIKit -framework CoreImage -framework CoreText -framework QuartzCore -framework CoreGraphics -framework Foundation \
     -o "$APP/Contents/MacOS/Theme"
+bundle="$APP/Contents/Resources/Retrine.bundle"
+mkdir -p "$bundle"
+cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle/"{Info.plist,Modes} "$bundle/"
 codesign -f -s - "$APP"
+for mode in 1 2 3 4; do
+    sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: visual mode launch and reuse passed' --args "mode=$mode"
+done
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: bright, dark, saturated, coverless, cleared and stale artwork passed'

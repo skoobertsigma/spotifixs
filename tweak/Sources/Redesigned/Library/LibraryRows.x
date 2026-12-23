@@ -13,6 +13,7 @@
 // draws one -- a layer rather than a view, since the rows are reused as fast as the list scrolls, with its
 // actions off so a reused row does not slide its line into place.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -503,9 +504,13 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid) {
 static void style(UIView *cell) {
     UIView *art = artworkIn(cell);
     UIView *thumb = gridArtwork(art) ? nil : art;
-    roundCorners(art, SGRFocus() ? (thumb ? 5 : 8) : (thumb ? SGRRadiusThumb : SGRRadiusCover));
     UIView *item = itemAround(cell, art);
     BOOL action = actionRow(item.accessibilityIdentifier);
+    if (SGCurrentVisualMode() && !action) SGRModeFinishCover(art);
+    else {
+        SGRModeRemoveReflection(art);
+        roundCorners(art, SGRFocus() ? (thumb ? 5 : 8) : (thumb ? SGRRadiusThumb : SGRRadiusCover));
+    }
     watchRow(cell, item, art);
     actionGlass(cell, action && CGSizeEqualToSize(thumb.bounds.size, CGSizeMake(kActionSide, kActionSide)) ? thumb : nil);
     [SGRExtraCovers() libraryRow:cell artwork:thumb];

@@ -4761,6 +4761,22 @@
 "settings.vibrations.system_off.subtitle" = "Нажмите, чтобы включить в Настройках";
 "settings.vibrations.system_off.title" = "Тактильные сигналы музыки выключены в iOS";
 
+"settings.visual_mode.bubbles" = "Пузырьки";
+"settings.visual_mode.bubbles_note" = "Подводный свет, круглые обложки и волнистая шкала.";
+"settings.visual_mode.day" = "Aero днём";
+"settings.visual_mode.day_note" = "Голубое небо, серебристое стекло и зелёная кнопка воспроизведения.";
+"settings.visual_mode.footer" = "Перезапустите Spotify, чтобы применить режим. Расположение элементов сохранится. Чтобы увидеть обои, выберите фон по умолчанию.";
+"settings.visual_mode.night" = "Aero ночью";
+"settings.visual_mode.night_note" = "То же озеро под звёздами и тёмно-синее стекло.";
+"settings.visual_mode.normal" = "Обычный";
+"settings.visual_mode.normal_note" = "Использовать привычную тему и фон.";
+"settings.visual_mode.pixel" = "Пиксельный город";
+"settings.visual_mode.pixel_note" = "Пиксельный город, золотистые кнопки и шкала из сегментов.";
+"settings.visual_mode.restart" = "Перезапустите Spotify, чтобы применить новый режим.";
+"settings.visual_mode.title" = "Режим";
+"settings.visual_mode.wallpaper" = "Обои режима";
+"settings.visual_mode.wallpaper_note" = "Использовать обои выбранного режима.";
+
 "settings.visualizer.backdrop.title" = "Насыщенность отпечатка";
 "settings.visualizer.cut.note" = "По одному слову поверх обложки в такт пению. Требуется синхронизированный текст.";
 "settings.visualizer.ghost.title" = "Слова впереди";

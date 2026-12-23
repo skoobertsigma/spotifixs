@@ -91,6 +91,9 @@ UIImage *SGCurrentArtwork(void) { return sg_art; }
 const CGFloat SGRRadiusArtwork = 12;
 BOOL SGRReduceMotion(void) { return sg_reduced; }
 BOOL SGRedesignedUI(void) { return YES; }
+UIColor *SGColorRGB(NSInteger rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 255)/255.0 green:((rgb >> 8) & 255)/255.0 blue:(rgb & 255)/255.0 alpha:1];
+}
 BOOL SGRedesignAvailable(void) { return getenv("MORPH_LEGACY") == NULL; }
 UIVisualEffect *SGRGlassEffect(void) { return SGGlassEffect(); }
 static __weak UIView *sg_pane;

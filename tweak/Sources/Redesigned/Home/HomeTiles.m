@@ -10,6 +10,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "HomeArtwork.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRSurface.h"
@@ -82,7 +83,7 @@ static SGRTileParts *partsOf(UIView *tile) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.layer.cornerRadius = SGRHomeTileRadius;
+    self.layer.cornerRadius = SGCurrentVisualMode() == SGModePixelCity || SGAeroMode() ? 2 : SGRHomeTileRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
@@ -192,8 +193,10 @@ static void inset(UIView *square) {
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
     CGFloat radius = (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
-    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
-    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    if (!SGCurrentVisualMode()) {
+        if (layer.cornerRadius != radius) layer.cornerRadius = radius;
+        if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    }
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 
     // Glass shortcuts position their own title. Plain shortcuts keep the Spotify stack and its spacing.
@@ -375,6 +378,7 @@ static void poster(UIView *tile, SGRTileParts *parts, UIView *surface, UIImage *
     if (image.superview != surface) [surface addSubview:image];
     if (image.image != artwork) image.image = artwork;
     if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
+    SGRModeFinishCover(image);
     [image placePlaybackInTile:tile];
     if (parts.square.alpha != 0) parts.square.alpha = 0;
     UILabel *source = (UILabel *)SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
@@ -417,6 +421,7 @@ static void refresh(UIView *tile) {
         poster(tile, parts, surface, image);
     } else {
         inset(square);
+        SGRModeFinishCover(square);
         if (SGRHomeShortcutGlass()) retitle(tile, square);
     }
 

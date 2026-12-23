@@ -9,6 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Choose Aero Day, Aero Night, Pixel City or Bubbles in Look & navigation → Mode. Restart Spotify to apply the look. Select Normal to bring back your usual theme.
 * Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
 * In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
 * Choose Match Player in Clover → Lock Screen to follow your scene. Animated cards show artwork by default. Turn on Trace lyrics (experimental) for word highlights. iOS may start them late.

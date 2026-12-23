@@ -16,6 +16,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Core/SGDataRoot.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
@@ -155,10 +156,11 @@ static UIImage *storedPhoto(void) {
     _kind = SGRPlayerBackground();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _photo.image = _kind == SGRPlayerBackgroundPhoto ? storedPhoto() : nil;
+    _photo.image = _kind == SGRPlayerBackgroundScene ? SGModeWallpaper() : _kind == SGRPlayerBackgroundPhoto ? storedPhoto() : nil;
     [self updateDim];
     [CATransaction commit];
-    _blur.effect = _lyrics && _photo.image ? [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark] : nil;
+    _blur.effect = _lyrics && _photo.image && _kind != SGRPlayerBackgroundScene ?
+        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark] : nil;
 }
 
 - (void)contrastChanged {
@@ -170,6 +172,8 @@ static UIImage *storedPhoto(void) {
 
 - (void)updateDim {
     CGFloat dim = _photo.image ? SGRPlayerClipDim(sg_photoBright, UIAccessibilityDarkerSystemColorsEnabled(), _lyrics) : 0;
+    if (_kind == SGRPlayerBackgroundScene)
+        dim = _lyrics || UIAccessibilityDarkerSystemColorsEnabled() ? 0.72 : SGCurrentVisualMode() == SGModeAeroDay ? 0.60 : 0.38;
     _dim.opacity = (float)dim;
     if (self.superview && self.superview == SGRPlayerField()) SGRBackdropInkFollow(0);
 }
@@ -178,7 +182,7 @@ static UIImage *storedPhoto(void) {
     if (lyrics == _lyrics) return;
     if (self.superview && self.superview == SGRPlayerField()) SGRBackdropInkFollow(animated ? SGRCrossfade : 0);
     _lyrics = lyrics;
-    BOOL blurred = lyrics && _photo.image;
+    BOOL blurred = lyrics && _photo.image && _kind != SGRPlayerBackgroundScene;
     __weak SGRPlayerBackdropView *weakSelf = self;
     void (^settled)(void) = ^{
         SGRPlayerBackdropView *view = weakSelf;
@@ -232,7 +236,7 @@ void SGRPlayerBackdropLaidOut(SGRArtworkField *field) {
         view = [[SGRPlayerBackdropView alloc] initWithFrame:field.bounds];
         objc_setAssociatedObject(field, &kBackdropKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [view setLyrics:SGRPlayerPageOpen() animated:NO];
-        SGLog(@"redesign player: %@ behind the player", SGRPlayerBackground() == SGRPlayerBackgroundPhoto ? @"the photo" : @"black");
+        SGLog(@"redesign player: static backdrop %ld", (long)view.kind);
     }
     sg_backdrop = view;
     if (view.kind != SGRPlayerBackground()) [view reload];   // switched between black and the photo

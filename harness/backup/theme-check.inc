@@ -13,6 +13,12 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
         HARNESS_CHECK(!exportSettings(bad).count && [[store persistentDomainForName:suite] isEqual:background]);
     }
     HARNESS_CHECK(!exportSettings(@{SGKeyAppBackgroundMode:@4}).count);
+    for (NSNumber *mode in @[@0, @1, @2, @3, @4]) {
+        NSDictionary *settings = @{SGKeyVisualMode:mode, SGKeyModePlayerBackground:@7};
+        HARNESS_CHECK([exportSettings(settings) isEqual:settings]);
+    }
+    for (id invalid in @[@YES, @(-1), @0.5, @5, @"1"])
+        HARNESS_CHECK(!exportSettings(@{SGKeyVisualMode:invalid}).count);
     [store removePersistentDomainForName:suite];
     puts("background backup: portable mode/RGB, no photo and invalid values passed");
     NSString *identifier = @"4606FD8C-28F4-4F62-9941-0AAF06B0E812";

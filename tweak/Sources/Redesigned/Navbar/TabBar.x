@@ -756,7 +756,7 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 @implementation SGRTabBarHost
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    return SGBelowiOS26() && hit == self ? nil : hit;
+    return (SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) && hit == self ? nil : hit;
 }
 - (UIEdgeInsets)safeAreaInsets {
     UIEdgeInsets insets = [super safeAreaInsets];
@@ -933,7 +933,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
-    if (SGBelowiOS26()) {
+    // Reuse the draggable platter for modes with a shaped selection and custom ink.
+    if (SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) {
         bar.legacy = [SGRLegacyPlatterView new];
         [bar addSubview:bar.legacy];
     }

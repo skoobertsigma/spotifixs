@@ -54,6 +54,7 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
     SGRPlayerBackgroundBlack,      // pure black, nothing of the artwork (PlayerBackdrop.m)
     SGRPlayerBackgroundPhoto,      // a photo of the user's own, darkened for the text over it (PlayerBackdrop.m)
+    SGRPlayerBackgroundScene,      // wallpaper supplied by an active visual mode
 };
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The player and its preview can temporarily use Still. Menus and preference changes read the choice above.

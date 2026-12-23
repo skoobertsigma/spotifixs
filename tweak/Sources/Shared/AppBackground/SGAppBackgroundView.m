@@ -1,4 +1,5 @@
 #import "SGAppBackgroundView.h"
+#import "Core/SGVisualMode.h"
 #import "SGAppBackground.h"
 #import "SGAppBackgroundStore.h"
 #import "SGAppBackgroundPhoto.h"
@@ -72,6 +73,12 @@ static NSInteger pictureSample(CGImageRef image, CGFloat aspect, BOOL light) {
     _sampleAspect = aspect;
     NSInteger rgb = pictureSample((__bridge CGImageRef)_picture.contents, aspect, _light);
     _picture.opacity = 1 - SGBackgroundBlend(rgb, _light, _target);
+    // Also tame isolated highlights (city windows, water and sky) which
+    // the photo sampler deliberately ignores.
+    if (SGBackgroundEffectiveMode() == SGBackgroundScene) {
+        float cap = SGCurrentVisualMode() == SGModePixelCity ? 0.58 : 0.76;
+        _picture.opacity = MIN(_picture.opacity, UIAccessibilityDarkerSystemColorsEnabled() ? 0.42 : cap);
+    }
     _region.sublayers.firstObject.opacity = _picture.opacity;
 }
 
@@ -118,6 +125,7 @@ static NSInteger pictureSample(CGImageRef image, CGFloat aspect, BOOL light) {
     if (mode == SGBackgroundSolid) color = SGColorRGB(SGConstrainRGB(SGBackgroundRGB(), light, target));
     else if (mode == SGBackgroundPhoto) image = SGBackgroundPhotoImage();
     else if (mode == SGBackgroundArtwork) image = SGCurrentArtwork();
+    else if (mode == SGBackgroundScene) image = SGModeWallpaper();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (image.CGImage) {

@@ -19,6 +19,7 @@
 // Spotify already has for the player, from -[NPVBackgroundViewController
 // backgroundViewModel:didChangeColor:playerState:] (objc-methods.txt:57949).
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Core/SGPowerMode.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -141,6 +142,11 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
 }
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+    if (SGCurrentVisualMode()) {
+        NSInteger mode = SGInt(SGKeyModePlayerBackground, SGRPlayerBackgroundScene);
+        return mode >= SGRPlayerBackgroundStill && mode <= SGRPlayerBackgroundScene ?
+            (SGRPlayerBackgroundKind)mode : SGRPlayerBackgroundScene;
+    }
     NSInteger kind = SGInt(SGRKeyPlayerBackground, -1);
     if (kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto) return kind;
     // Earlier versions had a switch instead. Only an explicit setting overrides Animated.
@@ -249,7 +255,7 @@ static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t chan
     if (old == kind) return;
     if (!SGRPlayerBackgroundFromArtwork(kind) && SGRPlayerBackgroundFromArtwork(old))
         SGSetInt(SGRKeyPlayerArtworkBackground, old);
-    SGSetInt(SGRKeyPlayerBackground, kind);
+    SGSetInt(SGCurrentVisualMode() ? SGKeyModePlayerBackground : SGRKeyPlayerBackground, kind);
     BOOL motionChanged = kind == SGRPlayerBackgroundAnimated || old == SGRPlayerBackgroundAnimated;
     if (sg_field.window) reconcileField(motionChanged);
     else if (motionChanged) SGRPlayerBackgroundDidChange();
@@ -310,7 +316,7 @@ static SGRPlayerBackgroundKind noClipFieldKind(void) {
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip) {
     // Skip even the still backdrop's full-size blur. Set the bitmap policy before turning off
     // the renderers, since the last renderer leaving starts a fresh palette request.
-    if (SGOptimizedModeActive()) {
+    if (SGOptimizedModeActive() || SGRPlayerBackground() == SGRPlayerBackgroundScene) {
         field.showsBackdrop = NO;
         field.flows = NO;
         field.fluid = NO;

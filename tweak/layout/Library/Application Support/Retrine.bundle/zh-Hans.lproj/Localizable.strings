@@ -4761,6 +4761,22 @@
 "settings.vibrations.system_off.subtitle" = "轻点前往设置开启";
 "settings.vibrations.system_off.title" = "iOS 中音乐触感已关闭";
 
+"settings.visual_mode.bubbles" = "气泡";
+"settings.visual_mode.bubbles_note" = "水下光影、圆形封面和波浪形进度条。";
+"settings.visual_mode.day" = "Aero 白昼";
+"settings.visual_mode.day_note" = "蓝天、银色玻璃和绿色播放按钮。";
+"settings.visual_mode.footer" = "重启 Spotify 后生效。布局保持不变。在“背景”中选择“默认”即可查看模式壁纸。";
+"settings.visual_mode.night" = "Aero 夜晚";
+"settings.visual_mode.night_note" = "星光下的湖面，搭配深蓝色玻璃。";
+"settings.visual_mode.normal" = "普通";
+"settings.visual_mode.normal_note" = "使用平时的主题和背景。";
+"settings.visual_mode.pixel" = "像素之城";
+"settings.visual_mode.pixel_note" = "像素城市天际线、金色控件和分段进度条。";
+"settings.visual_mode.restart" = "重启 Spotify 以应用新模式。";
+"settings.visual_mode.title" = "模式";
+"settings.visual_mode.wallpaper" = "模式壁纸";
+"settings.visual_mode.wallpaper_note" = "使用所选模式的壁纸。";
+
 "settings.visualizer.backdrop.title" = "印刷效果强度";
 "settings.visualizer.cut.note" = "在封面上一次显示一个词，随演唱切换。需要同步歌词。";
 "settings.visualizer.ghost.title" = "后续歌词";

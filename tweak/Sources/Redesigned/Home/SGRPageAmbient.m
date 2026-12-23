@@ -1,4 +1,5 @@
 #import "SGRPageAmbient.h"
+#import "Core/SGVisualMode.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
@@ -189,6 +190,7 @@ static const float restingOpacity = 0.42;
 @end
 
 void SGRLayoutPageAmbient(UIView *owner, UIView *page, UIScrollView *list) {
+    if (SGCurrentVisualMode()) return;
     if (![NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient]) return;
     SGRPageAmbient *view = objc_getAssociatedObject(owner, &ambientKey);
     if (!page || list == page || ![list isDescendantOfView:page]) {

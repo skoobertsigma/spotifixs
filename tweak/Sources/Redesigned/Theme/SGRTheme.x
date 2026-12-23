@@ -1,4 +1,5 @@
 #import "SGRTheme.h"
+#import "Core/SGVisualMode.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Core/SGCore.h"
@@ -29,6 +30,29 @@ static SGRThemePalette *darkPanel;
 static BOOL applying, painting, pending;
 static char sourceKey, inkRoleKey;
 typedef UIColor *(^SGRInkRole)(SGRThemePalette *);
+
+// Resolve temporary roles through the same contrast and accessibility rules
+// as saved themes. Never select, edit or duplicate the listener's preset.
+static NSDictionary *modePreset(void) {
+    if (!SGCurrentVisualMode()) return nil;
+    NSDictionary *lake = @{@"canvas":@0x061C36, @"card":@0x123659, @"glass":@0x123451,
+                           @"primary":@0xF6FBFF, @"secondary":@0xBBDDF5, @"accent":@0x75DAFF};
+    switch (SGCurrentVisualMode()) {
+        case SGModeAeroDay:
+            return @{@"base":SGRThemeLight, @"roles":@{@"canvas":@0xD4EBFF, @"card":@0xF1FAFF, @"glass":@0xD4E9FC,
+                     @"primary":@0x092541, @"secondary":@0x25465F, @"accent":@0x005B90},
+                     @"pages":@{@"player":lake}};
+        case SGModeAeroNight:
+            return @{@"base":SGRThemeDark, @"roles":lake};
+        case SGModePixelCity:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x0E1220, @"card":@0x1D2943,
+                     @"glass":@0x192039, @"primary":@0xFFFDF6, @"secondary":@0xCFD8E8, @"accent":@0xFFD048}};
+        case SGModeBubbles:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x00141F, @"card":@0x12303C,
+                     @"glass":@0x10303E, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
+        default: return nil;
+    }
+}
 
 SGRThemePalette *SGRThemePreview(NSString *page) {
     return SGRThemeForPage(page) ?: SGRThemeResolve(SGRThemePreset(SGRThemeDocument()[@"active"]), page, field, SGRIncreaseContrast());
@@ -709,6 +733,11 @@ static void headerCoverageChanged(UIView *page) {
     }
 }
 
+static UIColor *transportInk(NSString *identifier) {
+    SGRThemePalette *player = SGRThemeForPage(@"player");
+    return SGCurrentVisualMode() == SGModePixelCity && [identifier isEqual:SGRPlayerPlayID] ? player.canvas : player.primary;
+}
+
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     if (queryInput(view)) return palette.primary;
     BOOL label = [view isKindOfClass:UILabel.class];
@@ -718,7 +747,7 @@ static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     for (UIView *host = view; host; host = host.superview) {
         NSString *identifier = host.accessibilityIdentifier;
         if (label && [identifier isEqual:SGRPlayerTitleID]) return SGRThemeForPage(@"player").primary;
-        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return SGRThemeForPage(@"player").primary;
+        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return transportInk(identifier);
         if ([identifier hasPrefix:@"SearchBarSearch"]) return label ? nil : palette.primary;
         if (icon && ([identifier isEqual:@"Components.UI.AutocompleteRowSearch"] ||
                      [identifier isEqual:@"Components.UI.RecentItemRowSearch"])) return palette.primary;
@@ -744,7 +773,7 @@ static void attach(UIView *view) {
         return;
     }
     if (SGRPlayerIsTransport(view.accessibilityIdentifier)) {
-        if (inPlayer(view)) SGRThemePlayerButton(view, SGRThemeForPage(@"player").primary);
+        if (inPlayer(view)) SGRThemePlayerButton(view, transportInk(view.accessibilityIdentifier));
         return;
     }
     refreshPlayerOption(view);
@@ -1146,7 +1175,7 @@ static SGRThemeFollower *follower;
             if (SGRThemeEnabled()) apply();
         }];
         [center addObserverForName:SGRThemeStored object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (!bindings && ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark]) {
+            if (!bindings && (SGCurrentVisualMode() || ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark])) {
                 bindings = [NSMapTable weakToStrongObjectsMapTable];
                 %init(SGRThemePaintHooks);
                 SGRInstallHomeThemeAppearance();
@@ -1163,7 +1192,7 @@ static SGRThemeFollower *follower;
                                                   UIAccessibilityReduceTransparencyStatusDidChangeNotification])
                     [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *change) { apply(); }];
             }
-            preset = SGRThemePreset(SGRThemeDocument()[@"active"]);
+            preset = modePreset() ?: SGRThemePreset(SGRThemeDocument()[@"active"]);
             if (![preset[@"base"] isEqual:SGRThemeArtwork]) follower = nil;
             else if (!follower) {
                 follower = [SGRThemeFollower new];
@@ -1171,6 +1200,7 @@ static SGRThemeFollower *follower;
             }
             refreshArtwork(YES);
         }];
-        if ([NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme]) [center postNotificationName:SGRThemeStored object:nil];
+        if (SGCurrentVisualMode() || [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme])
+            [center postNotificationName:SGRThemeStored object:nil];
     });
 }

@@ -283,5 +283,6 @@ static void reconcile(void) {
         [center addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil
             queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { refreshAll(); }];
         SGBackgroundReload();
+        if (!SGBackgroundPaint && SGBackgroundEffectiveMode() == SGBackgroundScene) reconcile();
     });
 }

@@ -20,6 +20,7 @@
 // when a mix only has one label.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -1196,6 +1197,7 @@ static BOOL styleLargeCard(UIView *card) {
         square = CGRectMake(0, 8, side, side);
     }
     if (!parts.record && !CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
+    if (!parts.record) SGRModeFinishCover(parts.cover);
 
     NSArray<UILabel *> *theirs = spotifyLabels(card, parts);
     for (UILabel *label in theirs) {

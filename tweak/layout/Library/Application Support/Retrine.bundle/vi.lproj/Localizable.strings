@@ -4761,6 +4761,22 @@
 "settings.vibrations.system_off.subtitle" = "Chạm để bật trong Cài đặt";
 "settings.vibrations.system_off.title" = "Cảm ứng nhạc đang tắt trong iOS";
 
+"settings.visual_mode.bubbles" = "Bong bóng";
+"settings.visual_mode.bubbles_note" = "Ánh sáng dưới nước, ảnh bìa tròn và thanh tiến trình lượn sóng.";
+"settings.visual_mode.day" = "Aero ban ngày";
+"settings.visual_mode.day_note" = "Trời xanh, kính bạc và nút phát màu xanh lá.";
+"settings.visual_mode.footer" = "Khởi động lại Spotify để áp dụng. Bố cục vẫn giữ nguyên. Chọn Mặc định trong phần Nền để xem hình nền của chế độ.";
+"settings.visual_mode.night" = "Aero ban đêm";
+"settings.visual_mode.night_note" = "Mặt hồ dưới trời sao cùng lớp kính xanh thẫm.";
+"settings.visual_mode.normal" = "Bình thường";
+"settings.visual_mode.normal_note" = "Dùng giao diện và hình nền thường dùng.";
+"settings.visual_mode.pixel" = "Thành phố pixel";
+"settings.visual_mode.pixel_note" = "Thành phố pixel, nút điều khiển màu vàng và thanh tiến trình chia đoạn.";
+"settings.visual_mode.restart" = "Khởi động lại Spotify để áp dụng chế độ mới.";
+"settings.visual_mode.title" = "Chế độ";
+"settings.visual_mode.wallpaper" = "Hình nền của chế độ";
+"settings.visual_mode.wallpaper_note" = "Dùng hình nền của chế độ đã chọn.";
+
 "settings.visualizer.backdrop.title" = "Độ đậm bản in";
 "settings.visualizer.cut.note" = "Từng từ một trên ảnh bìa, cắt nhịp theo giọng hát. Cần lời bài hát đồng bộ.";
 "settings.visualizer.ghost.title" = "Các từ phía trước";

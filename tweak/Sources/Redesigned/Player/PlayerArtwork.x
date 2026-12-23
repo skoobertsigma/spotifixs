@@ -18,6 +18,7 @@
 // AutoMix leases the cover slot above the pager during a mix. Native art shows once neither owner hides it.
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Gestures/GestureHold.h"
 #import "Shared/Haptics/Haptics.h"
@@ -1362,6 +1363,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
             if (!CGPointEqualToPoint(cover.center, center)) cover.center = center;
         }
         cover.layer.cornerRadius = saved.cornerRadius;
+        SGRModeRemoveReflection(cover);
         cover.layer.cornerCurve = saved.cornerCurve;
         cover.clipsToBounds = saved.clipsToBounds;
         objc_setAssociatedObject(cover, &kPlaceholderStyleKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1532,8 +1534,12 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     SGRPlayerMotionCoverLaidOut(); // The square clip reads the final cover bounds.
 
-    cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
-    cover.layer.cornerCurve = kCACornerCurveContinuous;
+    if (SGCurrentVisualMode() && !placeholder && !cdIn(tilt)) SGRModeFinishCover(cover);
+    else {
+        SGRModeRemoveReflection(cover);
+        cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
+        cover.layer.cornerCurve = kCACornerCurveContinuous;
+    }
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
     plate.bounds = cover.bounds;

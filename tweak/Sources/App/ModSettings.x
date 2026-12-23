@@ -7,6 +7,7 @@
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import <os/lock.h>
 #import "Core/SGPowerMode.h"
+#import "Core/SGVisualMode.h"
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -258,6 +259,26 @@ static UIViewController *modSettingsPage(void) {
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
 
+    NSArray *looks = @[SGL(@"settings.visual_mode.normal", @"Normal"),
+                       SGL(@"settings.visual_mode.day", @"Aero Day"),
+                       SGL(@"settings.visual_mode.night", @"Aero Night"),
+                       SGL(@"settings.visual_mode.pixel", @"Pixel City"),
+                       SGL(@"settings.visual_mode.bubbles", @"Bubbles")];
+    SGModRow *visual = SGChoiceRow(SGL(@"settings.visual_mode.title", @"Mode"), nil, SGKeyVisualMode, looks, SGModeNormal);
+    visual.visible = layout.visible;
+    visual.choiceNotes = @[
+        SGL(@"settings.visual_mode.normal_note", @"Use your usual theme and backgrounds."),
+        SGL(@"settings.visual_mode.day_note", @"Blue skies, silver glass and a green play button."),
+        SGL(@"settings.visual_mode.night_note", @"The same lake under the stars, with deep blue glass."),
+        SGL(@"settings.visual_mode.pixel_note", @"A pixel skyline, gold controls and a segmented progress bar."),
+        SGL(@"settings.visual_mode.bubbles_note", @"Underwater light, round covers and a wavy progress bar.")
+    ];
+    visual.choiceFooter = SGL(@"settings.visual_mode.footer", @"Restart Spotify to apply. Your layout stays the same. Choose Default in Background to see the wallpaper.");
+    visual.chosen = ^(NSInteger index) {
+        if (index != SGCurrentVisualMode()) SGOfferRestart(SGL(@"settings.visual_mode.restart", @"Restart Spotify to apply the new mode."));
+    };
+    SGWithTile(visual, @"sun.horizon.fill", UIColor.systemCyanColor);
+
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
@@ -291,6 +312,7 @@ static UIViewController *modSettingsPage(void) {
         SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
+        foundBy(visual, SGKeyVisualMode, [[looks componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Frutiger Aero"]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),

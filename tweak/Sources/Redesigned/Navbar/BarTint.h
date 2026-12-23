@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import <objc/runtime.h>
 
 #define SGRKeyTabTint @"spotifyglass.redesign.navbar.tintRGB"
@@ -51,7 +52,7 @@ static inline const void *SGRBarFilmKey(void) {
 
 static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius, BOOL platter) {
     UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
-    if (!color) {
+    if (!color && !SGCurrentVisualMode()) {
         if (film) {
             [film removeFromSuperview];
             if ([pane isKindOfClass:UIVisualEffectView.class] && [pane conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
@@ -74,6 +75,13 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
         film.userInteractionEnabled = NO;
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         film.layer.cornerCurve = kCACornerCurveContinuous;
+        if (SGCurrentVisualMode()) {
+            CAGradientLayer *finish = [CAGradientLayer layer];
+            SGRModeGradient(finish, SGRModeBar);
+            finish.cornerCurve = kCACornerCurveContinuous;
+            [film.layer addSublayer:finish];
+            objc_setAssociatedObject(film, SGRBarFilmKey(), finish, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         objc_setAssociatedObject(pane, SGRBarFilmKey(), film, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (film.superview != host) {
@@ -82,6 +90,17 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
     }
     if (!CGRectEqualToRect(film.frame, pane.bounds)) film.frame = pane.bounds;
     film.layer.cornerRadius = radius;
+    if (SGCurrentVisualMode()) {
+        CAGradientLayer *finish = objc_getAssociatedObject(film, SGRBarFilmKey());
+        if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            finish.frame = film.bounds;
+            finish.cornerRadius = radius;
+            [CATransaction commit];
+        }
+        return;
+    }
     if (![objc_getAssociatedObject(film, SGRBarFilmKey()) isEqual:color]) {
         film.image = SGRBarTintImage(color);
         objc_setAssociatedObject(film, SGRBarFilmKey(), color, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -90,7 +109,7 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
 
 static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
     UIView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
-    if (film) SGRPlaceBarFilm(copy, objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
+    if (film) SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
 }
 
 static inline UIColor *SGRBarFilmColor(UIColor *color) {
@@ -108,6 +127,7 @@ static inline UIColor *SGRBarFilmColor(UIColor *color) {
 // Both platters stay dark. Even over white the film tops out at sRGB .3472;
 // .86 or brighter keeps selected glyphs above 4.5:1, regardless of the accent.
 static inline UIColor *SGRBarSelectedInk(void) {
+    if (SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) return SGColorRGB(0x071B30);
     if (!SGRThemeEnabled()) return SGRAccent();
     CGFloat r, g, b;
     [SGRAccent() getRed:&r green:&g blue:&b alpha:NULL];
@@ -116,11 +136,16 @@ static inline UIColor *SGRBarSelectedInk(void) {
 }
 
 static inline UIColor *SGRBarTextInk(BOOL secondary) {
+    if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
     if (!SGRThemeEnabled()) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
 }
 
 static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
+    if (SGCurrentVisualMode()) {
+        SGRPlaceBarFilm(pane, nil, pane.bounds.size.height / 2, platter);
+        return;
+    }
     NSInteger rgb = SGInt(SGRKeyTabTint, -1);
     SGRPlaceBarFilm(pane, SGRBarFilmColor(rgb < 0 ? nil : SGColorRGB(rgb)), pane.bounds.size.height / 2, platter);
 }

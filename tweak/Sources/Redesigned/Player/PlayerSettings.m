@@ -40,6 +40,7 @@
 // Threading: main thread only.
 #import "Redesigned/Kit/SGRAddChoice.h"
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Settings/SGModPage.h"
@@ -92,6 +93,10 @@ static const CGFloat kStillFootDim = 0.55;
 static const CGFloat kChipHeight = 44, kChipGap = 8;
 static const NSTimeInterval kChipTransition = 0.2;
 
+static NSArray<NSString *> *withWallpaper(NSArray<NSString *> *names) {
+    return SGCurrentVisualMode() ? [names arrayByAddingObject:SGL(@"settings.visual_mode.wallpaper", @"Mode wallpaper")] : names;
+}
+
 // What each background does, in SGRPlayerBackgroundKind's order.
 static NSArray<NSString *> *backgroundNotes(void) {
     return @[
@@ -102,18 +107,19 @@ static NSArray<NSString *> *backgroundNotes(void) {
         SGL(@"settings.player.bg_desc.visualizer", @"The song's sound in Hills, Bars, Nebula or Halo, or its synced lyrics in Lyrics, Poster or Cut, over Fluid held still. Choose a style below; it settles on pause or silence."),
         SGL(@"settings.player.bg_desc.black", @"Pure black, nothing of the cover."),
         SGL(@"settings.player.bg_desc.photo", @"A photo of your own, darkened so the words over it stay easy to read."),
+        SGL(@"settings.visual_mode.wallpaper_note", @"Use the wallpaper from your selected mode."),
     ];
 }
 
 // "Behind the player": the artwork's choices, black, or a photo, in that order.
 static NSArray<NSString *> *behindNames(void) {
-    return @[SGL(@"settings.player.behind.artwork", @"Artwork"), SGL(@"settings.player.behind.black", @"Black"),
-             SGL(@"settings.player.behind.photo", @"Your Photo")];
+    return withWallpaper(@[SGL(@"settings.player.behind.artwork", @"Artwork"), SGL(@"settings.player.behind.black", @"Black"),
+             SGL(@"settings.player.behind.photo", @"Your Photo")]);
 }
 
 NSArray<NSString *> *SGRPlayerPrimaryBackgroundNames(void) {
-    return [SGRPlayerBackgroundNames() arrayByAddingObjectsFromArray:@[
-        SGL(@"settings.player.background.black", @"Pure Black"), SGL(@"settings.player.behind.photo", @"Your Photo")]];
+    return withWallpaper([SGRPlayerBackgroundNames() arrayByAddingObjectsFromArray:@[
+        SGL(@"settings.player.background.black", @"Pure Black"), SGL(@"settings.player.behind.photo", @"Your Photo")]]);
 }
 
 // The segment of an artwork's choice; none is lit under black or a photo.
@@ -679,7 +685,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     // Describe what the card actually contains, even while the player's background change is pending.
     SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     NSString *name = SGRPlayerBackgroundFromArtwork(kind) ? SGRPlayerBackgroundNames()[(NSUInteger)kind]
-                   : behindNames()[kind == SGRPlayerBackgroundBlack ? 1 : 2];
+                   : behindNames()[kind - SGRPlayerBackgroundBlack + 1];
     NSString *value = kind == SGRPlayerBackgroundVisualiser
         ? [NSString stringWithFormat:SGL(@"settings.player.bg_visualizer.format", @"Visualizer background, %@"), SGRVisualiserStyleNames()[[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()]]]
         : [name stringByAppendingString:SGL(@"settings.player.bg_suffix", @" background")];
@@ -1307,9 +1313,9 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     }, ^(NSInteger index) { SGRSelectPlayerBackground(index, host(), changed); })
     : SGMenuRow(SGL(@"settings.player.behind.title", @"Behind the Player"), behindNames(), ^NSString *{
         SGRPlayerBackgroundKind kind = SGRPlayerBackground();
-        return behindNames()[kind == SGRPlayerBackgroundBlack ? 1 : kind == SGRPlayerBackgroundPhoto ? 2 : 0];
+        return behindNames()[SGRPlayerBackgroundFromArtwork(kind) ? 0 : kind - SGRPlayerBackgroundBlack + 1];
     }, ^(NSInteger index) {
-        SGRSelectPlayerBackground(index == 2 ? SGRPlayerBackgroundPhoto : index == 1 ? SGRPlayerBackgroundBlack : SGRPlayerArtworkBackground(), host(), changed);
+        SGRSelectPlayerBackground(index ? (SGRPlayerBackgroundKind)(SGRPlayerBackgroundBlack + index - 1) : SGRPlayerArtworkBackground(), host(), changed);
     });
     SGModRow *choosePhoto = SGActionRow(SGL(@"settings.player.photo.choose", @"Choose Photo"), nil, ^{
         SGRPlayerPickPhoto(host(), nil);

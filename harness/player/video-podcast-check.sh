@@ -131,6 +131,9 @@ static const CGFloat kCoverTopUnderSafeArea = 33;
 static const CGFloat SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12;
 static BOOL SGRFocus(void) { return NO; }
+static NSInteger SGCurrentVisualMode(void) { return 0; }
+static void SGRModeFinishCover(UIView *art) {}
+static void SGRModeRemoveReflection(UIView *art) {}
 static char kPlateKey, kStripFillKey, kCDKey, kPageGeometry;
 static __weak UIView *sg_reservedTilt;
 static CGFloat sg_reservedSide;

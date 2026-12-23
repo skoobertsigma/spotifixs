@@ -4761,6 +4761,22 @@
 "settings.vibrations.system_off.subtitle" = "Toca para activarlo en Configuración";
 "settings.vibrations.system_off.title" = "Vibración con la música está desactivada en iOS";
 
+"settings.visual_mode.bubbles" = "Burbujas";
+"settings.visual_mode.bubbles_note" = "Luz submarina, portadas redondas y una barra de progreso ondulada.";
+"settings.visual_mode.day" = "Aero de día";
+"settings.visual_mode.day_note" = "Cielo azul, cristal plateado y un botón de reproducción verde.";
+"settings.visual_mode.footer" = "Reinicia Spotify para aplicar los cambios. Se mantendrá tu diseño. Elige la opción predeterminada en Fondo para ver el fondo del modo.";
+"settings.visual_mode.night" = "Aero de noche";
+"settings.visual_mode.night_note" = "El mismo lago bajo las estrellas, con cristal azul oscuro.";
+"settings.visual_mode.normal" = "Normal";
+"settings.visual_mode.normal_note" = "Usa tu tema y tus fondos habituales.";
+"settings.visual_mode.pixel" = "Ciudad píxel";
+"settings.visual_mode.pixel_note" = "Una ciudad pixelada, controles dorados y una barra de progreso segmentada.";
+"settings.visual_mode.restart" = "Reinicia Spotify para aplicar el nuevo modo.";
+"settings.visual_mode.title" = "Modo";
+"settings.visual_mode.wallpaper" = "Fondo del modo";
+"settings.visual_mode.wallpaper_note" = "Usa el fondo del modo seleccionado.";
+
 "settings.visualizer.backdrop.title" = "Intensidad de lámina";
 "settings.visualizer.cut.note" = "Una palabra a la vez sobre la portada, cortada al compás del canto. Requiere letras sincronizadas.";
 "settings.visualizer.ghost.title" = "Palabras siguientes";

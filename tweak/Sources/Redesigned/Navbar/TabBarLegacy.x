@@ -75,9 +75,16 @@
 @implementation SGRRollInk
 @end
 
+@interface SGRModeTabSurface : UIView
+@end
+@implementation SGRModeTabSurface
++ (Class)layerClass { return CAGradientLayer.class; }
+@end
+
 @implementation SGRLegacyPlatterView {
     __weak UITabBar *_bar;
     UIView *_white, *_accent;
+    SGRModeTabSurface *_surface;
     SGRLegacyLens *_lens;
     UIView *_roll;
     NSMapTable<UIView *,SGRRollInk *> *_ink;
@@ -89,6 +96,12 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    if (SGCurrentVisualMode()) {
+        _surface = [SGRModeTabSurface new];
+        _surface.userInteractionEnabled = NO;
+        SGRModeGradient((CAGradientLayer *)_surface.layer, SGRModeBar);
+        [self addSubview:_surface];
+    }
     _lens = [SGRLegacyLens new];
     _white = [UIView new]; [self addSubview:_white];
     [self addGestureRecognizer:[[SGRLegacyTabDrag alloc] initWithTarget:self action:@selector(drag:)]];
@@ -197,7 +210,7 @@
         UIButton *button = (id)_white.subviews[i];
         [button layoutIfNeeded];
         SGRRollInk *ink = [self copyInk:button];
-        if (_bar.selectedItem == _bar.items[i] && SGHidden(SGRKeyNavbarLensAccent))
+        if (_bar.selectedItem == _bar.items[i] && (_surface || SGHidden(SGRKeyNavbarLensAccent)))
             ink.glyph.tintColor = ink.name.textColor = _bar.tintColor;
         [_ink setObject:ink forKey:sources[i]];
     }
@@ -207,11 +220,11 @@
     SGRRollInk *ink = [SGRRollInk new];
     ink.glyph = [[UIImageView alloc] initWithImage:button.configuration.image];
     ink.glyph.contentMode = UIViewContentModeScaleAspectFit;
-    ink.glyph.tintColor = UIColor.whiteColor;
+    ink.glyph.tintColor = _surface ? SGRBarTextInk(NO) : UIColor.whiteColor;
     ink.glyph.frame = [button.imageView convertRect:button.imageView.bounds toView:_roll];
     ink.name = [UILabel new];
     ink.name.attributedText = button.configuration.attributedTitle;
-    ink.name.textColor = UIColor.whiteColor;
+    ink.name.textColor = ink.glyph.tintColor;
     ink.name.textAlignment = NSTextAlignmentCenter;
     ink.name.frame = [button.titleLabel convertRect:button.titleLabel.bounds toView:_roll];
     [_roll addSubview:ink.glyph];
@@ -293,14 +306,20 @@
     if (self.hidden) { [self stop]; return; }
     CGRect frame = CGRectMake((available-width)/2,0,width,SGRBarApartItemWidthPt);
     if (!CGRectEqualToRect(self.frame,frame)) self.frame = frame;
-    static char key;
-    UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
-    if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
-    SGRDarkenLegacyBarGlass(pane);
-    SGRTintTabPane(pane, NO);
+    if (_surface) {
+        _surface.frame = self.bounds;
+        _surface.layer.cornerRadius = SGCurrentVisualMode() == SGModePixelCity ? 2 : SGAeroMode() ? 18 : self.bounds.size.height/2;
+    } else {
+        static char key;
+        UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
+        if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
+        SGRDarkenLegacyBarGlass(pane);
+        SGRTintTabPane(pane, NO);
+    }
     _accent.superview.frame = self.bounds;
     for (UIView *group in @[_white,_accent]) {
-        UIColor *color = group == _accent && SGHidden(SGRKeyNavbarLensAccent) ? bar.tintColor : UIColor.whiteColor;
+        UIColor *color = group == _accent && (_surface || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
+                         _surface ? SGRBarTextInk(NO) : UIColor.whiteColor;
         group.frame = self.bounds;
         while (group.subviews.count > count) [group.subviews.lastObject removeFromSuperview];
         for (NSUInteger i=0; i<count; i++) {
@@ -320,7 +339,11 @@
                 config.image = image;
                 config.imagePlacement = NSDirectionalRectEdgeTop;
                 config.baseForegroundColor = color;
-                if (item.title.length) config.attributedTitle = [[NSAttributedString alloc] initWithString:item.title attributes:@{NSFontAttributeName:[UIFont systemFontOfSize:10 weight:UIFontWeightSemibold]}];
+                if (item.title.length) {
+                    UIFont *font = SGCurrentVisualMode() == SGModePixelCity ? [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold] :
+                                   [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+                    config.attributedTitle = [[NSAttributedString alloc] initWithString:item.title attributes:@{NSFontAttributeName:font}];
+                }
                 config.contentInsets = NSDirectionalEdgeInsetsZero;
                 button.configuration = config;
             }
