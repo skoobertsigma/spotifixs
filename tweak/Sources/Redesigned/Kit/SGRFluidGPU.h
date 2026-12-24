@@ -3,7 +3,8 @@
 // breathes while it flows and is flat and a quarter larger while it is held, mixed toward white and color-graded.
 // A new cover comes in over the old one.
 //
-// Drawn at one pixel a point, at 20 Hz during playback and up to 30 Hz for fades and settling. Only while it
+// The soft background is drawn at half a pixel per point, with one pixel per point for fine grain or low blur.
+// Drawn at 20 Hz during playback and up to 30 Hz for fades and settling. Only while it
 // moves, settles or a new cover comes in, and never in the background or during the player's open/close transition.
 // Held, it keeps its last frame and draws nothing. The shaders compile once, off the main thread, from source; until
 // they are ready, or if they fail, the layer draws nothing and `drawn` is never called, and SGRFluidLayer keeps its

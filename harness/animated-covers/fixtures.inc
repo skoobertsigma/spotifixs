@@ -324,6 +324,7 @@ static void checkSheet(void) {
     [second setValue:@{@"album_uri":albumA} forKey:@"metadata"];
     player.currentQueue.nextTracks = @[first, second];
     state = [QueueState new]; state.playbackId = @"one"; state.queueRevision = @"1";
+    [state setValue:@YES forKey:@"isPlaying"];
     player.currentQueue.track = song(@"playing", @"Playing");
     [state setValue:player.currentQueue.track forKey:@"track"];
     setting(NO);
@@ -667,6 +668,21 @@ static void checkRowsAndBar(void) {
     [arbiter barImage:bar track:@"two" album:albumA keys:[NSSet setWithObject:fixtureDigest]];
     HARNESS_AWAIT(video(bar).readyForDisplay);
     @autoreleasepool { HARNESS_CHECK(video(bar).cornerRadius == 24 && !video(top) && video(bar).player.muted); }
+    for (NSString *key in @[@"isPaused", @"isPlaying"]) {
+        BOOL pause = [key isEqual:@"isPaused"];
+        @autoreleasepool {
+            [state setValue:@(pause) forKey:key];
+            for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
+            assertInactive(bar);
+        }
+        CoverFixtureAwaitRelease();
+        before = reads;
+        [arbiter changed]; turn();
+        HARNESS_CHECK(!video(top) && !video(bar) && !allocatedGraphs && reads == before);
+        [state setValue:@(!pause) forKey:key];
+        for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
+        HARNESS_AWAIT(video(bar).readyForDisplay);
+    }
     shape = SGRBarArtworkShapeRoundedSquare;
     CoverFixtureBarLayout(card, YES);
     HARNESS_CHECK(video(bar).cornerRadius == 8 && holder.clipsToBounds && !holder.layer.mask);
@@ -823,7 +839,7 @@ static void checkRowsAndBar(void) {
             injected = imp_implementationWithBlock(^BOOL(id obj) { return YES; });
         } else if ([name isEqual:NSProcessInfoThermalStateDidChangeNotification]) {
             method = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(thermalState));
-            injected = imp_implementationWithBlock(^NSProcessInfoThermalState(id obj) { return NSProcessInfoThermalStateSerious; });
+            injected = imp_implementationWithBlock(^NSProcessInfoThermalState(id obj) { return NSProcessInfoThermalStateFair; });
         }
         if (method) previous = method_setImplementation(method, injected);
         @autoreleasepool { [NSNotificationCenter.defaultCenter postNotificationName:name object:nil]; [CATransaction flush]; }
@@ -859,6 +875,8 @@ static void checkRowsAndBar(void) {
     [outer removeFromSuperview]; [bar removeFromSuperview];
 }
 static void checkExtraCovers(void) {
+    state = [QueueState new];
+    [state setValue:@YES forKey:@"isPlaying"];
     @autoreleasepool { checkRowsAndBar(); }
     @autoreleasepool { diffableLibrary(NO); }
     @autoreleasepool { missedRowScroll(); }

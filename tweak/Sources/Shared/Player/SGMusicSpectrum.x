@@ -10,12 +10,14 @@
 
 // The buffers are taken whole, unwindowed, mono, at 48 kHz: 30 readings a second asked for, 48000 / 30 rounded up
 // to a power of two, gives 2048 frames, 23.4 readings a second. Spotify's output at another rate is resampled to 48 kHz first.
-enum { kLog2N = 11, kN = 1 << kLog2N, kHalf = kN / 2, kBands = 3 };
-static const double kTapRate = 48000;
+enum { kLog2N = 11, kN = 1 << kLog2N, kHalf = kN / 2, kBands = 3, kTapRate = 48000 };
 // Each level is scaled by this intensity after being held to 0 to 1, which matched the Music app's backdrop.
 static const float kIntensity = 0.2f;
-// The Music app's bands, in hertz: each a lower and an upper edge (a bin counts when lower < its frequency <= upper).
-static const float kBandEdge[kBands][2] = {{20, 300}, {300, 3500}, {3500, 24000}};
+// At the fixed tap rate, lower < frequency <= upper gives three contiguous ranges.
+// Bin zero holds DC and Nyquist, so it contributes only to the total.
+static const int kBandStart[kBands + 1] = {
+    20 * kN / kTapRate + 1, 300 * kN / kTapRate + 1, 3500 * kN / kTapRate + 1, kHalf
+};
 // The readings kept for a reader that has fallen behind: it takes each one, as the Music app's backdrop takes each
 // report its main queue is handed.
 enum { kKept = 16 };
@@ -100,17 +102,12 @@ static void analyze(void) {
     vDSP_sve(sg_power, 1, &total, kHalf);
     if (!(total > 0)) return;
     float loudness = 20 * log10f(total) / 120;
-    float shares[kBands] = {0};
-    for (int k = 0; k < kHalf; k++) {
-        float frequency = (float)(k * kTapRate / kN);
-        for (int b = 0; b < kBands; b++) {
-            if (frequency > kBandEdge[b][0] && frequency <= kBandEdge[b][1]) shares[b] += sg_power[k] / total;
-        }
-    }
     uint64_t reading = atomic_load_explicit(&sg_readings, memory_order_relaxed);
     for (int b = 0; b < kBands; b++) {
+        float sum = 0;
+        vDSP_sve(sg_power + kBandStart[b], 1, &sum, kBandStart[b + 1] - kBandStart[b]);
         uint32_t bits;
-        float level = MIN(1.0f, MAX(0.0f, shares[b] * loudness)) * kIntensity;
+        float level = MIN(1.0f, MAX(0.0f, (sum / total) * loudness)) * kIntensity;
         memcpy(&bits, &level, sizeof bits);
         atomic_store_explicit(&sg_levelBits[reading % kKept][b], bits, memory_order_relaxed);
     }

@@ -23,6 +23,14 @@ void SGRProbeFluidFrame(CAMetalLayer *layer, id<CAMetalDrawable> drawable, id<MT
 static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
     gpu.held = YES;
     gpu.grain = 0;
+    HARNESS_CHECK(CGSizeEqualToSize(gpu.drawableSize, CGSizeMake(179, 256)));
+    gpu.grain = 1.5f;
+    HARNESS_CHECK(CGSizeEqualToSize(gpu.drawableSize, CGSizeMake(358, 512)));
+    gpu.grain = 0;
+    gpu.blur = 0.25f;
+    HARNESS_CHECK(CGSizeEqualToSize(gpu.drawableSize, CGSizeMake(358, 512)));
+    gpu.blur = 1;
+    HARNESS_CHECK(CGSizeEqualToSize(gpu.drawableSize, CGSizeMake(179, 256)));
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:30];
     while (!gpu.device && deadline.timeIntervalSinceNow > 0)
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
@@ -38,8 +46,9 @@ static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
     [gpu setCover:cover.CGImage animated:NO];
     gpu.warp = 1;
     id<CAMetalDrawable> drawable = [gpu nextDrawable];
-    HARNESS_CHECK(drawable.texture.width == 358 && drawable.texture.height == 512);
-    NSMutableData *data = [NSMutableData dataWithLength:358 * 480 * 4];
+    enum { width = 179, height = 240 };
+    HARNESS_CHECK(drawable.texture.width == width && drawable.texture.height == 256);
+    NSMutableData *data = [NSMutableData dataWithLength:width * height * 4];
     for (NSValue *rect in @[[NSValue valueWithCGRect:CGRectMake(0, 0, 358, 480)],
                             [NSValue valueWithCGRect:CGRectMake(0, 0, 358, 844)],
                             [NSValue valueWithCGRect:CGRectMake(0, 511.5, 358, 844)]]) {
@@ -49,20 +58,20 @@ static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
             HARNESS_CHECK([gpu draw:drawable]);
             [frame waitUntilCompleted];
             HARNESS_CHECK(frame.status == MTLCommandBufferStatusCompleted);
-            [drawable.texture getBytes:data.mutableBytes bytesPerRow:358 * 4
-                            fromRegion:MTLRegionMake2D(0, 0, 358, 480) mipmapLevel:0];
+            [drawable.texture getBytes:data.mutableBytes bytesPerRow:width * 4
+                            fromRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:0];
             const uint32_t *pixels = data.bytes;
             unsigned clear = 0, cropClear = 0;
             BOOL upperVaries = NO;
-            for (int y = 0; y < 480; y++) {
-                for (int x = 0; x < 358; x++) {
-                    uint32_t p = pixels[y * 358 + x];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    uint32_t p = pixels[y * width + x];
                     if (p == 0xff000000) {
                         clear++;
-                        if (y >= 480 - 236) cropClear++;
+                        if (y >= height - 118) cropClear++;
                     }
                     // Above the shade, with grain off: only the sampled artwork can change the color.
-                    if (x == 0 && y < 96 && p != pixels[x]) upperVaries = YES;
+                    if (x == 0 && y < height / 5 && p != pixels[x]) upperVaries = YES;
                 }
             }
             if (clear || !upperVaries)

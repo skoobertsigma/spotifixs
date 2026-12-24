@@ -30,6 +30,9 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Performance
 
+* Pausing playback now stops animated covers in the mini-player and lists. Hidden Home and Library backgrounds stop their animation and beat analysis.
+* Soft Fluid backgrounds use fewer pixels. Low blur and extra grain keep their original resolution.
+* Lock-screen lyrics prepare a moving clip for the next line only while playing and when iOS has requested the current clip.
 * Optimized mode reduces visual effects when your phone starts warming up or enters Low Power Mode. You can change this in Look & navigation. Music and synced lyrics keep playing.
 * Animated artwork and Fluid backgrounds do less work during playback. Loading artwork and lyrics for the next song waits while your phone is warm.
 * Synced lyrics now default to 60 Hz. Turn on Smooth lyrics for 120 Hz on ProMotion displays. Your existing choice is preserved.

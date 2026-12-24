@@ -8106,8 +8106,10 @@ void SGRProbeFluidFrame(CAMetalLayer *layer, id<CAMetalDrawable> drawable, id<MT
     id<MTLBuffer> pixel = [layer.device newBufferWithLength:256 options:MTLResourceStorageModeShared];
     id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
     CGRect visible = CGRectIntersection([(SGRFluidGPULayer *)layer visibleRect], layer.bounds);
+    CGFloat u = (CGRectGetMidX(visible) - CGRectGetMinX(layer.bounds)) / CGRectGetWidth(layer.bounds);
+    CGFloat v = (CGRectGetMidY(visible) - CGRectGetMinY(layer.bounds)) / CGRectGetHeight(layer.bounds);
     [blit copyFromTexture:drawable.texture sourceSlice:0 sourceLevel:0
-             sourceOrigin:MTLOriginMake(CGRectGetMidX(visible), CGRectGetMidY(visible), 0)
+             sourceOrigin:MTLOriginMake(u * drawable.texture.width, v * drawable.texture.height, 0)
                sourceSize:MTLSizeMake(1,1,1) toBuffer:pixel destinationOffset:0 destinationBytesPerRow:256 destinationBytesPerImage:256];
     [blit endEncoding];
     [command addCompletedHandler:^(id<MTLCommandBuffer> finished) {
@@ -8368,7 +8370,7 @@ static double bandDiff(NSData *a, NSData *b) {
             frameProbe = ^(CAMetalLayer *layer, id<CAMetalDrawable> drawable, id<MTLCommandBuffer> command) {
                 if (layer != gpu || !watchFade || inkDuration < 0) return;
                 double tick = [[gpu valueForKey:@"last"] doubleValue];
-                HARNESS_CHECK(tick - lastTick >= 1.0 / 30 - 1e-6 && drawable.texture.width == gpu.bounds.size.width);
+                HARNESS_CHECK(tick - lastTick >= 1.0 / 30 - 1e-6 && drawable.texture.width == gpu.drawableSize.width);
                 lastTick = tick;
                 double elapsed = tick - inkStart;
                 if (elapsed < 0.1 || elapsed > 0.7) return;
@@ -8650,7 +8652,7 @@ static double bandDiff(NSData *a, NSData *b) {
         gpu.warp += .01;
     });
     when(PLAYER_GATE(capturedPixel), ^{
-        [self expect:capturedWidth == 112 && captureLayer == nil
+        [self expect:capturedWidth == 56 && captureLayer == nil
                 step:@"resized frame submitted without another tick" detail:state()];
         UIImage *redCI = [UIImage imageWithCIImage:[[CIImage imageWithColor:[CIColor colorWithRed:1 green:0 blue:0]]
                                                         imageByCroppingToRect:CGRectMake(0, 0, 24, 24)]];

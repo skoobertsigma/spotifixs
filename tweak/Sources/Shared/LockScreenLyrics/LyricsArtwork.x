@@ -16,6 +16,7 @@
 #import <stdatomic.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGFileHash.h"
 #import "Core/SGDataRoot.h"
 #import "LockScreenLyrics.h"
@@ -68,7 +69,7 @@ static NSArray<SGKaraokeLine *> *sg_armedLines;
 static double sg_armedSpeed;
 static NSInteger sg_armedPositionMs, sg_armedDelayMs;
 static CFAbsoluteTime sg_armedAt;
-// Lyrics are picked and the player is not paused: only then does the timer run.
+// Written on main under sg_lock. The preview and video queues read it under the same lock.
 static BOOL sg_running;
 static void tick(void);
 
@@ -120,6 +121,7 @@ static NSString *sg_aheadID;
 static SGLockLine *sg_aheadLine;
 static BOOL sg_previewScheduled, sg_clipScheduled, sg_rebuildAhead;
 static BOOL sg_aheadCostly;    // its clip has many frames
+static BOOL sg_clipRequestedForShown; // one moving clip ahead, only if iOS requested this line
 static MPMediaItemArtwork *sg_stillArtwork; // main thread: one ordinary artwork for sg_shownID, including ready-frame resends
 static UIImage *sg_stillPreview; // last ready lyric frame in this generation, under sg_lock
 static NSString *sg_stillPreviewID; // artworkID corresponding to sg_stillPreview, under sg_lock
@@ -164,6 +166,7 @@ static void clearAheadLocked(BOOL rebuildOnDemand) {
     sg_aheadID = nil;
     sg_aheadLine = nil;
     sg_aheadCostly = NO;
+    sg_clipRequestedForShown = NO;
     sg_prefetch = nil;
     sg_previewScheduled = sg_clipScheduled = NO;
 }
@@ -361,13 +364,12 @@ static NSURL *writeClip(NSString *artworkID, SGLockLine *line, CGSize size) {
 }
 
 // The next line's preview and clip, drawn while this one shows: a line change then hands both over at once, where
-// drawing them on request left the lock screen on the plain cover for half a second. A clip of many frames (over
-// moving artwork, or the breathing style) waits for the lock screen's ask once the phone is warm: drawn ahead
-// line after line, it kept the encoder busy for as long as the lock screen had asked within 15 seconds.
+// drawing them on request left the lock screen on the plain cover for half a second. An old request must not
+// keep the video encoder running for several more lines after iOS stops asking for motion.
 static void scheduleAhead(void) {
-    if (NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+    NSProcessInfo *process = NSProcessInfo.processInfo;
+    if (process.lowPowerModeEnabled || process.thermalState >= NSProcessInfoThermalStateFair) return;
     CFAbsoluteTime time = CFAbsoluteTimeGetCurrent();
-    BOOL warm = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair;
     @synchronized (sg_lock) {
         SGLockLine *line = sg_aheadLine;
         if (!line) {
@@ -375,12 +377,13 @@ static void scheduleAhead(void) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tick(); });
             return;
         }
+        if (sg_aheadCostly && !sg_running) return;
         NSString *artworkID = sg_aheadID;
         if (!sg_previewScheduled && time - sg_previewAskedAt <= kDemandWindow) {
             sg_previewScheduled = YES;
             dispatch_async(sg_previewQueue, ^{ previewFor(artworkID, line, line.size); });
         }
-        if (!sg_clipScheduled && time - sg_askedAt <= kDemandWindow && !(sg_aheadCostly && warm)) {
+        if (!sg_clipScheduled && time - sg_askedAt <= kDemandWindow && (!sg_aheadCostly || sg_clipRequestedForShown)) {
             sg_clipScheduled = YES;
             enqueueClip(^{ writeClip(artworkID, line, line.size); }, YES);
         }
@@ -442,8 +445,15 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
         }
         videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
             // A late ask for a line already gone by must not keep the next lines drawn ahead.
-            if (!currentLine(line) || !stillShown(artworkID)) { completion(nil); return; }
-            sg_askedAt = CFAbsoluteTimeGetCurrent();
+            BOOL current;
+            @synchronized (sg_lock) {
+                current = currentLineLocked(line) && [artworkID isEqualToString:sg_shownID];
+                if (current) {
+                    sg_clipRequestedForShown = YES;
+                    sg_askedAt = CFAbsoluteTimeGetCurrent();
+                }
+            }
+            if (!current) { completion(nil); return; }
             SGLockMotionNoteDemand();
             void (^deliver)(NSURL *) = ^(NSURL *url) {
                 if (url && line.motion) {
@@ -609,7 +619,7 @@ static void recordArtArmed(SPTPlayerState *state, NSString *trackID, NSArray<SGK
     sg_armedURI = SGURIString(state.track.URI);
     sg_armedLines = lines;
     sg_armedTimed = timed;
-    sg_armedPaused = state.isPaused;
+    sg_armedPaused = !state.isPlaying || state.isPaused;
     double speed = state.playbackSpeed;
     sg_armedSpeed = (isfinite(speed) && speed > 0) ? speed : 1;
     sg_armedPositionMs = positionMs;
@@ -835,10 +845,9 @@ static NSTimeInterval update(void) {
             && (layout != SGLyricsClipOverArtwork || dimmed) && [sg_motionURI isEqualToString:SGURIString(state.track.URI)] ? sg_motion : nil;
         if (motion && motionFailed(motion)) motion = nil;
         // A line over moving artwork decodes and encodes up to 240 frames, a breathing one 60, a still one a single
-        // frame: a phone already hot, or saving power, gets the still over the cover, as Sing.x keeps its model below
-        // Serious, and the chosen look back once it cools or Low Power Mode is off.
+        // frame. Optimized mode switches earlier, while the phone is still warming up.
         if ((motion || style != SGLyricsClipStill) && (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious
-                                                       || NSProcessInfo.processInfo.lowPowerModeEnabled)) {
+                                                       || NSProcessInfo.processInfo.lowPowerModeEnabled || SGOptimizedModeActive())) {
             static CFAbsoluteTime told;
             if (CFAbsoluteTimeGetCurrent() - told > 60) SGLog(@"lock lyrics: the phone is hot or saving power, the lines go still over the cover");
             told = CFAbsoluteTimeGetCurrent();
@@ -962,6 +971,16 @@ static void tick(void) {
     dispatch_source_set_timer(sg_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, 10 * NSEC_PER_MSEC);
 }
 
+static void updatePlayback(BOOL running) {
+    BOOL resumed = running && !sg_running;
+    @synchronized (sg_lock) {
+        if (!running && sg_running && sg_aheadCostly) clearAheadLocked(YES);
+        sg_running = running;
+    }
+    tick();
+    if (resumed) scheduleAhead();
+}
+
 @interface SGLyricsArtwork : NSObject <SGPlayerStateObserver>
 @end
 
@@ -970,9 +989,9 @@ static void tick(void) {
 // each time, so a change on the Lock screen page applies at once.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     BOOL on = SGLockArtworkShowsLyrics(SGLockScreenArtwork());
-    sg_running = on && !state.isPaused;
-    if (on) tick();
+    if (on) updatePlayback(state.isPlaying && !state.isPaused);
     else {
+        @synchronized (sg_lock) { sg_running = NO; }
         stopTicking();
         clear();
     }
@@ -980,7 +999,7 @@ static void tick(void) {
 // Even a small position-only seek can cross a deadline. Paused reports can carry late artwork.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (!SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || sg_settingsPending) return;
-    BOOL paused = state.isPaused;
+    BOOL paused = !state.isPlaying || state.isPaused;
     NSString *trackID = SGKaraokePlayingTrack();
     NSString *uri = SGURIString(state.track.URI);
     NSArray<SGKaraokeLine *> *lines = trackID ? SGKaraokeLinesForTrack(trackID) : nil;
@@ -1008,8 +1027,7 @@ static void tick(void) {
             }
         }
     }
-    sg_running = !paused;
-    tick();
+    updatePlayback(!paused);
 }
 @end
 
@@ -1156,19 +1174,16 @@ static void startLyricsArtwork(BOOL replay) {
             if (SGLockArtworkShowsLyrics(SGLockScreenArtwork())) tick();
         }];
         }
-        // A hot phone, or Low Power Mode, puts the lines still over the cover, and the chosen look comes back after,
-        // paused too: the paused line's offer changes. A clip of many frames drawn ahead, queued or under way, is let
-        // go from Fair up or in Low Power Mode, as scheduleAhead no longer starts one there; the line showing keeps its own.
-        for (NSNotificationName name in @[NSProcessInfoThermalStateDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {
+        // Drop only speculative work. The current line still answers requests, even while paused.
+        for (NSNotificationName name in @[NSProcessInfoThermalStateDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification,
+                                         SGOptimizedModeDidChange]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!SGLockArtworkShowsLyrics(SGLockScreenArtwork())) return;
                 NSProcessInfo *info = NSProcessInfo.processInfo;
                 if (info.thermalState >= NSProcessInfoThermalStateFair || info.lowPowerModeEnabled) {
-                    @synchronized (sg_lock) {
-                        if (sg_aheadCostly || info.lowPowerModeEnabled) clearAheadLocked(YES);
-                    }
+                    @synchronized (sg_lock) { clearAheadLocked(YES); }
                 }
                 tick();
             });

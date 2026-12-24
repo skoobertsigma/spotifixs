@@ -2,6 +2,7 @@
 #import "SGRMotionBudget.h"
 #import "SGRRestyle.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGUIMode.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -83,6 +84,9 @@ static void observeScrollEnd(void) {
     });
 }
 
+@interface SGRAnimatedCovers () <SGPlayerStateObserver>
+@end
+
 @implementation SGRAnimatedCovers {
     NSHashTable<UIView *> *_hosts;
     NSMapTable<UIImageView *, UIView *> *_imageRows;
@@ -127,7 +131,7 @@ static void observeScrollEnd(void) {
     _enabled = SGFlag(SGRKeyAnimatedCoversEverywhere, NO);
     if (_enabled) _sources = SGMotionSourceOrder();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSString *name in @[SGRExtraCoverPreferencesChanged, NSUserDefaultsDidChangeNotification,
+    for (NSString *name in @[SGRExtraCoverPreferencesChanged, SGOptimizedModeDidChange, NSUserDefaultsDidChangeNotification,
             SGAlbumCoverChanged, SGAlbumCoverPosterDidAppear, SGMotionLocalAvailabilityChanged, UIApplicationWillResignActiveNotification,
             UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification,
             NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
@@ -137,7 +141,11 @@ static void observeScrollEnd(void) {
             onMain(^{ [self notification:note]; });
         }];
     }
+    SGAddPlayerStateObserver(self);
     return self;
+}
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    if (_enabled) [self changed];
 }
 - (void)notification:(NSNotification *)note {
     NSString *name = note.name;
@@ -205,9 +213,13 @@ static void observeScrollEnd(void) {
     return YES;
 }
 - (BOOL)allowed {
-    return _enabled && !_inactive && !_claims.allObjects.count &&
+    if (!_enabled || _inactive || _claims.allObjects.count) return NO;
+    // Revoke the shared decoder on pause. Letting a row replace the bar would keep it running.
+    SPTPlayerState *state = SGPlayerState();
+    return state.isPlaying && !state.isPaused &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-        !UIAccessibilityIsReduceMotionEnabled() && UIAccessibilityIsVideoAutoplayEnabled() && !SGRMotionHeldForPowerOrHeat();
+        !UIAccessibilityIsReduceMotionEnabled() && UIAccessibilityIsVideoAutoplayEnabled() &&
+        !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive();
 }
 - (BOOL)eligible:(SGRExtraSlot *)slot {
     if (!slot.owner || [_slots objectForKey:slot.owner] != slot) return NO;
@@ -361,6 +373,8 @@ static void observeScrollEnd(void) {
     if (![self allowed]) { if (_slot || _candidate) [self revoke]; return; }
     if (_retiring) return;
     if (_slot && ![self current:_slot revision:_revision]) [self dispose];
+    // A valid bar already has first priority, including while a list behind it scrolls.
+    if (_slot.bar) return;
     SGRExtraSlot *winner = nil;
     for (SGRExtraSlot *s in _slots.objectEnumerator) {
         if (s.missed || ![self eligible:s]) continue;

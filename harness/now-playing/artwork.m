@@ -679,6 +679,7 @@ void HarnessArtDispatch(dispatch_queue_t queue, dispatch_block_t block) {
     }
 }
 extern void harnessAfterClipRequests(dispatch_block_t marker);
+extern BOOL harnessClipScheduledAhead(void);
 extern int64_t harnessRowDelay;
 extern BOOL harnessPlaying;
 extern double harnessRate;
@@ -2523,6 +2524,15 @@ void artworkChecks(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
     HARNESS_AWAIT([name(artwork()) containsString:animatedLook]);
     check([name(artwork()) containsString:animatedLook], @"Low Power Mode going off while paused brings the chosen style back");
+    Method heat = class_getInstanceMethod(processClass, @selector(thermalState));
+    IMP fair = imp_implementationWithBlock(^NSProcessInfoThermalState(id process) { return NSProcessInfoThermalStateFair; });
+    IMP savedHeat = method_setImplementation(heat, fair);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_AWAIT([name(artwork()) containsString:stillLook]);
+    method_setImplementation(heat, savedHeat);
+    imp_removeBlock(fair);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_AWAIT([name(artwork()) containsString:animatedLook]);
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
 
     track(@"late-motion", SGLockArtworkMotionLyrics, file,
@@ -3001,12 +3011,16 @@ void artworkChecks(void) {
     clipEntered = dispatch_semaphore_create(0);
     clipRelease = dispatch_semaphore_create(0);
     @synchronized (cacheRoot) { heldClip = @"After warning"; }
-    harnessPlaying = NO;
     position = 2000; report();
+    check(!harnessClipScheduledAhead(), @"an earlier video request does not prime a second moving clip");
+    harnessPlaying = NO; report();
+    check(preview(artwork()) != nil, @"the current preview is available while paused");
     check(sameImage([UIImage imageWithContentsOfFile:video(artwork()).path], blue),
           @"the resumed clip plays over motion on the next line");
+    check(!harnessClipScheduledAhead(), @"a paused line answers video requests without starting another encode");
+    harnessPlaying = YES; report();
     check(dispatch_semaphore_wait(clipEntered, dispatch_time(DISPATCH_TIME_NOW, HarnessWaitSeconds * (int64_t)NSEC_PER_SEC)) == 0,
-          @"paused line has an in-flight speculative encode");
+          @"resuming playback primes the next clip after a current request");
     check(await(^BOOL {
         @synchronized (cacheRoot) { return [lastMotionPreview isEqual:@"After warning"]; }
     }), @"the speculative preview was drawn before cancellation");
@@ -3018,16 +3032,16 @@ void artworkChecks(void) {
     dispatch_semaphore_signal(clipRelease);
     check(await(^BOOL {
         @synchronized (cacheRoot) { return [stoppedLines containsObject:@"After warning"]; }
-    }), @"memory pressure cancels the speculative encode without advancing the paused line");
+    }), @"memory pressure cancels the speculative encode without advancing the line");
     check(preview(artwork()) != nil && await(^BOOL {
         @synchronized (cacheRoot) { return [lastMotionPreview isEqual:@"After warning"]; }
-    }), @"fresh preview demand redraws the discarded next preview on the same paused line");
+    }), @"fresh preview demand redraws the discarded next preview on the same line");
     @synchronized (cacheRoot) {
         check(!clipGateTimedOut && diskJobs == diskBefore, @"the warning retires prior video demand until another ask");
     }
     check(video(artwork()) != nil && await(^BOOL {
         @synchronized (cacheRoot) { return diskJobs == diskBefore + 1 && [encodedLines.lastObject isEqual:@"After warning"]; }
-    }), @"fresh video demand primes the discarded clip again on the same paused line");
+    }), @"fresh video demand primes the discarded clip again on the same line");
     method_setImplementation(thermal, originalThermal);
     imp_removeBlock(nominal);
 

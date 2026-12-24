@@ -602,6 +602,7 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
 - (void)setGrain:(float)grain {
     if (grain == _grain) return;
     _grain = grain;
+    [self fit];
     _dirty = YES;
     [self update];
 }
@@ -623,6 +624,7 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
 - (void)setBlur:(float)blur {
     if (blur == _blur) return;
     _blur = blur;
+    [self fit];
     _dirty = YES;
     [self update];
 }
@@ -656,9 +658,15 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
     [self fit];
 }
 
+// Only the final, already blurred background is stretched. Leave the source textures,
+// the blur radius in points and the finer detail of custom grain or low blur alone.
+static CGSize outputSize(CGSize bounds, CGFloat scale, float blur, float grain) {
+    if (blur >= 0.5f && grain <= 1) scale *= 0.5;
+    return CGSizeMake(MAX(1, round(bounds.width * scale)), MAX(1, round(bounds.height * scale)));
+}
+
 - (void)fit {
-    CGSize bounds = self.bounds.size;
-    CGSize size = CGSizeMake(MAX(1, round(bounds.width * self.contentsScale)), MAX(1, round(bounds.height * self.contentsScale)));
+    CGSize size = outputSize(self.bounds.size, self.contentsScale, _blur, _grain);
     if (CGSizeEqualToSize(size, _wantedSize)) return;
     _wantedSize = size;
     if (!_acquiring) self.drawableSize = size;
@@ -809,10 +817,11 @@ static float easeInOut(float x) {
     if (_fromPicture && !_from) _from = textureOf(_fromPicture);
     if (!_to) return NO;
     CGSize drawable = self.drawableSize;
-    // The picture's size: as small as keeps the blur about kBlurTexels across, never under a sixteenth of the drawable.
-    float sigmaDrawable = kBlurPoints * _blur * (float)self.contentsScale;
-    NSUInteger divisor = MIN(kMostDivisor, MAX(kLeastDivisor, (NSUInteger)floorf(sigmaDrawable / kBlurTexels)));
-    NSUInteger qw = MAX((NSUInteger)4, (NSUInteger)drawable.width / divisor), qh = MAX((NSUInteger)4, (NSUInteger)drawable.height / divisor);
+    // Keep the copy and blur passes in the same units regardless of the final drawable's resolution.
+    CGFloat width = round(bounds.size.width * self.contentsScale), height = round(bounds.size.height * self.contentsScale);
+    float sigmaFull = kBlurPoints * _blur * (float)self.contentsScale;
+    NSUInteger divisor = MIN(kMostDivisor, MAX(kLeastDivisor, (NSUInteger)floorf(sigmaFull / kBlurTexels)));
+    NSUInteger qw = MAX((NSUInteger)4, (NSUInteger)width / divisor), qh = MAX((NSUInteger)4, (NSUInteger)height / divisor);
     if (!_copies || _copies.width != qw || _copies.height != qh) {
         id<MTLTexture> copies = target(qw, qh), across = target(qw, qh), blurred = target(qw, qh);
         if (!copies || !across || !blurred) return NO;
@@ -882,9 +891,9 @@ static float easeInOut(float x) {
     [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:drawn];
     [encoder endEncoding];
 
-    // The blur: kBlurPoints on screen, in the picture's texels (it is 1 / divisor of the drawable), out to 2.5 sigma
+    // The blur: kBlurPoints on screen, in the picture's texels, out to 2.5 sigma
     // (what is left past it weighs under 2% of the kernel).
-    float sigma = MAX(0.5f, sigmaDrawable / (float)(drawable.width / qw));
+    float sigma = MAX(0.5f, sigmaFull / (float)(width / qw));
     if (_kernelSigma != sigma) {
         _kernelSigma = sigma;
         _kernel = blurKernel(sigma);
@@ -998,8 +1007,8 @@ static float easeInOut(float x) {
     simd_float4 crop = simd_make_float4((rect.origin.x - bounds.origin.x) / bounds.size.width,
                                       (rect.origin.y - bounds.origin.y) / bounds.size.height,
                                       bounds.size.width / rect.size.width, bounds.size.height / rect.size.height);
-    // At minimum blur a cell is wider than sigma. Average 8×8 samples *after* the mesh, grade and shade.
-    enum { inkMip = 3 };
+    // Average after the mesh, grade and shade. Only sharper fields need 8×8 samples per cell.
+    NSUInteger inkMip = _blur >= 0.5f ? 2 : 3;
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self.pixelFormat
         width:kInkColumns << inkMip height:kInkRows << inkMip mipmapped:YES];
     desc.mipmapLevelCount = inkMip + 1;

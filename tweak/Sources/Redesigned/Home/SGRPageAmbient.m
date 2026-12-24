@@ -1,16 +1,19 @@
 #import "SGRPageAmbient.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGVisualMode.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPalette.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Player/SGMusicSpectrum.h"
 #import <objc/runtime.h>
 
 static char ambientKey;
 static const NSTimeInterval secondsPerTurn[] = {120, 72, 40};
-static const NSTimeInterval stepSeconds = 1.0 / 12;
+// Match the timer to the distance the field travels. Only the beat needs fast responses.
+static const NSTimeInterval driftHz[] = {4, 6, 10};
 static const float restingOpacity = 0.42;
 
 @interface SGRPageAmbient : UIView <SGPlayerStateObserver>
@@ -24,7 +27,7 @@ static const float restingOpacity = 0.42;
     BOOL _reading, _appHeld, _sceneHeld;
     uint64_t _nextReading;
     CGFloat _angle, _pulse;
-    CFTimeInterval _lastStep, _period;
+    CFTimeInterval _lastStep, _period, _driftHz;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -46,13 +49,15 @@ static const float restingOpacity = 0.42;
     fade.colors = @[(id)glow.CGColor, (id)glow.CGColor, (id)UIColor.clearColor.CGColor];
     fade.locations = @[@0, @0.35, @1];
     self.layer.mask = fade;
-    for (NSString *name in @[SGRPageAmbientChanged, SGRNowPlayingArtworkDidChangeNotification,
+    for (NSString *name in @[SGRPageAmbientChanged, SGOptimizedModeDidChange, SGRNowPlayingArtworkDidChangeNotification,
                              SGRPlayerVisibilityDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
                              NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                              UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
                              UIApplicationDidBecomeActiveNotification, UISceneWillDeactivateNotification,
                              UISceneDidEnterBackgroundNotification, UISceneDidActivateNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed:) name:name object:nil];
+    __weak typeof(self) weakSelf = self;
+    SGRObserveVisibilityForKey(self, &ambientKey, ^{ [weakSelf refresh]; });
     SGAddPlayerStateObserver(self);
     return self;
 }
@@ -111,36 +116,36 @@ static const float restingOpacity = 0.42;
         }
         _reading = reading;
     }
-    if (!running) {
+    NSTimeInterval stepSeconds = running ? 1.0 / (reading ? 12 : _driftHz) : 0;
+    if (_timer && _timer.timeInterval != stepSeconds) {
         [_timer invalidate];
         _timer = nil;
-    } else if (!_timer) {
+    }
+    if (running && !_timer) {
         _lastStep = CACurrentMediaTime();
         [self step];
         __weak typeof(self) weakSelf = self;
         _timer = [NSTimer timerWithTimeInterval:stepSeconds repeats:YES block:^(NSTimer *timer) { [weakSelf step]; }];
+        _timer.tolerance = stepSeconds * 0.15;
         [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
     }
 }
 
 - (void)dealloc { [self setRunning:NO]; }
 
-- (void)setHidden:(BOOL)hidden {
-    [super setHidden:hidden];
-    [self refresh];
-}
-
 - (void)refresh {
     UIWindow *window = self.window;
     SPTPlayerState *state = SGPlayerState();
-    if (self.hidden || !window || CGRectIsEmpty(self.bounds) || _appHeld || _sceneHeld ||
+    if (!window || _appHeld || _sceneHeld || CGRectIsEmpty(SGRVisibleRectInWindow(self)) ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         window.windowScene.activationState != UISceneActivationStateForegroundActive ||
         !state.isPlaying || state.isPaused || SGRPlayerIsVisible() || SGRPlayerLandscapeCovers(window)) {
         [self setRunning:NO];
         return;
     }
-    _period = secondsPerTurn[SGRPageAmbientSpeed()];
+    NSInteger speed = SGRPageAmbientSpeed();
+    _period = secondsPerTurn[speed];
+    _driftHz = driftHz[speed];
     NSString *track = nil;
     UIImage *image = SGRNowPlayingArtwork(&track, NULL);
     if (![track isEqual:SGURIString(state.track.URI)]) image = nil;
@@ -157,7 +162,8 @@ static const float restingOpacity = 0.42;
             view->_field.hidden = NO;
             [view refresh];
         }];
-    } else [self setRunning:!_field.hidden && !UIAccessibilityIsReduceMotionEnabled() && !SGRMotionHeldForPowerOrHeat()];
+    } else [self setRunning:!_field.hidden && !UIAccessibilityIsReduceMotionEnabled() &&
+                             !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive()];
 }
 
 - (void)didMoveToWindow {
