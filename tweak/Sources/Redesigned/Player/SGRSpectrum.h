@@ -28,5 +28,7 @@ uint64_t SGRSpectrumRead(float levels[SGRSpectrumBands]);
 uint64_t SGRSpectrumReadWaveform(float samples[SGRSpectrumWaveformSamples]);
 
 // Clover shares the existing FFT. Only visible effects request the additional detail.
-void SGRSpectrumShaderEnabled(int enabled);
+// Request power bins and signed samples independently. A NULL output skips
+// its conversion on the consumer thread.
+void SGRSpectrumShaderInputs(int power, int waveform);
 void SGRSpectrumShaderRead(float spectrum[128], float wave[256], float keys[12]);

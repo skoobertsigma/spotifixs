@@ -15,17 +15,26 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
-    SPTPlayerState *state = SGPlayerState();
-    NSString *uri = SGURIString(state.track.URI);
+// One player snapshot per frame. The shipped bars only need playback
+// status and track identity, even when both pieces of glass are visible.
+static SGPortFrame portSnapshotForState(CGSize size, CGFloat scale, SPTPlayerState *state, NSString *uri, BOOL playing, BOOL bar) {
     SGPortFrame frame = {
-        .size = size, .scale = scale, .position = state.position, .duration = state.duration,
-        .playing = state.isPlaying && !state.isPaused, .rate = state.playbackSpeed,
-        .reduceMotion = UIAccessibilityIsReduceMotionEnabled(), .focusLine = -1,
-        .isTablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad,
+        .size = size, .scale = scale, .playing = playing, .focusLine = -1,
         .trackSeed = (uri.hash & 0xffffff) / 16777216.f,
     };
+    if (!bar) {
+        frame.position = state.position;
+        frame.duration = state.duration;
+        frame.rate = state.playbackSpeed;
+        frame.reduceMotion = UIAccessibilityIsReduceMotionEnabled();
+        frame.isTablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    }
     return frame;
+}
+
+SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
+    SPTPlayerState *state = SGPlayerState();
+    return portSnapshotForState(size, scale, state, SGURIString(state.track.URI), state.isPlaying && !state.isPaused, NO);
 }
 
 SGShaderPortFeed *SGShaderPortCurrentFeed(void) {
@@ -429,7 +438,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
     _audioActive = needed;
     SGRNeedSpectrumReader(needed);
-    if (_renderer.wantsDetailedAudio) SGRShaderDetailReader(needed);
+    if (_renderer.wantsDetailedAudio)
+        SGRShaderDetailReader(needed, _renderer.wantsSpectrum || _renderer.wantsKeys, _renderer.wantsSound);
 }
 
 - (void)stopInputs {
@@ -722,7 +732,10 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         configureOutput(_backdrop, _extended);
     }
     CGSize size = glass.bounds.size;
-    CGSize pixels = CGSizeMake(MAX(1,round(size.width*frame->scale)), MAX(1,round(size.height*frame->scale)));
+    // Only the light behind the controls is downsampled. Its viewport
+    // still projects to the same point coordinates as the tab row.
+    CGFloat scale = MIN(frame->scale, _limits.miniScale);
+    CGSize pixels = CGSizeMake(MAX(1,round(size.width*scale)), MAX(1,round(size.height*scale)));
     CGFloat radius = glass.layer.cornerRadius;
     if (_backdrop.superlayer != glass.layer || !CGRectEqualToRect(_backdrop.frame,glass.bounds) ||
         !CGSizeEqualToSize(_backdrop.drawableSize,pixels) || _backdrop.cornerRadius != radius) {
@@ -944,7 +957,9 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (analysis > _analysis) {
         _analysis = analysis;
         _sampleAt = now;
-        if (_renderer.wantsDetailedAudio) SGRSpectrumShaderRead(_spectrum,_wave,_keys);
+        if (_renderer.wantsDetailedAudio)
+            SGRSpectrumShaderRead(_renderer.wantsSpectrum ? _spectrum : NULL,
+                                  _renderer.wantsSound ? _wave : NULL, _renderer.wantsKeys ? _keys : NULL);
         memset(_levels,0,sizeof(_levels));
         for (int i=0; i<SGPortBands; i++) _levels[i/8] += fmaxf(0,(bands[i]+60)/60)/8;
         float kick = _levels[0];
@@ -961,9 +976,11 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         _average += (kick-_average)*.12f;
     } else if (!frame->playing || now-_sampleAt > .1) {
         for (int i=0; i<3; i++) _levels[i] *= .88f;
-        for (int i=0; i<128; i++) _spectrum[i] *= .88f;
-        memset(_wave,0,sizeof(_wave));
-        memset(_keys,0,sizeof(_keys));
+        if (_renderer.wantsSpectrum) {
+            for (int i=0; i<128; i++) _spectrum[i] *= .88f;
+        }
+        if (_renderer.wantsSound) memset(_wave,0,sizeof(_wave));
+        if (_renderer.wantsKeys) memset(_keys,0,sizeof(_keys));
     }
     frame->bass = MIN(1,_levels[0]);
     frame->mid = MIN(1,_levels[1]);
@@ -979,8 +996,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame->beatPhase = fmin(1,(now-_beatAt)*_bpm/60);
     frame->beatConfidence = _bpm && frame->playing ? fmax(0,1-fmax(0,now-_beatAt-60/_bpm)) : 0;
     _pulse *= expf(-frame->delta*6);
-    if (_renderer.wantsDetailedAudio) {
-        memcpy(frame->keys,_keys,sizeof(_keys));
+    if (_renderer.wantsKeys) memcpy(frame->keys,_keys,sizeof(_keys));
+    if (_renderer.wantsSound) {
         if (_lyricEnvelope) {
             SGPortLyricAudio *light = _lyricEnvelope.mutableBytes;
             if (!frame->index) memset(light, 0, sizeof(*light));
@@ -1065,15 +1082,14 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (_hdr) [self updateHeadroom];
     _waitingForPermit = NO;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
-    SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale);
+    NSString *uri = SGURIString(state.track.URI);
+    SGPortFrame frame = portSnapshotForState(self.bounds.size, metal.contentsScale, state, uri, playing, _musicBar);
     if (!link) _stillPosition = frame.position;
     frame.delta = link ? MIN(.1, now - _lastFrame) : 0;
     frame.time = (_frozenAt ?: now) - _started;
     frame.index = _index;
     _lastFrame = now;
     SGShaderPortFeed *feed = SGShaderPortCurrentFeed();
-    SPTPlayerTrack *track = state.track;
-    NSString *uri = SGURIString(track.URI);
     if (!_trackAt || (uri != _track && ![uri isEqual:_track])) {
         _track = uri;
         _askLyricsAt = 0;
@@ -1100,8 +1116,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame.newTaps = _newTaps;
     if (frame.playing) _motion += frame.delta*(1+_pulse*.5f);
     frame.motion = _motion;
-    UIEdgeInsets safe = self.safeAreaInsets;
-    frame.safeArea = (simd_float4){safe.top,safe.right,safe.bottom,safe.left};
+    if (!_musicBar) {
+        UIEdgeInsets safe = self.safeAreaInsets;
+        frame.safeArea = (simd_float4){safe.top,safe.right,safe.bottom,safe.left};
+    }
     if (_shader.spot == SGShaderPortSpotTabBar)
         [self prepareBarFrame:&frame at:now];
     if (!_shader.builtInPrism && _shader.spot == SGShaderPortSpotPlayer) {

@@ -5,6 +5,14 @@ shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <versi
 `### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
 row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
+## 1.5.1 (2026-12-24)
+
+### Performance
+
+* Tab effects skip empty space around the controls and read playback state once per frame. The animation still flows across the tabs and mini player.
+* Automatic, Balanced and Battery Saver limit the resolution of the light behind the mini player on high-density screens. All modes reduce it when the phone gets warm. Text, artwork and controls stay sharp.
+* Waveform skips unused frequency and pitch calculations. Other effects share the audio data they need while visible.
+
 ## 1.5.0 (2026-12-16)
 
 ### Features

@@ -14,10 +14,17 @@ uint64_t SGRShaderSound(uint64_t previous, float bands[SGPortBands], float spect
     return generation;
 }
 
-// Share the detailed FFT and waveform across concurrent live surfaces.
-void SGRShaderDetailReader(BOOL need) {
-    static NSUInteger readers;
-    if (need) {
-        if (readers++ == 0) SGRSpectrumShaderEnabled(1);
-    } else if (readers && --readers == 0) SGRSpectrumShaderEnabled(0);
+// The main thread balances each input across concurrent visible surfaces.
+// A waveform-only bar must not keep the full spectral snapshot alive.
+void SGRShaderDetailReader(BOOL need, BOOL power, BOOL waveform) {
+    static NSUInteger powers, waves;
+    if (power) {
+        if (need) powers++;
+        else if (powers) powers--;
+    }
+    if (waveform) {
+        if (need) waves++;
+        else if (waves) waves--;
+    }
+    SGRSpectrumShaderInputs(powers != 0, waves != 0);
 }

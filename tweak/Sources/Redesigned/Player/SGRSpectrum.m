@@ -39,29 +39,40 @@ void SGRSpectrumPrepare(void) {
 
 // Publish the existing analysis only while a shader is reading it. Pitch and
 // logarithmic band calculations run on the consumer, outside the audio callback.
-static atomic_bool sg_shaderEnabled;
+enum { kShaderPower = 1, kShaderWave = 2 };
+static atomic_uint sg_shaderInputs;
 static _Atomic(float) sg_shaderPower[kHalf], sg_shaderWave[256], sg_shaderRate;
 
-void SGRSpectrumShaderEnabled(int enabled) {
-    atomic_store_explicit(&sg_shaderEnabled, enabled != 0, memory_order_relaxed);
+void SGRSpectrumShaderInputs(int power, int waveform) {
+    unsigned inputs = (power ? kShaderPower : 0) | (waveform ? kShaderWave : 0);
+    atomic_store_explicit(&sg_shaderInputs, inputs, memory_order_relaxed);
 }
 
 void SGRSpectrumShaderRead(float spectrum[128], float wave[256], float keys[12]) {
-    float binHz = atomic_load_explicit(&sg_shaderRate, memory_order_acquire) / kSize;
-    memset(spectrum, 0, 128 * sizeof(float));
-    memset(keys, 0, 12 * sizeof(float));
-    for (int i = 0; i < 256; i++) wave[i] = atomic_load_explicit(&sg_shaderWave[i], memory_order_relaxed);
-    if (binHz <= 0) return;
-    const float scale = 1.0f / (0.375f * kSize * kSize);
-    float ratio = powf(kHighest / kLowest, 1.f / 128);
-    float low = kLowest / binHz;
-    for (int i = 0; i < 128; i++, low *= ratio) {
-        int first = fmaxf(1, ceilf(low)), end = fminf(kHalf, fmaxf(first + 1, ceilf(low * ratio)));
-        float sum = 0;
-        for (int b = first; b < end; b++) sum += atomic_load_explicit(&sg_shaderPower[b], memory_order_relaxed);
-        spectrum[i] = sum > 0 ? fminf(1, fmaxf(0, 1 + log10f(sum * scale) / 6)) : 0;
+    if (wave) {
+        for (int i = 0; i < 256; i++) wave[i] = atomic_load_explicit(&sg_shaderWave[i], memory_order_relaxed);
     }
+    if (!spectrum && !keys) return;
+    float binHz = atomic_load_explicit(&sg_shaderRate, memory_order_acquire) / kSize;
+    if (binHz <= 0) {
+        if (spectrum) memset(spectrum, 0, 128 * sizeof(float));
+        if (keys) memset(keys, 0, 12 * sizeof(float));
+        return;
+    }
+    const float scale = 1.0f / (0.375f * kSize * kSize);
+    if (spectrum) {
+        float ratio = powf(kHighest / kLowest, 1.f / 128);
+        float low = kLowest / binHz;
+        for (int i = 0; i < 128; i++, low *= ratio) {
+            int first = fmaxf(1, ceilf(low)), end = fminf(kHalf, fmaxf(first + 1, ceilf(low * ratio)));
+            float sum = 0;
+            for (int b = first; b < end; b++) sum += atomic_load_explicit(&sg_shaderPower[b], memory_order_relaxed);
+            spectrum[i] = sum > 0 ? fminf(1, fmaxf(0, 1 + log10f(sum * scale) / 6)) : 0;
+        }
+    }
+    if (!keys) return;
     // Fold the midrange into pitch classes, C through B. A4 is slot 9.
+    memset(keys, 0, 12 * sizeof(float));
     for (int i = 1; i < kHalf && i * binHz <= 2100; i++) {
         if (i * binHz < 110) continue;
         int key = (int)lroundf(69 + 12 * log2f(i * binHz / 440)) % 12;
@@ -115,14 +126,17 @@ static void analyse(void) {
         atomic_store(&sg_waveform[i], isfinite(value) ? fmaxf(-1, fminf(1, value)) : 0);
     }
     atomic_fetch_add(&sg_waveformSequence, 1);
-    if (atomic_load_explicit(&sg_shaderEnabled, memory_order_relaxed)) {
+    unsigned inputs = atomic_load_explicit(&sg_shaderInputs, memory_order_relaxed);
+    if (inputs & kShaderPower) {
         for (int i = 0; i < kHalf; i++)
             atomic_store_explicit(&sg_shaderPower[i], sg_power[i], memory_order_relaxed);
+        atomic_store_explicit(&sg_shaderRate, sg_rate, memory_order_release);
+    }
+    if (inputs & kShaderWave) {
         for (int i = 0; i < 256; i++) {
             float sample = sg_ring[(sg_at + kSize - 256 + i) & (kSize - 1)];
             atomic_store_explicit(&sg_shaderWave[i], isfinite(sample) ? fmaxf(-1, fminf(1, sample)) : 0, memory_order_relaxed);
         }
-        atomic_store_explicit(&sg_shaderRate, sg_rate, memory_order_release);
     }
     atomic_fetch_add_explicit(&sg_generation, 1, memory_order_release);
 }

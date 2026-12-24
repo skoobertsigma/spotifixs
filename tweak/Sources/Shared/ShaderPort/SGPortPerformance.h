@@ -25,11 +25,11 @@ static inline SGPerformanceMode SGDeviceMode(id<MTLDevice> device) {
 
 typedef struct {
     NSInteger fps, motionHz;
-    CGFloat scale;
+    CGFloat scale, miniScale; // render factor, then mini player pixels per point
 } SGPerformanceLimits;
 
 static inline SGPerformanceLimits SGLimits(SGPerformanceMode mode, NSProcessInfoThermalState heat) {
-    if (mode == SGBatterySaver || heat >= NSProcessInfoThermalStateFair) return (SGPerformanceLimits){20, 15, .4};
-    if (mode == SGQuality) return (SGPerformanceLimits){60, 60, 1};
-    return (SGPerformanceLimits){30, 30, .55};
+    if (mode == SGBatterySaver || heat >= NSProcessInfoThermalStateFair) return (SGPerformanceLimits){20, 15, .4, 1};
+    if (mode == SGQuality) return (SGPerformanceLimits){60, 60, 1, CGFLOAT_MAX};
+    return (SGPerformanceLimits){30, 30, .55, 1.25};
 }

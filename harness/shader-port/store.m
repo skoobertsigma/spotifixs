@@ -177,6 +177,9 @@ static void checkBarEffects(void) {
         HARNESS_CHECK(!renderer.wantsClip && !renderer.wantsLyrics && !renderer.wantsText);
         HARNESS_CHECK(renderer.wantsAudio);
         if (cinema) HARNESS_CHECK(!renderer.wantsDetailedAudio);
+        if ([shader.identifier isEqual:@"spotifix.tab.waveform"]) {
+            HARNESS_CHECK(renderer.wantsSound && !renderer.wantsSpectrum && !renderer.wantsKeys);
+        }
         SGShaderPortFeed *feed = [SGShaderPortFeed new];
         feed.barPrimary = feed.barSecondary = UIColor.redColor;
         [renderer takeFeed:feed];

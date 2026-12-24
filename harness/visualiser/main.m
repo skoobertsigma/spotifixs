@@ -147,7 +147,7 @@ int main(void) {
         // Clover's full-resolution waveform and chroma use the same analysis as the visualizer.
         float source[4096], bins[128], raw[256], keys[12];
         for (int i = 0; i < 4096; i++) source[i] = .7 * sin(2 * M_PI * 440 * i / 48000.);
-        SGRSpectrumShaderEnabled(1);
+        SGRSpectrumShaderInputs(1, 1);
         SGRSpectrumFeed(source, 4096, 48000);
         SGRSpectrumShaderRead(bins, raw, keys);
         int peak = 0;
@@ -155,10 +155,24 @@ int main(void) {
         check(!memcmp(raw, source + 3840, sizeof(raw)), @"Clover reads the last 256 signed samples");
         check(peak >= 47 && peak <= 51 && bins[peak] > .5, @"Clover resolves 440 Hz");
         check(keys[9] > .5 && keys[9] > keys[3], @"Clover reads A as the dominant pitch class");
-        SGRSpectrumShaderEnabled(0);
+        SGRSpectrumShaderInputs(0, 0);
         feed(0, 0, 48000, .2);
         SGRSpectrumShaderRead(bins, raw, keys);
         check(!memcmp(raw, source + 3840, sizeof(raw)), @"Clover stops publishing when not in use");
+
+        SGRSpectrumShaderInputs(1, 0);
+        feed(0, 0, 48000, .2);
+        SGRSpectrumShaderRead(NULL, raw, keys);
+        check(!memcmp(raw, source + 3840, sizeof(raw)) && keys[9] == 0,
+              @"pitch-only readers leave the previous signed samples untouched");
+        SGRSpectrumShaderInputs(0, 1);
+        source[4095] = -.25f;
+        SGRSpectrumFeed(source, 4096, 48000);
+        SGRSpectrumShaderRead(bins, NULL, NULL);
+        SGRSpectrumShaderRead(NULL, raw, NULL);
+        check(bins[peak] == 0 && !memcmp(raw, source + 3840, sizeof(raw)),
+              @"waveform-only readers refresh signed samples without publishing power bins");
+        SGRSpectrumShaderInputs(0, 0);
 
         printf("spectrum checks: %d of %d right -- %s\n", right, checks, right == checks ? "PASS" : "FAIL");
         return right == checks ? 0 : 1;

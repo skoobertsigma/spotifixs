@@ -700,6 +700,10 @@ static void checkProfiles(void) {
 }
 
 static void checkAmbience(void) {
+    HARNESS_CHECK(SGLimits(SGBatterySaver, NSProcessInfoThermalStateNominal).miniScale == 1);
+    HARNESS_CHECK(SGLimits(SGBalanced, NSProcessInfoThermalStateNominal).miniScale == 1.25);
+    HARNESS_CHECK(SGLimits(SGQuality, NSProcessInfoThermalStateNominal).miniScale >= 3);
+    HARNESS_CHECK(SGLimits(SGQuality, NSProcessInfoThermalStateFair).miniScale == 1);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,200,80)];
     SGShaderPortAttach(host, SGShaderPortSpotTabBar, NO);
