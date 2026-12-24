@@ -3,7 +3,7 @@
   "kind": "bar",
   "name": "Metaballs",
   "layers": ["glass"],
-  "overflow": 24,
+  "overflow": 0,
   "fps": 20,
   "scale": 0.4,
   "params": [

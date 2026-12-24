@@ -21,19 +21,23 @@ float coverage(float d) {
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float top = f.barRect.y + f.barRect.w;
-    if (p.y < top || p.y > top + 71.0f) return float4(0.0f);
     float4 lit = f.elementRects[28];
-    float x = lit.z > 0.0f ? (lit.x + 0.5f * lit.z) * f.viewSize.x : f.viewSize.x * 0.5f;
+    if (lit.z <= 0.0f) lit = f.elementRects[16];
+    if (lit.z <= 0.0f) return float4(0.0f);
+    float top = (lit.y + lit.w) * f.viewSize.y;
+    if (p.y < top - 11.0f || p.y > top + 24.0f) return float4(0.0f);
+    float x = (lit.x + 0.5f * lit.z) * f.viewSize.x;
     float leap = 0.0f;
-    if (f.playing > 0.0f && f.barTab.z < 0.48f && f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
-        float4 old = f.elementRects[22 + int(f.barTab.x)];
+    if (f.barTab.z < 0.48f) {
         float t = saturate(f.barTab.z / 0.48f);
-        if (old.z > 0.0f) x = mix((old.x + 0.5f * old.z) * f.viewSize.x, x, smoothstep(0.0f, 1.0f, t));
-        leap = 48.0f * t * (1.0f - t);
+        if (f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
+            float4 old = f.elementRects[22 + int(f.barTab.x)];
+            if (old.z > 0.0f) x = mix((old.x + 0.5f * old.z) * f.viewSize.x, x, smoothstep(0.0f, 1.0f, t));
+        }
+        leap = 22.0f * t * (1.0f - t);
     }
-    float bounce = f.paramSlots.w * f.playing * (4.0f * f.beat + 1.2f * sin(4.0f * f.time));
-    float2 q = p - float2(clamp(x, 28.0f, max(28.0f, f.viewSize.x - 28.0f)), top + 21.0f + leap + bounce);
+    float bounce = f.paramSlots.w * f.playing * (2.8f * f.beat + sin(4.0f * f.time));
+    float2 q = (p - float2(clamp(x, 20.0f, max(20.0f, f.viewSize.x - 20.0f)), top + 3.0f + leap + bounce)) / 0.68f;
     if (abs(q.x) > 28.0f || abs(q.y) > 24.0f) return float4(0.0f);
 
     // A tiny midnight-blue cat on a tilted orbit. The gold moon moves in

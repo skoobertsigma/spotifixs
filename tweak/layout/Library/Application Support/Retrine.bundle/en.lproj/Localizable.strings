@@ -1107,7 +1107,7 @@
 "settings.clover.atmospheres" = "Atmospheres";
 "settings.clover.attached" = "Scene video added";
 "settings.clover.background" = "Choose Off to use your usual background.";
-"settings.clover.bar_note" = "Choose Off to remove the effect. Reduce Motion and Reduce Transparency also hide it.";
+"settings.clover.bar_note" = "Tap an effect to preview it for four seconds. It moves during playback and when you tap a tab. Reduce Motion and Reduce Transparency hide effects.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
 "settings.clover.card_motion_detail" = "Play a silent loop on the Lock Screen. Turn off for still artwork.";

@@ -129,6 +129,8 @@ typedef struct {
     CGRect capsule, cover, islands[6], tabs[6];
     NSInteger islandCount, tabCount, selected; // selected = -1 if none
     CGFloat contracted, overflow;
+    // Absolute media times. Layout and state notifications must never extend a preview.
+    CFTimeInterval interactionAt, previewUntil;
 } SGPortBarLayout;
 void SGShaderPortBarLayout(UIView *host, SGPortBarLayout layout);
 BOOL SGShaderPortReplacesCover(UIView *host);

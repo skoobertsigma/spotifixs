@@ -1107,7 +1107,7 @@
 "settings.clover.atmospheres" = "氛围";
 "settings.clover.attached" = "已添加场景视频";
 "settings.clover.background" = "Choose Off to use your usual background.";
-"settings.clover.bar_note" = "选择“关闭”可移除效果。开启“减弱动态效果”或“降低透明度”也会隐藏效果。";
+"settings.clover.bar_note" = "轻点效果可预览四秒。播放音乐或轻点标签页时，效果会动起来。开启“减弱动态效果”或“降低透明度”会隐藏效果。";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "卡片动画";
 "settings.clover.card_motion_detail" = "在锁定屏幕上循环播放无声动画。关闭后显示静态图片。";

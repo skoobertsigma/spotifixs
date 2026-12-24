@@ -3,7 +3,7 @@
   "kind": "bar",
   "name": "Orbit Cat",
   "layers": ["front"],
-  "overflow": 72,
+  "overflow": 24,
   "fps": 24,
   "scale": 0.5,
   "params": [

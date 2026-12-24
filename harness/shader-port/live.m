@@ -715,6 +715,30 @@ static void checkAmbience(void) {
     layer.render = YES;
     HARNESS_AWAIT(layer.texture || view.shader.problem);
     HARNESS_CHECK(!view.shader.problem && !view.hidden && !links && !readers);
+    // A real pick animates while paused. Regular layout and player updates
+    // don't renew its deadline or acquire the spectrum reader.
+    CFTimeInterval tap = CACurrentMediaTime();
+    SGPortBarLayout layout = {.selected = 0, .tabCount = 1, .interactionAt = tap, .previewUntil = tap + .2};
+    SGShaderPortBarLayout(host, layout);
+    HARNESS_CHECK(links == 1 && readers == 0 && lastClock.preferredFrameRateRange.maximum <= 20);
+    [view playerStateDidChange:SGPlayerState()];
+    [view layoutSubviews];
+    HARNESS_CHECK(links == 1 && !readers);
+    HARNESS_AWAIT(CACurrentMediaTime() > layout.previewUntil);
+    [view step:lastClock];
+    drainMain();
+    HARNESS_CHECK(!links && !readers && !view.hidden);
+    SGShaderPortBarLayout(host, layout);
+    HARNESS_CHECK(!links);
+    layout.interactionAt = CACurrentMediaTime();
+    layout.previewUntil = layout.interactionAt + 4;
+    SGShaderPortBarLayout(host, layout);
+    HARNESS_CHECK(links == 1 && !readers);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(!links && !readers && view.hidden);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    drainMain();
+    HARNESS_CHECK(!links && !readers && !view.hidden);
     id<MTLTexture> still = layer.texture;
     harnessPlaying = YES;
     [view playerStateDidChange:SGPlayerState()];

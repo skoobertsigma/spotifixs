@@ -332,7 +332,7 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSString *footer = spot == SGShaderPortSpotLockScreen
         ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.")
         : SGL(@"settings.clover.background", @"Choose Off to use your usual background.");
-    if (spot == SGShaderPortSpotTabBar) footer = SGL(@"settings.clover.bar_note", @"Choose Off to remove the effect. Reduce Motion and Reduce Transparency also hide it.");
+    if (spot == SGShaderPortSpotTabBar) footer = SGL(@"settings.clover.bar_note", @"Tap an effect to preview it for four seconds. It moves during playback and when you tap a tab. Reduce Motion and Reduce Transparency hide effects.");
     SGCloverPicker *page = [[SGCloverPicker alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:footer];
     fillPicker(spot, page);
     if (SGShaderPortLibraryLoading()) {

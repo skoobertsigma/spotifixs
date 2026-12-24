@@ -15,6 +15,7 @@
 
 static __weak UIView *ambientHost;
 static SGPortShader *testEffect;
+static __weak SGPortShader *attachedEffect;
 static SGPortBarLayout measuredBar;
 NSNotificationName const SGShaderPortDidChangeNotification = @"harness.bar.shader";
 BOOL SGShaderPortLibraryLoading(void) { return NO; }
@@ -42,14 +43,15 @@ static void selectEffect(NSString *name) {
     testEffect = name ? [SGPortShader new] : nil;
     testEffect.name = name;
     testEffect.builtInPrism = [name isEqual:@"Prism"];
-    testEffect.bundledTabEffect = [name isEqual:@"Orbit Cat"];
-    testEffect.manifest = @{@"overflow":@72};
+    testEffect.bundledTabEffect = name && !testEffect.builtInPrism && ![name isEqual:@"Local import"];
+    testEffect.manifest = @{@"overflow":@([name isEqual:@"Orbit Cat"] ? 24 : 0)};
     SGSetEnabled(SGKeyShaderPortAmbience, name != nil);
     [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotTabBar)];
 }
 void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     HARNESS_CHECK(spot == SGShaderPortSpotTabBar && !onTop);
     ambientHost = host.window ? host : nil;
+    attachedEffect = ambientHost ? testEffect : nil;
 }
 
 @class SGHarnessChrome;
@@ -199,8 +201,17 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     selectEffect(@"Orbit Cat");
     [root layoutIfNeeded];
     HARNESS_AWAIT(ambientHost.window && measuredBar.tabCount > 0);
-    HARNESS_CHECK(measuredBar.islandCount > 0 && measuredBar.overflow == 72);
+    HARNESS_CHECK(measuredBar.islandCount > 0 && measuredBar.overflow == 24);
     HARNESS_CHECK(!ambientHost.userInteractionEnabled && !ambientHost.layer.mask && ambientHost.superview != live);
+    UIView *canvas = ambientHost;
+    for (NSString *name in @[@"Metaballs", @"Ripple", @"Sheen", @"Waveform"]) {
+        CFTimeInterval previous = measuredBar.interactionAt;
+        selectEffect(name);
+        HARNESS_AWAIT(measuredBar.interactionAt > previous && attachedEffect == testEffect);
+        HARNESS_CHECK(ambientHost == canvas && CGRectEqualToRect(canvas.frame, canvas.superview.bounds));
+        HARNESS_CHECK(CGRectIsEmpty(measuredBar.capsule) && CGRectIsEmpty(measuredBar.cover));
+        HARNESS_CHECK(measuredBar.tabCount && measuredBar.previewUntil == measuredBar.interactionAt + 4);
+    }
     selectEffect(@"Local import");
     [root layoutIfNeeded];
     HARNESS_CHECK(ambientHost.superview == live && ambientHost.layer.mask);

@@ -1107,7 +1107,7 @@
 "settings.clover.atmospheres" = "Không gian";
 "settings.clover.attached" = "Đã thêm video cho cảnh";
 "settings.clover.background" = "Choose Off to use your usual background.";
-"settings.clover.bar_note" = "Chọn Tắt để bỏ hiệu ứng. Giảm chuyển động và Giảm độ trong suốt cũng sẽ ẩn hiệu ứng.";
+"settings.clover.bar_note" = "Chạm vào một hiệu ứng để xem trước trong bốn giây. Hiệu ứng chuyển động khi phát nhạc hoặc chạm vào tab. Giảm chuyển động và Giảm độ trong suốt sẽ ẩn hiệu ứng.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
 "settings.clover.card_motion_detail" = "Phát hoạt ảnh lặp lại không tiếng trên Màn hình khóa. Tắt để dùng ảnh tĩnh.";

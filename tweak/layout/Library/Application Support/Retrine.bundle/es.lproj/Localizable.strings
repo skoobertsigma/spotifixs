@@ -1107,7 +1107,7 @@
 "settings.clover.atmospheres" = "Ambientes";
 "settings.clover.attached" = "Vídeo de escena añadido";
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
-"settings.clover.bar_note" = "Selecciona Desactivado para quitar el efecto. Reducir movimiento y Reducir transparencia también lo ocultan.";
+"settings.clover.bar_note" = "Toca un efecto para verlo durante cuatro segundos. Se anima al reproducir música o tocar una pestaña. Reducir movimiento y Reducir transparencia ocultan los efectos.";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
 "settings.clover.card_motion" = "Animar tarjetas";
 "settings.clover.card_motion_detail" = "Reproduce un bucle sin sonido en la pantalla de bloqueo. Desactívalo para ver una imagen fija.";

@@ -165,25 +165,40 @@ static void checkBarEffects(void) {
         SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
         if (!renderer || renderer.problem) HARNESS_FAIL(@"%@: %@", shader.name, renderer.problem);
         HARNESS_CHECK(!renderer.wantsClip && !renderer.wantsLyrics && !renderer.wantsText);
+        // Even if a hidden mini player's old touch rect reaches the renderer,
+        // the bundled effects must stay on the tab row during a paused preview.
         SGPortBarFrame bar = {.layout = {.capsule = {{8,72},{304,52}}, .cover = {{16,78},{40,40}},
             .islands = {{{8,130},{240,54}},{{254,130},{54,54}}}, .tabs = {{{8,130},{80,54}},{{88,130},{80,54}}},
             .tabCount = 2, .islandCount = 2, .selected = 1, .overflow = 72}, .tab = {0,1,.2,1}};
-        SGPortFrame frame = {.size={320,192}, .scale=1, .time=1, .playing=YES, .bar=&bar};
+        SGPortFrame frame = {.size={320,192}, .scale=1, .time=1, .playing=NO, .bar=&bar};
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
             width:320 height:192 mipmapped:NO];
         desc.usage = MTLTextureUsageRenderTarget;
         desc.storageMode = MTLStorageModeShared;
         id<MTLTexture> texture = [renderer.device newTextureWithDescriptor:desc];
-        id<MTLCommandBuffer> command = [renderer draw:frame into:texture opaque:NO];
-        [command commit];
-        [command waitUntilCompleted];
-        HARNESS_CHECK(command.status == MTLCommandBufferStatusCompleted);
-        NSMutableData *pixels = [NSMutableData dataWithLength:320*192*4];
-        [texture getBytes:pixels.mutableBytes bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,0,320,192) mipmapLevel:0];
-        const uint8_t *rgba = pixels.bytes;
-        NSUInteger lit = 0;
-        for (NSUInteger i = 3; i < pixels.length; i += 4) lit += rgba[i] > 0;
-        HARNESS_CHECK(lit && lit < 320*192);
+        NSData *previous = nil;
+        NSUInteger firstRow = [shader.identifier isEqual:@"spotifix.tab.orbit"] ? 106 : 128;
+        for (int pass = 0; pass < 3; ++pass) {
+            frame.playing = pass == 2;
+            frame.time += .2;
+            bar.tab.z += .15;
+            id<MTLCommandBuffer> command = [renderer draw:frame into:texture opaque:NO];
+            [command commit];
+            [command waitUntilCompleted];
+            HARNESS_CHECK(command.status == MTLCommandBufferStatusCompleted);
+            NSMutableData *pixels = [NSMutableData dataWithLength:320*192*4];
+            [texture getBytes:pixels.mutableBytes bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,0,320,192) mipmapLevel:0];
+            const uint8_t *rgba = pixels.bytes;
+            NSUInteger lit = 0;
+            for (NSUInteger i = 3; i < pixels.length; i += 4) {
+                if (!rgba[i]) continue;
+                HARNESS_CHECK(i / (320*4) >= firstRow);
+                ++lit;
+            }
+            HARNESS_CHECK(lit && lit < 320*192);
+            if (pass == 1) HARNESS_CHECK(![previous isEqual:pixels]);
+            previous = pixels;
+        }
     }
     off.action();
     HARNESS_CHECK(off.checked() && !SGShaderPortPick(tab) && ![prefs boolForKey:SGKeyShaderPortAmbience]);

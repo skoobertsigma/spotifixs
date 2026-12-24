@@ -67,6 +67,15 @@ static BOOL sg_keepApart;
 
 static void syncBar(UIView *stockBar, SGRTabItemPass *pass);
 static void noteGlassRow(void);
+#if SG_CLOVER
+static CFTimeInterval sg_barInteractionAt, sg_barPreviewUntil;
+static void previewBarShader(CFTimeInterval duration) {
+    if (!SGRBarAmbienceEnabled()) return;
+    sg_barInteractionAt = CACurrentMediaTime();
+    sg_barPreviewUntil = sg_barInteractionAt + duration;
+    noteGlassRow();
+}
+#endif
 static BOOL isTabButton(UIView *view);
 static BOOL isLitCopy(UIView *view, UIView *host);
 static UIView *platterOf(UIView *bar);
@@ -650,6 +659,10 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     main.pendingSelection = nil;
     BOOL again = item == self.shown;
     self.shown = item;
+#if SG_CLOVER
+    // Reselecting a tab doesn't necessarily cause a layout pass.
+    previewBarShader(1.4);
+#endif
     // On the minimized bar the leading circle brings the whole bar back, as the Music app's does; passed on,
     // the tap would take Spotify's stack back to its root. Minimizing builds the circle's item anew, so it
     // is told by the bar it is on, not by being the item shown before.
@@ -859,8 +872,12 @@ static void logBarOnce(UITabBar *bar) {
         }
         _ambience.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_ambience];
-    } else if (!pick.bundledTabEffect && self.layer.sublayers.lastObject != _ambience.layer) {
-        [self.layer addSublayer:_ambience.layer];
+    } else {
+        if (!pick.bundledTabEffect && self.layer.sublayers.lastObject != _ambience.layer)
+            [self.layer addSublayer:_ambience.layer];
+        // Two effects can share a canvas of exactly the same size. Bind the
+        // new renderer before publishing the geometry, even without a resize.
+        if (_ambience.window) SGShaderPortAttach(_ambience, SGShaderPortSpotTabBar, NO);
     }
 }
 
@@ -1911,10 +1928,13 @@ static UIView *platterOf(UIView *bar) {
 // Geometry and selection travel with the bar, without a second display link.
 static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemTabBar *bar) {
     NSUInteger count = bar.items.count;
-    if (!count || bar.hidden || !bar.window) return;
+    if (!count || bar.hidden || bar.alpha < .01 || !bar.window) return;
     UIView *pane = bar.legacy ?: platterOf(bar);
-    if (!pane || pane.hidden || CGRectIsEmpty(pane.bounds)) return;
-    CGRect rect = [canvas convertRect:pane.bounds fromView:pane];
+    if (pane && (pane.hidden || pane.alpha < .01)) return;
+    // UIKit can defer building the private platter until after the first pass.
+    CGRect rect = pane && !CGRectIsEmpty(pane.bounds) ? [canvas convertRect:pane.bounds fromView:pane]
+        : [canvas convertRect:CGRectInset(bar.bounds, SGRBarPlatterInsetPt, 0) fromView:bar];
+    if (CGRectIsEmpty(rect)) return;
     layout->islands[layout->islandCount++] = rect;
     CGFloat width = rect.size.width;
     BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -1928,29 +1948,48 @@ static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemT
     }
 }
 
+static BOOL shaderPieceVisible(UIView *view, UIWindow *window) {
+    if (view.window != window || CGRectIsEmpty(view.bounds)) return NO;
+    CGRect rect = [view convertRect:view.bounds toView:window];
+    for (UIView *v = view; v; v = v.superview) {
+        if (v.hidden || v.alpha < .01) return NO;
+        if (v.clipsToBounds) rect = CGRectIntersection(rect, [v convertRect:v.bounds toView:window]);
+    }
+    return CGRectIntersectsRect(rect, window.bounds);
+}
+
 static void layoutBarShader(UIView *stockBar, UIView *host) {
     SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
     SGRBarAmbience *canvas = fade.ambience;
     if (!canvas || !host.window) return;
     SGPortShader *pick = SGShaderPortPick(SGShaderPortSpotTabBar);
-    if (!pick || pick.builtInPrism || canvas.foreground != pick.bundledTabEffect) return;
-    SGPortBarLayout layout = {.selected = -1, .contracted = SGRTabBarMinimized()};
-    CGRect card = SGRLegacyNowPlayingTouchRect(host);
+    if (!pick || canvas.foreground != pick.bundledTabEffect) return;
+    SGPortBarLayout layout = {.selected = -1, .contracted = SGRTabBarMinimized(),
+        .interactionAt = sg_barInteractionAt, .previewUntil = sg_barPreviewUntil};
+    if (pick.builtInPrism) {
+        SGShaderPortBarLayout(canvas, layout);
+        return;
+    }
+    // Spotify keeps the mini player's touch frame during transitions and on
+    // pages where it is hidden. Only imports consume the optional card geometry.
+    if (!pick.bundledTabEffect && canvas.window) {
+        UIView *glass = nil;
+        UIView *card = SGRNowPlayingCardSource(&glass);
+        if (shaderPieceVisible(card, canvas.window) && shaderPieceVisible(glass, canvas.window)) {
+            layout.capsule = [canvas convertRect:glass.bounds fromView:glass];
+            CGRect cover = SGRNowPlayingVisibleArtwork(canvas);
+            if (CGRectIntersectsRect(layout.capsule, cover)) layout.cover = cover;
+        }
+    }
     if (pick.bundledTabEffect) {
         layout.overflow = MIN(72, MAX(0, [pick.manifest[@"overflow"] doubleValue]));
-        CGFloat top = CGRectIsEmpty(card) ? 0 : MAX(-112, MIN(0, CGRectGetMinY(card)));
-        top -= layout.overflow;
+        CGFloat top = -layout.overflow;
         CGRect frame = CGRectMake(0, top, host.bounds.size.width, host.bounds.size.height - top);
         if (!CGRectEqualToRect(canvas.frame, frame)) canvas.frame = frame;
         if (canvas.superview != host) [host addSubview:canvas];
         else if (host.subviews.lastObject != canvas) [host bringSubviewToFront:canvas];
     }
     if (!canvas.window) return;
-    if (!CGRectIsEmpty(card)) {
-        layout.capsule = [canvas convertRect:card fromView:host];
-        CGRect cover = SGRNowPlayingVisibleArtwork(canvas);
-        if (!CGRectIsEmpty(cover)) layout.cover = cover;
-    }
     appendShaderTabs(&layout, canvas, objc_getAssociatedObject(stockBar, &kBarKey));
     appendShaderTabs(&layout, canvas, objc_getAssociatedObject(stockBar, &kApartBarKey));
     SGShaderPortBarLayout(canvas, layout);
@@ -2091,7 +2130,9 @@ static void itemDidLayOut(UIView *item) {
 #if SG_CLOVER
     [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            if (!note.object || [note.object isEqual:@(SGShaderPortSpotTabBar)]) SGRRefreshBarFade();
+            if (note.object && ![note.object isEqual:@(SGShaderPortSpotTabBar)]) return;
+            SGRRefreshBarFade();
+            if (note.object) previewBarShader(4);
         }];
 #endif
     for (NSString *name in @[SGPlayerTransitionNotification, SGPlayerTransitionEndedNotification]) {

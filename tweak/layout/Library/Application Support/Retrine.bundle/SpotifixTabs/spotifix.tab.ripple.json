@@ -3,7 +3,7 @@
   "kind": "bar",
   "name": "Ripple",
   "layers": ["glass"],
-  "overflow": 24,
+  "overflow": 0,
   "fps": 24,
   "scale": 0.5,
   "params": [

@@ -11,7 +11,7 @@ struct Frame {
     float4 barTab, paramSlots, elementRects[32];
 };
 
-// Distance in points to the capsule or either tab platter.
+// Distance in points to a tab platter.
 float edge(float2 p, float4 rect, float2 size) {
     if (rect.z <= 0.0f) return 10000.0f;
     float2 h = rect.zw * size * 0.5f;
@@ -22,8 +22,7 @@ float edge(float2 p, float4 rect, float2 size) {
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float d = min(edge(p, f.elementRects[0], f.viewSize),
-                  min(edge(p, f.elementRects[16], f.viewSize), edge(p, f.elementRects[17], f.viewSize)));
+    float d = min(edge(p, f.elementRects[16], f.viewSize), edge(p, f.elementRects[17], f.viewSize));
     if (d > 2.0f) return float4(0.0f);
     // Let a tab change launch a fresh streak, then return to the four-beat sweep.
     float phase = f.beatConfidence > 0.3f ? fract((f.beatCount + f.beatPhase) * 0.25f) : fract(f.time * 0.31f);
@@ -35,7 +34,7 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float glare = 1.0f - smoothstep(0.0f, 1.0f, abs(x));
     float glint = 1.0f - smoothstep(0.0f, 0.085f, abs(x + 0.33f));
     float rim = 1.0f - smoothstep(0.1f, 2.1f, abs(d));
-    float alpha = (0.18f * glare + 0.16f * glint + rim * (0.09f + 0.6f * glare))
+    float alpha = min(1.0f, 0.26f * glare + 0.24f * glint + rim * (0.09f + 0.6f * glare))
                 * (1.0f - smoothstep(0.0f, 2.0f, d));
     float3 ink = mix(f.paramSlots.rgb, float3(1.0f), 0.7f * glint);
     return float4(ink * alpha, alpha);

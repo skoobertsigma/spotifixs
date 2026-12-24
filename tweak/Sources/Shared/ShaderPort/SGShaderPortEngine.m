@@ -146,7 +146,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSInteger _lyricFocus;
     CFTimeInterval _askLyricsAt;
     SGPortBarFrame _bar;
-    CFTimeInterval _selectedAt, _morphAt, _playChangedAt;
+    CFTimeInterval _selectedAt, _morphAt, _playChangedAt, _barPreviewUntil;
     BOOL _hasBarLayout, _barPlaying, _hasPlaybackState;
 }
 
@@ -277,7 +277,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _suppressed = NO;
     }
     if (changed) [self invalidateAttempt];
-    if (_link && _index && !_shader.linePass && !_shader.bundledTabEffect &&
+    if (_link && _reading && _index && !_shader.linePass && !_shader.bundledTabEffect &&
         (!state.isPlaying || state.isPaused) && [_track isEqual:uri]) {
         // Detaching video inputs must not repaint the last drawable with the static cover.
         _stillPosition = state.position;
@@ -300,17 +300,20 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)updateBarLayout:(SGPortBarLayout)layout {
-    if (_shader.spot != SGShaderPortSpotTabBar || _shader.builtInPrism) return;
+    if (_shader.spot != SGShaderPortSpotTabBar) return;
     layout.tabCount = MIN(6, MAX(0, layout.tabCount));
     layout.islandCount = MIN(6, MAX(0, layout.islandCount));
     if (layout.selected < 0 || layout.selected >= layout.tabCount) layout.selected = -1;
     SGPortBarLayout *old = &_bar.layout;
     if (_hasBarLayout && !memcmp(old, &layout, sizeof(layout))) return;
-    if (!_hasBarLayout || layout.selected != old->selected) {
+    CFTimeInterval now = CACurrentMediaTime();
+    BOOL interaction = layout.interactionAt > old->interactionAt && layout.previewUntil > now;
+    if (interaction) _barPreviewUntil = layout.previewUntil;
+    if (!_hasBarLayout || layout.selected != old->selected || interaction) {
         _bar.tab.x = old->selected;
         _bar.tab.y = layout.selected;
-        if (_hasBarLayout && layout.selected >= 0) {
-            _selectedAt = CACurrentMediaTime();
+        if ((interaction || _hasBarLayout) && layout.selected >= 0) {
+            _selectedAt = interaction ? layout.interactionAt : now;
             _bar.tab.w++;
         }
     }
@@ -321,7 +324,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _bar.morph.x = layout.contracted >= .5;
     _bar.layout = layout;
     _hasBarLayout = YES;
-    // One updated still while paused, never start a timer for a tap.
+    // Geometry changes alone get one still. Explicit interactions briefly
+    // reuse this surface's display link even when there's no player state.
     if (!_link) [self requestFrame];
 }
 
@@ -442,6 +446,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)stop {
+    _barPreviewUntil = 0;
     [self invalidateAttempt];
     [self freeze];
     [self setExtended:NO];
@@ -565,7 +570,9 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     if (self.hidden || _link) _needsStill = YES;
     self.hidden = NO;
     SPTPlayerState *state = SGPlayerState();
-    if (!state.isPlaying || state.isPaused) {
+    BOOL playing = state.isPlaying && !state.isPaused;
+    if (playing) _barPreviewUntil = 0;
+    if (!playing && _barPreviewUntil <= CACurrentMediaTime()) {
         [self freeze];
         if (_needsStill && !_stillQueued) {
             _stillQueued = YES;
@@ -580,9 +587,11 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         return;
     }
     float rate = MIN(self.window.screen.maximumFramesPerSecond, MIN(_limits.fps, _shader.fps ?: 60));
-    if (_reading) [self updateAudioInput];
+    if (!playing) rate = MIN(rate, 20);
+    if (!playing && _reading) [self stopInputs];
+    else if (_reading) [self updateAudioInput];
     if (_shader.bundledLyricVisualiser) rate = MIN(_limits.fps, MAX(rate, _lyricHz));
-    if (_link && _frameRate == rate) return;
+    if (_link && _frameRate == rate && _reading == playing) return;
     BOOL fresh = !_link;
     if (fresh) {
         _lastFrame = CACurrentMediaTime();
@@ -596,8 +605,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     _tilt.deviceMotionUpdateInterval = 1. / MIN(_limits.motionHz, rate);
     if (fresh) {
         [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        [self startInputs];
     }
+    if (playing && !_reading) [self startInputs];
 }
 
 - (void)didMoveToWindow {
@@ -965,8 +974,12 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (link != _link) return;
     if (![self eligible]) { [self stop]; return; }
     SPTPlayerState *state = SGPlayerState();
-    if ((link != nil) != (state.isPlaying && !state.isPaused)) { [self updateMotion]; return; }
     CFTimeInterval now = CACurrentMediaTime();
+    BOOL playing = state.isPlaying && !state.isPaused;
+    if ((link != nil) != (playing || _barPreviewUntil > now) || (link && _reading != playing)) {
+        [self updateMotion];
+        return;
+    }
     if (link && now - _lastFrame < .92 / _frameRate) return;
     if (![_renderer beginFrame]) { _waitingForPermit = !link; return; }
     if (_hdr) [self updateHeadroom];

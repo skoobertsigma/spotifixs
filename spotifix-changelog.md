@@ -24,6 +24,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Fixes
 
+* Tab bar effects stay on the tabs and preview for four seconds when selected, even with playback paused. Tap a tab to trigger the effect again.
 * Echo refreshes its picks after a skip and waits for playback to resume before starting a new automatic pick.
 * Translations and backing vocals stay visible with lyric effects on.
 * The sleep timer waits for track details to load before deciding a song or album has ended.

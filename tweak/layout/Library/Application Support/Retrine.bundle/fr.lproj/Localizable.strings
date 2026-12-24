@@ -1107,7 +1107,7 @@
 "settings.clover.atmospheres" = "Ambiances";
 "settings.clover.attached" = "Vidéo ajoutée à la scène";
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
-"settings.clover.bar_note" = "Choisissez Désactivé pour retirer l’effet. Réduire les animations et Réduire la transparence le masquent aussi.";
+"settings.clover.bar_note" = "Touchez un effet pour le prévisualiser pendant quatre secondes. Il s’anime pendant la lecture et quand vous touchez un onglet. Réduire les animations et Réduire la transparence masquent les effets.";
 "settings.clover.card" = "Carte avec paroles synchronisées";
 "settings.clover.card_motion" = "Animer les cartes";
 "settings.clover.card_motion_detail" = "Affiche une animation en boucle sans son sur l’écran verrouillé. Désactivez cette option pour garder une image fixe.";
