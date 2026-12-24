@@ -433,7 +433,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         return [@[@"builtin:prism", @"spotifix.tab.metaballs", @"spotifix.tab.ripple",
                   @"spotifix.tab.sheen", @"spotifix.tab.waveform", @"spotifix.tab.orbit",
                   @"spotifix.tab.city", @"spotifix.tab.periapsis", @"spotifix.tab.rain",
-                  @"spotifix.tab.aurora", @"spotifix.tab.route66", @"spotifix.tab.spotlight"] containsObject:value];
+                  @"spotifix.tab.aurora", @"spotifix.tab.route66", @"spotifix.tab.spotlight",
+                  @"spotifix.tab.echo", @"spotifix.tab.leak"] containsObject:value];
     if ([key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
         [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
         [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort] ||

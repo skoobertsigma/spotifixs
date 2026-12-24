@@ -9,7 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Give the tab bar a Cinema scene in Clover. Choose Night City, Periapsis, Digital Rain, Aurora, Route 66 or Spotlight and adjust the glow and speed.
+* Clover’s eight Cinema tab effects respond to album colors and the music. Try Album Echo, Light Leak or rain on Night City’s car window. Adjust Glow, Drift speed and Beat response in Tab bar.
 * Choose from 18 new Home Screen icons in Appearance → App icon, including the standard green Spotify logo, glass and vinyl designs.
 * Word timing first can keep your preferred lyrics and use matching word timings from another enabled source, even when the lines break in different places.
 * Join the Spotifix Discord from the bottom of Spotifix settings.

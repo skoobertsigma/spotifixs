@@ -1103,6 +1103,7 @@
 
 "settings.clover.adjust_hint" = "조절 가능한 효과를 먼저 선택하세요.";
 "settings.clover.after_dark" = "밤의 풍경";
+"settings.clover.album_echo" = "앨범의 메아리";
 "settings.clover.animation" = "애니메이션";
 "settings.clover.atmospheres" = "분위기";
 "settings.clover.attached" = "장면 동영상 추가됨";
@@ -1123,6 +1124,7 @@
 "settings.clover.included" = "Clover 기본 제공";
 "settings.clover.iris_note" = "저음에 맞춰 펼쳐지는 주파수 고리입니다.";
 "settings.clover.levels_note" = "주파수 대역마다 눈금 막대가 움직입니다.";
+"settings.clover.light_leak" = "빛샘";
 "settings.clover.listening_room" = "음악 감상실";
 "settings.clover.lock_note" = "Prism이 첫 반복 영상을 준비하는 동안 Spotify를 열어 두세요. 가사 카드는 곡에 맞춰 업데이트됩니다.";
 "settings.clover.lock_screen" = "잠금 화면";
@@ -1143,19 +1145,21 @@
 "settings.clover.sleeve_detail" = "앨범 커버로 만든 필름 스트립입니다.";
 "settings.clover.spotlight" = "스포트라이트";
 "settings.clover.still" = "파일 앱에서 최대 30초의 동영상을 추가할 때까지 정지 이미지가 표시됩니다.";
-"settings.clover.tab_aurora_note" = "눈 덮인 봉우리 위로 오로라가 너울거려요.";
+"settings.clover.tab_aurora_note" = "저음이 울리면 성에 너머로 빛의 장막이 올라가요.";
 "settings.clover.tab_bar" = "탭 막대";
 "settings.clover.tab_beat" = "비트 반응";
 "settings.clover.tab_bounce" = "튕기는 정도";
-"settings.clover.tab_city_note" = "비에 젖은 네온 빌딩이 수면 위로 반짝여요.";
+"settings.clover.tab_city_note" = "저음에 맞춰 빗물 너머 자동차 불빛이 밝아져요.";
+"settings.clover.tab_echo_note" = "앨범 색을 담은 빛의 고리가 음악에 맞춰 퍼져요.";
 "settings.clover.tab_glow" = "빛 번짐";
 "settings.clover.tab_halo" = "궤도 색상";
 "settings.clover.tab_height" = "파형 높이";
-"settings.clover.tab_periapsis_note" = "별빛 고리가 선택한 탭을 감싸요.";
-"settings.clover.tab_rain_note" = "탭 사이로 초록색 코드가 비처럼 쏟아져요.";
-"settings.clover.tab_route66_note" = "사막을 가로지르는 길이 탭 위로 지는 해를 향해 뻗어요.";
+"settings.clover.tab_leak_note" = "저음이 빛을 넓히고 고음이 유리를 반짝이게 해요.";
+"settings.clover.tab_periapsis_note" = "비트에 따라 초승달의 밝은 부분이 움직여요.";
+"settings.clover.tab_rain_note" = "고음에 맞춰 초록색 코드가 반짝여요.";
+"settings.clover.tab_route66_note" = "앨범 표지 색으로 물든 노을을 향해 달려요.";
 "settings.clover.tab_speed" = "이동 속도";
-"settings.clover.tab_spotlight_note" = "따뜻한 조명이 선택한 탭을 따라 움직여요.";
+"settings.clover.tab_spotlight_note" = "필름이 넘어가며 비트에 맞춰 영사기가 밝아져요.";
 "settings.clover.tab_tint" = "색상";
 "settings.clover.tab_width" = "빛줄기 너비";
 "settings.clover.trace_note" = "가느다란 선이 실시간 파형을 따라 움직입니다.";

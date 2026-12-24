@@ -1103,6 +1103,7 @@
 
 "settings.clover.adjust_hint" = "Elige primero un efecto que puedas ajustar.";
 "settings.clover.after_dark" = "De noche";
+"settings.clover.album_echo" = "Eco del álbum";
 "settings.clover.animation" = "Animación";
 "settings.clover.atmospheres" = "Ambientes";
 "settings.clover.attached" = "Vídeo de escena añadido";
@@ -1123,6 +1124,7 @@
 "settings.clover.included" = "Incluido con Clover";
 "settings.clover.iris_note" = "Un anillo de frecuencias que se abre con los graves.";
 "settings.clover.levels_note" = "Un medidor por segmentos para cada banda de frecuencia.";
+"settings.clover.light_leak" = "Filtración de luz";
 "settings.clover.listening_room" = "Sala de escucha";
 "settings.clover.lock_note" = "Mantén Spotify abierto mientras Prism prepara su primer bucle. Las tarjetas de letra se actualizan al reproducir la canción.";
 "settings.clover.lock_screen" = "Pantalla de bloqueo";
@@ -1143,19 +1145,21 @@
 "settings.clover.sleeve_detail" = "Una tira de película con la portada del álbum.";
 "settings.clover.spotlight" = "Foco";
 "settings.clover.still" = "Se muestra una imagen fija hasta que añadas un vídeo de hasta 30 segundos desde Archivos.";
-"settings.clover.tab_aurora_note" = "Cortinas de luz polar se mueven sobre cumbres nevadas.";
+"settings.clover.tab_aurora_note" = "Los graves alzan un velo de luz tras la escarcha.";
 "settings.clover.tab_bar" = "Barra de pestañas";
 "settings.clover.tab_beat" = "Respuesta al ritmo";
 "settings.clover.tab_bounce" = "Rebote";
-"settings.clover.tab_city_note" = "Las torres de neón brillan bajo la lluvia y se reflejan en el agua.";
+"settings.clover.tab_city_note" = "Los graves iluminan el tráfico tras el cristal mojado.";
+"settings.clover.tab_echo_note" = "Tu música emite ondas con los colores del álbum.";
 "settings.clover.tab_glow" = "Resplandor";
 "settings.clover.tab_halo" = "Color de la órbita";
 "settings.clover.tab_height" = "Altura de la onda";
-"settings.clover.tab_periapsis_note" = "Un anillo de luz estelar rodea la pestaña seleccionada.";
-"settings.clover.tab_rain_note" = "Columnas de código verde caen entre las pestañas.";
-"settings.clover.tab_route66_note" = "Una carretera cruza el desierto hacia el sol poniente sobre la pestaña.";
+"settings.clover.tab_leak_note" = "Los graves ensanchan la luz y los agudos resaltan el cristal.";
+"settings.clover.tab_periapsis_note" = "El ritmo mueve la luz sobre la luna creciente.";
+"settings.clover.tab_rain_note" = "El código verde brilla con los agudos.";
+"settings.clover.tab_route66_note" = "Viaja hacia un atardecer con los colores de la portada.";
 "settings.clover.tab_speed" = "Velocidad de deriva";
-"settings.clover.tab_spotlight_note" = "Un haz de luz cálida sigue la pestaña seleccionada.";
+"settings.clover.tab_spotlight_note" = "El ritmo aviva la luz del proyector al avanzar la película.";
 "settings.clover.tab_tint" = "Color";
 "settings.clover.tab_width" = "Ancho del haz";
 "settings.clover.trace_note" = "Unas líneas finas siguen la onda sonora en directo.";

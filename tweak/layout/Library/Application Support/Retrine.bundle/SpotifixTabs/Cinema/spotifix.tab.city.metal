@@ -1,41 +1,112 @@
 #include "TabScene.metalh"
 
-// A strip of wet pavement mirrors the street signs below the waterline.
+// Distant traffic is out of focus. Close droplets invert those lights,
+// catch the street lamps and cast a narrow shadow on the inside of the pane.
+float lamp(float2 p, float r) {
+    return 0.74f*(1.0f-smoothstep(0.58f*r,1.32f*r,length(p)))+0.26f*soft(length(p)/(1.8f*r));
+}
+
+float3 traffic(float2 p, float t, Scene s) {
+    float road = 22.0f+4.0f*sin(0.032f*p.x);
+    float x = p.x + 32.0f*t;
+    float id = floor(x/107.0f);
+    float2 tail = float2(abs(x-107.0f*id-53.5f)-10.0f,p.y-road-13.0f*seed(id+9.0f));
+    float2 cab = float2(abs(fract((p.x-53.0f*t)/169.0f)-0.5f)*169.0f-8.0f,p.y-road+3.0f);
+    float post = floor((p.x+t*12.0f)/64.0f);
+    float2 light = float2(p.x+t*12.0f-64.0f*post-25.0f,p.y-42.0f-14.0f*seed(post+6.0f));
+    float3 bulbs = mix(float3(0.21f,0.59f,0.62f),float3(1.0f,0.64f,0.29f),seed(post+42.0f));
+    float3 color = float3(0.018f,0.058f,0.093f)+mix(bulbs,s.primary,0.59f)*lamp(light,5.9f)*(0.74f+0.64f*s.low);
+    color += float3(0.65f,0.26f,0.088f)*lamp(tail,5.0f);
+    color += mix(float3(0.65f,0.76f,0.81f),s.secondary,0.44f)*lamp(cab,6.0f)*(0.72f+0.46f*s.hit);
+    return color;
+}
+
+// Headlights sweep across the wet glass in the direction of travel.
+// On arrival the brake lights bloom, then settle to two tail lamps.
+float3 car(Scene s, float2 p) {
+    float dx = p.x-s.x;
+    float dir = clamp((s.x-s.lag)/19.0f,-1.0f,1.0f);
+    float beam = soft((p.y-0.58f*s.size.y-0.1f*dir*dx)/8.5f);
+    float light = beam*soft((dx-19.0f*dir)/27.0f)*abs(dir);
+    float2 tail = float2(abs(dx)-s.reach*0.69f,p.y-8.0f);
+    float brake = lamp(tail,3.4f+2.6f*s.arrival);
+    float shine = soft(tail.x/3.8f)*soft((tail.y+5.0f)/5.0f);
+    return s.light*(float3(0.83f,0.89f,0.92f)*light +
+        float3(1.0f,0.11f,0.025f)*(brake+0.56f*shine)*(0.54f+1.3f*s.arrival));
+}
+
+// Independent pinning sites on two scales. Only a fraction of sites
+// nucleate. The second population clusters in damp patches of the pane.
+float2 pinned(float2 p, float scale, float salt, float damp) {
+    float2 uv = (p+float2(0.38f*p.y,0.07f*p.x))/scale;
+    float2 cell = float2(floor(uv.x),floor(uv.y));
+    float id = cell.x+cell.y*59.0f+salt;
+    if (seed(id+11.0f)>damp) return float2(9.0f,9.0f);
+    float size = seed(id+51.0f);
+    float r = 0.59f+scale*0.133f*size*size;
+    float2 center = float2(seed(id+28.0f),seed(id+19.0f))*0.56f+0.22f;
+    float2 q = (uv-cell-center)*scale/r;
+    q.x -= 0.32f*q.y;
+    q.y *= 0.76f+0.34f*seed(id+7.0f);
+    return q;
+}
+
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
     float2 p = s.p;
-    float t = s.time, water = max(0.0f, 8.0f - p.y);
-    if (water > 0.0f) {
-        p.x += 3.2f * sin(water*3.7f + t*3.2f + p.x*0.18f);
-        p.y = 8.0f + water * 4.5f;
-    }
-    float sky = saturate(p.y / s.size.y);
-    float focus = s.light * soft((p.x-s.x)/23.0f);
-    float3 pink = float3(1.0f,0.06f,0.51f), blue = float3(0.04f,0.91f,1.0f);
-    float3 ink = mix(float3(0.79f,0.04f,0.49f),float3(0.09f,0.03f,0.32f),smoothstep(0.42f,1.0f,sky));
-    ink += star(p,t) + blue * focus * (0.24f + 0.4f*s.pulse);
-    float distant = 0.45f + 0.35f*seed(floor((p.x+7.0f)/8.0f));
-    if (sky < distant) ink = mix(ink, float3(0.15f,0.06f,0.39f),0.68f);
+    float t = s.time, dry = wiped(s);
+    float mist = grain(p/16.0f);
+    float2 bead = pinned(p,13.7f,12.0f,0.29f+0.57f*mist);
+    float2 fine = pinned(p,5.4f,73.0f,0.8f*mist*mist);
+    if (length(fine)<length(bead)) bead = fine;
 
-    float block = floor(p.x/12.0f), x = p.x - block*12.0f;
-    float height = floor((0.37f+0.47f*seed(block+13.0f))*s.size.y);
-    float3 neon = mix(pink,blue,step(0.5f,seed(block+41.0f)));
-    float antenna = max(abs(x-6.0f)-0.65f,abs(p.y-height-3.0f)-4.0f);
-    if (antenna < 0.0f) ink = neon * (0.65f + 0.35f*sin(t*2.0f+block));
-    if (p.y < height && x < 11.0f) {
-        float row = floor(p.y/4.0f);
-        float on = seed(floor(x/3.0f) + row*11.0f + block*29.0f);
-        float windows = step(0.42f,on)*step(0.32f,fract(x/3.0f))*step(0.45f,fract(p.y/4.0f));
-        float trim = max(1.0f-step(1.4f,x),1.0f-step(1.2f,height-p.y));
-        ink = float3(0.028f,0.02f,0.13f) + neon*(0.1f+trim*0.76f+windows*on*0.9f);
-        if (x > 7.0f && p.y > height-13.0f && seed(block+3.0f)>0.48f)
-            ink = neon * (0.65f + 0.35f*sin(row*3.0f+t*2.0f));
+    // Gravity draws a wet channel. At its head the meniscus hangs, takes
+    // up smaller drops and stretches into a neck as it breaks loose.
+    float2 drop = float2(9.0f,9.0f);
+    float trail = 0.0f;
+    for (int i=0; i<2; ++i) {
+        float offset = p.x+float(i)*29.0f;
+        float col = floor(offset/64.0f);
+        float id = col+34.0f*float(i)+7.0f;
+        float key = seed(id);
+        float fall = t*(0.14f+0.17f*key)+4.0f*key+s.song;
+        float phase = fract(fall);
+        float travel = phase-0.103f*sin(phase*6.2832f)-0.024f*sin(phase*12.5664f);
+        float head = (1.0f-travel)*(s.size.y+18.0f)-9.0f;
+        float dy = p.y-head;
+        float path = offset-col*64.0f-13.0f-38.0f*seed(id+13.0f);
+        path -= sin(0.093f*p.y+id)*1.6f+0.67f*sin(p.y*0.26f+id*2.0f);
+        float mass = (1.5f+key*1.8f)*(0.78f+0.61f*phase);
+        float speed = 1.0f-cos(phase*6.2832f);
+        float2 q = float2(path,dy*(dy>0.0f ? 0.84f-speed*0.19f : 1.0f))/mass;
+        q.x *= 1.0f+0.34f*saturate(q.y);
+        if (length(q)<length(drop)) drop = q;
+        float run = smoothstep(0.0f,5.0f,dy)*soft(dy/27.0f)*(1.0f-smoothstep(0.84f,1.0f,phase));
+        trail = max(trail,run*soft(path/(1.4f+0.83f*mist)));
     }
-    float streak = p.x + 0.27f*p.y;
-    float rain = step(0.91f,fract(streak/8.0f))*smoothstep(0.77f,1.0f,fract(p.y/24.0f+t*1.9f+seed(floor(streak/8.0f))));
-    ink += float3(0.53f,0.68f,1.0f)*rain;
-    if (water > 0.0f) ink = ink*0.86f + neon*(0.24f+0.2f*sin(water*4.0f+t*2.0f));
-    else ink += (blue+0.48f)*focus*soft((s.size.y-p.y-2.5f)/1.7f);
-    return sceneColor(s,ink,0.89f,f.paramSlots.x);
+    bead *= 1.0f+trail*5.0f;
+    float a = length(drop), b = length(bead);
+    float bridge = saturate(1.0f-abs(a-b)*1.6f);
+    float2 normal = mix(drop,bead,smoothstep(-0.34f,0.34f,a-b));
+    float r = min(a,b)-0.15f*bridge*bridge;
+    float3 signal = car(s,p);
+    float3 back = traffic(p,t,s)+signal;
+    float strength = max(back.r,max(back.g,back.b));
+    float3 ink = back+float3(0.13f,0.19f,0.24f)*mist;
+    float alpha = (0.31f+0.48f*strength+0.06f*mist)*(1.0f-0.91f*dry);
+    ink += trail*(0.14f+0.43f*back);
+    alpha += 0.26f*trail;
+    if (r < 1.33f && dry < 0.99f) {
+        float lens = (1.0f-smoothstep(0.77f,1.22f,r))*(1.0f-dry);
+        float2 refracted = p-normal*(12.0f+8.0f*saturate(r));
+        float3 inside = traffic(refracted,t,s)+car(s,refracted);
+        float glint = soft(length(normal-float2(-0.28f,0.53f))/0.22f);
+        float rim = soft((r-0.76f)/0.16f)*saturate(-normal.y+0.12f);
+        float3 water = inside*(0.71f+0.24f*s.low)+float3(0.77f,0.89f,1.0f)*
+            (glint*(1.18f+1.5f*s.high)+rim*0.69f);
+        ink = mix(ink*0.46f,water,lens);
+        alpha = max(alpha,0.93f*lens);
+    }
+    return finish(s,ink,alpha*(1.0f-0.73f*dry)+max(signal.r,signal.b)*0.54f,f.paramSlots.x);
 }

@@ -228,17 +228,21 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
             else if ([shader.identifier isEqual:@"spotifix.tab.orbit"])
                 subtitle = SGL(@"settings.clover.orbit_note", @"A little cat follows your tabs and naps when you pause.");
             else if ([shader.identifier isEqual:@"spotifix.tab.city"])
-                subtitle = SGL(@"settings.clover.tab_city_note", @"Neon towers shimmer in the rain above a strip of water.");
+                subtitle = SGL(@"settings.clover.tab_city_note", @"Bass lights up the traffic behind rain-streaked glass.");
             else if ([shader.identifier isEqual:@"spotifix.tab.periapsis"])
-                subtitle = SGL(@"settings.clover.tab_periapsis_note", @"A ring of starlight bends around the selected tab.");
+                subtitle = SGL(@"settings.clover.tab_periapsis_note", @"The beat shifts the sunlit crescent of a moon.");
             else if ([shader.identifier isEqual:@"spotifix.tab.rain"])
-                subtitle = SGL(@"settings.clover.tab_rain_note", @"Columns of green code cascade between the tabs.");
+                subtitle = SGL(@"settings.clover.tab_rain_note", @"Green code shimmers with the higher notes.");
             else if ([shader.identifier isEqual:@"spotifix.tab.aurora"])
-                subtitle = SGL(@"settings.clover.tab_aurora_note", @"Curtains of northern lights sweep over snowy peaks.");
+                subtitle = SGL(@"settings.clover.tab_aurora_note", @"Bass lifts a curtain of light beyond the frost.");
             else if ([shader.identifier isEqual:@"spotifix.tab.route66"])
-                subtitle = SGL(@"settings.clover.tab_route66_note", @"A desert highway leads to the sunset above your tab.");
+                subtitle = SGL(@"settings.clover.tab_route66_note", @"Steer into a sunset tinted by the album cover.");
             else if ([shader.identifier isEqual:@"spotifix.tab.spotlight"])
-                subtitle = SGL(@"settings.clover.tab_spotlight_note", @"A warm beam of light follows the selected tab.");
+                subtitle = SGL(@"settings.clover.tab_spotlight_note", @"The beat brightens the projector as the film advances.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.echo"])
+                subtitle = SGL(@"settings.clover.tab_echo_note", @"Rings of album color pulse out from your music.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.leak"])
+                subtitle = SGL(@"settings.clover.tab_leak_note", @"Bass widens the light and high notes catch the glass.");
         }
         else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
             subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");

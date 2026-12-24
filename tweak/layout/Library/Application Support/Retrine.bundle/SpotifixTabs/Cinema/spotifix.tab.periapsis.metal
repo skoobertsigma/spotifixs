@@ -1,28 +1,38 @@
 #include "TabScene.metalh"
 
-// The far side of the disc is lensed above and below the shadow.
+// Grazing sunlight skims a cratered sphere. Crossing the row moves the
+// terminator, revealing rough stone before settling into a thin crescent.
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
-    float2 q = s.p - float2(s.x,s.size.y*0.615f);
-    float x = q.x + 0.085f*q.y, y = q.y - 0.085f*q.x;
-    float r = min(22.0f,s.size.y*0.32f) * (1.0f + s.pulse*0.07f);
-    float arm = abs(x);
-    float range = length(q);
-    float3 amber = float3(1.0f,0.42f,0.11f), white = float3(1.0f,0.91f,0.71f);
-    float3 ink = float3(0.025f,0.04f,0.10f) + float3(0.54f,0.76f,1.0f)*star(s.p,s.time);
-    float bow = sqrt(max(0.0f,r*r-x*x));
-    float bend = (y >= 0.0f ? 1.0f : 0.83f)*bow;
-    float d = abs(y) - bend;
-    float dust = 0.62f + 0.27f*sin(2.4f*d + arm*0.09f - s.time*2.7f)
-                       + 0.11f*sin(4.1f*d - arm*0.13f + s.time*3.1f);
-    float reach = soft(arm/118.0f);
-    float glow = 0.65f*soft(d/7.0f) + 0.42f*soft((range-r)/6.0f);
-    float filament = soft(d/1.25f) + 0.27f*soft((d-3.4f)/0.65f);
-    float shadow = smoothstep(r-4.0f,r,range);
-    ink *= shadow;
-    ink += (amber*(glow + 0.78f*dust*soft(d/4.7f)) + white*filament)*reach*s.light;
-    float nearDisc = soft((y+0.24f*r-0.00055f*x*x)/1.15f)*soft(x/68.0f);
-    ink += white * (nearDisc*0.82f + 0.48f*soft((range-r+3.0f)/0.84f))*s.light;
-    return sceneColor(s,ink,0.91f,f.paramSlots.x);
+    float2 delta = s.p-float2(s.x,s.size.y*0.515f);
+    float radius = min(s.reach,s.size.y*0.435f);
+    float2 uv = delta/radius;
+    float r = length(uv);
+    float z = sqrt(max(0.0f,1.0f-r*r));
+    float dust = star(s.p+float2(s.time*1.2f,0.0f),s.time)
+        +0.67f*star(0.7f*s.p+float2(s.time*2.6f,24.0f),s.time);
+    float shade = smoothstep(0.04f,0.98f,uv.x*0.87f+uv.y*0.52f);
+    float halo = soft((r-1.0f)/0.14f)*shade*s.light;
+    dust *= 0.67f+1.46f*s.high;
+    float3 sun = mix(float3(1.0f,0.86f,0.66f),s.primary,0.57f);
+    halo *= 0.79f+0.46f*s.low+0.69f*s.hit;
+    float3 ink = float3(0.02f,0.04f,0.1f)+float3(0.72f,0.85f,1.0f)*dust+sun*halo;
+    float alpha = 0.18f+0.79f*dust+0.61f*halo;
+    if (r<1.03f && s.light>0.0f) {
+        float2 rock = uv*28.0f/(0.58f+0.42f*z)+float2(1.55f*s.time+8.0f*s.pulse,0.0f);
+        float stone = grain(rock/5.6f)*0.56f+grain(rock/1.9f)*0.44f;
+        float2 cell = float2(floor(rock.x/7.0f),floor(rock.y/7.0f));
+        float2 bowl = rock-7.0f*cell-float2(3.5f,3.5f);
+        float crater = length(bowl)-0.5f-2.1f*seed(cell.x+cell.y*33.0f);
+        float rough = (stone-0.49f)*0.29f + soft(crater/0.67f)*clamp(bowl.x+bowl.y,-1.0f,1.0f)*0.21f;
+        float day = uv.x*0.82f+uv.y*0.52f-z*(0.76f-0.48f*s.pulse-0.32f*s.low+0.13f*sin(0.7f*s.time+s.song*6.28f));
+        float lit = saturate(day*1.65f+rough);
+        float3 earthshine = float3(0.08f,0.135f,0.22f)*(stone+0.8f);
+        float3 moon = mix(earthshine,sun*(0.52f+stone*0.75f),lit);
+        float blend = 1.0f-smoothstep(0.95f,1.03f,r);
+        ink = mix(ink,moon+sun*halo*0.32f,blend);
+        alpha = mix(alpha,0.4f+0.57f*lit,blend);
+    }
+    return finish(s,ink,alpha,f.paramSlots.x);
 }

@@ -29,6 +29,10 @@
 #import "TabBarLegacy.h"
 #import "TabBarGeometry.h"
 #import "Shared/Navigation/TabItems.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGPortPerformance.h"
+#import "Shared/ShaderPort/SGPortBarLighting.h"
+#endif
 #import <objc/message.h>
 
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey, kItemIconKey;
@@ -69,6 +73,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass);
 static void noteGlassRow(void);
 #if SG_CLOVER
 static CFTimeInterval sg_barInteractionAt, sg_barPreviewUntil;
+static void animateCinemaIcon(SGRSystemTabBar *bar, UITabBarItem *item);
 static void previewBarShader(CFTimeInterval duration) {
     if (!SGRBarAmbienceEnabled()) return;
     sg_barInteractionAt = CACurrentMediaTime();
@@ -697,6 +702,9 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
         main.pendingSelection = source;
         confirmSelection(main, source, nil);
     }
+#if SG_CLOVER
+    if (SGRBarAmbienceEnabled()) animateCinemaIcon(self, item);
+#endif
     // Spotify repaints its labels a moment later; a tap it did not take snaps the selection back.
     UIView *stockBar = self.stockBar;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -814,11 +822,89 @@ static void logBarOnce(UITabBar *bar) {
 // stock bar's own subview, behind the glass, so it slides away with the bar when a page hides it; Spotify's
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
 #if SG_CLOVER
-@interface SGRBarAmbience : UIView
+@interface SGRBarAmbience : UIView <SGPortBarLighting>
 @property (nonatomic) BOOL foreground;
 @end
 
-@implementation SGRBarAmbience
+@implementation SGRBarAmbience {
+    CALayer *_lightMask;
+    CAGradientLayer *_rings[3];
+    UIColor *_lastPrimary, *_lastSecondary;
+}
+
+// Attach to the glass itself, behind the track title and transport buttons.
+// A stale touch rect cannot produce a second capsule on a settings page.
+- (void)sg_clearBarLight {
+    [_lightMask removeFromSuperlayer];
+}
+
+- (void)sg_displayBarLight:(SGPortBarLight)light feed:(SGShaderPortFeed *)feed {
+    UIView *glass = nil;
+    UIView *card = SGRNowPlayingCardSource(&glass);
+    if (!self.window || glass.window != self.window || card.window != self.window ||
+        !glass.superview || card.hidden || glass.hidden || card.alpha < .01 || glass.alpha < .01 ||
+        CGRectIsEmpty(glass.bounds) || !CGRectIntersectsRect(glass.bounds, [glass convertRect:card.bounds fromView:card])) {
+        [self sg_clearBarLight];
+        return;
+    }
+    CGRect art = SGRNowPlayingVisibleArtwork(glass);
+    if (CGRectIsEmpty(art) || !CGRectContainsPoint(glass.bounds, CGPointMake(CGRectGetMidX(art),CGRectGetMidY(art)))) {
+        [self sg_clearBarLight];
+        return;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!_lightMask) {
+        _lightMask = [CALayer layer];
+        _lightMask.masksToBounds = YES;
+        CAGradientLayer *edge = [CAGradientLayer layer];
+        UIColor *soft = [UIColor colorWithWhite:1 alpha:.13];
+        edge.colors = @[(id)UIColor.whiteColor.CGColor,(id)soft.CGColor,(id)soft.CGColor,(id)UIColor.whiteColor.CGColor];
+        edge.locations = @[@0,@.21,@.79,@1];
+        _lightMask.mask = edge;
+        for (int i=0; i<3; i++) {
+            CAGradientLayer *ring = _rings[i] = [CAGradientLayer layer];
+            ring.type = kCAGradientLayerRadial;
+            ring.startPoint = CGPointMake(.5,.5);
+            ring.endPoint = CGPointMake(1,1);
+            ring.locations = @[@0,@.72,@.88,@.92,@1];
+            [_lightMask addSublayer:ring];
+        }
+    }
+    if (_lightMask.superlayer != glass.layer) [glass.layer addSublayer:_lightMask];
+    if (!CGRectEqualToRect(_lightMask.frame,glass.bounds)) {
+        _lightMask.frame = glass.bounds;
+        _lightMask.mask.frame = _lightMask.bounds;
+    }
+    _lightMask.cornerRadius = glass.layer.cornerRadius ?: CGRectGetHeight(glass.bounds)/2;
+    UIColor *primary = feed.color0 ?: feed.accent ?: UIColor.whiteColor;
+    UIColor *secondary = feed.color1 ?: primary;
+    if (_lastPrimary != primary || _lastSecondary != secondary) {
+        _lastPrimary = primary;
+        _lastSecondary = secondary;
+        for (int i=0; i<3; i++) {
+            UIColor *sample = i==1 ? secondary : primary;
+            CGFloat hue = 0, saturation = 0;
+            [sample getHue:&hue saturation:&saturation brightness:NULL alpha:NULL];
+            UIColor *tone = [UIColor colorWithHue:hue saturation:MIN(.96,saturation*1.35) brightness:1 alpha:1];
+            UIColor *rim = [UIColor colorWithHue:hue saturation:saturation*.63 brightness:1 alpha:1];
+            id clear = (id)[tone colorWithAlphaComponent:0].CGColor;
+            _rings[i].colors = @[clear,clear,(id)tone.CGColor,(id)rim.CGColor,clear];
+        }
+    }
+    CGFloat w = CGRectGetWidth(glass.bounds);
+    CGFloat start = CGRectGetWidth(art)*.55;
+    for (int i=0; i<3; i++) {
+        float travel = fmodf(light.time*light.speed*.26f+i/3.f,1.f);
+        CGFloat r = start+travel*w;
+        CAGradientLayer *ring = _rings[i];
+        ring.position = CGPointMake(CGRectGetMidX(art),CGRectGetMidY(art));
+        ring.bounds = CGRectMake(0,0,2*r,2*r);
+        ring.opacity = fminf(1,light.glow*(.28f+.41f*light.bass+.55f*light.beat+.34f*fmaxf(0,1-light.change))*
+                               fminf(1,travel*17)*fminf(1,(1-travel)*6));
+    }
+    [CATransaction commit];
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
@@ -832,6 +918,7 @@ static void logBarOnce(UITabBar *bar) {
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (!self.window) [self sg_clearBarLight];
     SGShaderPortAttach(self, SGShaderPortSpotTabBar, NO);
 }
 - (void)layoutSubviews {
@@ -1437,6 +1524,34 @@ static UIImageView *glyphView(UIView *button) {
 static BOOL isTabButton(UIView *view) {
     return [view isKindOfClass:UIControl.class] && glyphView(view) != nil;
 }
+
+#if SG_CLOVER
+// Animate the image in place on both copies of the selection lens. The
+// control's frame, title, hit target and UIKit's own spring stay untouched.
+static void animateCinemaIcon(SGRSystemTabBar *bar, UITabBarItem *item) {
+    SGPortShader *effect = SGShaderPortPick(SGShaderPortSpotTabBar);
+    if (!effect.bundledTabEffect || ![effect.collection isEqual:@"Cinema"] || effect.problem ||
+        !bar.window || SGRTabBarMinimized() || SGCloverPaused() || UIAccessibilityIsReduceMotionEnabled() ||
+        UIAccessibilityIsReduceTransparencyEnabled() || UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
+        (bar.window.windowScene && bar.window.windowScene.activationState != UISceneActivationStateForegroundActive)) return;
+    CAKeyframeAnimation *motion = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    motion.additive = YES;
+    motion.duration = .42;
+    motion.keyTimes = @[@0, @.22, @.69, @1];
+    NSMutableArray *frames = [NSMutableArray array];
+    for (NSNumber *weight in @[@0, @1, @-.24, @0]) {
+        CGFloat w = weight.doubleValue, zoom = 1.0 - 0.09*w;
+        CATransform3D pose = CATransform3DMakeTranslation(0, w*1.25, 0);
+        [frames addObject:[NSValue valueWithCATransform3D:CATransform3DScale(pose, zoom, zoom, 1)]];
+    }
+    motion.values = frames;
+    motion.calculationMode = kCAAnimationCubic;
+    SGForEachView(bar.legacy ?: (UIView *)bar, ^(UIView *v) {
+        if (!isTabButton(v) || itemOfButton(bar, v) != item) return;
+        [glyphView(v).layer addAnimation:motion forKey:@"spotifix.cinema.icon"];
+    });
+}
+#endif
 
 // Whether a view of the host is drawn: neither it nor a view above it hidden or clear.
 static BOOL isShownIn(UIView *view, UIView *host) {

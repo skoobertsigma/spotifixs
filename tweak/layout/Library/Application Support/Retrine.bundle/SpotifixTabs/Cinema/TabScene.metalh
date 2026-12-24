@@ -7,15 +7,26 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 
 struct Frame {
     float2 resolution, viewSize;
-    float pixelRatio, time;
-    float4 barTab, paramSlots, elementRects[32];
+    float pixelRatio, time, playing, beat, bass, treble, trackSeed, sinceTrackChange;
+    float4 color0, color1, barTab, paramSlots, elementRects[32];
     float barRadii[32];
 };
 
 struct Scene {
     float2 p, size; // points from the bottom left of this piece of glass
     float time, x, light, pulse, edge, visibility;
+    float lag, arrival, reach;
+    float low, high, hit, change, song;
+    float3 primary, secondary;
 };
+
+float3 albumLight(float3 sampleColor) {
+    float peak = max(sampleColor.r,max(sampleColor.g,sampleColor.b));
+    if (peak < 0.025f) return float3(0.78f,0.84f,0.95f);
+    float3 rgb = sampleColor/peak;
+    float grey = (rgb.r+rgb.g+rgb.b)/3.0f;
+    return clamp(rgb+(rgb-grey)*0.48f,float3(0.045f),float3(1.0f));
+}
 
 float seed(float n) {
     float a = fract(n * 0.1031f);
@@ -49,20 +60,38 @@ Scene tabScene(float4 pos, constant Frame &f) {
     s.edge = r - length(max(q,0.0f)) - min(max(q.x,q.y),0.0f);
     if (s.edge <= 0.0f) return s;
     s.time = f.time * f.paramSlots.y;
+    // Use the existing playback analysis. Paused previews respond to taps
+    // without inventing a beat or holding an audio reader open.
+    float response = f.paramSlots.z*saturate(f.playing);
+    s.low = saturate(f.bass*response);
+    s.high = saturate(f.treble*response);
+    s.hit = saturate(f.beat*response);
+    s.change = (1.0f-smoothstep(0.0f,1.25f,f.sinceTrackChange))*saturate(f.playing);
+    s.song = f.trackSeed;
+    s.primary = albumLight(f.color0.rgb);
+    s.secondary = albumLight(f.color1.rgb);
     float4 active = f.elementRects[28];
     if (active.z == 0.0f) active = f.elementRects[22];
     float dest = (active.x + 0.5f*active.z - glass.x) * f.viewSize.x;
     s.light = dest > 0.0f && dest < s.size.x ? 1.0f : 0.0f;
     s.x = s.light > 0.0f ? dest : h.x;
-    s.pulse = (1.0f-smoothstep(0.0f, 1.1f, f.barTab.z)) * s.light;
-    if (s.light > 0.0f && f.barTab.z < 0.48f && f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
+    float age = f.barTab.z;
+    s.reach = clamp(active.z*f.viewSize.x*0.47f, 22.0f, 48.0f);
+    s.pulse = (1.0f-smoothstep(0.15f, 1.0f, age)) * s.light;
+    s.arrival = smoothstep(0.17f,0.4f,age)*(1.0f-smoothstep(0.4f,0.88f,age))*s.light;
+    s.lag = s.x;
+    // Give the leading point and its wake separate clocks. A same-tab
+    // press still fires the landing effect without sliding from another tab.
+    if (s.light > 0.0f && age < 0.68f && f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
         float4 old = f.elementRects[22 + int(f.barTab.x)];
         float from = (old.x + old.z * 0.5f - glass.x) * f.viewSize.x;
-        if (old.z > 0.0f && from > 0.0f && from < s.size.x)
-            s.x = mix(from, dest, smoothstep(0.0f, 0.48f, f.barTab.z));
+        if (old.z > 0.0f && from > 0.0f && from < s.size.x) {
+            float stretch = clamp((dest-from)*0.06f,-6.0f,6.0f);
+            s.x = mix(from, dest, smoothstep(0.0f, 0.37f, age)) + stretch*s.arrival;
+            s.lag = mix(from, dest, smoothstep(0.12f, 0.66f, age));
+        }
     }
-    // Preserve the actual native buttons and labels. Leave narrow gutters
-    // between icons for the skyline and other tall details.
+    // Protect the actual native buttons and labels during the crossing too.
     float nearest = 10000.0f;
     for (int i=22; i<28; ++i) {
         float4 slot = f.elementRects[i];
@@ -70,14 +99,38 @@ Scene tabScene(float4 pos, constant Frame &f) {
         nearest = min(nearest, abs(screen.x - (slot.x + 0.5f*slot.z)*f.viewSize.x));
     }
     float dist = length(float2(nearest, s.p.y-0.61f*s.size.y));
-    float glyph = smoothstep(9.0f, 24.0f, dist);
+    float glyph = smoothstep(10.0f, 19.0f, dist);
     float label = soft((s.p.y-0.223f*s.size.y)/5.3f) * (1.0f-smoothstep(23.0f,44.0f,nearest));
-    float gap = mix(0.07f, 1.0f, glyph) * (1.0f - 0.95f * label);
+    float gap = mix(0.035f, 1.0f, glyph) * (1.0f - 0.98f * label);
+    gap = max(gap,1.0f-smoothstep(4.0f,10.0f,s.edge));
     s.visibility = gap * smoothstep(0.0f, 0.9f, s.edge);
     return s;
 }
 
-float4 sceneColor(Scene s, float3 ink, float opacity, float glow) {
-    float alpha = saturate(opacity * glow * s.visibility);
-    return float4(clamp(ink, float3(0.0f), float3(1.0f)) * alpha, alpha);
+// Leave the tab material visible under the fine surface details.
+float4 finish(Scene s, float3 ink, float opacity, float glow) {
+    float alpha = saturate(opacity*glow)*s.visibility;
+    return float4(clamp(ink,float3(0.0f),float3(1.0f))*alpha,alpha);
+}
+
+// Continuous noise for haze, frost and cratered rock. Four neighbouring
+// samples are sufficient at the resolution of the glass.
+float grain(float2 p) {
+    float x = floor(p.x), y = floor(p.y), id = x+73.0f*y;
+    float u = smoothstep(0.0f,1.0f,p.x-x), v = smoothstep(0.0f,1.0f,p.y-y);
+    return mix(mix(seed(id),seed(id+1.0f),u),mix(seed(id+73.0f),seed(id+74.0f),u),v);
+}
+
+float wake(Scene s) {
+    float lo = min(s.x,s.lag), hi = max(s.x,s.lag);
+    return smoothstep(1.0f,25.0f,hi-lo)*soft((s.p.x-clamp(s.p.x,lo,hi))/6.0f);
+}
+
+// A fingertip clears a rounded patch and leaves a smaller trace over
+// the glass it crossed. A second tap pushes the edge out and back.
+float wiped(Scene s) {
+    float2 q = float2((s.p.x-s.x)/s.reach, (s.p.y/s.size.y-0.54f)*2.1f);
+    float radius = 0.88f+0.33f*s.arrival;
+    float clear = 1.0f-smoothstep(radius-0.31f,radius+0.14f,length(q));
+    return max(clear*s.light, wake(s)*soft(q.y*1.8f));
 }

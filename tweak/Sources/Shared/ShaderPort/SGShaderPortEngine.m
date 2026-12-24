@@ -5,6 +5,7 @@
 #import "SGPortPerformance.h"
 #import "SGPortLyricAudio.h"
 #import "SGPortLyricMotion.h"
+#import "SGPortBarLighting.h"
 
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
@@ -403,6 +404,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)updateAudioInput {
     BOOL needed = _reading && _renderer.wantsAudio;
+    if (_shader.bundledTabEffect && [_shader.collection isEqual:@"Cinema"])
+        needed &= _shader.params.lastObject.value > 0;
     if (_shader.bundledLyricVisualiser && _lyricVisualiser && _lyricResponse && _lyricBrightness)
         needed &= SGPortLyricNeedsAudio(UIAccessibilityIsReduceMotionEnabled(), _lyricVisualiser.value,
                                          _lyricResponse.value, _lyricBrightness.value);
@@ -413,6 +416,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)stopInputs {
+    if (_shader.bundledTabEffect && [self.superview conformsToProtocol:@protocol(SGPortBarLighting)])
+        [(id<SGPortBarLighting>)self.superview sg_clearBarLight];
     _reading = NO;
     [self updateAudioInput];
     [_tap.view removeGestureRecognizer:_tap];
@@ -1093,6 +1098,13 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         return;
     }
     if (background) _lastLyricBackground = frame.displayTarget;
+    if (frame.playing && uri.length && _shader.bundledTabEffect && [_shader.collection isEqual:@"Cinema"] &&
+        [self.superview conformsToProtocol:@protocol(SGPortBarLighting)]) {
+        float response = _shader.params.lastObject.value;
+        SGPortBarLight light = {frame.time, frame.bass*response, frame.beat*response, frame.sinceTrackChange,
+            _shader.params.count > 1 ? _shader.params[1].value : 1, _shader.params.firstObject.value};
+        [(id<SGPortBarLighting>)self.superview sg_displayBarLight:light feed:feed];
+    }
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
     BOOL first = _index++ == 0;
     BOOL takeField = !_ownsField && _shader.spot != SGShaderPortSpotTabBar && _shader.drawsBackground;

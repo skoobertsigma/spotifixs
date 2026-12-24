@@ -492,6 +492,10 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
                     shader.name = SGL(@"settings.visual_mode.sundown", @"Route 66");
                 else if ([shader.identifier isEqual:@"spotifix.tab.spotlight"])
                     shader.name = SGL(@"settings.clover.spotlight", @"Spotlight");
+                else if ([shader.identifier isEqual:@"spotifix.tab.echo"])
+                    shader.name = SGL(@"settings.clover.album_echo", @"Album Echo");
+                else if ([shader.identifier isEqual:@"spotifix.tab.leak"])
+                    shader.name = SGL(@"settings.clover.light_leak", @"Light Leak");
             }
         }
         if (previous && !previous.problem && shader.problem) continue;

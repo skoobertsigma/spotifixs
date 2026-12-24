@@ -749,7 +749,7 @@ static void runChecks(UIWindowScene *scene) {
         HARNESS_CHECK(!exportSettings(@{SGKeyVisualMode:@(SGModeCount)}).count);
         NSDictionary *effect = @{SGKeyShaderPortAmbience:@YES, SGKeyShaderPortTabBar:@"spotifix.tab.orbit"};
         HARNESS_CHECK([exportSettings(effect) isEqual:effect]);
-        for (NSString *name in @[@"city", @"periapsis", @"rain", @"aurora", @"route66", @"spotlight"]) {
+        for (NSString *name in @[@"city", @"periapsis", @"rain", @"aurora", @"route66", @"spotlight", @"echo", @"leak"]) {
             NSDictionary *scene = @{SGKeyShaderPortTabBar:[@"spotifix.tab." stringByAppendingString:name]};
             HARNESS_CHECK([exportSettings(scene) isEqual:scene]);
         }

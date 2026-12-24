@@ -1103,6 +1103,7 @@
 
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
+"settings.clover.album_echo" = "专辑回声";
 "settings.clover.animation" = "Animation";
 "settings.clover.atmospheres" = "氛围";
 "settings.clover.attached" = "已添加场景视频";
@@ -1123,6 +1124,7 @@
 "settings.clover.included" = "Included with Clover";
 "settings.clover.iris_note" = "随低音扩张的频谱环。";
 "settings.clover.levels_note" = "每个频段均有独立的分段电平表。";
+"settings.clover.light_leak" = "漏光";
 "settings.clover.listening_room" = "听音室";
 "settings.clover.lock_note" = "Prism 首次准备循环动画时，请保持 Spotify 打开。歌词卡片会随歌曲播放而更新。";
 "settings.clover.lock_screen" = "Lock Screen";
@@ -1143,19 +1145,21 @@
 "settings.clover.sleeve_detail" = "用专辑封面制成的胶片。";
 "settings.clover.spotlight" = "聚光灯";
 "settings.clover.still" = "从“文件”添加最长 30 秒的视频前，此场景会显示静态画面。";
-"settings.clover.tab_aurora_note" = "北极光如帷幕般掠过积雪的山峰。";
+"settings.clover.tab_aurora_note" = "低音掀起霜花背后的光幕。";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.tab_beat" = "节拍响应";
 "settings.clover.tab_bounce" = "弹跳幅度";
-"settings.clover.tab_city_note" = "雨中的霓虹高楼在水面上投下粼粼倒影。";
+"settings.clover.tab_city_note" = "低音让雨中车窗外的车灯亮起。";
+"settings.clover.tab_echo_note" = "专辑色彩化成光环，随音乐向外扩散。";
 "settings.clover.tab_glow" = "辉光";
 "settings.clover.tab_halo" = "轨道颜色";
 "settings.clover.tab_height" = "波形高度";
-"settings.clover.tab_periapsis_note" = "一圈星光环绕着选中的标签页。";
-"settings.clover.tab_rain_note" = "绿色代码如雨般从标签页之间落下。";
-"settings.clover.tab_route66_note" = "沙漠公路延伸向标签页上方的落日。";
+"settings.clover.tab_leak_note" = "低音拓宽光束，高音让玻璃泛起亮光。";
+"settings.clover.tab_periapsis_note" = "月牙上的光影随节拍移动。";
+"settings.clover.tab_rain_note" = "绿色代码随高音闪烁。";
+"settings.clover.tab_route66_note" = "驶向染上专辑封面色彩的落日。";
 "settings.clover.tab_speed" = "漂移速度";
-"settings.clover.tab_spotlight_note" = "一束暖光跟随选中的标签页移动。";
+"settings.clover.tab_spotlight_note" = "胶片向前移动，放映机随节拍亮起。";
 "settings.clover.tab_tint" = "颜色";
 "settings.clover.tab_width" = "光束宽度";
 "settings.clover.trace_note" = "纤细的线条跟随实时声波起伏。";

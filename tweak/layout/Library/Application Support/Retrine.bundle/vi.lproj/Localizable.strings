@@ -1103,6 +1103,7 @@
 
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
+"settings.clover.album_echo" = "Tiếng vọng album";
 "settings.clover.animation" = "Animation";
 "settings.clover.atmospheres" = "Không gian";
 "settings.clover.attached" = "Đã thêm video cho cảnh";
@@ -1123,6 +1124,7 @@
 "settings.clover.included" = "Included with Clover";
 "settings.clover.iris_note" = "Vòng tần số mở rộng theo tiếng trầm.";
 "settings.clover.levels_note" = "Cột chia vạch cho từng dải tần.";
+"settings.clover.light_leak" = "Vệt sáng";
 "settings.clover.listening_room" = "Phòng nghe nhạc";
 "settings.clover.lock_note" = "Để Spotify mở trong khi Prism chuẩn bị vòng lặp đầu tiên. Thẻ lời bài hát cập nhật khi nhạc phát.";
 "settings.clover.lock_screen" = "Lock Screen";
@@ -1143,19 +1145,21 @@
 "settings.clover.sleeve_detail" = "Dải phim từ ảnh bìa album.";
 "settings.clover.spotlight" = "Đèn rọi";
 "settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
-"settings.clover.tab_aurora_note" = "Những dải cực quang lướt qua các đỉnh núi phủ tuyết.";
+"settings.clover.tab_aurora_note" = "Âm trầm nâng màn sáng phía sau lớp sương giá.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.tab_beat" = "Độ nhạy theo nhịp";
 "settings.clover.tab_bounce" = "Độ nảy";
-"settings.clover.tab_city_note" = "Những tòa tháp neon lấp lánh trong mưa và in bóng xuống mặt nước.";
+"settings.clover.tab_city_note" = "Âm trầm thắp sáng dòng xe sau khung kính đẫm mưa.";
+"settings.clover.tab_echo_note" = "Những vòng sáng mang màu album lan tỏa theo nhạc.";
 "settings.clover.tab_glow" = "Ánh sáng";
 "settings.clover.tab_halo" = "Màu quỹ đạo";
 "settings.clover.tab_height" = "Chiều cao sóng";
-"settings.clover.tab_periapsis_note" = "Một vòng ánh sao uốn quanh thẻ đang chọn.";
-"settings.clover.tab_rain_note" = "Những cột mã màu xanh lá đổ xuống giữa các thẻ.";
-"settings.clover.tab_route66_note" = "Con đường xuyên sa mạc dẫn tới mặt trời đang lặn trên thẻ.";
+"settings.clover.tab_leak_note" = "Âm trầm mở rộng luồng sáng, còn nốt cao làm kính lấp lánh.";
+"settings.clover.tab_periapsis_note" = "Vầng trăng lưỡi liềm chuyển động theo nhịp.";
+"settings.clover.tab_rain_note" = "Mã màu xanh lá lấp lánh theo những nốt cao.";
+"settings.clover.tab_route66_note" = "Lái xe về phía hoàng hôn nhuốm màu bìa album.";
 "settings.clover.tab_speed" = "Tốc độ trôi";
-"settings.clover.tab_spotlight_note" = "Một luồng sáng ấm áp di chuyển theo thẻ đang chọn.";
+"settings.clover.tab_spotlight_note" = "Máy chiếu sáng lên theo nhịp khi cuộn phim chạy.";
 "settings.clover.tab_tint" = "Màu sắc";
 "settings.clover.tab_width" = "Độ rộng tia sáng";
 "settings.clover.trace_note" = "Các nét mảnh chuyển động theo sóng âm.";

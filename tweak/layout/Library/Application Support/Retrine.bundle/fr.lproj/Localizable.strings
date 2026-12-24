@@ -1103,6 +1103,7 @@
 
 "settings.clover.adjust_hint" = "Choisissez d’abord un effet réglable.";
 "settings.clover.after_dark" = "Après la tombée de la nuit";
+"settings.clover.album_echo" = "Écho de l’album";
 "settings.clover.animation" = "Animation";
 "settings.clover.atmospheres" = "Ambiances";
 "settings.clover.attached" = "Vidéo ajoutée à la scène";
@@ -1123,6 +1124,7 @@
 "settings.clover.included" = "Inclus avec Clover";
 "settings.clover.iris_note" = "Un anneau de fréquences qui s’ouvre au rythme des basses.";
 "settings.clover.levels_note" = "Un vumètre à segments pour chaque bande de fréquences.";
+"settings.clover.light_leak" = "Fuite de lumière";
 "settings.clover.listening_room" = "Salon d’écoute";
 "settings.clover.lock_note" = "Gardez Spotify ouvert pendant que Prism prépare sa première boucle. Les cartes de paroles se mettent à jour pendant la lecture.";
 "settings.clover.lock_screen" = "Écran verrouillé";
@@ -1143,19 +1145,21 @@
 "settings.clover.sleeve_detail" = "Une pellicule aux couleurs de la pochette.";
 "settings.clover.spotlight" = "Projecteur";
 "settings.clover.still" = "La scène reste fixe tant que vous n’ajoutez pas une vidéo de 30 secondes maximum depuis Fichiers.";
-"settings.clover.tab_aurora_note" = "Des voiles de lumière boréale dansent au-dessus des sommets enneigés.";
+"settings.clover.tab_aurora_note" = "Les basses soulèvent un rideau de lumière derrière le givre.";
 "settings.clover.tab_bar" = "Barre d’onglets";
 "settings.clover.tab_beat" = "Réaction au rythme";
 "settings.clover.tab_bounce" = "Rebond";
-"settings.clover.tab_city_note" = "Sous la pluie, les tours au néon se reflètent dans l’eau.";
+"settings.clover.tab_city_note" = "Les basses illuminent la circulation derrière la vitre mouillée.";
+"settings.clover.tab_echo_note" = "Des ondes aux couleurs de l’album rayonnent au rythme de la musique.";
 "settings.clover.tab_glow" = "Lueur";
 "settings.clover.tab_halo" = "Couleur de l’orbite";
 "settings.clover.tab_height" = "Hauteur de l’onde";
-"settings.clover.tab_periapsis_note" = "Un anneau de lumière stellaire entoure l’onglet sélectionné.";
-"settings.clover.tab_rain_note" = "Des colonnes de code vert défilent entre les onglets.";
-"settings.clover.tab_route66_note" = "Une route du désert mène au soleil couchant au-dessus de l’onglet.";
+"settings.clover.tab_leak_note" = "Les basses élargissent la lumière et les aigus font briller le verre.";
+"settings.clover.tab_periapsis_note" = "Le croissant de lune se déplace au fil du rythme.";
+"settings.clover.tab_rain_note" = "Le code vert scintille au son des aigus.";
+"settings.clover.tab_route66_note" = "Roulez vers un couchant aux couleurs de la pochette.";
 "settings.clover.tab_speed" = "Vitesse de déplacement";
-"settings.clover.tab_spotlight_note" = "Un faisceau de lumière chaude suit l’onglet sélectionné.";
+"settings.clover.tab_spotlight_note" = "Le rythme ravive le faisceau du projecteur à mesure que la pellicule avance.";
 "settings.clover.tab_tint" = "Couleur";
 "settings.clover.tab_width" = "Largeur du faisceau";
 "settings.clover.trace_note" = "De fines lignes suivent la forme d’onde en direct.";

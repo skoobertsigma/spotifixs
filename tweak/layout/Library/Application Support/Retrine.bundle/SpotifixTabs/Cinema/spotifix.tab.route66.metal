@@ -1,41 +1,36 @@
 #include "TabScene.metalh"
 
-// A notched sandstone skyline. The foreground moves faster than the distant mesas.
-float mesa(float x, float span) {
-    float id = floor(x/span);
-    float a = abs(fract(x/span)-0.5f);
-    float cap = 1.0f-smoothstep(0.13f,0.18f,a);
-    float skirt = 1.0f-smoothstep(0.11f,0.49f,a);
-    return (0.47f*cap+0.53f*skirt)*(0.14f+0.86f*seed(id+71.0f));
-}
-
+// Warm light through a dusty windscreen. Steer the road towards the
+// tapped destination. The near lane markers pass faster than the far ones.
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
     float x = s.p.x, y = s.p.y, t = s.time;
-    float dx = x-s.x;
-    float3 gold = float3(1.0f,0.64f,0.17f), red = float3(1.0f,0.093f,0.22f);
-    float3 sky = mix(float3(1.0f,0.24f,0.17f),float3(0.17f,0.045f,0.38f),smoothstep(0.36f,1.0f,y/s.size.y));
-    float2 sun = float2(dx,y-s.size.y*0.55f-1.5f*sin(t*0.47f));
-    float r = length(sun);
-    float radius = s.size.y*0.395f;
-    float disk = 1.0f-smoothstep(radius-1.0f,radius,r);
-    float stripe = smoothstep(0.12f,0.4f,fract(y/5.2f)) + smoothstep(37.0f,46.0f,y);
-    sky += gold * soft(r/37.0f) * (0.63f+s.pulse*0.29f)*s.light;
-    sky = mix(sky,mix(red,float3(1.0f,0.97f,0.52f),smoothstep(23.0f,57.0f,y)),disk*saturate(stripe)*s.light);
-    float horizon = 21.0f + 5.0f*sin(x*0.048f) + 19.0f*mesa(x+t*0.65f,42.0f);
-    if (y < horizon) sky = mix(float3(0.54f,0.105f,0.25f),red,0.29f*soft(dx/56.0f));
-    float front = 12.0f+17.0f*mesa(x+11.0f+t*1.4f,31.0f)+4.0f*mesa(x,9.0f);
-    if (y < front) sky = float3(0.14f,0.025f,0.18f);
-    // Road paint widens towards the viewer along the very bottom of the glass.
-    float lane = max(0.0f,11.0f-y);
-    if (lane > 0.0f && s.light > 0.0f) {
-        float width = 3.2f*lane;
-        float edge = abs(dx)-width;
-        if (edge < 0.0f) sky = float3(0.045f,0.028f,0.11f);
-        sky += red*soft(edge/2.4f) + gold*soft((edge+2.0f)/1.0f);
-        float marks = step(0.52f,fract(12.0f/(lane+1.0f)+t*1.5f));
-        sky += gold*marks*soft(dx/1.3f);
+    float dx = x-s.x, h = s.size.y, horizon = 0.42f*h;
+    float sun = length(float2(dx,y-horizon-9.0f));
+    float heat = soft(sun/34.0f)*s.light;
+    float3 gold = mix(float3(1.0f,0.61f,0.22f),s.primary,0.36f), sand = float3(0.59f,0.32f,0.17f);
+    float3 ink = mix(gold,float3(0.18f,0.26f,0.41f),smoothstep(horizon,h,y));
+    float motes = star(s.p+float2(0.9f*t,0.0f),0.47f*t);
+    float ridge = grain(float2(x*0.048f+t*0.086f,1.0f));
+    float bluff = smoothstep(0.45f,0.7f,ridge);
+    float alpha = 0.22f+0.26f*heat;
+    if (y < horizon+bluff*9.0f+ridge*4.0f) ink = sand*0.54f;
+    if (y < horizon) {
+        float depth = saturate((horizon-y)/horizon);
+        float z = 1.0f/(depth+0.09f);
+        float bend = (s.lag-s.x)*0.53f*depth+sin(0.68f*t+depth*1.7f)*9.0f*depth;
+        float road = (dx-bend)*z;
+        float grainy = grain(float2(road*0.31f,z*18.0f-t*14.0f));
+        float asphalt = 1.0f-smoothstep(59.0f,63.0f,abs(road));
+        float shoulder = soft((abs(road)-54.0f)/2.5f);
+        float center = soft(road/2.4f)*smoothstep(0.08f,0.18f,fract(z*1.65f+t*1.7f));
+        float paint = shoulder+center*0.85f;
+        ink = mix(sand*(grainy*0.47f+0.37f),float3(0.078f,0.072f,0.095f)+0.08f*grainy,asphalt);
+        ink += mix(float3(1.0f,0.85f,0.55f),s.secondary,0.34f)*paint*(0.69f+0.68f*s.hit+0.62f*s.high);
+        alpha = 0.25f+0.19f*asphalt+0.51f*paint;
     }
-    return sceneColor(s,sky,0.93f,f.paramSlots.x);
+    float glare = soft((y-horizon-9.0f)/3.1f)*soft(dx/73.0f)*s.light;
+    ink += gold*(heat*0.67f+glare*(0.29f+s.arrival+0.76f*s.low)+motes*0.74f);
+    return finish(s,ink,alpha+0.36f*glare+0.3f*motes,f.paramSlots.x);
 }

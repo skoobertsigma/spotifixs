@@ -1,24 +1,32 @@
 #include "TabScene.metalh"
 
-// A theatre lamp, a moving cone of light and a foreshortened pool on stage.
+// Pull the film through a warm gate. Sprockets, scratches and the frame
+// boundary all travel together, then the shutter opens on the chosen tab.
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
-    float dx = s.p.x - s.x;
-    float y = s.p.y, drop = s.size.y - y;
+    float h = s.size.y, y = s.p.y, dx = s.p.x-s.x;
     float t = s.time;
-    float width = 11.0f + drop*(0.59f + 0.13f*s.pulse);
-    float u = dx/width;
-    float cone = 1.0f-smoothstep(0.78f,1.13f,abs(u));
-    float rays = 0.85f + 0.11f*sin(u*16.0f + t*0.74f) + 0.04f*sin(u*43.0f-t);
-    float smoke = cone*rays*(0.30f+0.92f*soft(drop/26.0f));
-    float dust = star(s.p+float2(1.7f*sin(t*0.8f),-3.8f*t),t);
-    float lamp = (1.0f-smoothstep(9.0f,13.0f,abs(dx)))*soft((drop-2.6f)/1.45f);
-    float pool = soft((y-4.0f)/2.45f) * (1.0f-smoothstep(12.0f,42.0f,abs(dx)));
-    float3 blue = float3(0.048f,0.083f,0.205f);
-    float3 gold = float3(1.0f,0.53f,0.12f), warm = float3(1.0f,0.91f,0.68f);
-    float3 ink = blue + dust*0.19f;
-    ink += gold*0.18f*soft((y-4.0f)/3.2f);
-    ink += s.light*(warm*(1.8f*lamp+cone*dust+0.61f*pool) + gold*(pool+smoke+0.28f*soft(dx/34.0f)));
-    return sceneColor(s,ink,0.93f,f.paramSlots.x);
+    float pitch = max(s.reach*2.13f,45.0f);
+    float gate = abs(fract(dx/pitch+0.5f)-0.5f)*pitch;
+    float top = min(y,h-y);
+    float hole = abs(fract(dx*8.0f/pitch+0.5f)-0.5f)*pitch/8.0f;
+    float2 d = abs(float2(hole,top-3.35f))-float2(2.09f,0.74f);
+    float window = 1.0f-smoothstep(0.4f,1.0f,length(max(d,0.0f)));
+    float border = 1.0f-smoothstep(6.1f,7.0f,top);
+    float frame = smoothstep(pitch*0.5f-2.8f,pitch*0.5f-0.5f,gate);
+    float shutter = 1.0f-0.84f*smoothstep(3.0f,35.0f,abs(s.x-s.lag));
+    float lamp = (1.0f-smoothstep(0.37f,0.55f,abs(dx)/pitch))*shutter*s.light;
+    float2 dustPos = float2(dx+t*2.1f,y-t*5.6f);
+    float dust = star(dustPos,t);
+    float scratch = soft((fract((dx+t*0.33f)/51.0f)-0.5f)*86.0f)*0.15f;
+    float beam = soft(dx/(12.0f+(h-y)*0.55f))*(0.32f+0.61f*soft((h-y)/17.0f));
+    float3 amber = mix(float3(1.0f,0.73f,0.41f),s.primary,0.49f);
+    float3 ink = float3(0.05f,0.027f,0.018f);
+    ink += amber*lamp*(beam+0.08f+s.arrival*0.42f+0.38f*s.low+0.27f*s.hit+0.033f*sin(t*12.0f));
+    ink += (dust+scratch)*(0.21f+lamp+1.3f*s.high);
+    float mat = max(border,frame);
+    ink = mix(ink,float3(0.032f,0.018f,0.014f),mat);
+    ink += window*amber*(0.45f+0.65f*lamp);
+    return finish(s,ink,0.15f+mat*0.41f+lamp*(0.29f+0.27f*beam)+0.27f*window+0.37f*dust,f.paramSlots.x);
 }
