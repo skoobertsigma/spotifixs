@@ -10,7 +10,7 @@
 static NSString *spotSubtitle(SGShaderPortSpot spot) {
     switch (spot) {
         case SGShaderPortSpotPlayer: return SGL(@"clover.settings.player_note", @"Draws over the player background");
-        case SGShaderPortSpotTabBar: return nil;
+        case SGShaderPortSpotTabBar: return SGL(@"settings.tabbar.shader.subtitle", @"Works independently of Enable Clover and the bar fade.");
         case SGShaderPortSpotLyrics: return SGL(@"clover.settings.lyrics_note", @"Styles lyrics or their background in the player, full screen and landscape");
         case SGShaderPortSpotLockScreen: return SGL(@"clover.settings.lock_note", @"Replaces Lock Screen artwork and lyrics until turned off");
     }
@@ -33,6 +33,20 @@ static NSString *spotTitle(SGShaderPortSpot spot) {
 - (void)sceneChanged:(NSNotification *)note { [self refreshVisibility]; }
 @end
 
+static NSString *parameterLabel(SGPortShader *shader, SGPortShaderParam *param) {
+    if (!shader.bundledTabEffect) return param.label;
+    NSString *key = param.identifier;
+    if ([key isEqual:@"light"]) return SGL(@"settings.clover.tab_glow", @"Glow");
+    if ([key isEqual:@"speed"]) return SGL(@"settings.clover.tab_speed", @"Drift speed");
+    if ([key isEqual:@"halo"]) return SGL(@"settings.clover.tab_halo", @"Orbit color");
+    if ([key isEqual:@"jump"]) return SGL(@"settings.clover.tab_bounce", @"Bounce");
+    if ([key isEqual:@"response"]) return SGL(@"settings.clover.tab_beat", @"Beat response");
+    if ([key isEqual:@"width"]) return SGL(@"settings.clover.tab_width", @"Beam width");
+    if ([key isEqual:@"height"]) return SGL(@"settings.clover.tab_height", @"Wave height");
+    if ([key isEqual:@"tint"]) return SGL(@"settings.clover.tab_tint", @"Color");
+    return param.label;
+}
+
 static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
@@ -47,6 +61,7 @@ static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
         [rows addObject:remove];
     }
     for (SGPortShaderParam *p in shader.params) {
+        NSString *label = parameterLabel(shader, p);
         void (^change)(double) = ^(double value) {
             if (p.value == (float)value) return;
             p.value = value;
@@ -55,17 +70,17 @@ static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
         };
         SGModRow *row = nil;
         if (p.color) {
-            row = SGStatActionRow(p.label, nil, ^{ return [NSString stringWithFormat:@"#%06X",(unsigned)p.value]; }, ^{
-                SGPickColor(p.label,p.value,^(NSInteger rgb) { change(rgb); });
+            row = SGStatActionRow(label, nil, ^{ return [NSString stringWithFormat:@"#%06X",(unsigned)p.value]; }, ^{
+                SGPickColor(label,p.value,^(NSInteger rgb) { change(rgb); });
             });
             row.swatch = ^{ return SGColorRGB(p.value); };
         } else if (p.toggle || p.options.count) {
             NSArray *choices = p.toggle ? @[SGL(@"common.off", @"Off"),SGL(@"common.on", @"On")] : p.options;
-            row = SGMenuRow(p.label,choices,^{
+            row = SGMenuRow(label,choices,^{
                 return choices[MIN((NSUInteger)MAX(0,p.value),choices.count-1)];
             },^(NSInteger index) { change(index); });
         } else if (p.maximum > p.minimum && p.step > 0) {
-            row = SGSliderRow(p.label,nil,p.minimum,p.maximum,p.step,^{ return (double)p.value; },change,
+            row = SGSliderRow(label,nil,p.minimum,p.maximum,p.step,^{ return (double)p.value; },change,
                 ^(double value) { return [NSString stringWithFormat:@"%.4g",value]; });
         }
         if (row) [rows addObject:row];
@@ -201,6 +216,18 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
         else if ([shader.identifier isEqual:@"album:Sleeve"])
             subtitle = SGL(@"settings.clover.sleeve_detail", @"A film strip drawn from the album cover.");
         else if ([shader.identifier hasPrefix:@"album:"] || (shader.lockStyle[@"album"] && !shader.film)) subtitle = nil;
+        else if (shader.bundledTabEffect) {
+            if ([shader.identifier isEqual:@"spotifix.tab.metaballs"])
+                subtitle = SGL(@"settings.clover.metaballs_note", @"Pools of album color drift together around the tabs.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.ripple"])
+                subtitle = SGL(@"settings.clover.ripple_note", @"Rings spread from the music and the tab you select.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.sheen"])
+                subtitle = SGL(@"settings.clover.sheen_note", @"A streak of light sweeps across the glass.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.waveform"])
+                subtitle = SGL(@"settings.clover.waveform_note", @"A thin line traces the music across the tabs.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.orbit"])
+                subtitle = SGL(@"settings.clover.orbit_note", @"A little cat follows your tabs and naps when you pause.");
+        }
         else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
             subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");
         else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.levels"])
@@ -287,6 +314,8 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
             @"Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery."))];
     } else {
         SGModRow *adjust = SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"), ^{ return parameters(spot); });
+        if (spot == SGShaderPortSpotTabBar)
+            adjust.visible = ^BOOL { return SGShaderPortPick(spot).params.count > 0; };
         adjust.value = ^{ return SGShaderPortPickName(spot); };
         [sections addObject:SGSection(nil, @[adjust])];
     }
@@ -303,6 +332,7 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSString *footer = spot == SGShaderPortSpotLockScreen
         ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.")
         : SGL(@"settings.clover.background", @"Choose Off to use your usual background.");
+    if (spot == SGShaderPortSpotTabBar) footer = SGL(@"settings.clover.bar_note", @"Choose Off to remove the effect. Reduce Motion and Reduce Transparency also hide it.");
     SGCloverPicker *page = [[SGCloverPicker alloc] initWithTitle:spotTitle(spot) intro:nil sections:@[] footer:footer];
     fillPicker(spot, page);
     if (SGShaderPortLibraryLoading()) {
@@ -321,6 +351,10 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     return page;
 }
 
+UIViewController *SGShaderPortTabBarPage(void) {
+    return pickPage(SGShaderPortSpotTabBar);
+}
+
 static SGModRow *pickRow(SGShaderPortSpot spot, NSString *symbol, UIColor *tint) {
     SGModRow *row = SGPageRow(spotTitle(spot), ^UIViewController *{ return pickPage(spot); });
     row.whenPageReady = ^(dispatch_block_t ready) { SGShaderPortWhenReady(ready); };
@@ -334,7 +368,7 @@ static SGModRow *pickRow(SGShaderPortSpot spot, NSString *symbol, UIColor *tint)
         }
         return SGShaderPortPickName(spot);
     };
-    row.waitsOn = SGKeyShaderPort;
+    if (spot != SGShaderPortSpotTabBar) row.waitsOn = SGKeyShaderPort;
     return row;
 }
 
@@ -403,6 +437,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
 
     NSMutableArray *rows = [@[
         pickRow(SGShaderPortSpotPlayer, @"music.note.house.fill", UIColor.systemPurpleColor),
+        pickRow(SGShaderPortSpotTabBar, @"rectangle.bottomthird.inset.filled", UIColor.systemCyanColor),
         pickRow(SGShaderPortSpotLyrics, @"music.quarternote.3", UIColor.systemPinkColor),
     ] mutableCopy];
     if (@available(iOS 26.0, *))

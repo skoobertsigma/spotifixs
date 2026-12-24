@@ -1,0 +1,13 @@
+{
+  "contract": 1,
+  "kind": "bar",
+  "name": "Sheen",
+  "layers": ["glass"],
+  "overflow": 0,
+  "fps": 24,
+  "scale": 0.5,
+  "params": [
+    {"id": "tint", "label": "Highlight", "type": "color", "default": "#C9F8FF"},
+    {"id": "width", "label": "Beam width", "type": "float", "min": 12, "max": 90, "step": 2, "default": 48}
+  ]
+}

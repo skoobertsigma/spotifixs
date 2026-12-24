@@ -45,7 +45,6 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
             *problem = shader.problem ?: SGL(@"clover.import.manifest", @"A manifest alone cannot run. Select a WGSL draft ZIP or a Workshop JSON containing generated Metal.");
             return nil;
         }
-        if (shader.spot == SGShaderPortSpotTabBar) { *problem = SGL(@"clover.import.tabbar", @"The tab bar only supports its built-in shader."); return nil; }
         if (!shader.lockStyle) {
             SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
             if (!renderer || renderer.problem) { *problem = renderer.problem ?: SGL(@"clover.import.metal", @"Metal is unavailable."); return nil; }
@@ -93,14 +92,17 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
         SGPortShader *shader = installFile(url, &problem);
         dispatch_block_t showResult = ^{
             self.busy = NO;
-            NSString *spot = shader.spot == SGShaderPortSpotLyrics ? SGL(@"clover.settings.lyrics", @"Lyrics shader") :
+            BOOL tab = shader.spot == SGShaderPortSpotTabBar;
+            BOOL available = tab ? SGRedesignedUI() : SGShaderPortOn();
+            NSString *spot = tab ? SGL(@"settings.tabbar.shader.title", @"Tab bar shader") :
+                shader.spot == SGShaderPortSpotLyrics ? SGL(@"clover.settings.lyrics", @"Lyrics shader") :
                 shader.spot == SGShaderPortSpotLockScreen ? SGL(@"clover.settings.lock", @"Lock Screen shader") : SGL(@"clover.settings.player", @"Player shader");
-            NSString *message = shader ? [NSString stringWithFormat:SGShaderPortOn()
+            NSString *message = shader ? [NSString stringWithFormat:available || tab
                 ? SGL(@"clover.import.added", @"Added %@ to %@.")
                 : SGL(@"clover.import.disabled", @"Added %@ to %@. Enable Clover to use it."), shader.name, spot] : problem;
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:shader ? SGL(@"clover.import.success", @"Imported") : SGL(@"clover.import.failure", @"Import failed")
                 message:message preferredStyle:UIAlertControllerStyleAlert];
-            if (shader && SGShaderPortOn()) {
+            if (shader && available) {
                 [alert addAction:[UIAlertAction actionWithTitle:SGL(@"clover.import.use", @"Use now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
                     SGShaderPortSetPick(shader.spot,shader.identifier);
                 }]];

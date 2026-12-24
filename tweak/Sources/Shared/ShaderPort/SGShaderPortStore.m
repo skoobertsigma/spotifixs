@@ -269,7 +269,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
     if (meta) {
         NSString *name = [meta[@"name"] description];
         if (name.length) shader.name = name;
-        NSString *kind = [[meta[@"kind"] description] lowercaseString];
+        NSString *kind = [[meta[@"kind"] ?: body[@"kind"] description] lowercaseString];
         if ([kind isEqualToString:@"player"]) shader.spot = SGShaderPortSpotPlayer;
         else if ([kind isEqual:@"bar"] || [kind isEqualToString:@"tabbar"] || [kind isEqualToString:@"tab_bar"]) shader.spot = SGShaderPortSpotTabBar;
         else if ([kind isEqualToString:@"lyrics"] || [kind isEqualToString:@"lyric"]) shader.spot = SGShaderPortSpotLyrics;
@@ -279,6 +279,25 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
         if ([params isKindOfClass:[NSArray class]]) shader.params = paramsFromArray(params);
     }
     if (shader.linePass) shader.spot = SGShaderPortSpotLyrics;
+    // Files can supply a generated Metal file on its own. These two uniform
+    // members distinguish a contract-1 bar module from a player module.
+    if (!package && !meta && shader.spot == SGShaderPortSpotPlayer &&
+        [source containsString:@"barLayer"] && [source containsString:@"barCanvas"])
+        shader.spot = SGShaderPortSpotTabBar;
+    if (shader.spot == SGShaderPortSpotTabBar) {
+        // A bar can remain visible across pages. Apply the same ceiling to
+        // standalone Metal, Workshop packages and the included effects.
+        shader.scale = fminf(.5f, shader.scale);
+        shader.fps = fminf(24, shader.fps);
+        if (!package) shader.source = SGPortContractSource(source, NO);
+        NSArray *layers = meta[@"layers"];
+        if (layers) {
+            NSSet *names = [layers isKindOfClass:NSArray.class] && layers.count <= 3 ? [NSSet setWithArray:layers] : nil;
+            if (!names.count || names.count != layers.count ||
+                ![names isSubsetOfSet:[NSSet setWithArray:@[@"behind", @"glass", @"front"]]])
+                shader.problem = SGL(@"clover.library.contract", @"Unsupported shader contract.");
+        }
+    }
     if (sidecarFloat(meta, @"contract", 1) != 1) shader.problem = SGL(@"clover.library.contract", @"Unsupported shader contract.");
     if ([meta[@"images"] isKindOfClass:NSArray.class]) {
         NSMutableDictionary *files = [NSMutableDictionary dictionary];
@@ -291,8 +310,9 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
         NSMutableArray *roots = [NSMutableArray array];
 #if TARGET_OS_IOS || TARGET_OS_MACCATALYST
         for (NSString *name in @[currentFolder, legacyFolder]) {
-            NSURL *player = [localRoot(name) URLByAppendingPathComponent:@"Player" isDirectory:YES];
-            if ([NSFileManager.defaultManager fileExistsAtPath:player.path]) [roots addObject:player];
+            NSString *subfolder = shader.spot == SGShaderPortSpotTabBar ? @"TabBar" : @"Player";
+            NSURL *assets = [localRoot(name) URLByAppendingPathComponent:subfolder isDirectory:YES];
+            if ([NSFileManager.defaultManager fileExistsAtPath:assets.path]) [roots addObject:assets];
         }
 #endif
         [roots addObject:folder];
@@ -440,6 +460,13 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
         // Existing Workshop imports keep their settings and update the bundled
         // entry in place. Never list the same scene twice or lose its grouping.
         SGPortShader *previous = byID[key];
+        // Only the shipped, transparent artwork can be placed over controls.
+        // A local file with a matching stem must never inherit that privilege.
+        if (previous.bundledTabEffect) continue;
+        if (shader.spot == SGShaderPortSpotTabBar && [bundleFolder isEqual:@"SpotifixTabs"]) {
+            shader.collection = @"Spotifix";
+            shader.bundledTabEffect = YES;
+        }
         if (previous && !previous.problem && shader.problem) continue;
         // An older manual import shouldn't hide a revised bundled scene.
         // Unversioned effects still follow the ordinary local override rule.
@@ -522,6 +549,8 @@ static NSArray<SGPortShader *> *scan(void) {
     }
     collect([resources URLByAppendingPathComponent:@"SpotifixLyrics" isDirectory:YES],
             YES, @"SpotifixLyrics", byID);
+    collect([resources URLByAppendingPathComponent:@"SpotifixTabs" isDirectory:YES],
+            YES, @"SpotifixTabs", byID);
     // Bundle roots can be symlinks. Identify them after the same resolution
     // used to deduplicate roots, so local imports never gain bundle privileges.
     NSURL *cinema = [resources URLByAppendingPathComponent:legacyFolder isDirectory:YES].URLByResolvingSymlinksInPath;
@@ -629,7 +658,11 @@ static NSString *pickKey(SGShaderPortSpot spot) {
 }
 
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
-    NSString *picked = [NSUserDefaults.standardUserDefaults stringForKey:pickKey(spot)];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (spot == SGShaderPortSpotTabBar && ![defaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
+    NSString *picked = [defaults stringForKey:pickKey(spot)];
+    // Legacy settings and backups only stored the Prism toggle.
+    if (spot == SGShaderPortSpotTabBar && !picked.length) return @"builtin:prism";
     return picked.length ? picked : @"off";
 }
 
@@ -660,9 +693,14 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
 }
 
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier) {
-    if (![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
+    BOOL tab = spot == SGShaderPortSpotTabBar;
+    if (tab || ![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
         NSString *key = pickKey(spot);
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        if (tab) {
+            if ([identifier isEqual:@"off"]) identifier = nil;
+            [defaults setBool:identifier.length != 0 forKey:SGKeyShaderPortAmbience];
+        }
         if (identifier.length) [defaults setObject:identifier forKey:key];
         else [defaults removeObjectForKey:key];
         SGPrefsChanged();

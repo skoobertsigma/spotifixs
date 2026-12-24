@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal недоступен.";
 "clover.import.size" = "Выберите непустой читаемый файл размером до 8 МБ.";
 "clover.import.success" = "Импортировано";
-"clover.import.tabbar" = "Панель вкладок поддерживает только встроенный шейдер.";
 "clover.import.unsupported" = "Неподдерживаемый файл. Для WGSL выберите весь ZIP-архив черновика, а не отдельный файл из него.";
 "clover.import.use" = "Использовать сейчас";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "Атмосфера";
 "settings.clover.attached" = "Видео для сцены добавлено";
 "settings.clover.background" = "Выберите «Выкл.», чтобы вернуть обычный фон.";
+"settings.clover.bar_note" = "Выберите «Выкл.», чтобы убрать эффект. Он также скрывается при уменьшении движения или понижении прозрачности.";
 "settings.clover.card" = "Карточка с синхронным текстом";
 "settings.clover.card_motion" = "Анимация карточек";
 "settings.clover.card_motion_detail" = "Беззвучная анимация на экране блокировки. Выключите, чтобы оставить статичное изображение.";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "Экран блокировки";
 "settings.clover.match" = "Как в плеере";
 "settings.clover.match_note" = "Показывать сцену плеера или карточку с текстом песни из той же коллекции.";
+"settings.clover.metaballs_note" = "Цвета обложки плавно сливаются вокруг вкладок.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Газета";
+"settings.clover.orbit_note" = "Котёнок следует за выбранной вкладкой и дремлет во время паузы.";
 "settings.clover.paused" = "Clover приостановлен";
 "settings.clover.reset" = "Восстановить настройки";
 "settings.clover.resume" = "Эффекты возобновятся, когда режим энергосбережения будет выключен и устройство остынет.";
 "settings.clover.retry" = "Нажмите, чтобы повторить попытку.";
+"settings.clover.ripple_note" = "Волны расходятся в такт музыке и от выбранной вкладки.";
 "settings.clover.scifi" = "Фантастика";
+"settings.clover.sheen_note" = "По стеклу скользит световая полоса.";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Киноплёнка с обложкой альбома.";
 "settings.clover.still" = "Сцена остаётся неподвижной, пока вы не добавите ролик длиной до 30 секунд из приложения «Файлы».";
 "settings.clover.tab_bar" = "Панель вкладок";
+"settings.clover.tab_beat" = "Реакция на ритм";
+"settings.clover.tab_bounce" = "Высота прыжка";
+"settings.clover.tab_glow" = "Свечение";
+"settings.clover.tab_halo" = "Цвет орбиты";
+"settings.clover.tab_height" = "Высота волны";
+"settings.clover.tab_speed" = "Скорость движения";
+"settings.clover.tab_tint" = "Цвет";
+"settings.clover.tab_width" = "Ширина луча";
 "settings.clover.trace_note" = "Тонкие линии повторяют звуковую волну.";
 "settings.clover.typography" = "Типографика";
 "settings.clover.video" = "Выбрать видео для сцены";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "Повторять без звука видео из приложения «Файлы» длиной до 30 секунд. Оно останется на этом устройстве.";
 "settings.clover.video_remove" = "Удалить видео сцены";
 "settings.clover.visualizers" = "Визуализаторы";
+"settings.clover.waveform_note" = "Тонкая линия рисует звуковую волну вдоль вкладок.";
 "settings.clover.web_layout" = "Использовать исходный дизайн";
 "settings.clover.web_layout_note" = "По умолчанию Clover использует упрощённый нативный макет. Отображение импортированного дизайна через WebKit может увеличить расход заряда батареи.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Все стандартные вкладки Spotify вернутся на свои места, добавленные вами вкладки удалятся, и разделение вкладок отключится.";
 "settings.tabbar.reset_alert.title" = "Вкладки Spotify";
 "settings.tabbar.reset_backdrop" = "Сбросить размытие и затемнение";
-"settings.tabbar.shader.subtitle" = "Мягкое переливающееся свечение за панелью вкладок, даже если затемнение отключено";
+"settings.tabbar.shader.subtitle" = "Работает даже при выключенных Clover и затемнении панели.";
 "settings.tabbar.shader.title" = "Шейдер панели вкладок";
 "settings.tabbar.split.intro" = "Включённые здесь вкладки располагаются отдельно от остальных у правого края панели, как «Поиск» в приложении «Музыка». Скрытые вкладки остаются скрытыми.";
 "settings.tabbar.split.status.default" = "С остальными";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "Нажмите, чтобы включить в Настройках";
 "settings.vibrations.system_off.title" = "Тактильные сигналы музыки выключены в iOS";
 
+"settings.visual_mode.aurora" = "Северное сияние";
+"settings.visual_mode.aurora_note" = "Северное сияние над заснеженными вершинами и мятно-фиолетовые кнопки.";
 "settings.visual_mode.bubbles" = "Пузырьки";
 "settings.visual_mode.bubbles_note" = "Подводный свет, круглые обложки и волнистая шкала.";
 "settings.visual_mode.day" = "Aero днём";
 "settings.visual_mode.day_note" = "Голубое небо, серебристое стекло и зелёная кнопка воспроизведения.";
 "settings.visual_mode.footer" = "Перезапустите Spotify, чтобы применить режим. Расположение элементов сохранится. Чтобы увидеть обои, выберите фон по умолчанию.";
 "settings.visual_mode.night" = "Aero ночью";
+"settings.visual_mode.night_city" = "Найт-Сити";
+"settings.visual_mode.night_city_note" = "Неон в стиле киберпанк отражается в лужах. Кнопки окрашены в розовый и бирюзовый.";
 "settings.visual_mode.night_note" = "То же озеро под звёздами и тёмно-синее стекло.";
 "settings.visual_mode.normal" = "Обычный";
 "settings.visual_mode.normal_note" = "Использовать привычную тему и фон.";
+"settings.visual_mode.periapsis" = "Перицентр";
+"settings.visual_mode.periapsis_note" = "Чёрная дыра из темы «Интерстеллар» в окружении звёзд.";
 "settings.visual_mode.pixel" = "Пиксельный город";
 "settings.visual_mode.pixel_note" = "Пиксельный город, золотистые кнопки и шкала из сегментов.";
+"settings.visual_mode.rain" = "Цифровой дождь";
+"settings.visual_mode.rain_note" = "Зелёный код и строки развёртки в стиле «Матрицы».";
 "settings.visual_mode.restart" = "Перезапустите Spotify, чтобы применить новый режим.";
+"settings.visual_mode.sundown" = "Трасса 66";
+"settings.visual_mode.sundown_note" = "Закат в пустыне, сливовое стекло и янтарные блики.";
 "settings.visual_mode.title" = "Режим";
 "settings.visual_mode.wallpaper" = "Обои режима";
 "settings.visual_mode.wallpaper_note" = "Использовать обои выбранного режима.";

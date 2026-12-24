@@ -1,6 +1,10 @@
 #pragma once
 #import "Core/SGVisualMode.h"
 #import "Settings/SGModPage.h"
+#import "SGRAurora.h"
+#import "SGRSundown.h"
+#import "SGRNightCity.h"
+#import "SGRPeriapsis.h"
 #import <objc/runtime.h>
 
 // All decorations live on the original controls. No additional hit targets,
@@ -13,6 +17,29 @@ static inline void SGRModeGradient(CAGradientLayer *layer, SGRModeSurface role) 
     SGVisualMode mode = SGCurrentVisualMode();
     BOOL day = mode == SGModeAeroDay, play = role == SGRModePlay;
     BOOL selected = role == SGRModeSelection;
+    if (mode == SGModeNightCity) {
+        SGRNightCityGradient(layer, role == SGRModeBar, selected, play);
+        return;
+    }
+    if (mode == SGModePeriapsis) {
+        SGRPeriapsisGradient(layer, role == SGRModeBar, selected, play);
+        return;
+    }
+    if (mode == SGModeDigitalRain) {
+        layer.colors = @[(id)SGColorRGB(play || selected ? 0x0B5C32 : 0x09351F).CGColor,
+                         (id)SGColorRGB(0x010906).CGColor];
+        layer.borderColor = [SGColorRGB(0x62FF91) colorWithAlphaComponent:play || selected ? 0.95 : 0.5].CGColor;
+        layer.borderWidth = 1;
+        return;
+    }
+    if (mode == SGModeAurora) {
+        SGRAuroraGradient(layer, role == SGRModeBar, selected, play);
+        return;
+    }
+    if (mode == SGModeSundown) {
+        SGRSundownGradient(layer, role == SGRModeBar, selected, play);
+        return;
+    }
     layer.borderWidth = 1;
     layer.borderColor = [UIColor colorWithWhite:1 alpha:0.64].CGColor;
     if (mode == SGModePixelCity) {
@@ -60,7 +87,7 @@ static inline void SGRModeControl(UIView *host, SGRModeSurface role, CGFloat dia
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     plate.frame = rect;
-    plate.cornerRadius = SGCurrentVisualMode() == SGModePixelCity ? 4 : side/2;
+    plate.cornerRadius = SGCurrentVisualMode() == SGModePixelCity || SGCurrentVisualMode() == SGModeDigitalRain ? 4 : side/2;
     [CATransaction commit];
 }
 
@@ -68,6 +95,11 @@ static inline CGFloat SGRModeCoverRadius(CGFloat side) {
     switch (SGCurrentVisualMode()) {
         case SGModeBubbles: return side / 2;
         case SGModePixelCity: return 0;
+        case SGModeAurora: return MIN(20, side * 0.16);
+        case SGModeNightCity: return MIN(8, side * 0.08);
+        case SGModePeriapsis: return MIN(16, side * 0.14);
+        case SGModeDigitalRain: return 2;
+        case SGModeSundown: return MIN(6, side * 0.045);
         default: return MIN(10, side * 0.075);
     }
 }

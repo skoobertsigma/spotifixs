@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal 不可用。";
 "clover.import.size" = "请选择可读、非空且不超过 8 MB 的文件。";
 "clover.import.success" = "已导入";
-"clover.import.tabbar" = "标签栏仅支持内置着色器。";
 "clover.import.unsupported" = "不支持的文件。对于 WGSL，请选择整个草稿 ZIP，而不是其中单个文件。";
 "clover.import.use" = "立即使用";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "氛围";
 "settings.clover.attached" = "已添加场景视频";
 "settings.clover.background" = "Choose Off to use your usual background.";
+"settings.clover.bar_note" = "选择“关闭”可移除效果。开启“减弱动态效果”或“降低透明度”也会隐藏效果。";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "卡片动画";
 "settings.clover.card_motion_detail" = "在锁定屏幕上循环播放无声动画。关闭后显示静态图片。";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.match" = "跟随播放器";
 "settings.clover.match_note" = "跟随播放器场景，或使用对应系列的歌词卡片。";
+"settings.clover.metaballs_note" = "专辑封面的色彩在标签周围流动交融。";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "报纸";
+"settings.clover.orbit_note" = "小猫会跟随你选择的标签，暂停音乐时就会打盹。";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.reset" = "Reset to defaults";
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
+"settings.clover.ripple_note" = "涟漪随音乐节拍和标签选择向外扩散。";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sheen_note" = "一道光掠过玻璃表面。";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "用专辑封面制成的胶片。";
 "settings.clover.still" = "从“文件”添加最长 30 秒的视频前，此场景会显示静态画面。";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.tab_beat" = "节拍响应";
+"settings.clover.tab_bounce" = "弹跳幅度";
+"settings.clover.tab_glow" = "辉光";
+"settings.clover.tab_halo" = "轨道颜色";
+"settings.clover.tab_height" = "波形高度";
+"settings.clover.tab_speed" = "漂移速度";
+"settings.clover.tab_tint" = "颜色";
+"settings.clover.tab_width" = "光束宽度";
 "settings.clover.trace_note" = "纤细的线条跟随实时声波起伏。";
 "settings.clover.typography" = "文字排版";
 "settings.clover.video" = "Choose scene video";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
 "settings.clover.video_remove" = "Remove scene video";
 "settings.clover.visualizers" = "音乐可视化";
+"settings.clover.waveform_note" = "一条细线在标签上描绘音乐波形。";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Spotify 的所有标签页都恢复到其原始位置，你添加的标签页将被移除，且没有任何标签页单独分开。";
 "settings.tabbar.reset_alert.title" = "使用 Spotify 的标签页";
 "settings.tabbar.reset_backdrop" = "重置模糊和渐隐效果";
-"settings.tabbar.shader.subtitle" = "在标签栏后方显示柔和流动的光晕，关闭渐隐效果后仍可显示";
+"settings.tabbar.shader.subtitle" = "关闭 Clover 和标签栏渐变后仍可使用。";
 "settings.tabbar.shader.title" = "标签栏着色器";
 "settings.tabbar.split.intro" = "此处开启的标签页会与其他标签页分开，位于标签栏最右侧，就像“音乐” App 将“搜索”单独分开一样。隐藏的标签页会保持隐藏。";
 "settings.tabbar.split.status.default" = "与其他标签页一起";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "轻点前往设置开启";
 "settings.vibrations.system_off.title" = "iOS 中音乐触感已关闭";
 
+"settings.visual_mode.aurora" = "极光";
+"settings.visual_mode.aurora_note" = "冰峰上空的极光，搭配薄荷绿和紫色控件。";
 "settings.visual_mode.bubbles" = "气泡";
 "settings.visual_mode.bubbles_note" = "水下光影、圆形封面和波浪形进度条。";
 "settings.visual_mode.day" = "Aero 白昼";
 "settings.visual_mode.day_note" = "蓝天、银色玻璃和绿色播放按钮。";
 "settings.visual_mode.footer" = "重启 Spotify 后生效。布局保持不变。在“背景”中选择“默认”即可查看模式壁纸。";
 "settings.visual_mode.night" = "Aero 夜晚";
+"settings.visual_mode.night_city" = "夜之城";
+"settings.visual_mode.night_city_note" = "雨中倒映着赛博朋克风格的霓虹灯，搭配粉色和青色控件。";
 "settings.visual_mode.night_note" = "星光下的湖面，搭配深蓝色玻璃。";
 "settings.visual_mode.normal" = "普通";
 "settings.visual_mode.normal_note" = "使用平时的主题和背景。";
+"settings.visual_mode.periapsis" = "近拱点";
+"settings.visual_mode.periapsis_note" = "《星际穿越》主题中的黑洞，四周星光环绕。";
 "settings.visual_mode.pixel" = "像素之城";
 "settings.visual_mode.pixel_note" = "像素城市天际线、金色控件和分段进度条。";
+"settings.visual_mode.rain" = "数字雨";
+"settings.visual_mode.rain_note" = "灵感来自《黑客帝国》的绿色代码与扫描线。";
 "settings.visual_mode.restart" = "重启 Spotify 以应用新模式。";
+"settings.visual_mode.sundown" = "66 号公路";
+"settings.visual_mode.sundown_note" = "沙漠日落，搭配深紫色玻璃和琥珀色高光。";
 "settings.visual_mode.title" = "模式";
 "settings.visual_mode.wallpaper" = "模式壁纸";
 "settings.visual_mode.wallpaper_note" = "使用所选模式的壁纸。";

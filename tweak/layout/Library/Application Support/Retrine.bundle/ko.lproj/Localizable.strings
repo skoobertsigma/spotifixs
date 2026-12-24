@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal을 사용할 수 없습니다.";
 "clover.import.size" = "읽을 수 있고 비어 있지 않은 8 MB 이하의 파일을 선택하세요.";
 "clover.import.success" = "가져오기 완료";
-"clover.import.tabbar" = "탭 막대에는 내장 셰이더만 사용할 수 있습니다.";
 "clover.import.unsupported" = "지원하지 않는 파일입니다. WGSL의 경우 내부 파일 하나가 아니라 드래프트 ZIP 전체를 선택하세요.";
 "clover.import.use" = "지금 사용";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "분위기";
 "settings.clover.attached" = "장면 동영상 추가됨";
 "settings.clover.background" = "기존 배경을 사용하려면 끄기를 선택하세요.";
+"settings.clover.bar_note" = "효과를 없애려면 끔을 선택하세요. 동작 줄이기 또는 투명도 줄이기를 켜도 효과가 사라집니다.";
 "settings.clover.card" = "동기화된 가사 카드";
 "settings.clover.card_motion" = "카드 애니메이션";
 "settings.clover.card_motion_detail" = "잠금 화면에서 무음 애니메이션을 반복 재생합니다. 끄면 정지 이미지가 표시됩니다.";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "잠금 화면";
 "settings.clover.match" = "플레이어에 맞추기";
 "settings.clover.match_note" = "플레이어 장면을 따르거나 해당 컬렉션의 가사 카드를 사용합니다.";
+"settings.clover.metaballs_note" = "앨범 커버의 색이 탭 주위에서 부드럽게 섞입니다.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "신문";
+"settings.clover.orbit_note" = "고양이가 선택한 탭을 따라다니고 음악을 일시 정지하면 낮잠을 잡니다.";
 "settings.clover.paused" = "Clover 일시 정지됨";
 "settings.clover.reset" = "기본값으로 재설정";
 "settings.clover.resume" = "저전력 모드가 꺼져 있고 기기 온도가 낮아지면 효과가 다시 시작됩니다.";
 "settings.clover.retry" = "탭하여 다시 시도하세요.";
+"settings.clover.ripple_note" = "음악에 맞춰 선택한 탭에서 파문이 퍼집니다.";
 "settings.clover.scifi" = "SF";
+"settings.clover.sheen_note" = "유리 위로 한 줄기 빛이 지나갑니다.";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "앨범 커버로 만든 필름 스트립입니다.";
 "settings.clover.still" = "파일 앱에서 최대 30초의 동영상을 추가할 때까지 정지 이미지가 표시됩니다.";
 "settings.clover.tab_bar" = "탭 막대";
+"settings.clover.tab_beat" = "비트 반응";
+"settings.clover.tab_bounce" = "튕기는 정도";
+"settings.clover.tab_glow" = "빛 번짐";
+"settings.clover.tab_halo" = "궤도 색상";
+"settings.clover.tab_height" = "파형 높이";
+"settings.clover.tab_speed" = "이동 속도";
+"settings.clover.tab_tint" = "색상";
+"settings.clover.tab_width" = "빛줄기 너비";
 "settings.clover.trace_note" = "가느다란 선이 실시간 파형을 따라 움직입니다.";
 "settings.clover.typography" = "타이포그래피";
 "settings.clover.video" = "장면 동영상 선택";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "파일 앱에서 선택한 최대 30초 길이의 동영상을 소리 없이 반복 재생합니다. 동영상은 이 기기에만 저장됩니다.";
 "settings.clover.video_remove" = "장면 동영상 삭제";
 "settings.clover.visualizers" = "시각화";
+"settings.clover.waveform_note" = "가는 선이 탭 위로 음악의 파형을 그립니다.";
 "settings.clover.web_layout" = "원본 디자인 사용";
 "settings.clover.web_layout_note" = "Clover는 기본적으로 간소화된 네이티브 레이아웃을 사용합니다. WebKit으로 가져온 디자인을 표시하면 배터리가 더 빨리 소모될 수 있습니다.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Spotify의 모든 탭이 원래 위치로 복원되고 직접 추가한 탭은 삭제되며 탭 분리가 해제됩니다.";
 "settings.tabbar.reset_alert.title" = "Spotify 탭 사용";
 "settings.tabbar.reset_backdrop" = "배경 흐림 및 페이드 초기화";
-"settings.tabbar.shader.subtitle" = "페이드 효과를 꺼도 탭 막대 뒤에 은은하게 움직이는 빛을 표시합니다";
+"settings.tabbar.shader.subtitle" = "Clover와 탭 막대 그라데이션을 꺼도 작동합니다.";
 "settings.tabbar.shader.title" = "탭 막대 셰이더";
 "settings.tabbar.split.intro" = "여기서 켠 탭은 음악 앱이 검색을 따로 두는 것처럼 탭 막대의 오른쪽 끝에 다른 탭과 떨어져 배치됩니다. 숨겨진 탭은 숨겨진 상태로 유지됩니다.";
 "settings.tabbar.split.status.default" = "다른 탭과 함께 표시";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "탭하여 설정에서 켜기";
 "settings.vibrations.system_off.title" = "iOS에서 음악 햅틱이 꺼져 있습니다";
 
+"settings.visual_mode.aurora" = "오로라";
+"settings.visual_mode.aurora_note" = "눈 덮인 봉우리 위의 오로라와 민트색과 보라색의 컨트롤.";
 "settings.visual_mode.bubbles" = "물방울";
 "settings.visual_mode.bubbles_note" = "물속의 빛과 둥근 커버, 물결 모양 진행 막대를 사용합니다.";
 "settings.visual_mode.day" = "에어로 낮";
 "settings.visual_mode.day_note" = "푸른 하늘과 은빛 유리, 초록색 재생 버튼을 사용합니다.";
 "settings.visual_mode.footer" = "Spotify를 다시 시작하면 적용됩니다. 레이아웃은 그대로 유지됩니다. 모드 배경을 보려면 배경에서 기본값을 선택하세요.";
 "settings.visual_mode.night" = "에어로 밤";
+"settings.visual_mode.night_city" = "나이트 시티";
+"settings.visual_mode.night_city_note" = "빗물에 비치는 사이버펑크 네온과 분홍색과 청록색의 컨트롤.";
 "settings.visual_mode.night_note" = "별빛 아래 호수와 짙은 파란색 유리를 사용합니다.";
 "settings.visual_mode.normal" = "기본";
 "settings.visual_mode.normal_note" = "평소에 쓰던 테마와 배경을 사용합니다.";
+"settings.visual_mode.periapsis" = "근점";
+"settings.visual_mode.periapsis_note" = "별빛에 둘러싸인 인터스텔라 테마의 블랙홀.";
 "settings.visual_mode.pixel" = "픽셀 도시";
 "settings.visual_mode.pixel_note" = "픽셀 도시와 황금색 버튼, 칸으로 나뉜 진행 막대를 사용합니다.";
+"settings.visual_mode.rain" = "디지털 레인";
+"settings.visual_mode.rain_note" = "매트릭스에서 영감을 받은 녹색 코드와 주사선.";
 "settings.visual_mode.restart" = "새 모드를 적용하려면 Spotify를 다시 시작하세요.";
+"settings.visual_mode.sundown" = "66번 국도";
+"settings.visual_mode.sundown_note" = "사막의 노을과 자두색 유리, 호박색 포인트.";
 "settings.visual_mode.title" = "모드";
 "settings.visual_mode.wallpaper" = "모드 배경";
 "settings.visual_mode.wallpaper_note" = "선택한 모드의 배경을 사용합니다.";

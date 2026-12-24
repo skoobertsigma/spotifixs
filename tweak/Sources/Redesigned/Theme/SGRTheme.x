@@ -1,5 +1,9 @@
 #import "SGRTheme.h"
 #import "Core/SGVisualMode.h"
+#import "Redesigned/Kit/SGRAurora.h"
+#import "Redesigned/Kit/SGRSundown.h"
+#import "Redesigned/Kit/SGRNightCity.h"
+#import "Redesigned/Kit/SGRPeriapsis.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Core/SGCore.h"
@@ -50,6 +54,17 @@ static NSDictionary *modePreset(void) {
         case SGModeBubbles:
             return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x00141F, @"card":@0x12303C,
                      @"glass":@0x10303E, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
+        case SGModeAurora:
+            return @{@"base":SGRThemeDark, @"roles":SGRAuroraRoles()};
+        case SGModeSundown:
+            return @{@"base":SGRThemeDark, @"roles":SGRSundownRoles()};
+        case SGModeNightCity:
+            return @{@"base":SGRThemeDark, @"roles":SGRNightCityRoles()};
+        case SGModePeriapsis:
+            return @{@"base":SGRThemeDark, @"roles":SGRPeriapsisRoles()};
+        case SGModeDigitalRain:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x010906, @"card":@0x062619,
+                     @"glass":@0x041D13, @"primary":@0xF2FFF5, @"secondary":@0xB5E7CD, @"accent":@0x62FF91}};
         default: return nil;
     }
 }

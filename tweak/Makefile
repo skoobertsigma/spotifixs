@@ -109,7 +109,7 @@ spotifyglass_FILES := $(filter-out Sources/Shared/ShaderPort/% Sources/Redesigne
 # Theos copies layout resources even when the corresponding feature is off.
 after-stage::
 	@cd "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle" && \
-		rm -rf ChromaShaders CinemaCards SpotifixLyrics CloverShaders Clover-THIRD_PARTY_LICENSES.txt
+		rm -rf ChromaShaders CinemaCards SpotifixLyrics SpotifixTabs CloverShaders Clover-THIRD_PARTY_LICENSES.txt
 endif
 
 ifeq ($(WIREGUARD),1)

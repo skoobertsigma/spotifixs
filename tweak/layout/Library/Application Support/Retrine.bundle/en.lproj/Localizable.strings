@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal is unavailable.";
 "clover.import.size" = "Choose a readable, non-empty file up to 8 MB.";
 "clover.import.success" = "Imported";
-"clover.import.tabbar" = "The tab bar only supports its built-in shader.";
 "clover.import.unsupported" = "Unsupported file. For WGSL, select the entire draft ZIP rather than one file from inside it.";
 "clover.import.use" = "Use now";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "Atmospheres";
 "settings.clover.attached" = "Scene video added";
 "settings.clover.background" = "Choose Off to use your usual background.";
+"settings.clover.bar_note" = "Choose Off to remove the effect. Reduce Motion and Reduce Transparency also hide it.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
 "settings.clover.card_motion_detail" = "Play a silent loop on the Lock Screen. Turn off for still artwork.";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.match" = "Match Player";
 "settings.clover.match_note" = "Follow your Player scene or use its collection’s lyric card.";
+"settings.clover.metaballs_note" = "Pools of album color drift together around the tabs.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Newspaper";
+"settings.clover.orbit_note" = "A little cat follows your tabs and naps when you pause.";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.reset" = "Reset to defaults";
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
+"settings.clover.ripple_note" = "Rings spread from the music and the tab you select.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sheen_note" = "A streak of light sweeps across the glass.";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "A film strip drawn from the album cover.";
 "settings.clover.still" = "This scene uses a still until you add a clip from Files. Choose up to 30 seconds.";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.tab_beat" = "Beat response";
+"settings.clover.tab_bounce" = "Bounce";
+"settings.clover.tab_glow" = "Glow";
+"settings.clover.tab_halo" = "Orbit color";
+"settings.clover.tab_height" = "Wave height";
+"settings.clover.tab_speed" = "Drift speed";
+"settings.clover.tab_tint" = "Color";
+"settings.clover.tab_width" = "Beam width";
 "settings.clover.trace_note" = "Fine lines follow the live waveform.";
 "settings.clover.typography" = "Typography";
 "settings.clover.video" = "Choose scene video";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
 "settings.clover.video_remove" = "Remove scene video";
 "settings.clover.visualizers" = "Visualizers";
+"settings.clover.waveform_note" = "A thin line traces the music across the tabs.";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Every tab of Spotify's comes back where Spotify put it, the tabs you added go, and no tab is split apart.";
 "settings.tabbar.reset_alert.title" = "Use Spotify's tabs";
 "settings.tabbar.reset_backdrop" = "Reset blur and fade";
-"settings.tabbar.shader.subtitle" = "Show a soft, animated glow behind the tab bar, even when the fade is off";
+"settings.tabbar.shader.subtitle" = "Works independently of Enable Clover and the bar fade.";
 "settings.tabbar.shader.title" = "Tab bar shader";
 "settings.tabbar.split.intro" = "Tabs switched on here sit apart from the others at the right end of the bar, the way the Music app sets Search apart. Hidden tabs stay hidden.";
 "settings.tabbar.split.status.default" = "With the others";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "Tap to turn it on in Settings";
 "settings.vibrations.system_off.title" = "Music Haptics is off in iOS";
 
+"settings.visual_mode.aurora" = "Aurora";
+"settings.visual_mode.aurora_note" = "Northern lights over icy peaks, with mint and violet controls.";
 "settings.visual_mode.bubbles" = "Bubbles";
 "settings.visual_mode.bubbles_note" = "Underwater light, round covers and a wavy progress bar.";
 "settings.visual_mode.day" = "Aero Day";
 "settings.visual_mode.day_note" = "Blue skies, silver glass and a green play button.";
 "settings.visual_mode.footer" = "Restart Spotify to apply. Your layout stays the same. Choose Default in Background to see the wallpaper.";
 "settings.visual_mode.night" = "Aero Night";
+"settings.visual_mode.night_city" = "Night City";
+"settings.visual_mode.night_city_note" = "Cyberpunk neon reflected in rain, with pink and cyan controls.";
 "settings.visual_mode.night_note" = "The same lake under the stars, with deep blue glass.";
 "settings.visual_mode.normal" = "Normal";
 "settings.visual_mode.normal_note" = "Use your usual theme and backgrounds.";
+"settings.visual_mode.periapsis" = "Periapsis";
+"settings.visual_mode.periapsis_note" = "The black hole from the Interstellar theme, framed in starlight.";
 "settings.visual_mode.pixel" = "Pixel City";
 "settings.visual_mode.pixel_note" = "A pixel skyline, gold controls and a segmented progress bar.";
+"settings.visual_mode.rain" = "Digital Rain";
+"settings.visual_mode.rain_note" = "Green code and scan lines inspired by The Matrix.";
 "settings.visual_mode.restart" = "Restart Spotify to apply the new mode.";
+"settings.visual_mode.sundown" = "Route 66";
+"settings.visual_mode.sundown_note" = "A desert sunset with plum glass and amber highlights.";
 "settings.visual_mode.title" = "Mode";
 "settings.visual_mode.wallpaper" = "Mode wallpaper";
 "settings.visual_mode.wallpaper_note" = "Use the wallpaper from your selected mode.";

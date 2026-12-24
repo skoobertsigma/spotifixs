@@ -49,6 +49,7 @@ static dispatch_queue_t preparationQueue(void) {
 - (void)stop;
 - (void)updateMotion;
 - (void)requestFrame;
+- (void)updateBarLayout:(SGPortBarLayout)layout;
 @end
 
 @interface SGPortLyricsMask : UIView
@@ -144,6 +145,9 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSArray<SGKaraokeLine *> *_lyricSource;
     NSInteger _lyricFocus;
     CFTimeInterval _askLyricsAt;
+    SGPortBarFrame _bar;
+    CFTimeInterval _selectedAt, _morphAt, _playChangedAt;
+    BOOL _hasBarLayout, _barPlaying, _hasPlaybackState;
 }
 
 + (Class)layerClass { return CAMetalLayer.class; }
@@ -151,6 +155,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (instancetype)initWithShader:(SGPortShader *)shader {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _shader = shader;
+    _bar.layout.selected = -1;
+    _bar.tab = (simd_float4){-1, -1, 10000, 0};
     _hdr = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortHDR];
     self.userInteractionEnabled = NO;
     self.opaque = NO;
@@ -271,7 +277,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _suppressed = NO;
     }
     if (changed) [self invalidateAttempt];
-    if (_link && _index && !_shader.linePass &&
+    if (_link && _index && !_shader.linePass && !_shader.bundledTabEffect &&
         (!state.isPlaying || state.isPaused) && [_track isEqual:uri]) {
         // Detaching video inputs must not repaint the last drawable with the static cover.
         _stillPosition = state.position;
@@ -291,6 +297,54 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (void)requestFrame {
     _needsStill = YES;
     [self updateMotion];
+}
+
+- (void)updateBarLayout:(SGPortBarLayout)layout {
+    if (_shader.spot != SGShaderPortSpotTabBar || _shader.builtInPrism) return;
+    layout.tabCount = MIN(6, MAX(0, layout.tabCount));
+    layout.islandCount = MIN(6, MAX(0, layout.islandCount));
+    if (layout.selected < 0 || layout.selected >= layout.tabCount) layout.selected = -1;
+    SGPortBarLayout *old = &_bar.layout;
+    if (_hasBarLayout && !memcmp(old, &layout, sizeof(layout))) return;
+    if (!_hasBarLayout || layout.selected != old->selected) {
+        _bar.tab.x = old->selected;
+        _bar.tab.y = layout.selected;
+        if (_hasBarLayout && layout.selected >= 0) {
+            _selectedAt = CACurrentMediaTime();
+            _bar.tab.w++;
+        }
+    }
+    if (_hasBarLayout && (layout.contracted >= .5) != (old->contracted >= .5)) {
+        _morphAt = CACurrentMediaTime();
+        _bar.morph.z++;
+    }
+    _bar.morph.x = layout.contracted >= .5;
+    _bar.layout = layout;
+    _hasBarLayout = YES;
+    // One updated still while paused, never start a timer for a tap.
+    if (!_link) [self requestFrame];
+}
+
+- (void)prepareBarFrame:(SGPortFrame *)frame at:(CFTimeInterval)now {
+    if (_hasPlaybackState && _barPlaying != frame->playing) {
+        _playChangedAt = now;
+        _bar.track.y++;
+    }
+    _hasPlaybackState = YES;
+    _barPlaying = frame->playing;
+    _bar.tab.z = _selectedAt ? now - _selectedAt : 10000;
+    _bar.morph.y = _morphAt ? now - _morphAt : 10000;
+    _bar.track.x = _playChangedAt ? now - _playChangedAt : 10000;
+    frame->bar = &_bar;
+    CGRect focus = _bar.layout.capsule;
+    if (CGRectIsEmpty(focus) && _bar.layout.selected >= 0)
+        focus = _bar.layout.tabs[_bar.layout.selected];
+    if (!CGRectIsEmpty(focus)) {
+        frame->focusX = CGRectGetMidX(focus) / frame->size.width;
+        frame->focusY = 1 - CGRectGetMidY(focus) / frame->size.height;
+    }
+    frame->focusRadius = CGRectIsEmpty(_bar.layout.capsule) ? .3 :
+        CGRectGetHeight(_bar.layout.capsule) / MIN(frame->size.width, frame->size.height);
 }
 
 - (void)stateChanged:(NSNotification *)note {
@@ -489,7 +543,10 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     // Current headroom can stay at one until the first EDR layer opts in.
     CGFloat capacity = safe ? screen.potentialEDRHeadroom : 1;
     [self setExtended:capacity > 1];
-    if (_extended) _renderer.headroom = MIN(capacity, MAX(1, screen.currentEDRHeadroom));
+    if (_extended) {
+        if (_shader.spot == SGShaderPortSpotTabBar) capacity = MIN(2, capacity);
+        _renderer.headroom = MIN(capacity, MAX(1, screen.currentEDRHeadroom));
+    }
 }
 
 - (void)updateMotion {
@@ -555,7 +612,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     [super layoutSubviews];
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     CGFloat factor = _shader.scale ?: 1;
-    if (_shader.spot == SGShaderPortSpotPlayer && _renderer) factor = MIN(factor, _limits.scale);
+    if ((_shader.spot == SGShaderPortSpotPlayer || _shader.spot == SGShaderPortSpotTabBar) && _renderer)
+        factor = MIN(factor, _limits.scale);
     CGFloat scale = (self.window.screen.scale ?: self.contentScaleFactor) * factor;
     if (metal.contentsScale != scale) {
         metal.contentsScale = scale;
@@ -949,6 +1007,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame.motion = _motion;
     UIEdgeInsets safe = self.safeAreaInsets;
     frame.safeArea = (simd_float4){safe.top,safe.right,safe.bottom,safe.left};
+    if (_shader.spot == SGShaderPortSpotTabBar && !_shader.builtInPrism)
+        [self prepareBarFrame:&frame at:now];
     if (!_shader.builtInPrism && _shader.spot == SGShaderPortSpotPlayer) {
         CGRect cover = SGRShaderCover(self);
         if (!CGRectIsNull(cover) && !CGRectIsEmpty(cover)) {
@@ -1022,7 +1082,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (background) _lastLyricBackground = frame.displayTarget;
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
     BOOL first = _index++ == 0;
-    BOOL takeField = !_ownsField && _shader.drawsBackground;
+    BOOL takeField = !_ownsField && _shader.spot != SGShaderPortSpotTabBar && _shader.drawsBackground;
     BOOL coverPlayer = _shader.spot == SGShaderPortSpotLyrics && _shader.drawsBackground && ![activeLyrics containsObject:self];
     BOOL reveal = player && !_replacesCover;
     CVMetalTextureRef held = _video ? (CVMetalTextureRef)CFRetain(_video) : NULL;
@@ -1109,6 +1169,11 @@ void SGPortLyricsChanged(UIView *host) {
     [view requestFrame];
 }
 
+void SGShaderPortBarLayout(UIView *host, SGPortBarLayout layout) {
+    SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
+    [view updateBarLayout:layout];
+}
+
 void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     if (!host) return;
     if (!hosts) {
@@ -1147,7 +1212,7 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
         objc_setAssociatedObject(host, &kTopKey, @(onTop), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     SGPortShader *pick = spot == SGShaderPortSpotTabBar
-        ? ([NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience] && host.window ? SGShaderPortTabAmbience() : nil)
+        ? (host.window ? SGShaderPortPick(spot) : nil)
         : (SGShaderPortOn() ? SGShaderPortPick(spot) : nil);
     if (pick.linePass != [host conformsToProtocol:@protocol(SGPortLyricsHost)]) pick = nil;
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);

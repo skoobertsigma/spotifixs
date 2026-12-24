@@ -12,7 +12,8 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 * Word timing first can keep your preferred lyrics and use matching word timings from another enabled source, even when the lines break in different places.
 * Join the Spotifix Discord from the bottom of Spotifix settings.
 * Visual modes now extend to the side drawer and more covers in Search, playlists, albums, artist pages and the queue.
-* Choose Aero Day, Aero Night, Pixel City or Bubbles in Look & navigation → Mode. Restart Spotify to apply the look. Select Normal to bring back your usual theme.
+* Try Night City, Periapsis, Digital Rain, Aurora or Route 66 alongside Aero Day, Aero Night, Pixel City and Bubbles in Look & navigation → Mode. Restart Spotify to apply the look. Select Normal to bring back your usual theme.
+* Choose Metaballs, Ripple, Sheen, Waveform or Orbit Cat in Clover → Tab bar or Tab bar → Tab bar shader. You can also keep Prism, import a compatible Chroma bar shader or choose Off.
 * Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
 * In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
 * Choose Match Player in Clover → Lock Screen to follow your scene. Animated cards show artwork by default. Turn on Trace lyrics (experimental) for word highlights. iOS may start them late.

@@ -70,6 +70,8 @@ void SGRRetireBarStandIn(UIView *snapshot);
 void SGRSyncCompactStandIns(id transition, BOOL morph, BOOL inlineGlass);
 // The artwork on that card in `host`'s coordinates, with its corner radius; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius);
+// Passive layout reads must leave an ongoing swipe or press alone.
+CGRect SGRNowPlayingVisibleArtwork(UIView *host);
 // Lays the bar out again at once, into the minimized tab bar's slot or back above the bar
 // (Navbar.h's SGRTabBarInlineSlot); TabBar.x calls it inside its own animation.
 void SGRNowPlayingBarFollowTabBar(void);

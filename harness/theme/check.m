@@ -2551,6 +2551,22 @@ static void checkModeLaunch(UIWindow *window) {
     SGRModeControl(play, SGRModePlay, 36);
     SGRModeControl(play, SGRModePlay, 36);
     HARNESS_CHECK(play.layer.sublayers.count == 1 && play.subviews.count == 0);
+    if (mode >= SGModeNightCity) {
+        HARNESS_CHECK(SGModeSceneOpacity(YES) <= SGModeSceneOpacity(NO));
+        HARNESS_CHECK(SGModeSceneOpacity(NO) <= 0.62);
+        HARNESS_CHECK(SGRModeCoverRadius(96) > 0 && SGRModeCoverRadius(96) < 24);
+        HARNESS_CHECK(![play.layer.sublayers.firstObject.animationKeys count]);
+        for (NSInteger role = SGRModeBar; role <= SGRModeSkip; ++role) {
+            CAGradientLayer *surface = [CAGradientLayer layer];
+            SGRModeGradient(surface, (SGRModeSurface)role);
+            HARNESS_CHECK(surface.colors.count >= 2 && surface.borderWidth > 0);
+            HARNESS_CHECK(!surface.locations || surface.locations.count == surface.colors.count);
+        }
+        // Pending settings must never change a partly visible page.
+        [NSUserDefaults.standardUserDefaults removeVolatileDomainForName:NSArgumentDomain];
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyVisualMode:@0} forName:NSArgumentDomain];
+        HARNESS_CHECK(SGCurrentVisualMode() == mode && SGModeWallpaper().CGImage);
+    }
     SGBackgroundSelect(SGBackgroundSolid);
     HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundSolid);
     SGBackgroundSelect(SGBackgroundDefault);

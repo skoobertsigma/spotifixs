@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal không khả dụng.";
 "clover.import.size" = "Chọn tệp không rỗng, có thể đọc được và dung lượng tối đa 8 MB.";
 "clover.import.success" = "Đã nhập";
-"clover.import.tabbar" = "Thanh tab chỉ hỗ trợ shader tích hợp sẵn.";
 "clover.import.unsupported" = "Tệp không được hỗ trợ. Với WGSL, hãy chọn toàn bộ tệp ZIP bản nháp thay vì một tệp riêng lẻ bên trong.";
 "clover.import.use" = "Dùng ngay";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "Không gian";
 "settings.clover.attached" = "Đã thêm video cho cảnh";
 "settings.clover.background" = "Choose Off to use your usual background.";
+"settings.clover.bar_note" = "Chọn Tắt để bỏ hiệu ứng. Giảm chuyển động và Giảm độ trong suốt cũng sẽ ẩn hiệu ứng.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
 "settings.clover.card_motion_detail" = "Phát hoạt ảnh lặp lại không tiếng trên Màn hình khóa. Tắt để dùng ảnh tĩnh.";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.match" = "Theo trình phát";
 "settings.clover.match_note" = "Dùng cảnh của trình phát hoặc thẻ lời bài hát của bộ sưu tập tương ứng.";
+"settings.clover.metaballs_note" = "Các mảng màu từ bìa album hòa vào nhau quanh các tab.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Báo giấy";
+"settings.clover.orbit_note" = "Chú mèo nhỏ đi theo tab bạn chọn và ngủ khi bạn tạm dừng nhạc.";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.reset" = "Reset to defaults";
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
+"settings.clover.ripple_note" = "Gợn sóng lan theo nhạc và từ tab bạn chọn.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sheen_note" = "Một vệt sáng lướt trên mặt kính.";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Dải phim từ ảnh bìa album.";
 "settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.tab_beat" = "Độ nhạy theo nhịp";
+"settings.clover.tab_bounce" = "Độ nảy";
+"settings.clover.tab_glow" = "Ánh sáng";
+"settings.clover.tab_halo" = "Màu quỹ đạo";
+"settings.clover.tab_height" = "Chiều cao sóng";
+"settings.clover.tab_speed" = "Tốc độ trôi";
+"settings.clover.tab_tint" = "Màu sắc";
+"settings.clover.tab_width" = "Độ rộng tia sáng";
 "settings.clover.trace_note" = "Các nét mảnh chuyển động theo sóng âm.";
 "settings.clover.typography" = "Kiểu chữ";
 "settings.clover.video" = "Choose scene video";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
 "settings.clover.video_remove" = "Remove scene video";
 "settings.clover.visualizers" = "Hiệu ứng âm thanh trực quan";
+"settings.clover.waveform_note" = "Một đường mảnh vẽ sóng nhạc trên các tab.";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Mọi tab của Spotify sẽ quay về đúng vị trí Spotify đặt, các tab bạn thêm sẽ bị xóa và không tab nào bị tách riêng.";
 "settings.tabbar.reset_alert.title" = "Dùng các tab của Spotify";
 "settings.tabbar.reset_backdrop" = "Đặt lại độ mờ và lớp chuyển màu";
-"settings.tabbar.shader.subtitle" = "Hiển thị ánh sáng chuyển động nhẹ nhàng sau thanh tab, ngay cả khi tắt hiệu ứng mờ dần";
+"settings.tabbar.shader.subtitle" = "Hoạt động ngay cả khi tắt Clover và hiệu ứng mờ của thanh tab.";
 "settings.tabbar.shader.title" = "Shader thanh tab";
 "settings.tabbar.split.intro" = "Các tab bật tại đây sẽ nằm tách riêng ở đầu bên phải thanh, giống cách ứng dụng Nhạc tách riêng Tìm kiếm. Các tab bị ẩn vẫn giữ nguyên trạng thái ẩn.";
 "settings.tabbar.split.status.default" = "Cùng các tab khác";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "Chạm để bật trong Cài đặt";
 "settings.vibrations.system_off.title" = "Cảm ứng nhạc đang tắt trong iOS";
 
+"settings.visual_mode.aurora" = "Cực quang";
+"settings.visual_mode.aurora_note" = "Cực quang trên đỉnh núi băng với các nút màu xanh bạc hà và tím.";
 "settings.visual_mode.bubbles" = "Bong bóng";
 "settings.visual_mode.bubbles_note" = "Ánh sáng dưới nước, ảnh bìa tròn và thanh tiến trình lượn sóng.";
 "settings.visual_mode.day" = "Aero ban ngày";
 "settings.visual_mode.day_note" = "Trời xanh, kính bạc và nút phát màu xanh lá.";
 "settings.visual_mode.footer" = "Khởi động lại Spotify để áp dụng. Bố cục vẫn giữ nguyên. Chọn Mặc định trong phần Nền để xem hình nền của chế độ.";
 "settings.visual_mode.night" = "Aero ban đêm";
+"settings.visual_mode.night_city" = "Night City";
+"settings.visual_mode.night_city_note" = "Ánh đèn neon cyberpunk phản chiếu dưới mưa với các nút màu hồng và xanh lơ.";
 "settings.visual_mode.night_note" = "Mặt hồ dưới trời sao cùng lớp kính xanh thẫm.";
 "settings.visual_mode.normal" = "Bình thường";
 "settings.visual_mode.normal_note" = "Dùng giao diện và hình nền thường dùng.";
+"settings.visual_mode.periapsis" = "Cận điểm";
+"settings.visual_mode.periapsis_note" = "Hố đen trong chủ đề Interstellar giữa ánh sao.";
 "settings.visual_mode.pixel" = "Thành phố pixel";
 "settings.visual_mode.pixel_note" = "Thành phố pixel, nút điều khiển màu vàng và thanh tiến trình chia đoạn.";
+"settings.visual_mode.rain" = "Mưa kỹ thuật số";
+"settings.visual_mode.rain_note" = "Mã màu xanh lục và các đường quét lấy cảm hứng từ Ma trận.";
 "settings.visual_mode.restart" = "Khởi động lại Spotify để áp dụng chế độ mới.";
+"settings.visual_mode.sundown" = "Route 66";
+"settings.visual_mode.sundown_note" = "Hoàng hôn trên sa mạc với kính màu mận và điểm nhấn màu hổ phách.";
 "settings.visual_mode.title" = "Chế độ";
 "settings.visual_mode.wallpaper" = "Hình nền của chế độ";
 "settings.visual_mode.wallpaper_note" = "Dùng hình nền của chế độ đã chọn.";

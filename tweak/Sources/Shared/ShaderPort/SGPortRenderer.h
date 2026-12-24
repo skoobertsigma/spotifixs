@@ -6,6 +6,11 @@
 #import <Metal/Metal.h>
 
 typedef struct {
+    SGPortBarLayout layout;
+    simd_float4 tab, morph, track;
+} SGPortBarFrame;
+
+typedef struct {
     CGSize size;
     float scale, time, delta, position, duration, rate;
     uint32_t index;
@@ -21,6 +26,7 @@ typedef struct {
     float trackSeed, sinceTrackChange, focusX, focusY, focusRadius;
     float margin, anchor, em, timing, inBreak;
     simd_float4 safeArea, gyro;
+    const SGPortBarFrame *bar; // Optional, borrowed only while encoding this frame.
 } SGPortFrame;
 
 SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);

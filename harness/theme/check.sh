@@ -83,7 +83,7 @@ bundle="$APP/Contents/Resources/Retrine.bundle"
 mkdir -p "$bundle"
 cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle/"{Info.plist,Modes} "$bundle/"
 codesign -f -s - "$APP"
-for mode in 1 2 3 4; do
+for mode in 1 2 3 4 5 6 7 8 9; do
     sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: visual mode launch and reuse passed' --args "mode=$mode"
 done
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch

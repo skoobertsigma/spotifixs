@@ -249,14 +249,18 @@ static CGRect videoSquare(UIView *video) {
     return CGRectMake((size.width - side) / 2, (size.height - side) / 2, side, side);
 }
 
-CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
-    settleCard();
+CGRect SGRNowPlayingVisibleArtwork(UIView *host) {
     UIView *artwork = sg_cardArtwork;
     if (!artwork.window || !host) return CGRectNull;
     // A video's view shows only the square its mask leaves (maskVideoCover).
-    BOOL video = artwork == sg_videoCover;
-    if (radius) *radius = video ? sg_videoRadius : artwork.layer.cornerRadius;
-    return [host convertRect:video ? videoSquare(artwork) : artwork.bounds fromView:artwork];
+    return [host convertRect:artwork == sg_videoCover ? videoSquare(artwork) : artwork.bounds fromView:artwork];
+}
+
+CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
+    settleCard();
+    CGRect rect = SGRNowPlayingVisibleArtwork(host);
+    if (radius && !CGRectIsNull(rect)) *radius = sg_cardArtwork == sg_videoCover ? sg_videoRadius : sg_cardArtwork.layer.cornerRadius;
+    return rect;
 }
 
 // The Jam strip. The height keeps out a view of the same module that can hold the track card too.
@@ -357,6 +361,10 @@ static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
     if (SGCurrentVisualMode() == SGModePixelCity) return 2;
     if (SGCurrentVisualMode() == SGModeBubbles) return width / 2;
     if (SGAeroMode()) return MIN(8, width * 0.2);
+    if (SGCurrentVisualMode() != SGModeNormal) {
+        CGFloat radius = SGRModeCoverRadius(width);
+        return sg_capsule ? MAX(radius, capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2)) : radius;
+    }
     if (SGInt(SGRKeyBarArtworkShape, SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
     return sg_capsule ? capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2) : kArtworkSquareRadius;
 }
@@ -2070,7 +2078,8 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (SGCurrentVisualMode()) {
         layout.buttons.tintColor = SGRBarTextInk(NO);
         layout.play.tintColor = UIColor.whiteColor;
-        if (SGAeroMode()) SGRModeControl(layout.play, SGRModePlay, 36);
+        if (SGCurrentVisualMode() != SGModeBubbles && SGCurrentVisualMode() != SGModePixelCity)
+            SGRModeControl(layout.play, SGRModePlay, 36);
     }
     CGFloat trim = placeInline(container, layout, strip);
 

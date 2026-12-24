@@ -172,8 +172,11 @@ static UIImage *storedPhoto(void) {
 
 - (void)updateDim {
     CGFloat dim = _photo.image ? SGRPlayerClipDim(sg_photoBright, UIAccessibilityDarkerSystemColorsEnabled(), _lyrics) : 0;
-    if (_kind == SGRPlayerBackgroundScene)
-        dim = _lyrics || UIAccessibilityDarkerSystemColorsEnabled() ? 0.72 : SGCurrentVisualMode() == SGModeAeroDay ? 0.60 : 0.38;
+    if (_kind == SGRPlayerBackgroundScene) {
+        dim = SGCurrentVisualMode() == SGModeAeroDay ? 0.60 : 0.38;
+        if (SGCurrentVisualMode() >= SGModeNightCity) dim = 1 - SGModeSceneOpacity(NO);
+        if (_lyrics || UIAccessibilityDarkerSystemColorsEnabled()) dim = 0.72;
+    }
     _dim.opacity = (float)dim;
     if (self.superview && self.superview == SGRPlayerField()) SGRBackdropInkFollow(0);
 }

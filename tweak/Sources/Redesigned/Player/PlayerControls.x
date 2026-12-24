@@ -1485,7 +1485,8 @@ static void colorBar(UISlider *slider) {
     if (!rail) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    UIColor *ink = SGRPlayerBarFillOver(slider, SGCurrentVisualMode() == SGModePixelCity || SGAeroMode(), NO);
+    SGVisualMode mode = SGCurrentVisualMode();
+    UIColor *ink = SGRPlayerBarFillOver(slider, mode != SGModeNormal && mode != SGModeBubbles, NO);
     rail.fill.backgroundColor = ink.CGColor;
     rail.remaining.backgroundColor = SGRPlayerBarTrackOver(slider).CGColor;
     if (sg_mixProgress && !rail.hidden && mountedRail(slider, rail))

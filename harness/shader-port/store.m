@@ -137,9 +137,62 @@ static void checkColdPicks(void) {
     NSLog(@"Cold picks: built-ins 0 scans, installed %.3f ms before releasing 1 background scan", elapsed * 1000);
 }
 
+static void checkBarEffects(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    SGShaderPortSpot tab = SGShaderPortSpotTabBar;
+    HARNESS_CHECK(!SGShaderPortOn() && !SGShaderPortPick(tab));
+    [prefs setBool:YES forKey:SGKeyShaderPortAmbience];
+    HARNESS_CHECK(SGShaderPortPick(tab) == SGShaderPortTabAmbience());
+    NSArray<SGPortShader *> *available = SGShaderPortShadersForSpot(tab);
+    HARNESS_CHECK(available.count == 6);
+    SGModRow *entry = SGShaderPortSections()[1].rows[1];
+    HARNESS_CHECK([entry.title isEqual:@"Tab bar"] && !entry.waitsOn);
+    SGModPage *page = (SGModPage *)SGShaderPortTabBarPage();
+    SGModRow *off = page.sections[1].rows[1];
+    HARNESS_CHECK([off.title isEqual:@"Off"] && !off.checked());
+    for (SGPortShader *shader in available) {
+        if (shader.builtInPrism) continue;
+        HARNESS_CHECK(shader.bundledTabEffect && shader.params.count == 2 && shader.fps <= 24 && shader.scale <= .5);
+        SGModRow *choice = nil;
+        for (SGModSection *section in page.sections)
+            for (SGModRow *row in section.rows)
+                if ([row.title isEqual:shader.name]) choice = row;
+        HARNESS_CHECK(choice.action && choice.checked && !choice.checked());
+        choice.action();
+        HARNESS_CHECK(choice.checked() && !off.checked() && page.sections[0].rows[0].visible());
+        HARNESS_CHECK(SGShaderPortPick(tab) == shader && [entry.value() isEqual:shader.name]);
+        HARNESS_CHECK([prefs boolForKey:SGKeyShaderPortAmbience] && !SGShaderPortOn());
+        SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
+        if (!renderer || renderer.problem) HARNESS_FAIL(@"%@: %@", shader.name, renderer.problem);
+        HARNESS_CHECK(!renderer.wantsClip && !renderer.wantsLyrics && !renderer.wantsText);
+        SGPortBarFrame bar = {.layout = {.capsule = {{8,72},{304,52}}, .cover = {{16,78},{40,40}},
+            .islands = {{{8,130},{240,54}},{{254,130},{54,54}}}, .tabs = {{{8,130},{80,54}},{{88,130},{80,54}}},
+            .tabCount = 2, .islandCount = 2, .selected = 1, .overflow = 72}, .tab = {0,1,.2,1}};
+        SGPortFrame frame = {.size={320,192}, .scale=1, .time=1, .playing=YES, .bar=&bar};
+        MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+            width:320 height:192 mipmapped:NO];
+        desc.usage = MTLTextureUsageRenderTarget;
+        desc.storageMode = MTLStorageModeShared;
+        id<MTLTexture> texture = [renderer.device newTextureWithDescriptor:desc];
+        id<MTLCommandBuffer> command = [renderer draw:frame into:texture opaque:NO];
+        [command commit];
+        [command waitUntilCompleted];
+        HARNESS_CHECK(command.status == MTLCommandBufferStatusCompleted);
+        NSMutableData *pixels = [NSMutableData dataWithLength:320*192*4];
+        [texture getBytes:pixels.mutableBytes bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,0,320,192) mipmapLevel:0];
+        const uint8_t *rgba = pixels.bytes;
+        NSUInteger lit = 0;
+        for (NSUInteger i = 3; i < pixels.length; i += 4) lit += rgba[i] > 0;
+        HARNESS_CHECK(lit && lit < 320*192);
+    }
+    off.action();
+    HARNESS_CHECK(off.checked() && !SGShaderPortPick(tab) && ![prefs boolForKey:SGKeyShaderPortAmbience]);
+    HARNESS_CHECK(![prefs objectForKey:SGKeyShaderPortTabBar]);
+}
+
 static void checkCombinedPack(NSURL *bundle) {
     NSFileManager *manager = NSFileManager.defaultManager;
-    NSArray *folders = @[legacyFolder, @"CinemaCards", @"SpotifixLyrics"];
+    NSArray *folders = @[legacyFolder, @"CinemaCards", @"SpotifixLyrics", @"SpotifixTabs"];
     for (NSString *name in folders) {
         NSURL *link = [resources.resourceURL URLByAppendingPathComponent:name];
         HARNESS_CHECK([manager createSymbolicLinkAtURL:link withDestinationURL:
@@ -149,6 +202,7 @@ static void checkCombinedPack(NSURL *bundle) {
     HARNESS_AWAIT(!SGShaderPortLibraryLoading());
     SGShaderPortSpot player = SGShaderPortSpotPlayer, lock = SGShaderPortSpotLockScreen;
     HARNESS_CHECK(SGShaderPortShadersForSpot(player).count == 184);
+    checkBarEffects();
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 40);
     NSArray<SGPortShader *> *cards = SGShaderPortShadersForSpot(lock);
     HARNESS_CHECK(cards.count == 58);
@@ -349,6 +403,18 @@ int main(int argc, char **argv) { @autoreleasepool {
     feed.color0 = UIColor.redColor;
     NSMutableDictionary *package = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:@(argv[2])]
         options:NSJSONReadingMutableContainers error:nil];
+    package[@"shader"][@"manifest"][@"kind"] = @"bar";
+    NSURL *tabFile = [root URLByAppendingPathComponent:@"Tab.json"];
+    HARNESS_CHECK([[NSJSONSerialization dataWithJSONObject:package options:0 error:nil] writeToURL:tabFile atomically:YES]);
+    NSString *tabError = nil;
+    SGPortShader *barImport = installFile(tabFile, &tabError);
+    if (!barImport) HARNESS_FAIL(@"tab import: %@", tabError);
+    HARNESS_CHECK(barImport.spot == SGShaderPortSpotTabBar && !barImport.bundledTabEffect);
+    SGShaderPortReloadLibrary();
+    HARNESS_AWAIT(!SGShaderPortLibraryLoading());
+    SGShaderPortSetPick(SGShaderPortSpotTabBar, barImport.identifier);
+    HARNESS_CHECK([SGShaderPortPick(SGShaderPortSpotTabBar).identifier isEqual:barImport.identifier]);
+    SGShaderPortSetPick(SGShaderPortSpotTabBar, nil);
     package[@"shader"][@"manifest"][@"kind"] = @"lock_screen";
     package[@"shader"][@"manifest"][@"images"] = @[@{@"slot":@0, @"file":@"image.png"}];
     NSURL *source = [root URLByAppendingPathComponent:@"Companion.json"];

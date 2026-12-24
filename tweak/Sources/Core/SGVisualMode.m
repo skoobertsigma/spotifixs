@@ -9,7 +9,7 @@ __attribute__((constructor)) static void sg_captureVisualMode(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyVisualMode];
     if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return;
     NSInteger index = [value integerValue];
-    if (index > SGModeNormal && index <= SGModeBubbles && [value doubleValue] == index && SGRedesignedUI())
+    if (index > SGModeNormal && index < SGModeCount && [value doubleValue] == index && SGRedesignedUI())
         sg_modeAtLaunch = (SGVisualMode)index;
 }
 

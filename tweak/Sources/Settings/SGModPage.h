@@ -62,6 +62,8 @@
 @property (nonatomic) BOOL choice;
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
+// Optional thumbnails are prepared off the main thread only while the list is open.
+@property (nonatomic, copy) UIImage *(^choiceThumbnail)(NSUInteger index);
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
 @property (nonatomic, copy) void (^chosen)(NSInteger index);
 // A slider row's (SGSliderRow): its range and step, and the blocks that read its number, store one and

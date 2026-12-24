@@ -87,7 +87,6 @@
 "clover.import.metal" = "Metal no está disponible.";
 "clover.import.size" = "Elige un archivo legible y no vacío de hasta 8 MB.";
 "clover.import.success" = "Importado";
-"clover.import.tabbar" = "La barra de pestañas solo admite su shader integrado.";
 "clover.import.unsupported" = "Archivo no compatible. Para WGSL, selecciona todo el ZIP del borrador en lugar de un archivo suelto de su interior.";
 "clover.import.use" = "Usar ahora";
 
@@ -1108,6 +1107,7 @@
 "settings.clover.atmospheres" = "Ambientes";
 "settings.clover.attached" = "Vídeo de escena añadido";
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
+"settings.clover.bar_note" = "Selecciona Desactivado para quitar el efecto. Reducir movimiento y Reducir transparencia también lo ocultan.";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
 "settings.clover.card_motion" = "Animar tarjetas";
 "settings.clover.card_motion_detail" = "Reproduce un bucle sin sonido en la pantalla de bloqueo. Desactívalo para ver una imagen fija.";
@@ -1128,17 +1128,29 @@
 "settings.clover.lock_screen" = "Pantalla de bloqueo";
 "settings.clover.match" = "Seguir al reproductor";
 "settings.clover.match_note" = "Sigue la escena del reproductor o usa la tarjeta de letra de su colección.";
+"settings.clover.metaballs_note" = "Los colores de la portada se funden alrededor de las pestañas.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Periódico";
+"settings.clover.orbit_note" = "Un gatito sigue tus pestañas y duerme al pausar la música.";
 "settings.clover.paused" = "Clover en pausa";
 "settings.clover.reset" = "Restablecer valores predeterminados";
 "settings.clover.resume" = "Los efectos volverán cuando desactives el modo de bajo consumo y tu dispositivo se haya enfriado.";
 "settings.clover.retry" = "Toca para volver a intentarlo.";
+"settings.clover.ripple_note" = "Las ondas se expanden al ritmo de la música y desde la pestaña que eliges.";
 "settings.clover.scifi" = "Ciencia ficción";
+"settings.clover.sheen_note" = "Un destello recorre el cristal.";
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Una tira de película con la portada del álbum.";
 "settings.clover.still" = "Se muestra una imagen fija hasta que añadas un vídeo de hasta 30 segundos desde Archivos.";
 "settings.clover.tab_bar" = "Barra de pestañas";
+"settings.clover.tab_beat" = "Respuesta al ritmo";
+"settings.clover.tab_bounce" = "Rebote";
+"settings.clover.tab_glow" = "Resplandor";
+"settings.clover.tab_halo" = "Color de la órbita";
+"settings.clover.tab_height" = "Altura de la onda";
+"settings.clover.tab_speed" = "Velocidad de deriva";
+"settings.clover.tab_tint" = "Color";
+"settings.clover.tab_width" = "Ancho del haz";
 "settings.clover.trace_note" = "Unas líneas finas siguen la onda sonora en directo.";
 "settings.clover.typography" = "Tipografía";
 "settings.clover.video" = "Elegir vídeo para la escena";
@@ -1146,6 +1158,7 @@
 "settings.clover.video_hint" = "Reproduce en bucle un vídeo sin sonido de Archivos de hasta 30 segundos. Se guarda en este dispositivo.";
 "settings.clover.video_remove" = "Eliminar vídeo de la escena";
 "settings.clover.visualizers" = "Visualizadores";
+"settings.clover.waveform_note" = "Una línea fina dibuja la onda de la música sobre las pestañas.";
 "settings.clover.web_layout" = "Usar el diseño original";
 "settings.clover.web_layout_note" = "Por defecto, Clover usa un diseño nativo simplificado. Mostrar el diseño importado con WebKit puede consumir más batería.";
 
@@ -4457,7 +4470,7 @@
 "settings.tabbar.reset_alert.message" = "Cada pestaña de Spotify vuelve al lugar donde Spotify la puso, las pestañas que añadiste desaparecen y ninguna pestaña queda separada.";
 "settings.tabbar.reset_alert.title" = "Usar las pestañas de Spotify";
 "settings.tabbar.reset_backdrop" = "Restablecer desenfoque y degradado";
-"settings.tabbar.shader.subtitle" = "Muestra un suave resplandor animado detrás de la barra de pestañas, incluso sin difuminado";
+"settings.tabbar.shader.subtitle" = "Funciona aunque Clover y el degradado de la barra estén desactivados.";
 "settings.tabbar.shader.title" = "Shader de la barra de pestañas";
 "settings.tabbar.split.intro" = "Las pestañas activadas aquí se sitúan aparte al extremo derecho de la barra, como Buscar en la app Música. Las pestañas ocultas siguen ocultas.";
 "settings.tabbar.split.status.default" = "Con las demás";
@@ -4763,18 +4776,28 @@
 "settings.vibrations.system_off.subtitle" = "Toca para activarlo en Configuración";
 "settings.vibrations.system_off.title" = "Vibración con la música está desactivada en iOS";
 
+"settings.visual_mode.aurora" = "Aurora";
+"settings.visual_mode.aurora_note" = "Aurora boreal sobre picos helados y controles en menta y violeta.";
 "settings.visual_mode.bubbles" = "Burbujas";
 "settings.visual_mode.bubbles_note" = "Luz submarina, portadas redondas y una barra de progreso ondulada.";
 "settings.visual_mode.day" = "Aero de día";
 "settings.visual_mode.day_note" = "Cielo azul, cristal plateado y un botón de reproducción verde.";
 "settings.visual_mode.footer" = "Reinicia Spotify para aplicar los cambios. Se mantendrá tu diseño. Elige la opción predeterminada en Fondo para ver el fondo del modo.";
 "settings.visual_mode.night" = "Aero de noche";
+"settings.visual_mode.night_city" = "Night City";
+"settings.visual_mode.night_city_note" = "Neones de estética cyberpunk reflejados en la lluvia y controles en rosa y cian.";
 "settings.visual_mode.night_note" = "El mismo lago bajo las estrellas, con cristal azul oscuro.";
 "settings.visual_mode.normal" = "Normal";
 "settings.visual_mode.normal_note" = "Usa tu tema y tus fondos habituales.";
+"settings.visual_mode.periapsis" = "Periapsis";
+"settings.visual_mode.periapsis_note" = "El agujero negro del tema de Interstellar, rodeado de estrellas.";
 "settings.visual_mode.pixel" = "Ciudad píxel";
 "settings.visual_mode.pixel_note" = "Una ciudad pixelada, controles dorados y una barra de progreso segmentada.";
+"settings.visual_mode.rain" = "Lluvia digital";
+"settings.visual_mode.rain_note" = "Código verde y líneas de barrido inspirados en Matrix.";
 "settings.visual_mode.restart" = "Reinicia Spotify para aplicar el nuevo modo.";
+"settings.visual_mode.sundown" = "Ruta 66";
+"settings.visual_mode.sundown_note" = "Atardecer en el desierto con cristal color ciruela y detalles ámbar.";
 "settings.visual_mode.title" = "Modo";
 "settings.visual_mode.wallpaper" = "Fondo del modo";
 "settings.visual_mode.wallpaper_note" = "Usa el fondo del modo seleccionado.";

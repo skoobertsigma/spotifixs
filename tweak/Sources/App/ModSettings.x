@@ -263,15 +263,32 @@ static UIViewController *modSettingsPage(void) {
                        SGL(@"settings.visual_mode.day", @"Aero Day"),
                        SGL(@"settings.visual_mode.night", @"Aero Night"),
                        SGL(@"settings.visual_mode.pixel", @"Pixel City"),
-                       SGL(@"settings.visual_mode.bubbles", @"Bubbles")];
+                       SGL(@"settings.visual_mode.bubbles", @"Bubbles"),
+                       SGL(@"settings.visual_mode.night_city", @"Night City"),
+                       SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
+                       SGL(@"settings.visual_mode.rain", @"Digital Rain"),
+                       SGL(@"settings.visual_mode.aurora", @"Aurora"),
+                       SGL(@"settings.visual_mode.sundown", @"Route 66")];
     SGModRow *visual = SGChoiceRow(SGL(@"settings.visual_mode.title", @"Mode"), nil, SGKeyVisualMode, looks, SGModeNormal);
     visual.visible = layout.visible;
+    visual.choiceThumbnail = ^UIImage *(NSUInteger index) {
+        NSString *name = SGModeWallpaperName((SGVisualMode)index);
+        if (!name) return [UIImage systemImageNamed:@"circle.lefthalf.filled"];
+        NSString *path = [SGResourceBundle().resourcePath stringByAppendingPathComponent:name];
+        UIImage *art = path ? [UIImage imageWithContentsOfFile:path] : nil;
+        return [art imageByPreparingThumbnailOfSize:CGSizeMake(120, 186)];
+    };
     visual.choiceNotes = @[
         SGL(@"settings.visual_mode.normal_note", @"Use your usual theme and backgrounds."),
         SGL(@"settings.visual_mode.day_note", @"Blue skies, silver glass and a green play button."),
         SGL(@"settings.visual_mode.night_note", @"The same lake under the stars, with deep blue glass."),
         SGL(@"settings.visual_mode.pixel_note", @"A pixel skyline, gold controls and a segmented progress bar."),
-        SGL(@"settings.visual_mode.bubbles_note", @"Underwater light, round covers and a wavy progress bar.")
+        SGL(@"settings.visual_mode.bubbles_note", @"Underwater light, round covers and a wavy progress bar."),
+        SGL(@"settings.visual_mode.night_city_note", @"Cyberpunk neon reflected in rain, with pink and cyan controls."),
+        SGL(@"settings.visual_mode.periapsis_note", @"The black hole from the Interstellar theme, framed in starlight."),
+        SGL(@"settings.visual_mode.rain_note", @"Green code and scan lines inspired by The Matrix."),
+        SGL(@"settings.visual_mode.aurora_note", @"Northern lights over icy peaks, with mint and violet controls."),
+        SGL(@"settings.visual_mode.sundown_note", @"A desert sunset with plum glass and amber highlights.")
     ];
     visual.choiceFooter = SGL(@"settings.visual_mode.footer", @"Restart Spotify to apply. Your layout stays the same. Choose Default in Background to see the wallpaper.");
     visual.chosen = ^(NSInteger index) {
@@ -305,14 +322,15 @@ static UIViewController *modSettingsPage(void) {
         SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
         page.tiles = YES;
         return page;
-    }), SGKeyShaderPort, SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
+    }), SGKeyShaderPort, [SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen")
+        stringByAppendingFormat:@" Chroma %@", SGL(@"settings.tabbar.shader.title", @"Tab bar shader")]);
     clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
 #endif
     [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),
         SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
-        foundBy(visual, SGKeyVisualMode, [[looks componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Frutiger Aero"]),
+        foundBy(visual, SGKeyVisualMode, [[looks componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Frutiger Aero Cyberpunk 2077 Interstellar The Matrix"]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),

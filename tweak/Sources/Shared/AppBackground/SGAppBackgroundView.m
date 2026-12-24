@@ -91,8 +91,7 @@ static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
     // Also tame isolated highlights (city windows, water and sky) which
     // the photo sampler deliberately ignores.
     if (scene) {
-        float cap = SGCurrentVisualMode() == SGModePixelCity ? 0.58 : 0.76;
-        _picture.opacity = MIN(_picture.opacity, UIAccessibilityDarkerSystemColorsEnabled() ? 0.42 : cap);
+        _picture.opacity = MIN(_picture.opacity, SGModeSceneOpacity(UIAccessibilityDarkerSystemColorsEnabled()));
     }
     _region.sublayers.firstObject.opacity = _picture.opacity;
 }

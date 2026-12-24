@@ -11,6 +11,27 @@ static UIImage *SGRModeReflection(void) {
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(160, 160) format:format];
         texture = [renderer imageWithActions:^(UIGraphicsImageRendererContext *drawing) {
             CGContextRef ctx = drawing.CGContext;
+            if (SGCurrentVisualMode() == SGModeNightCity) {
+                SGRNightCityReflection(ctx);
+                return;
+            }
+            if (SGCurrentVisualMode() == SGModePeriapsis) {
+                SGRPeriapsisReflection(ctx);
+                return;
+            }
+            if (SGCurrentVisualMode() == SGModeDigitalRain) {
+                CGContextSetRGBFillColor(ctx, 0.05, 0.98, 0.39, 0.12);
+                for (int y = 0; y < 160; y += 4) CGContextFillRect(ctx, CGRectMake(0, y, 160, 1));
+                return;
+            }
+            if (SGCurrentVisualMode() == SGModeAurora) {
+                SGRAuroraReflection(ctx);
+                return;
+            }
+            if (SGCurrentVisualMode() == SGModeSundown) {
+                SGRSundownReflection(ctx);
+                return;
+            }
             if (SGCurrentVisualMode() == SGModePixelCity) {
                 CGContextSetGrayFillColor(ctx, 0, 0.20);
                 for (int y = 0; y < 160; y += 4)
@@ -122,7 +143,13 @@ void SGRModeFinishCover(UIView *art) {
     if (!shine.superlayer) {
         shine.contents = (__bridge id)SGRModeReflection().CGImage;
         shine.zPosition = 1;
-        shine.borderColor = [UIColor colorWithWhite:1 alpha:mode == SGModeBubbles ? 0.48 : 0.66].CGColor;
+        UIColor *rim = [UIColor colorWithWhite:1 alpha:mode == SGModeBubbles ? 0.48 : 0.66];
+        if (mode == SGModeAurora) rim = [UIColor colorWithRed:0.63 green:1 blue:0.92 alpha:0.45];
+        if (mode == SGModeSundown) rim = [UIColor colorWithRed:1 green:0.714 blue:0.357 alpha:0.68];
+        if (mode == SGModeNightCity) rim = [UIColor colorWithRed:0.12 green:0.96 blue:1 alpha:0.72];
+        if (mode == SGModePeriapsis) rim = [UIColor colorWithRed:0.918 green:0.86 blue:0.773 alpha:0.62];
+        if (mode == SGModeDigitalRain) rim = [UIColor colorWithRed:0.38 green:1 blue:0.57 alpha:0.6];
+        shine.borderColor = rim.CGColor;
         if (mode == SGModePixelCity) shine.magnificationFilter = kCAFilterNearest;
         [host addSublayer:shine];
     }

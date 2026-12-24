@@ -27,6 +27,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "TabBarRoom.h"
 #import "TabBarLegacy.h"
+#import "TabBarGeometry.h"
 #import "Shared/Navigation/TabItems.h"
 #import <objc/message.h>
 
@@ -801,12 +802,14 @@ static void logBarOnce(UITabBar *bar) {
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
 #if SG_CLOVER
 @interface SGRBarAmbience : UIView
+@property (nonatomic) BOOL foreground;
 @end
 
 @implementation SGRBarAmbience
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
     self.alpha = .4;
     CAGradientLayer *mask = [CAGradientLayer layer];
     mask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
@@ -829,26 +832,41 @@ static void logBarOnce(UITabBar *bar) {
 @interface SGRBarFade : SGRBarBackdrop
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *placement;
 @property (nonatomic, strong) NSLayoutConstraint *glassTop;
+#if SG_CLOVER
+@property (nonatomic, strong) SGRBarAmbience *ambience;
+#endif
 @end
 
-@implementation SGRBarFade {
-#if SG_CLOVER
-    SGRBarAmbience *_ambience;
-#endif
-}
+@implementation SGRBarFade
 #if SG_CLOVER
 - (void)refresh {
     [super refresh];
-    if (!SGRBarAmbienceEnabled()) {
+    SGPortShader *pick = SGShaderPortPick(SGShaderPortSpotTabBar);
+    // Only the audited, translucent bundled effects may sit over the buttons.
+    // Release the previous surface before moving across the glass.
+    if (!pick || (_ambience && pick.bundledTabEffect != _ambience.foreground)) {
         [_ambience removeFromSuperview];
         _ambience = nil;
-    } else if (!_ambience) {
+    }
+    if (!pick) return;
+    if (!_ambience) {
         _ambience = [[SGRBarAmbience alloc] initWithFrame:self.bounds];
+        if (pick.bundledTabEffect) {
+            _ambience.foreground = YES;
+            _ambience.layer.mask = nil;
+            _ambience.alpha = 1;
+            return;
+        }
         _ambience.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_ambience];
-    } else if (self.layer.sublayers.lastObject != _ambience.layer) {
+    } else if (!pick.bundledTabEffect && self.layer.sublayers.lastObject != _ambience.layer) {
         [self.layer addSublayer:_ambience.layer];
     }
+}
+
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    if (!self.superview && _ambience.foreground) [_ambience removeFromSuperview];
 }
 #endif
 @end
@@ -1888,6 +1906,57 @@ static UIView *platterOf(UIView *bar) {
     return widest;
 }
 
+#if SG_CLOVER
+// Sample the two live platters only after UIKit has finished the layout pass.
+// Geometry and selection travel with the bar, without a second display link.
+static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemTabBar *bar) {
+    NSUInteger count = bar.items.count;
+    if (!count || bar.hidden || !bar.window) return;
+    UIView *pane = bar.legacy ?: platterOf(bar);
+    if (!pane || pane.hidden || CGRectIsEmpty(pane.bounds)) return;
+    CGRect rect = [canvas convertRect:pane.bounds fromView:pane];
+    layout->islands[layout->islandCount++] = rect;
+    CGFloat width = rect.size.width;
+    BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    for (NSUInteger i = 0; i < count && layout->tabCount < 6; i++) {
+        NSUInteger j = rtl ? count - 1 - i : i;
+        BOOL native = bar.legacy && count > 1 && count <= 4;
+        CGFloat slot = native ? SGRTabNativeSlotWidth(width, count) : width / count;
+        CGFloat x = native ? SGRTabNativeSlotCenter(width, count, j) : (j + 0.5) * slot;
+        if (bar.items[i] == bar.selectedItem) layout->selected = layout->tabCount;
+        layout->tabs[layout->tabCount++] = CGRectMake(rect.origin.x + x - slot/2, rect.origin.y, slot, rect.size.height);
+    }
+}
+
+static void layoutBarShader(UIView *stockBar, UIView *host) {
+    SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
+    SGRBarAmbience *canvas = fade.ambience;
+    if (!canvas || !host.window) return;
+    SGPortShader *pick = SGShaderPortPick(SGShaderPortSpotTabBar);
+    if (!pick || pick.builtInPrism || canvas.foreground != pick.bundledTabEffect) return;
+    SGPortBarLayout layout = {.selected = -1, .contracted = SGRTabBarMinimized()};
+    CGRect card = SGRLegacyNowPlayingTouchRect(host);
+    if (pick.bundledTabEffect) {
+        layout.overflow = MIN(72, MAX(0, [pick.manifest[@"overflow"] doubleValue]));
+        CGFloat top = CGRectIsEmpty(card) ? 0 : MAX(-112, MIN(0, CGRectGetMinY(card)));
+        top -= layout.overflow;
+        CGRect frame = CGRectMake(0, top, host.bounds.size.width, host.bounds.size.height - top);
+        if (!CGRectEqualToRect(canvas.frame, frame)) canvas.frame = frame;
+        if (canvas.superview != host) [host addSubview:canvas];
+        else if (host.subviews.lastObject != canvas) [host bringSubviewToFront:canvas];
+    }
+    if (!canvas.window) return;
+    if (!CGRectIsEmpty(card)) {
+        layout.capsule = [canvas convertRect:card fromView:host];
+        CGRect cover = SGRNowPlayingVisibleArtwork(canvas);
+        if (!CGRectIsEmpty(cover)) layout.cover = cover;
+    }
+    appendShaderTabs(&layout, canvas, objc_getAssociatedObject(stockBar, &kBarKey));
+    appendShaderTabs(&layout, canvas, objc_getAssociatedObject(stockBar, &kApartBarKey));
+    SGShaderPortBarLayout(canvas, layout);
+}
+#endif
+
 // Coalesce layout passes before telling the card about changed row or slot edges.
 static void noteGlassRow(void) {
     static BOOL pending;
@@ -1909,9 +1978,13 @@ static void noteGlassRow(void) {
         moved |= !CGRectIsNull(slot) && !CGRectIsNull(sg_inlineSlot)
             && (fabs(CGRectGetMinX(slot) - CGRectGetMinX(sg_inlineSlot)) >= 0.5 || fabs(CGRectGetMaxX(slot) - CGRectGetMaxX(sg_inlineSlot)) >= 0.5);
         sg_inlineSlot = slot;
-        if (!moved) return;
-        sg_glassRow = row;
-        SGRNowPlayingBarFollowTabBar();
+        if (moved) {
+            sg_glassRow = row;
+            SGRNowPlayingBarFollowTabBar();
+        }
+#if SG_CLOVER
+        layoutBarShader(stockBar, host);
+#endif
     });
 }
 
@@ -2015,6 +2088,12 @@ static void itemDidLayOut(UIView *item) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+#if SG_CLOVER
+    [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if (!note.object || [note.object isEqual:@(SGShaderPortSpotTabBar)]) SGRRefreshBarFade();
+        }];
+#endif
     for (NSString *name in @[SGPlayerTransitionNotification, SGPlayerTransitionEndedNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
                                                    usingBlock:^(NSNotification *note) { playerTransition(note); }];

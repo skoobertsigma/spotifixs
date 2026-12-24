@@ -114,6 +114,8 @@ static NSUInteger selectedChoiceIndex(NSString *key, NSUInteger count, NSInteger
 // checkmark against the one set. Picking one writes the index, tells the row, and goes back, where the row
 // it came from reads the new name out and the page it sits on rebuilds around it.
 @interface SGChoicePage : SGPage
+@property (nonatomic, copy) UIImage *(^thumbnail)(NSUInteger index);
+@property (nonatomic, copy) NSDictionary<NSNumber *, UIImage *> *previews;
 - (instancetype)initWithTitle:(NSString *)title key:(NSString *)key choices:(NSArray<NSString *> *)choices notes:(NSArray<NSString *> *)notes
                        footer:(NSString *)footer fallback:(NSInteger)fallback chosen:(void (^)(NSInteger index))chosen;
 @end
@@ -142,6 +144,23 @@ static NSUInteger selectedChoiceIndex(NSString *key, NSUInteger count, NSInteger
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tableView.tableFooterView = _footer;
+    if (!_thumbnail) return;
+    __weak SGChoicePage *weakPage = self;
+    UIImage *(^thumbnail)(NSUInteger) = _thumbnail;
+    NSUInteger count = _choices.count;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSMutableDictionary *images = [NSMutableDictionary dictionary];
+        for (NSUInteger i = 0; i < count; i++) @autoreleasepool {
+            if (!weakPage) return;
+            UIImage *image = thumbnail(i);
+            if (image) images[@(i)] = image;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGChoicePage *page = weakPage;
+            page.previews = images;
+            [page.tableView reloadData];
+        });
+    });
 }
 
 - (void)viewWillLayoutSubviews {
@@ -171,6 +190,15 @@ static NSUInteger selectedChoiceIndex(NSString *key, NSUInteger count, NSInteger
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
+    if (_thumbnail) {
+        UIListContentConfiguration *content = (id)cell.contentConfiguration;
+        content.image = _previews[@(index)];
+        content.imageProperties.maximumSize = CGSizeMake(36, 60);
+        content.imageProperties.reservedLayoutSize = CGSizeMake(36, 60);
+        content.imageProperties.cornerRadius = 6;
+        content.imageProperties.tintColor = SGGrey();
+        cell.contentConfiguration = content;
+    }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     if (index == selectedChoiceIndex(_key, _choices.count, _fallback)) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
@@ -204,7 +232,9 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     };
     __weak SGModRow *weakRow = row;
     row.page = ^UIViewController *{
-        return [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
+        SGChoicePage *page = [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
+        page.thumbnail = weakRow.choiceThumbnail;
+        return page;
     };
     return row;
 }

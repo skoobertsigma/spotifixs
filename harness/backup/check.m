@@ -742,6 +742,20 @@ static void runChecks(UIWindowScene *scene) {
         checkSongBackups(store, suite);
         checkAppearanceBackups(store, suite);
         checkPlayerPreferenceBackups(store, suite);
+        for (NSInteger mode = SGModeNightCity; mode < SGModeCount; ++mode) {
+            NSDictionary *choice = @{SGKeyVisualMode:@(mode)};
+            HARNESS_CHECK([exportSettings(choice) isEqual:choice]);
+        }
+        HARNESS_CHECK(!exportSettings(@{SGKeyVisualMode:@(SGModeCount)}).count);
+        NSDictionary *effect = @{SGKeyShaderPortAmbience:@YES, SGKeyShaderPortTabBar:@"spotifix.tab.orbit"};
+        HARNESS_CHECK([exportSettings(effect) isEqual:effect]);
+        HARNESS_CHECK(!exportSettings(@{SGKeyShaderPortTabBar:@"local"}).count);
+        importSettings(effect, store, @{});
+        HARNESS_CHECK([[store stringForKey:SGKeyShaderPortTabBar] isEqual:@"spotifix.tab.orbit"]);
+        [store setObject:@"local" forKey:SGKeyShaderPortTabBar];
+        importSettings(@{SGKeyShaderPortAmbience:@YES}, store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK([store boolForKey:SGKeyShaderPortAmbience] && ![store objectForKey:SGKeyShaderPortTabBar]);
+        [store removePersistentDomainForName:suite];
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
                                    SGRKeyQueueSearchStyle:@1, SGRKeyLyricsOptionsStyle:@2, SGRKeyLyricsTimestampStyle:@0,
                                    @"spotifyglass.nowPlayingBar.hideListeningBanner":@YES,

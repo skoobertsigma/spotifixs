@@ -427,14 +427,20 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
+    // Only shipped effects travel with a backup. A local import can be missing
+    // or mean something different on the receiving device.
+    if ([key isEqual:SGKeyShaderPortTabBar])
+        return [@[@"builtin:prism", @"spotifix.tab.metaballs", @"spotifix.tab.ripple",
+                  @"spotifix.tab.sheen", @"spotifix.tab.waveform", @"spotifix.tab.orbit"] containsObject:value];
     if ([key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
         [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
-        [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort])
+        [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort] ||
+        [key isEqual:SGKeyShaderPortAmbience])
         return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
     if ([key isEqual:SGKeyAppBackgroundMode]) return SGBackgroundValidNumber(value, SGBackgroundArtwork);
-    if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeBubbles);
+    if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
     if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
     if ([key isEqual:SGKeyAppBackgroundRGB]) return SGBackgroundValidNumber(value, 0xFFFFFF);
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
@@ -572,6 +578,9 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         if (!SGArtworkRestore(designs, &error)) return error;
     }
     BOOL pinsFit = validPinSnapshot(settings, stored, registered);
+    // A toggle-only backup selects Prism even over an existing local import.
+    if ([settings[SGKeyShaderPortAmbience] isEqual:@YES] && !settings[SGKeyShaderPortTabBar])
+        [store removeObjectForKey:SGKeyShaderPortTabBar];
     NSArray *covers = @[SGRKeyAlbumFullCover, SGRKeyPlaylistFullCover];
     BOOL coversFit = YES;
     for (NSString *key in [covers arrayByAddingObject:SGRKeyFullBleedCovers])
