@@ -221,6 +221,10 @@ static void checkOptimizedMode(SGModRow *power) {
     __block BOOL lowPower = NO;
     IMP fake = imp_implementationWithBlock(^BOOL(id process) { return lowPower; });
     IMP original = method_setImplementation(method, fake);
+    Method thermal = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(thermalState));
+    __block NSProcessInfoThermalState heat = NSProcessInfoThermalStateNominal;
+    IMP fakeHeat = imp_implementationWithBlock(^NSProcessInfoThermalState(id process) { return heat; });
+    IMP originalHeat = method_setImplementation(thermal, fakeHeat);
     UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     UISwitch *(^openSwitch)(void) = ^UISwitch *{
         SGModPage *page = [[SGModPage alloc] initWithTitle:power.title intro:nil
@@ -233,6 +237,10 @@ static void checkOptimizedMode(SGModRow *power) {
     };
     UISwitch *toggle = openSwitch();
     HARNESS_CHECK(toggle.isOn && !SGOptimizedModeActive() && ![defaults objectForKey:power.key]);
+    heat = NSProcessInfoThermalStateFair;
+    HARNESS_CHECK(SGOptimizedModeActive() && ![defaults objectForKey:power.key]);
+    heat = NSProcessInfoThermalStateNominal;
+    HARNESS_CHECK(!SGOptimizedModeActive());
     lowPower = YES;
     HARNESS_CHECK(SGOptimizedModeActive());
     for (NSNumber *enabled in @[@NO, @YES, @NO]) {
@@ -241,6 +249,9 @@ static void checkOptimizedMode(SGModRow *power) {
         HARNESS_CHECK([[defaults objectForKey:power.key] isEqual:enabled]);
         lowPower = NO;
         HARNESS_CHECK(!SGOptimizedModeActive());
+        heat = NSProcessInfoThermalStateFair;
+        HARNESS_CHECK(SGOptimizedModeActive() == enabled.boolValue);
+        heat = NSProcessInfoThermalStateNominal;
         SGPrefsChanged();
         toggle = openSwitch();
         HARNESS_CHECK(toggle && toggle.isOn == enabled.boolValue);
@@ -251,6 +262,8 @@ static void checkOptimizedMode(SGModRow *power) {
     SGSetEnabled(SGKeyStock, YES);
     HARNESS_CHECK(!openSwitch().isOn && !SGOptimizedModeActive());
     window.hidden = YES;
+    method_setImplementation(thermal, originalHeat);
+    imp_removeBlock(fakeHeat);
     method_setImplementation(method, original);
     imp_removeBlock(fake);
     [defaults setObject:stock forKey:SGKeyStock];

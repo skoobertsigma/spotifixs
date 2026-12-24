@@ -79,6 +79,8 @@ SGOptionalWorkReason SGOptionalWorkReasonForInputs(BOOL lowPower, NSProcessInfoT
                                                   BOOL allowsExpensive) {
     SGOptionalWorkReason power = SGOptionalWorkPowerReason(lowPower, thermal);
     if (power != SGOptionalWorkAllowed) return power;
+    // Defer speculative loads before heat reaches the threshold for current lyric retries.
+    if (thermal >= NSProcessInfoThermalStateFair) return SGOptionalWorkHeat;
     if (!pathSatisfied) return SGOptionalWorkNoPath;
     if (constrained) return SGOptionalWorkConstrained;
     if (expensive && !allowsExpensive) return SGOptionalWorkExpensive;
@@ -97,7 +99,7 @@ BOOL SGOptionalWorkMayRun(BOOL allowsExpensive) {
     NSString *message;
     switch (reason) {
         case SGOptionalWorkLowPower: message = @"Low Power Mode"; break;
-        case SGOptionalWorkHeat: message = @"serious or critical thermal state"; break;
+        case SGOptionalWorkHeat: message = @"device warming up"; break;
         case SGOptionalWorkNoPath: message = @"network path unavailable"; break;
         case SGOptionalWorkConstrained: message = @"Low Data Mode"; break;
         case SGOptionalWorkExpensive: message = @"expensive network"; break;

@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "Оформление и навигация";
 "settings.main.look.summary" = "Оформление, макет, вкладки и язык";
 "settings.main.lyrics.title" = "Тексты песен";
-"settings.main.optimized.detail" = "При включении энергосбережения в iOS визуальные эффекты приостанавливаются. Музыка и синхронные тексты продолжают работать.";
+"settings.main.optimized.detail" = "Уменьшает визуальные эффекты при нагреве устройства или в режиме энергосбережения. Музыка и синхронный текст продолжают воспроизводиться.";
 "settings.main.optimized.title" = "Режим оптимизации";
 "settings.main.outside.header" = "Вне Spotify и устройства";
 "settings.main.outside.summary" = "Экран блокировки, AirPods и вибрация";

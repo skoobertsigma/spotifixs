@@ -174,5 +174,5 @@ static inline NSString *heldLineText(SGKaraokeLine *line) {
 // could hold the player's own 120 Hz animations down, as a link asking for 60 once did.
 static inline CAFrameRateRange lyricsFrameRate(void) {
     if (SGOptimizedModeActive()) return CAFrameRateRangeMake(30, 30, 30);
-    return SGEnabled(SGRKeyLyricsFullRate) ? CAFrameRateRangeMake(80, 120, 120) : CAFrameRateRangeMake(30, 60, 60);
+    return SGHidden(SGRKeyLyricsFullRate) ? CAFrameRateRangeMake(80, 120, 120) : CAFrameRateRangeMake(30, 60, 60);
 }

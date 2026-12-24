@@ -213,6 +213,7 @@ static NSDictionary *noActions(void) {
     CAGradientLayer *_crestFade;   // the content's mask: clear at the tallest crest, opaque over the foot
     UIVisualEffectView *_lyricsBlur;
     CADisplayLink *_link;
+    float _drawRate;
     NSTimer *_wakeTimer; // no display link while silent; only checks for newly published sound
     BOOL _reading, _idle, _inactive, _stopped, _presented;
     float _front[kBands], _back[kBands], _peak, _pulse;
@@ -896,7 +897,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
     }
     SPTPlayerState *state = SGPlayerState();
-    BOOL playing = state && !state.isPaused;
+    BOOL playing = state.isPlaying && !state.isPaused;
     // The settings card's sample has no track to play: its clock steps the lines for as long as it is on screen.
     BOOL sampleTicking = _sample && readsLyrics(_style);
     // Reattaching the reader resets the idle clock before deciding whether to draw.
@@ -959,8 +960,8 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         // The link asks for the rate the view draws at, so a calmer one lets a ProMotion screen come down. Its
         // maximum stays the screen's: the player's transitions and the lyrics' own link may run the screen faster,
         // and tick: skips the extra ticks.
-        float rate = [self drawRate];
-        _link.preferredFrameRateRange = CAFrameRateRangeMake(rate, (float)self.window.screen.maximumFramesPerSecond, rate);
+        _drawRate = [self drawRate];
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(_drawRate, (float)self.window.screen.maximumFramesPerSecond, _drawRate);
     } else if (_link) {
         [_link invalidate];
         _link = nil;
@@ -971,13 +972,11 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 
 - (BOOL)inkMoving { return _link != nil; }
 
-// How many times a second the hills draw: calmer behind the lyrics, whose own link runs at the display's rate,
-// and calmest with Reduce Motion. Bars and Halo may use ProMotion, a target ceiling rather than a measured
-// throughput claim.
+// Drawing the spectrum faster than 60 Hz keeps rebuilding paths even as the player sits still.
 - (float)drawRate {
     if (SGRReduceMotion()) return kStillRate;
-    if (_lyricsBlur.effect) return kBehindLyricsRate;
-    return (_style == SGRBars || _style == SGRHalo) && self.window.screen.maximumFramesPerSecond >= 120 ? 120 : 60;
+    if (_lyricsBlur.effect || NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair) return kBehindLyricsRate;
+    return 60;
 }
 
 // The elapsed time is shared by every band and sample in this frame.
@@ -995,14 +994,13 @@ static float ease(float value, float target, float rise, float fall) {
         [self updateMotion];
         return;
     }
-    // Poster's and Cut's words change as a word's start passes, whatever rate the hills draw at.
-    if (_stage) [self readLine];
     CFTimeInterval now = link.timestamp;
     // The link may tick faster than the draw rate when another request runs the screen faster; a tick less than a
     // frame short of the wanted interval is skipped, and the next one that draws takes the time since the last draw.
-    if (_last && now - _last < 1 / [self drawRate] - link.duration / 2) return;
+    if (_last && now - _last < 1 / _drawRate - link.duration / 2) return;
     double dt = _last ? MIN(now - _last, 0.1) : link.duration;
     _last = now;
+    if (_stage) [self readLine];
     float levels[kBands];
     uint64_t generation = SGRSpectrumRead(levels);
     if (generation != _generation) {

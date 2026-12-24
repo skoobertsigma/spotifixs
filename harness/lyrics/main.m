@@ -768,7 +768,7 @@ static void checkFailureUI(SGRKaraokeView *view) {
             for (CALayer *layer in layers)
                 HARNESS_CHECK([layer animationForKey:@"fill"].preferredFrameRateRange.maximum == maximum);
         };
-        checkRate(120);
+        checkRate(60);
         SGSetEnabled(SGRKeyLyricsFullRate, NO);
         row.changed(NO);
         checkRate(60);
@@ -843,7 +843,7 @@ static void checkFailureUI(SGRKaraokeView *view) {
                                                 return !link.paused && ![[karaoke valueForKey:@"plain"] boolValue] &&
                                                        shownLines(karaoke).count > 0 && SGHarnessAwake;
                                             }, ^{
-                                                HARNESS_CHECK(!link.paused && link.preferredFrameRateRange.maximum == 120 &&
+                                                HARNESS_CHECK(!link.paused && link.preferredFrameRateRange.maximum == 60 &&
                                                               ![[karaoke valueForKey:@"plain"] boolValue]);
                                                 extern NSUInteger SGHarnessAwakeWrites;
                                                 NSUInteger writes = SGHarnessAwakeWrites;

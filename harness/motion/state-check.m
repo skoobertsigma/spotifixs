@@ -2248,6 +2248,16 @@ int main(int argc, char **argv) {
         }
         [NSNotificationCenter.defaultCenter postNotificationName:SGAlbumCoverChanged object:b.metadata[@"album_uri"]];
         CHECK(!current.cancelled && ahead.cancelled && !tickets[b.URI].cancelled);
+        // A thermal notification alone should retire only the speculative ticket, then resume on cooling.
+        ahead = tickets[b.URI];
+        advanceAllowed = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        waitFor(^BOOL { return ahead.cancelled; });
+        CHECK(!current.cancelled && tickets[a.URI] == current);
+        advanceAllowed = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        waitFor(^BOOL { return tickets[b.URI] != ahead; });
+        CHECK(!tickets[b.URI].cancelled && !current.cancelled);
         pendingChoiceTrack = a.URI;
         [follower restart];
         SGMotionTicket *pending = tickets[a.URI];

@@ -292,7 +292,7 @@ static UIViewController *modSettingsPage(void) {
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
 
     SGModRow *power = SGSwitchRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
-        SGL(@"settings.main.optimized.detail", @"Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing."),
+        SGL(@"settings.main.optimized.detail", @"Reduce visual effects when your device warms up or enters Low Power Mode. Music and synced lyrics keep playing."),
         SGKeyOptimizeLowPower);
     SGWithTile(power, @"battery.75percent", UIColor.systemYellowColor);
     power.changed = ^(BOOL on) { refreshOptimizedMode(); };
@@ -766,7 +766,8 @@ static void attachDrawerRow(UICollectionView *list) {
 
 %ctor {
     lastOptimized = SGOptimizedModeActive();
-    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
+    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                             UIApplicationDidBecomeActiveNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ refreshOptimizedMode(); });
         }];

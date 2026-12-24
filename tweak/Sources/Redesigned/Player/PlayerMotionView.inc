@@ -438,9 +438,10 @@ static CAReplicatorLayer *softCopy(void) {
 // being in one. A failure is rebuilt only while this holds, so a pause, a detachment or a stand-down cancels
 // the recovery it would have had.
 - (BOOL)mayPlay {
+    SPTPlayerState *state = SGPlayerState();
     return !_stopped && [self clipVisible] && !SGPlayerRenderHoldEnds()
         && !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat()
-        && !SGPlayerState().isPaused;
+        && state.isPlaying && !state.isPaused;
 }
 
 - (void)updateInkMotion {
@@ -457,7 +458,7 @@ static CAReplicatorLayer *softCopy(void) {
     else [_player pause];
     [self updateInkMotion];
     if (may && _player && !_inCover && (SGRPlayerIsVisible() || (self == sg_motion && SGRPlayerClosePending()))) [self startLive];
-    else [self stopLive];
+    else [self dropLive];
     // A clip that plays again is asked whether its item or looper failed while it could not: the failure is
     // answered here, on the pass that puts it back on screen, and never behind a paused song or off screen.
     // This reads a state, it does not poll a clock.

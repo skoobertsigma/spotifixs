@@ -129,7 +129,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 }
 
 - (void)refreshFieldMode:(NSNotification *)note {
-    _field.fluid = !SGOptimizedModeActive();
+    [self syncBackground:SGPlayerState()];
 }
 
 - (void)viewDidLoad {
@@ -139,8 +139,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // The player's own field behind the screen, so the colors carry over from the portrait player.
     _field = [[SGRArtworkField alloc] initWithFrame:self.view.bounds];
     _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self refreshFieldMode:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFieldMode:) name:SGOptimizedModeDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(clockChanged:) name:UIApplicationSignificantTimeChangeNotification object:nil];
     [self.view addSubview:_field];
 
     _cover = [UIImageView new];
@@ -262,7 +262,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     }
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
-    _field.motionHeld = state.isPaused || _backdrop || (withoutClip && SGRPlayerNoClipHoldEnabled());
+    _field.motionHeld = !state.isPlaying || state.isPaused || _backdrop || (withoutClip && SGRPlayerNoClipHoldEnabled());
 }
 
 - (void)landscapeSettingsChanged {
@@ -567,6 +567,14 @@ static NSString *timeLabel(double seconds) {
     _clock.text = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
 }
 
+- (void)clockChanged:(NSNotification *)note {
+    if (!_clockTimer) return;
+    [self updateClock];
+    // Short time has no seconds. Align the first tick with the next wall-clock minute.
+    NSTimeInterval now = NSDate.timeIntervalSinceReferenceDate;
+    _clockTimer.fireDate = [NSDate dateWithTimeIntervalSinceReferenceDate:(floor(now / 60) + 1) * 60];
+}
+
 - (void)syncActivity {
     SPTPlayerState *state = SGPlayerState();
     UIWindow *window = self.viewIfLoaded.window;
@@ -579,10 +587,10 @@ static NSString *timeLabel(double seconds) {
         [_clockTimer invalidate];
         _clockTimer = nil;
     } else if (!_clockTimer) {
-        [self updateClock];
-        _clockTimer = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
+        _clockTimer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *timer) {
             [weakSelf updateClock];
         }];
+        [self clockChanged:nil];
     }
     if (!active || _progress.hidden || _shield.superview) _scrub = LandscapeScrubIdle;
     if (active) [self playerStateDidReport:state];

@@ -56,6 +56,8 @@ static BOOL loadAheadStored(void) {
     SGAddPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coverChanged:) name:SGAlbumCoverChanged object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:) name:NSUserDefaultsDidChangeNotification object:nil];
+    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:name object:nil];
     return self;
 }
 
@@ -63,6 +65,12 @@ static BOOL loadAheadStored(void) {
     [_currentTicket cancel];
     [_aheadTicket cancel];
     [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+// Cancel the speculative ticket promptly, even if playback continues without a state change.
+- (void)powerChanged:(NSNotification *)note {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf refreshAhead]; });
 }
 
 - (void)defaultsChanged:(NSNotification *)note {

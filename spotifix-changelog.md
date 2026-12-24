@@ -30,7 +30,10 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Performance
 
-* Optimized mode follows Low Power Mode by default. You can change this in Look & navigation. Music and synced lyrics keep playing.
+* Optimized mode reduces visual effects when your phone starts warming up or enters Low Power Mode. You can change this in Look & navigation. Music and synced lyrics keep playing.
+* Animated artwork and Fluid backgrounds do less work during playback. Loading artwork and lyrics for the next song waits while your phone is warm.
+* Synced lyrics now default to 60 Hz. Turn on Smooth lyrics for 120 Hz on ProMotion displays. Your existing choice is preserved.
+* Clover’s Automatic setting now uses up to 30 FPS. Choose Quality for up to 60 FPS. Tab bar effects rest when you pause.
 * Clover skips audio analysis for static lyric backgrounds and releases unused effects when Spotify goes into the background.
 
 ## 1.0.0 (2026-12-14)

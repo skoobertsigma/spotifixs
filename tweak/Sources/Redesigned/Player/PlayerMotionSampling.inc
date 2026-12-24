@@ -65,23 +65,6 @@ static void lastRows(CGImageRef poster, uint8_t pixels[kStripWide * 4]) {
     CGImageRelease(strip);
 }
 
-static NSArray *footColors(CGImageRef poster) {
-    enum { kWide = kStripWide };
-    uint8_t pixels[kWide * 4] = {0};
-    lastRows(poster, pixels);
-    const size_t per = kWide / kFootSamples;
-    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:kFootSamples];
-    for (size_t s = 0; s < kFootSamples; s++) {
-        CGFloat sum[3] = {0};
-        for (size_t i = s * per; i < (s + 1) * per; i++) {
-            for (int c = 0; c < 3; c++) sum[c] += pixels[i * 4 + c];
-        }
-        [colors addObject:(__bridge id)[UIColor colorWithRed:sum[0] / (per * 255.0) green:sum[1] / (per * 255.0)
-                                                       blue:sum[2] / (per * 255.0) alpha:1].CGColor];
-    }
-    return colors;
-}
-
 // The foot's colors as kVeilSamples floats per channel, left to right (0 to 1).
 static NSData *veilRow(CGImageRef poster) {
     uint8_t pixels[kStripWide * 4] = {0};
@@ -93,7 +76,7 @@ static NSData *veilRow(CGImageRef poster) {
     return [NSData dataWithBytes:colors length:sizeof colors];
 }
 
-// The foot gradient's colors from the row of kVeilSamples: the mean of each group, as footColors takes them.
+// Use the same sampled row for the foot gradient and its blurred extension.
 static NSArray *footColorsOf(NSData *rowData) {
     const float *row = rowData.bytes;
     const size_t per = kVeilSamples / kFootSamples;
@@ -145,16 +128,18 @@ static CGFloat smoothStep(CGFloat from, CGFloat to, CGFloat at) {
     return u * u * (3 - 2 * u);
 }
 
-// `row` smoothed along its width by a Gaussian of `sigma` (a share of the width), at column `u` (0 to 1), each end
-// averaging only what is there.
-static void smoothedAt(const float *row, CGFloat sigma, CGFloat u, CGFloat out[3]) {
-    CGFloat sum[3] = {0}, weights = 0;
-    for (int j = 0; j < kVeilSamples; j++) {
-        CGFloat x = (j + 0.5) / kVeilSamples, w = exp(-0.5 * pow((u - x) / sigma, 2));
-        weights += w;
-        for (int c = 0; c < 3; c++) sum[c] += w * row[j * 3 + c];
+// The two Gaussian kernels depend only on the fixed sample grid, never on the clip or screen.
+typedef CGFloat VeilKernel[kVeilColumns][kVeilSamples];
+static void makeVeilKernel(VeilKernel kernel, CGFloat sigma) {
+    for (int k = 0; k < kVeilColumns; k++) {
+        CGFloat u = (k + 0.5) / kVeilColumns, sum = 0;
+        for (int j = 0; j < kVeilSamples; j++) {
+            CGFloat d = (u - (j + 0.5) / kVeilSamples) / sigma;
+            kernel[k][j] = exp(-0.5 * d * d);
+            sum += kernel[k][j];
+        }
+        for (int j = 0; j < kVeilSamples; j++) kernel[k][j] /= sum;
     }
-    for (int c = 0; c < 3; c++) out[c] = sum[c] / weights;
 }
 
 // The veil's picture for a view `width` wide and `total` tall whose cover ends at `bottom`, drawn from `seam` down: its
@@ -186,12 +171,21 @@ static CGImageRef veilImage(NSData *rowData, CGFloat seam, CGFloat bottom, CGFlo
     CGFloat edgeShade = veilShade(shade, bottom), run = MAX(1, MIN(total, shade.rampTo) - bottom);
     uint8_t *pixels = calloc(kVeilColumns * kVeilRows * 4, 1);
     // Each column's two colors, the near and the far, once for every row.
-    CGFloat narrowAt[kVeilColumns][3], farAt[kVeilColumns][3];
+    static VeilKernel nearWeights, wideWeights;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        makeVeilKernel(nearWeights, kVeilNear);
+        makeVeilKernel(wideWeights, kVeilWide);
+    });
+    CGFloat narrowAt[kVeilColumns][3] = {0}, farAt[kVeilColumns][3] = {0};
     for (int k = 0; k < kVeilColumns; k++) {
-        CGFloat u = (k + 0.5) / kVeilColumns, wide[3];
-        smoothedAt(row, kVeilNear, u, narrowAt[k]);
-        smoothedAt(row, kVeilWide, u, wide);
-        for (int c = 0; c < 3; c++) farAt[k][c] = wide[c] * (1 - kVeilMean) + mean[c] * kVeilMean;
+        for (int j = 0; j < kVeilSamples; j++) {
+            for (int c = 0; c < 3; c++) {
+                narrowAt[k][c] += nearWeights[k][j] * row[j * 3 + c];
+                farAt[k][c] += wideWeights[k][j] * row[j * 3 + c];
+            }
+        }
+        for (int c = 0; c < 3; c++) farAt[k][c] = farAt[k][c] * (1 - kVeilMean) + mean[c] * kVeilMean;
     }
     // Where the line ends: from the luma at the cover's edge as it is seen (kVeilFootShare).
     CGFloat edgeLuma = 0;

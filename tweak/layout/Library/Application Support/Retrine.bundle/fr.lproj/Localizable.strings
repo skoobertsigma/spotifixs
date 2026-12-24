@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "Apparence et navigation";
 "settings.main.look.summary" = "Apparence, disposition, onglets et langue";
 "settings.main.lyrics.title" = "Paroles";
-"settings.main.optimized.detail" = "Suspend les effets visuels en mode économie d’énergie d’iOS. La musique et les paroles synchronisées continuent.";
+"settings.main.optimized.detail" = "Réduit les effets visuels quand l’appareil chauffe ou passe en mode économie d’énergie. La musique et les paroles synchronisées continuent.";
 "settings.main.optimized.title" = "Mode optimisé";
 "settings.main.outside.header" = "Hors de Spotify et appareils";
 "settings.main.outside.summary" = "Écran verrouillé, AirPods et vibrations";

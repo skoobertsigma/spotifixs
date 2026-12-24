@@ -30,7 +30,9 @@ int main(void) {
         HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateNominal, NO, YES, YES, NO) == SGOptionalWorkNoPath);
         HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateNominal, YES, YES, YES, NO) == SGOptionalWorkConstrained);
         HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateNominal, YES, NO, YES, NO) == SGOptionalWorkExpensive);
-        HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateFair, YES, NO, YES, YES) == SGOptionalWorkAllowed);
+        HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateNominal, YES, NO, YES, YES) == SGOptionalWorkAllowed);
+        HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateFair, YES, NO, NO, YES) == SGOptionalWorkHeat);
+        HARNESS_CHECK(SGOptionalWorkPowerReason(NO, NSProcessInfoThermalStateFair) == SGOptionalWorkAllowed);
         HARNESS_CHECK(SGOptionalWorkReasonForInputs(NO, NSProcessInfoThermalStateNominal, YES, NO, NO, NO) == SGOptionalWorkAllowed);
         method_setImplementation(class_getInstanceMethod(NSProcessInfo.class, @selector(isLowPowerModeEnabled)), (IMP)lowPowerOff);
         method_setImplementation(class_getInstanceMethod(NSProcessInfo.class, @selector(thermalState)), (IMP)cool);

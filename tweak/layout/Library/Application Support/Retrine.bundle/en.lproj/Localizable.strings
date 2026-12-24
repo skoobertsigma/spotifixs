@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "Look & navigation";
 "settings.main.look.summary" = "Appearance, layout, tabs and language";
 "settings.main.lyrics.title" = "Lyrics";
-"settings.main.optimized.detail" = "Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing.";
+"settings.main.optimized.detail" = "Reduce visual effects when your device warms up or enters Low Power Mode. Music and synced lyrics keep playing.";
 "settings.main.optimized.title" = "Optimized mode";
 "settings.main.outside.header" = "Outside Spotify & devices";
 "settings.main.outside.summary" = "Lock screen, AirPods and vibrations";

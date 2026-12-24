@@ -271,7 +271,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _suppressed = NO;
     }
     if (changed) [self invalidateAttempt];
-    if (_link && _index && !_shader.linePass && _shader.spot != SGShaderPortSpotTabBar &&
+    if (_link && _index && !_shader.linePass &&
         (!state.isPlaying || state.isPaused) && [_track isEqual:uri]) {
         // Detaching video inputs must not repaint the last drawable with the static cover.
         _stillPosition = state.position;
@@ -283,7 +283,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (_link || self.hidden || (state.isPlaying && !state.isPaused)) return;
+    // Tab ambience has no position-dependent content to refresh on a paused seek.
+    if (_shader.spot == SGShaderPortSpotTabBar || _link || self.hidden || (state.isPlaying && !state.isPaused)) return;
     if ((float)state.position != _stillPosition) [self requestFrame];
 }
 
@@ -484,7 +485,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
 - (void)updateHeadroom {
     UIScreen *screen = self.window.screen;
     BOOL safe = _hdr && !_edrUnavailable && !UIAccessibilityIsReduceTransparencyEnabled() &&
-        NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious;
+        NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateNominal;
     // Current headroom can stay at one until the first EDR layer opts in.
     CGFloat capacity = safe ? screen.potentialEDRHeadroom : 1;
     [self setExtended:capacity > 1];
@@ -507,7 +508,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     if (self.hidden || _link) _needsStill = YES;
     self.hidden = NO;
     SPTPlayerState *state = SGPlayerState();
-    if (_shader.spot != SGShaderPortSpotTabBar && (!state.isPlaying || state.isPaused)) {
+    if (!state.isPlaying || state.isPaused) {
         [self freeze];
         if (_needsStill && !_stillQueued) {
             _stillQueued = YES;
@@ -906,7 +907,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (link != _link) return;
     if (![self eligible]) { [self stop]; return; }
     SPTPlayerState *state = SGPlayerState();
-    if ((link != nil) != (_shader.spot == SGShaderPortSpotTabBar || (state.isPlaying && !state.isPaused))) { [self updateMotion]; return; }
+    if ((link != nil) != (state.isPlaying && !state.isPaused)) { [self updateMotion]; return; }
     CFTimeInterval now = CACurrentMediaTime();
     if (link && now - _lastFrame < .92 / _frameRate) return;
     if (![_renderer beginFrame]) { _waitingForPermit = !link; return; }

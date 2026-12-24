@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "모양 및 탐색";
 "settings.main.look.summary" = "모양, 레이아웃, 탭, 언어";
 "settings.main.lyrics.title" = "가사";
-"settings.main.optimized.detail" = "iOS 저전력 모드가 켜지면 시각 효과를 일시 중지합니다. 음악 재생과 가사 동기화는 계속됩니다.";
+"settings.main.optimized.detail" = "기기가 뜨거워지거나 저전력 모드로 전환되면 시각 효과를 줄입니다. 음악 재생과 가사 동기화는 계속됩니다.";
 "settings.main.optimized.title" = "최적화 모드";
 "settings.main.outside.header" = "Spotify 외부 및 기기";
 "settings.main.outside.summary" = "잠금 화면, AirPods, 진동";

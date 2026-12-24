@@ -359,12 +359,14 @@ NSUInteger SGHarnessAwakeWrites;
 @implementation SGModRow
 @end
 #define SGSwitchRow(title, subtitle, key) [SGModRow new]
+#define SGOptionRow(title, subtitle, key) [SGModRow new]
 #define SGEnabled(key) [NSUserDefaults.standardUserDefaults boolForKey:@"plainIdle"]
 #define SGRLyricsHoldAwake registryHold
 #include "awake-row-under-check.inc"
 #undef SGRLyricsHoldAwake
 #undef SGEnabled
 #undef SGSwitchRow
+#undef SGOptionRow
 void SGRLyricsHoldAwake(id holder, BOOL hold) {
     SGHarnessAwakeWrites++;
     registryHold(holder, hold);

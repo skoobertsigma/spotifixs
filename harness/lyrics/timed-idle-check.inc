@@ -94,8 +94,8 @@ static void timedIdleChecks(UIWindow *window) {
           @"word line selected at the end of the break");
     check(!row().layer.shouldRasterize, @"the same line renders live as it comes into focus for its sweep");
     ticks = view.ticks;
-    check(extrasWait(^BOOL { return view.ticks >= ticks + 4; }) && !link.paused && link.preferredFrameRateRange.maximum == 120,
-          @"word sweep receives successive frames at the full-rate preference");
+    check(extrasWait(^BOOL { return view.ticks >= ticks + 4; }) && !link.paused && link.preferredFrameRateRange.maximum == 60,
+          @"word sweep receives successive frames at the default rate");
     BOOL keepAwake = SGRLyricsKeepAwakeOn();
     SGModRow *awake = SGRLyricsKeepAwakeRow();
     awake.changed(YES);

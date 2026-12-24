@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "Apariencia y navegación";
 "settings.main.look.summary" = "Apariencia, diseño, pestañas e idioma";
 "settings.main.lyrics.title" = "Letras";
-"settings.main.optimized.detail" = "Pausa los efectos visuales cuando iOS activa el modo de bajo consumo. La música y las letras sincronizadas siguen funcionando.";
+"settings.main.optimized.detail" = "Reduce los efectos visuales cuando el dispositivo se calienta o entra en modo de bajo consumo. La música y las letras sincronizadas siguen funcionando.";
 "settings.main.optimized.title" = "Modo optimizado";
 "settings.main.outside.header" = "Fuera de Spotify y dispositivos";
 "settings.main.outside.summary" = "Pantalla de bloqueo, AirPods y vibración";

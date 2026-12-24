@@ -2537,7 +2537,7 @@
 "settings.main.look.header" = "Giao diện & điều hướng";
 "settings.main.look.summary" = "Appearance, layout, tabs and language";
 "settings.main.lyrics.title" = "Lời bài hát";
-"settings.main.optimized.detail" = "Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing.";
+"settings.main.optimized.detail" = "Giảm hiệu ứng hình ảnh khi thiết bị nóng lên hoặc chuyển sang Chế độ nguồn điện thấp. Nhạc và lời bài hát đồng bộ vẫn tiếp tục phát.";
 "settings.main.optimized.title" = "Optimized mode";
 "settings.main.outside.header" = "Ngoài Spotify & thiết bị";
 "settings.main.outside.summary" = "Lock screen, AirPods and vibrations";

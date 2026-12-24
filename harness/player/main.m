@@ -3509,7 +3509,9 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
         @[PLAYER_GATE(motionView() && player().rate > 0 && self.window.isKeyWindow), ^{
             held = player();
             timer = [motionView() valueForKey:@"_liveTimer"];
-            HARNESS_CHECK(timer.valid);
+            HARNESS_CHECK(timer.valid && timer.timeInterval >= 1.0 / 6 && timer.tolerance > 0);
+            [timer fire];
+            HARNESS_CHECK([motionView() valueForKey:@"_liveItem"] == held.currentItem);
             // With no decoded frame to show, the deadline must span uninterrupted visible time.
             waitingLayer = [motionView() valueForKey:@"_clip"];
             waitingLayer.player = nil;
@@ -3522,6 +3524,7 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
         }],
         @[PLAYER_GATE(SGRPlayerLandscapeCovers(self.window)), ^{
             HARNESS_CHECK(player() == held && held.rate == 0 && !timer.valid);
+            HARNESS_CHECK(![motionView() valueForKey:@"_liveItem"] && ![motionView() valueForKey:@"_liveOutput"]);
             SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), YES);
             SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), NO);
             HARNESS_CHECK(held.rate == 0 && ![motionView() valueForKey:@"_liveTimer"]);
@@ -8342,6 +8345,10 @@ static double bandDiff(NSData *a, NSData *b) {
     when(PLAYER_GATE(capturedPixel), ^{
         [self expect:captureLayer == nil && [gpu valueForKey:@"link"] != nil step:@"playing submits moving frames" detail:state()];
     });
+    when(PLAYER_GATE([[gpu valueForKey:@"settle"] floatValue] >= 1 && ![[gpu valueForKey:@"acquiring"] boolValue]), ^{
+        CADisplayLink *link = [gpu valueForKey:@"link"];
+        HARNESS_CHECK(link.preferredFrameRateRange.preferred == 20);
+    });
     __block NSTimeInterval inkStart, inkDuration, lastTick;
     __block NSUInteger intermediate;
     __block BOOL watchFade;
@@ -8372,6 +8379,8 @@ static double bandDiff(NSData *a, NSData *b) {
         });
         when(PLAYER_GATE(intermediate), ^{
             HARNESS_CHECK(inkDuration == 0.8 && !objc_getAssociatedObject(image, &blurCountKey));
+            CADisplayLink *link = [gpu valueForKey:@"link"];
+            HARNESS_CHECK(link.preferredFrameRateRange.preferred == 30);
             watchFade = NO;
         });
     }

@@ -200,11 +200,10 @@ static const CGFloat kVeilCrossFrom = 0, kVeilCrossTo = 70;
 static const CGFloat kVeilFootLuma = 0.184, kVeilFootShare = 0.38, kVeilFootSoft = 4, kVeilGainLeast = 0.35, kVeilGainMost = 1.8;
 static const CGFloat kVeilDarkLift = 1.3;
 enum { kVeilColumns = 32, kVeilRows = 48, kVeilSamples = 16 };
-// The foot follows the playing clip, not its poster: this often the clip's current frame is read for the colors of its
-// last rows (AVPlayerItemVideoOutput), and the colors on screen close this share of the way to them each time, so they
-// glide with the clip, as the Music app's lower part moves with its cover.
-static const NSTimeInterval kLiveEvery = 1.0 / 15;
-static const float kLiveFollow = 0.35f;
+// Only the soft gradient needs CPU access to decoded frames. Sample at 6 Hz and keep the
+// previous response time (1 - (1 - 0.35)^(15/6)). The clip itself plays at its native rate.
+static const NSTimeInterval kLiveEvery = 1.0 / 6;
+static const float kLiveFollow = 0.66f;
 // The material blur under the controls tints the bottom of the player gray, which the Music app's player does not
 // have: its colors run on to the bottom untouched. NO leaves the blur's view in place with no effect on it.
 static const BOOL kSeamBlur = NO;
@@ -1031,7 +1030,7 @@ static void lifecycleChanged(NSNotificationName name) {
                 if (nowAllowed != allowed || fieldChanged) {
                     allowed = nowAllowed;
                     optimized = nowOptimized;
-                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or serious heat");
+                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by motion or power settings, or heat");
                     [sg_follower restart];
                 }
                 // The stand-in can ignore heat, but not Low Power Mode or Reduce Motion.

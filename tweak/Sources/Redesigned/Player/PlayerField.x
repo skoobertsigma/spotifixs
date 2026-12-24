@@ -344,7 +344,8 @@ BOOL SGRPlayerNoClipHoldEnabled(void) {
 // the field: an animated artwork's clip, which covers it (PlayerMotion.x), or the Visualizer's hills, which are
 // the one thing moving.
 static BOOL fieldHeld(BOOL withoutClip) {
-    return sg_field.offscreen || SGPlayerState().isPaused ||
+    SPTPlayerState *state = SGPlayerState();
+    return sg_field.offscreen || !state.isPlaying || state.isPaused ||
         SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing() || SGRPlayerBackdropShowing() ||
         (withoutClip && SGRPlayerNoClipHoldEnabled());
 }

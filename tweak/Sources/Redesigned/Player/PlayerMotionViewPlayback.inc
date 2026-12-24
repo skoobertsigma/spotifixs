@@ -4,19 +4,17 @@
     if (_liveTimer) return;
     __weak SGRPlayerMotionView *weakSelf = self;
     _liveTimer = [NSTimer timerWithTimeInterval:kLiveEvery repeats:YES block:^(NSTimer *timer) { [weakSelf liveTick]; }];
+    _liveTimer.tolerance = kLiveEvery * 0.15;
     [NSRunLoop.mainRunLoop addTimer:_liveTimer forMode:NSRunLoopCommonModes];
 }
 
-- (void)stopLive {
+// A paused or hidden clip should not keep a BGRA video output attached to its item.
+- (void)dropLive {
     [_liveTimer invalidate];
     _liveTimer = nil;
-}
-
-// Also lets the item go of the output, for a player that is being replaced or a view that is going.
-- (void)dropLive {
-    [self stopLive];
     [_liveItem removeOutput:_liveOutput];
     _liveItem = nil;
+    _liveOutput = nil;
 }
 
 - (void)liveTick {
@@ -40,7 +38,14 @@
     CVPixelBufferRelease(buffer);
     if (!read || _veilRow.length != sizeof shown) return;
     memcpy(shown, _veilRow.bytes, sizeof shown);
-    for (int i = 0; i < kVeilSamples * 3; i++) shown[i] += (now[i] - shown[i]) * kLiveFollow;
+    // Compare with the last published row so gradual changes accumulate across skipped frames.
+    BOOL changed = NO;
+    for (int i = 0; i < kVeilSamples * 3; i++) {
+        float delta = (now[i] - shown[i]) * kLiveFollow;
+        changed |= fabsf(delta) >= 1.0f / 255;
+        shown[i] += delta;
+    }
+    if (!changed) return;
     _veilRow = [NSData dataWithBytes:shown length:sizeof shown];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -52,8 +57,10 @@
 // The picture under the video, or the whole of a still, and the share of the width the view draws it tall.
 - (void)takePicture:(UIImage *)picture aspect:(CGFloat)aspect {
     _aspect = aspect;
-    _foot.colors = footColors(picture.CGImage);
-    _veilRow = veilRow(picture.CGImage);
+    if (!_inCover) {
+        _veilRow = veilRow(picture.CGImage);
+        _foot.colors = footColorsOf(_veilRow);
+    }
     _veilFor = CGRectZero;
     _still.contents = (__bridge id)picture.CGImage;
     _softPicture.contents = _still.contents;

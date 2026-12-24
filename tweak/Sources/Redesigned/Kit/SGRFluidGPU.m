@@ -50,7 +50,7 @@ static const float kHeldZoom = 1.25f;
 static const double kBreathPeriod = 3.5;
 const CFTimeInterval SGRFluidCoverFadeDuration = 0.8;
 enum { kFirstFailureLimit = 3, kAcquireMissLimit = 30 };
-static const double kDrawFramesPerSecond = 30;
+static const float kTransitionFPS = 30, kSteadyFPS = 20;
 // The blur works on a picture small enough that its Gaussian spans about this many texels: the Music app blurs 160 pt,
 // which leaves nothing finer than tens of points, so a picture of 16 pt texels holds all of it. Drawn a quarter of the
 // drawable as before, a 160 pt blur took 241 taps a texel each way; here about 51 taps fold into 27 reads.
@@ -690,23 +690,27 @@ static float easeInOut(float x) {
     memcpy(_history[3], levels, sizeof(float) * 3);
 }
 
-// Each new reading of the music into the last four, in order (each taken once, as the Music app's main queue takes
-// each report), then one of its frames of the peak and the follow: the peak let down by its share of itself, held up
-// to the average of the last four, and followed half way. Paused, no readings come: the average of the last four
-// holds, and so does what the music had grown, as the Music app's does.
-- (void)hear {
+// Keep the original 30 Hz peak decay and follow time even when we skip draws.
+- (void)hearAfter:(CFTimeInterval)step {
     uint64_t readings = SGMusicSpectrumReadings();
     if (!_moving || _reading > readings) _reading = readings;
     for (; _reading < readings; _reading++) {
         float levels[3];
         if (SGMusicSpectrumReading(_reading, levels)) [self take:levels];
     }
+    float frames = step > 0 ? (float)(step * kTransitionFPS) : 1;
+    float response = 1 - exp2f(-frames);
     for (int b = 0; b < 3; b++) {
         float average = 0;
         for (int k = 0; k < 4; k++) average += kHistoryWeight[k] * _history[k][b];
-        _peak[b] = MAX(_peak[b] - _peak[b] * kPeakFall[b], average);
-        _follow[b] += 0.5f * (_peak[b] - _follow[b]);
+        float decayed = _peak[b] * powf(1 - kPeakFall[b], frames);
+        _peak[b] = MAX(decayed, average);
+        _follow[b] += response * (_peak[b] - _follow[b]);
     }
+}
+
+- (float)drawRate {
+    return _moving && _settle >= 1 && _progress >= 1 ? kSteadyFPS : kTransitionFPS;
 }
 
 // The field owns playback, accessibility and power holds. Only the finite settle/fade
@@ -736,7 +740,7 @@ static float easeInOut(float x) {
         SGRFluidTicker *ticker = [SGRFluidTicker new];
         ticker.layer = self;
         _link = [CADisplayLink displayLinkWithTarget:ticker selector:@selector(tick:)];
-        _link.preferredFrameRateRange = CAFrameRateRangeMake(15, 120, kDrawFramesPerSecond);
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(15, 120, self.drawRate);
         _last = 0;
         [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         if (_renderingChanged) _renderingChanged();
@@ -744,6 +748,8 @@ static float easeInOut(float x) {
         [_link invalidate];
         _link = nil;
         if (_renderingChanged) _renderingChanged();
+    } else if (_link && _link.preferredFrameRateRange.preferred != self.drawRate) {
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(15, 120, self.drawRate);
     }
 }
 
@@ -753,12 +759,12 @@ static float easeInOut(float x) {
         return;
     }
     CFTimeInterval now = link.timestamp;
-    if (_acquiring || _firstPending || (_last > 0 && now - _last + 1e-6 < 1.0 / kDrawFramesPerSecond)) return;
+    if (_acquiring || _firstPending || (_last > 0 && now - _last + 1e-6 < 1.0 / self.drawRate)) return;
     CFTimeInterval step = _last > 0 ? MIN(0.1, now - _last) : 0;
     _last = now;
     if (_moving) _time += step * _rate;
     _settle = (float)MAX(0.0, MIN(1.0, _settle + (_moving ? step : -step) / kSettleClock));
-    [self hear];
+    [self hearAfter:step];
     if (_progress < 1) {
         _progress = (float)fmin(1, fmax(0, (now - _fadeStart) / SGRFluidCoverFadeDuration));
         if (_progress >= 1) {

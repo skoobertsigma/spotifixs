@@ -576,7 +576,7 @@ static void checkHDR(void) {
     for (NSString *name in @[UIScreenBrightnessDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                               UIAccessibilityReduceTransparencyStatusDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {
         view.display.potentialEDRHeadroom = [name isEqual:UIScreenBrightnessDidChangeNotification] ? 1 : 4;
-        Power.processInfo.thermalState = [name isEqual:NSProcessInfoThermalStateDidChangeNotification] ? NSProcessInfoThermalStateSerious : NSProcessInfoThermalStateNominal;
+        Power.processInfo.thermalState = [name isEqual:NSProcessInfoThermalStateDidChangeNotification] ? NSProcessInfoThermalStateFair : NSProcessInfoThermalStateNominal;
         reducedTransparency = [name isEqual:UIAccessibilityReduceTransparencyStatusDidChangeNotification];
         Power.processInfo.lowPowerModeEnabled = [name isEqual:NSProcessInfoPowerStateDidChangeNotification];
         [center postNotificationName:name object:nil];
@@ -665,6 +665,7 @@ static void checkProfiles(void) {
     id<MTLTexture> lastFrame = layer.texture;
     harnessPlaying = YES;
     [view playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum <= 30);
     HARNESS_CHECK(links == 1 && readers == 1);
     harnessPlaying = NO;
     [view playerStateDidReport:SGPlayerState()];
@@ -682,6 +683,8 @@ static void checkProfiles(void) {
     }
     Power.processInfo.thermalState = NSProcessInfoThermalStateFair;
     [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    [view layoutSubviews];
+    HARNESS_CHECK(layer.drawableSize.width == 80);
     HARNESS_CHECK(links == 1 && lastClock.preferredFrameRateRange.maximum == 20);
     Power.processInfo.thermalState = NSProcessInfoThermalStateSerious;
     [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
@@ -708,8 +711,22 @@ static void checkAmbience(void) {
     objc_setAssociatedObject(host, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     view.display = [Screen new];
     view.display.activationState = UISceneActivationStateForegroundActive;
-    HARNESS_AWAIT(links == 1 || view.shader.problem);
-    HARNESS_CHECK(!view.shader.problem && !view.hidden);
+    TestLayer *layer = (TestLayer *)view.layer;
+    layer.render = YES;
+    HARNESS_AWAIT(layer.texture || view.shader.problem);
+    HARNESS_CHECK(!view.shader.problem && !view.hidden && !links && !readers);
+    id<MTLTexture> still = layer.texture;
+    harnessPlaying = YES;
+    [view playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(links == 1 && readers == 1);
+    harnessPlaying = NO;
+    [view playerStateDidChange:SGPlayerState()];
+    [view playerStateDidReport:SGPlayerState()];
+    drainMain();
+    HARNESS_CHECK(!links && !readers && !view.hidden && layer.texture == still);
+    harnessPlaying = YES;
+    [view playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(links == 1 && readers == 1);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (int i = 0; i < 5; i++) {
         BOOL *flags[] = {&playerVisible, &covered, &reducedMotion, &reducedTransparency, NULL};
@@ -730,6 +747,7 @@ static void checkAmbience(void) {
     [defaults removeObjectForKey:SGKeyShaderPortAmbience];
     SGShaderPortAttach(host, SGShaderPortSpotTabBar, NO);
     HARNESS_CHECK(!links && !readers && !host.subviews.count);
+    harnessPlaying = NO;
 }
 
 static void checkClipConsumer(UIView *host) {
