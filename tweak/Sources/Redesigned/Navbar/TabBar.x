@@ -1924,6 +1924,19 @@ static UIView *platterOf(UIView *bar) {
 }
 
 #if SG_CLOVER
+// Use UIKit's unhighlighted button row. The second copy is animated by the
+// selection lens and would shift a tab's anchor while the finger moves.
+static NSArray<UIView *> *shaderButtons(SGRSystemTabBar *bar) {
+    if (bar.legacy || bar.items.count < 2) return nil;
+    UIView *first = SGFirstView(bar, ^BOOL(UIView *view) {
+        return isTabButton(view) && !isLitCopy(view, bar);
+    });
+    if (!first) return nil;
+    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+    for (UIView *view in first.superview.subviews) if (isTabButton(view)) [buttons addObject:view];
+    return buttons.count == bar.items.count ? buttons : nil;
+}
+
 // Sample the two live platters only after UIKit has finished the layout pass.
 // Geometry and selection travel with the bar, without a second display link.
 static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemTabBar *bar) {
@@ -1935,7 +1948,12 @@ static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemT
     CGRect rect = pane && !CGRectIsEmpty(pane.bounds) ? [canvas convertRect:pane.bounds fromView:pane]
         : [canvas convertRect:CGRectInset(bar.bounds, SGRBarPlatterInsetPt, 0) fromView:bar];
     if (CGRectIsEmpty(rect)) return;
-    layout->islands[layout->islandCount++] = rect;
+    NSInteger island = layout->islandCount++;
+    layout->islands[island] = rect;
+    if (bar.legacy && SGCurrentVisualMode() == SGModePixelCity) layout->islandRadii[island] = 2;
+    else if (bar.legacy && SGAeroMode()) layout->islandRadii[island] = 18;
+    else layout->islandRadii[island] = pane.layer.cornerRadius;
+    NSArray<UIView *> *buttons = shaderButtons(bar);
     CGFloat width = rect.size.width;
     BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     for (NSUInteger i = 0; i < count && layout->tabCount < 6; i++) {
@@ -1943,6 +1961,15 @@ static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemT
         BOOL native = bar.legacy && count > 1 && count <= 4;
         CGFloat slot = native ? SGRTabNativeSlotWidth(width, count) : width / count;
         CGFloat x = native ? SGRTabNativeSlotCenter(width, count, j) : (j + 0.5) * slot;
+        if (buttons) {
+            UIView *button = buttons[i];
+            CGRect frame = [canvas convertRect:button.bounds fromView:button];
+            CGFloat center = CGRectGetMidX(frame) - rect.origin.x;
+            if (frame.size.width > 0 && center > 0 && center < width) {
+                x = center;
+                slot = MIN(frame.size.width, 2 * MIN(x, width - x));
+            }
+        }
         if (bar.items[i] == bar.selectedItem) layout->selected = layout->tabCount;
         layout->tabs[layout->tabCount++] = CGRectMake(rect.origin.x + x - slot/2, rect.origin.y, slot, rect.size.height);
     }
@@ -1982,10 +2009,7 @@ static void layoutBarShader(UIView *stockBar, UIView *host) {
         }
     }
     if (pick.bundledTabEffect) {
-        layout.overflow = MIN(72, MAX(0, [pick.manifest[@"overflow"] doubleValue]));
-        CGFloat top = -layout.overflow;
-        CGRect frame = CGRectMake(0, top, host.bounds.size.width, host.bounds.size.height - top);
-        if (!CGRectEqualToRect(canvas.frame, frame)) canvas.frame = frame;
+        if (!CGRectEqualToRect(canvas.frame, host.bounds)) canvas.frame = host.bounds;
         if (canvas.superview != host) [host addSubview:canvas];
         else if (host.subviews.lastObject != canvas) [host bringSubviewToFront:canvas];
     }

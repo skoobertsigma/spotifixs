@@ -8,7 +8,7 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 struct Frame {
     float2 resolution, viewSize;
     float pixelRatio, time, playing, beat;
-    float4 barRect, barTab, paramSlots, elementRects[32];
+    float4 barTab, paramSlots, elementRects[32];
 };
 
 float oval(float2 p, float2 radii) {
@@ -19,33 +19,52 @@ float coverage(float d) {
     return 1.0f - smoothstep(-0.56f, 0.56f, d);
 }
 
+float perch(float4 slot, float4 glass, float width) {
+    float mid = slot.x + 0.5f * slot.z;
+    float side = clamp(slot.z * width * 0.32f, 12.0f, 28.0f);
+    return mid * width + (mid > glass.x + glass.z * 0.78f ? -side : side);
+}
+
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
     float4 lit = f.elementRects[28];
-    if (lit.z <= 0.0f) lit = f.elementRects[16];
+    if (lit.z <= 0.0f) lit = f.elementRects[22];
     if (lit.z <= 0.0f) return float4(0.0f);
+    // Perch beside the icon, inside the selected tab. A compact or split
+    // tab has less room. Its companion scales down alongside it.
+    float2 size = lit.zw * f.viewSize;
+    float scale = clamp((size.x * 0.5f - 14.0f) / 52.0f, 0.29f, 0.56f);
     float top = (lit.y + lit.w) * f.viewSize.y;
-    if (p.y < top - 11.0f || p.y > top + 24.0f) return float4(0.0f);
-    float x = (lit.x + 0.5f * lit.z) * f.viewSize.x;
+    float4 other = f.elementRects[17];
+    float4 glass = other.z > 0.0f && lit.x + 0.5f * lit.z >= other.x ? other : f.elementRects[16];
+    if (glass.z <= 0.0f) return float4(0.0f);
+    float x = perch(lit, glass, f.viewSize.x);
     float leap = 0.0f;
     if (f.barTab.z < 0.48f) {
         float t = saturate(f.barTab.z / 0.48f);
         if (f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
             float4 old = f.elementRects[22 + int(f.barTab.x)];
-            if (old.z > 0.0f) x = mix((old.x + 0.5f * old.z) * f.viewSize.x, x, smoothstep(0.0f, 1.0f, t));
+            float prev = old.x + 0.5f * old.z;
+            if (old.z > 0.0f && prev >= glass.x && prev <= glass.x + glass.z)
+                x = mix(perch(old, glass, f.viewSize.x), x, smoothstep(0.0f, 1.0f, t));
         }
-        leap = 22.0f * t * (1.0f - t);
+        leap = 32.0f * t * (1.0f - t);
+        scale *= 1.0f - 1.4f * t * (1.0f - t);
     }
-    float bounce = f.paramSlots.w * f.playing * (2.8f * f.beat + sin(4.0f * f.time));
-    float2 q = (p - float2(clamp(x, 20.0f, max(20.0f, f.viewSize.x - 20.0f)), top + 3.0f + leap + bounce)) / 0.68f;
+    float bounce = f.paramSlots.w * f.playing * (1.8f * f.beat + sin(4.0f * f.time));
+    float2 q = (p - float2(x, top - min(20.0f, size.y * 0.34f) + leap + bounce)) / scale;
     if (abs(q.x) > 28.0f || abs(q.y) > 24.0f) return float4(0.0f);
+    float2 h = glass.zw * f.viewSize * 0.5f;
+    float r = min(h.x, h.y);
+    float2 corner = abs(p - glass.xy * f.viewSize - h) - h + r;
+    if (length(max(corner, 0.0f)) > r) return float4(0.0f);
 
     // A tiny midnight-blue cat on a tilted orbit. The gold moon moves in
     // front of and behind its helmet as the cat follows the selected tab.
     float2 plane = float2(0.97f * q.x - 0.24f * q.y, 0.24f * q.x + 0.97f * q.y);
-    float ring = coverage(abs(oval(plane, float2(23.0f, 7.5f))) - 0.72f);
+    float ring = coverage(abs(oval(plane, float2(22.0f, 7.5f))) - 1.15f);
     float angle = f.time * 1.9f;
-    float moon = coverage(length(plane - float2(23.0f * cos(angle), 7.5f * sin(angle))) - 2.55f);
+    float moon = coverage(length(plane - float2(22.0f * cos(angle), 7.5f * sin(angle))) - 3.1f);
     float3 gold = float3(1.0f, 0.72f, 0.22f);
     float3 glow = f.paramSlots.rgb;
     float alpha = max(ring, moon);
@@ -63,7 +82,7 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     fur = mix(fur, glow, coverage(eye));
     fur = mix(fur, gold, coverage(a.x + abs(a.y + 1.9f) - 1.65f));
     fur = mix(fur, float3(0.93f, 0.44f, 0.58f), 0.55f * coverage(oval(a - float2(9.2f, -2.0f), float2(2.1f, 1.1f))));
-    float border = coverage(face - 1.05f);
+    float border = coverage(face - 1.75f);
     ink = mix(ink, mix(glow, fur, coverage(face)), border);
     alpha = max(alpha, border);
     if (plane.y < 0.0f) ink = mix(ink, glow, ring);

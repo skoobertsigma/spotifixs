@@ -44,7 +44,7 @@ static void selectEffect(NSString *name) {
     testEffect.name = name;
     testEffect.builtInPrism = [name isEqual:@"Prism"];
     testEffect.bundledTabEffect = name && !testEffect.builtInPrism && ![name isEqual:@"Local import"];
-    testEffect.manifest = @{@"overflow":@([name isEqual:@"Orbit Cat"] ? 24 : 0)};
+    testEffect.manifest = @{@"overflow":@0};
     SGSetEnabled(SGKeyShaderPortAmbience, name != nil);
     [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotTabBar)];
 }
@@ -201,7 +201,8 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root) {
     selectEffect(@"Orbit Cat");
     [root layoutIfNeeded];
     HARNESS_AWAIT(ambientHost.window && measuredBar.tabCount > 0);
-    HARNESS_CHECK(measuredBar.islandCount > 0 && measuredBar.overflow == 24);
+    HARNESS_CHECK(measuredBar.islandCount > 0 && measuredBar.overflow == 0);
+    HARNESS_CHECK(CGRectEqualToRect(ambientHost.frame, ambientHost.superview.bounds));
     HARNESS_CHECK(!ambientHost.userInteractionEnabled && !ambientHost.layer.mask && ambientHost.superview != live);
     UIView *canvas = ambientHost;
     for (NSString *name in @[@"Metaballs", @"Ripple", @"Sheen", @"Waveform"]) {

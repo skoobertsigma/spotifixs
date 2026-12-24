@@ -762,6 +762,8 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
                                 CGRectGetWidth(rect)/width, CGRectGetHeight(rect)/height};
         states[i] = (simd_float4){1, 0, on, on && i >= 22 ? bar->tab.z : 10000};
         radii[i] = MIN(CGRectGetWidth(rect), CGRectGetHeight(rect)) * (i == 1 ? .15 : .5);
+        if (i >= 16 && i < 16 + islands && pieces->islandRadii[i - 16] > 0)
+            radii[i] = MIN(radii[i], pieces->islandRadii[i - 16]);
         if (i == 0 || (i >= 16 && i < 22)) bounds = CGRectUnion(bounds, rect);
     }
     if (CGRectIsNull(bounds)) bounds = CGRectMake(0, 0, width, height);

@@ -9,18 +9,25 @@ struct Frame {
     float2 resolution, viewSize;
     float pixelRatio, level, playing;
     float4 color1, paramSlots, barTab, elementRects[32];
+    float barRadii[32];
 };
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]],
                                texture2d<float> cloverSoundTexture [[texture(3)]]) {
     float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float4 glass = f.elementRects[16 + int(f.elementRects[17].z > 0.0f && p.x >= f.elementRects[17].x * f.viewSize.x)];
+    int island = 16 + int(f.elementRects[17].z > 0.0f && p.x >= f.elementRects[17].x * f.viewSize.x);
+    float4 glass = f.elementRects[island];
     if (glass.z <= 0.0f) return float4(0.0f);
     float2 h = glass.zw * f.viewSize * 0.5f;
     float2 center = glass.xy * f.viewSize + h;
-    float2 q = abs(p - center) - h + min(h.x, h.y);
-    float d = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - min(h.x, h.y);
-    if (d >= 0.0f) return float4(0.0f);
+    float radius = f.barRadii[island] > 0.0f ? f.barRadii[island] : min(h.x, h.y);
+    float2 q = abs(p - center) - h + radius;
+    float d = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - radius;
+    // Reserve the narrow lower lip of each separate piece of glass. Never
+    // draw through the label baseline, including during a full-scale pulse.
+    float fromBottom = p.y - (center.y - h.y);
+    float band = min(9.0f, h.y * 0.31f);
+    if (d >= 0.0f || fromBottom >= band) return float4(0.0f);
     constexpr sampler sampleWave(coord::normalized, filter::linear, address::clamp_to_edge);
     // Row one of the shared 256 x 2 sound texture holds the signed waveform.
     float u = p.x / f.viewSize.x;
@@ -32,11 +39,14 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         float dx = abs(p.x - (tab.x + 0.5f * tab.z) * f.viewSize.x) - f.barTab.z * 310.0f;
         pulse = sin(dx * 0.18f) * (1.0f - smoothstep(0.0f, 56.0f, abs(dx)));
     }
-    float y = center.y - h.y * 0.65f + clamp(wave * f.playing + pulse, -1.0f, 1.0f) * h.y * f.paramSlots.w;
-    float dist = abs(p.y - y) / max(1.0f, fwidth(y));
-    float trace = 1.0f - smoothstep(0.0f, 1.9f, dist);
-    float glow = 1.0f - smoothstep(0.0f, 7.0f, dist);
-    float alpha = (0.66f * trace + glow * (0.1f + 0.11f * f.level)) * smoothstep(0.0f, 3.0f, -d);
-    float3 ink = mix(f.paramSlots.rgb, f.color1.rgb, 0.34f * u);
+    float signal = clamp(wave * f.playing * 1.65f + pulse, -1.0f, 1.0f);
+    float y = band * (0.49f + 0.41f * signal * f.paramSlots.w);
+    float dist = abs(fromBottom - y);
+    float trace = 1.0f - smoothstep(0.3f, 1.55f, dist);
+    float glow = 1.0f - smoothstep(0.0f, 4.6f, dist);
+    float taper = smoothstep(0.0f, 0.8f, -d) * smoothstep(0.0f, 1.2f, band - fromBottom);
+    float alpha = min(1.0f, 0.68f * trace + glow * (0.22f + 0.16f * f.level)) * taper;
+    float3 ink = mix(f.paramSlots.rgb, f.color1.rgb, 0.4f * u);
+    ink = mix(ink, float3(1.0f), 0.36f * abs(signal) * trace);
     return float4(ink * alpha, alpha);
 }

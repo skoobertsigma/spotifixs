@@ -169,7 +169,7 @@ static void checkBarEffects(void) {
         // the bundled effects must stay on the tab row during a paused preview.
         SGPortBarFrame bar = {.layout = {.capsule = {{8,72},{304,52}}, .cover = {{16,78},{40,40}},
             .islands = {{{8,130},{240,54}},{{254,130},{54,54}}}, .tabs = {{{8,130},{80,54}},{{88,130},{80,54}}},
-            .tabCount = 2, .islandCount = 2, .selected = 1, .overflow = 72}, .tab = {0,1,.2,1}};
+            .tabCount = 2, .islandCount = 2, .selected = 1}, .tab = {0,1,.2,1}};
         SGPortFrame frame = {.size={320,192}, .scale=1, .time=1, .playing=NO, .bar=&bar};
         MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
             width:320 height:192 mipmapped:NO];
@@ -177,7 +177,6 @@ static void checkBarEffects(void) {
         desc.storageMode = MTLStorageModeShared;
         id<MTLTexture> texture = [renderer.device newTextureWithDescriptor:desc];
         NSData *previous = nil;
-        NSUInteger firstRow = [shader.identifier isEqual:@"spotifix.tab.orbit"] ? 106 : 128;
         for (int pass = 0; pass < 3; ++pass) {
             frame.playing = pass == 2;
             frame.time += .2;
@@ -192,7 +191,9 @@ static void checkBarEffects(void) {
             NSUInteger lit = 0;
             for (NSUInteger i = 3; i < pixels.length; i += 4) {
                 if (!rgba[i]) continue;
-                HARNESS_CHECK(i / (320*4) >= firstRow);
+                NSUInteger y = i / (320*4);
+                HARNESS_CHECK(y >= 130 && y < 184);
+                if ([shader.identifier isEqual:@"spotifix.tab.waveform"]) HARNESS_CHECK(y >= 175);
                 ++lit;
             }
             HARNESS_CHECK(lit && lit < 320*192);

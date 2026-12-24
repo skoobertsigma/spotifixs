@@ -127,6 +127,7 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop);
 // pieces are CGRectZero. The renderer converts to bottom-left canvas UVs.
 typedef struct {
     CGRect capsule, cover, islands[6], tabs[6];
+    CGFloat islandRadii[6];
     NSInteger islandCount, tabCount, selected; // selected = -1 if none
     CGFloat contracted, overflow;
     // Absolute media times. Layout and state notifications must never extend a preview.
