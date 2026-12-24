@@ -9,6 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Choose from 18 new Home Screen icons in Appearance → App icon, including the standard green Spotify logo, glass and vinyl designs.
 * Word timing first can keep your preferred lyrics and use matching word timings from another enabled source, even when the lines break in different places.
 * Join the Spotifix Discord from the bottom of Spotifix settings.
 * Visual modes now extend to the side drawer and more covers in Search, playlists, albums, artist pages and the queue.

@@ -2,7 +2,8 @@
 
 Appearance > App icon lists each built-in design once. Both the IPA and tweaked simulator
 builds run `scripts/add-icons.sh` to scale the images for iPhone and iPad and register them in Spotify's
-`Info.plist`. Release builds use Disco Violet as the primary icon. Choose **Default** to return to it.
+`Info.plist`. For the green logo on black, choose **Spotify** in the **Spotify** collection.
+Release builds use Disco Violet as the primary icon. Choose **Default** to return to it.
 Use `make release SPOTIFIX_HOME_ICON=` to keep the original app icon instead.
 
 When a normalized import matches artwork in `Collections/`, `GALLERY_IDS` in

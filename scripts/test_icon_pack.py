@@ -168,7 +168,12 @@ class IconPackTests(unittest.TestCase):
                "CFBundleIconFiles": ["AppIcon"], "CFBundleIcons": {
                    "CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"},
                    "CFBundleAlternateIcons": {"Disco_Violet": {}, "Existing": {}}}}
-        icons = {name: ROOT / (name + ".png") for name in ("Disco_Violet", "Chrome")}
+        (self.root / "BuiltIn.png").rename(self.root / "Chrome.png")
+        (self.root / "Disco_Violet.png").write_bytes((ROOT / "Disco_Violet.png").read_bytes())
+        logo = Path("Collections/Spotify/Spotify.png")
+        (self.root / logo).parent.mkdir(parents=True)
+        (self.root / logo).write_bytes((ROOT / logo).read_bytes())
+        icons, _ = self.choose()
         for name, source in icons.items():
             for suffix in ("@2x.png", "@3x.png", "@2x~ipad.png"):
                 (self.stage / (name + suffix)).write_bytes(source.read_bytes())
@@ -188,6 +193,8 @@ class IconPackTests(unittest.TestCase):
                 self.assertEqual(info[key]["CFBundlePrimaryIcon"], {"CFBundleIconFiles": ["Disco_Violet"]})
                 self.assertNotIn("Disco_Violet", info[key]["CFBundleAlternateIcons"])
                 self.assertIn("Chrome", info[key]["CFBundleAlternateIcons"])
+                self.assertEqual(info[key]["CFBundleAlternateIcons"]["SGIcon_Spotify_Spotify"],
+                                 {"CFBundleIconFiles": ["SGIcon_Spotify_Spotify"]})
             self.assertIn("Existing", info["CFBundleIcons"]["CFBundleAlternateIcons"])
 
     def test_primary_outside_custom_gallery(self):
