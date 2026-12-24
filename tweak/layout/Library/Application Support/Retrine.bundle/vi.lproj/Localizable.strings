@@ -1156,7 +1156,7 @@
 "settings.clover.tab_height" = "Chiều cao sóng";
 "settings.clover.tab_leak_note" = "Âm trầm mở rộng luồng sáng, còn nốt cao làm kính lấp lánh.";
 "settings.clover.tab_periapsis_note" = "Vầng trăng lưỡi liềm chuyển động theo nhịp.";
-"settings.clover.tab_rain_note" = "Mã màu xanh lá lấp lánh theo những nốt cao.";
+"settings.clover.tab_rain_note" = "Các dòng mã sáng lên theo nhịp với màu sắc của ảnh bìa.";
 "settings.clover.tab_route66_note" = "Lái xe về phía hoàng hôn nhuốm màu bìa album.";
 "settings.clover.tab_speed" = "Tốc độ trôi";
 "settings.clover.tab_spotlight_note" = "Máy chiếu sáng lên theo nhịp khi cuộn phim chạy.";

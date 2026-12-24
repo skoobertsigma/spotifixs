@@ -1,6 +1,7 @@
 // Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 #import "SGRShaderPlayer.h"
 #import "Shared/ShaderPort/SGPortHost.h"
+#import "Shared/ShaderPort/SGPortBarPalette.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -182,6 +183,7 @@ void SGRShaderLandscape(UIView *field, UIView *cover, BOOL bare) {
 
 static void updatePalette(SGShaderPortFeed *feed, UIImage *image) {
     feed.color0 = feed.color1 = feed.color2 = nil;
+    feed.barPrimary = feed.barSecondary = nil;
     if (!image.CGImage) return;
     uint8_t pixels[16] = {0};
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -194,13 +196,25 @@ static void updatePalette(SGShaderPortFeed *feed, UIImage *image) {
     feed.color0 = [UIColor colorWithRed:pixels[0] / 255.0 green:pixels[1] / 255.0 blue:pixels[2] / 255.0 alpha:1];
     feed.color1 = [UIColor colorWithRed:pixels[4] / 255.0 green:pixels[5] / 255.0 blue:pixels[6] / 255.0 alpha:1];
     feed.color2 = [UIColor colorWithRed:pixels[8] / 255.0 green:pixels[9] / 255.0 blue:pixels[10] / 255.0 alpha:1];
+    // Retain the four original samples above for Workshop and player shaders.
+    uint8_t thumb[16*16*4] = {0};
+    space = CGColorSpaceCreateDeviceRGB();
+    ctx = CGBitmapContextCreate(thumb,16,16,8,64,space,kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!ctx) return;
+    CGContextSetInterpolationQuality(ctx,kCGInterpolationMedium);
+    CGContextDrawImage(ctx,CGRectMake(0,0,16,16),image.CGImage);
+    CGContextRelease(ctx);
+    SGBarPalette bar = SGBarCoverPalette(thumb,16*16);
+    feed.barPrimary = [UIColor colorWithRed:bar.primary.r green:bar.primary.g blue:bar.primary.b alpha:1];
+    feed.barSecondary = [UIColor colorWithRed:bar.secondary.r green:bar.secondary.g blue:bar.secondary.b alpha:1];
 }
 
 static BOOL needsShaderFeed(void) {
     if (SGShaderPortOn()) return YES;
     if (!SGRedesignedUI() || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) return NO;
     SGPortShader *bar = SGShaderPortPick(SGShaderPortSpotTabBar);
-    return bar && !bar.builtInPrism;
+    return bar != nil;
 }
 
 static void refreshFeed(void) {
@@ -209,6 +223,7 @@ static void refreshFeed(void) {
         feed.artwork = nil;
         feed.artworkID = nil;
         feed.color0 = feed.color1 = feed.color2 = nil;
+        feed.barPrimary = feed.barSecondary = nil;
         feed.trackURI = nil;
         feed.labels = nil;
         return;

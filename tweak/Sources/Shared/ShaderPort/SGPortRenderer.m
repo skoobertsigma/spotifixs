@@ -118,7 +118,7 @@ typedef struct {
     F(textReady) F(textAspect) F(tilt) F(tiltSmooth) F(levelSmooth) F(bassSmooth) F(pinch) F(sinceTouch) F(tap) \
     F(tapElement) F(elementRects) F(elementStates) F(tapCount) F(newTaps) F(imageReady) F(imagesReady) \
     F(barLayer) F(barContracted) F(barHandOff) F(barShown) F(barCanvas) F(barRect) F(barTab) F(barPress) \
-    F(barMorph) F(barInfo) F(barTrack) F(barRadii) \
+    F(barMorph) F(barInfo) F(barTrack) F(barRadii) F(barHits) \
     F(lyricsReady) F(lyricsTiming) F(lyricIndex) F(lyricCount) F(lyricLines) F(lyricWords) F(gyro) F(motion) \
     F(sinceTrackChange) F(trackSeed) F(beat) F(beatCount) F(beatPhase) F(beatConfidence) F(bpm) F(heard) \
     F(safeArea) F(column) F(anchor) F(em) F(timing) F(inBreak) F(dim) F(glow) F(fade) F(backgroundScale) F(key) \
@@ -435,7 +435,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     id<MTLTexture> _state, _nextState, _images[4];
     simd_float4 _lyricLines[4], _lyricWords[96];
     float _lyricsTiming, _imageReady[4];
-    BOOL _linePass, _prism, _bar, _needsCover;
+    BOOL _linePass, _prism, _bar, _barPalette, _needsCover;
     uint8_t _barLayers;
     float _textAspect[4];
     NSString *_track;
@@ -492,6 +492,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     _wantsClip = _program->_wantsClip;
     _wantsText = _program->_wantsText;
     _bar = shader.spot == SGShaderPortSpotTabBar;
+    _barPalette = _bar && (shader.builtInPrism || shader.bundledTabEffect);
     _needsCover = _textures.count != 0;
     if (_bar) {
         // Bar effects use only a static cover and the shared playback feed.
@@ -643,6 +644,10 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     _colors[1] = feed.color0 ?: feed.accent;
     _colors[2] = feed.color1 ?: feed.accent;
     _colors[3] = feed.color2 ?: feed.accent;
+    if (_barPalette) {
+        _colors[1] = feed.barPrimary ?: feed.color0 ?: UIColor.lightGrayColor;
+        _colors[2] = feed.barSecondary ?: feed.color1 ?: _colors[1];
+    }
     if (_image == feed.artwork) return;
     _image = feed.artwork;
     CGImageRef image = _image.CGImage;
@@ -777,6 +782,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     writeValue(bytes, &layout->barTab, (const float *)&bar->tab);
     writeValue(bytes, &layout->barMorph, (const float *)&bar->morph);
     writeValue(bytes, &layout->barTrack, (const float *)&bar->track);
+    writeValue(bytes, &layout->barHits, (const float *)&bar->hits);
     writeValue(bytes, &layout->barPress, (float[4]){selected >= 0 && bar->tab.w ? 22+selected : -1,
                                                   bar->tab.z, bar->tab.w, 0});
     writeValue(bytes, &layout->barShown, (float[4]){1});
@@ -790,7 +796,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     float level = (f.bass + f.mid + f.treble) / 3;
 #define PUT(key, ...) writeValue(bytes, &layout->key, (const float[4]){__VA_ARGS__})
     PUT(time, f.time);
-    if (_prism) {
+    if (_prism && !_bar) {
         PUT(aspect, width / MAX(1.f, height));
         PUT(bass, f.bass);
         return;
@@ -911,11 +917,13 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     PUT(unsungColor, .6, .6, .6, 1);
     const SGPortUniform *colors[] = {&layout->accent, &layout->color0, &layout->color1, &layout->color2};
     const SGPortUniform *aliases[] = {NULL, &layout->color0_, &layout->color1_, &layout->color2_};
+    float cover[3] = {};
     for (int i = 0; i < 4; i++) {
         if (!colors[i]->count && !(i && aliases[i]->count)) continue;
         CGFloat r = .22, g = .8, b = .45, a = 1;
         [_colors[i] getRed:&r green:&g blue:&b alpha:&a];
         float rgba[] = {r, g, b, a};
+        if (_barPalette && i == 1) memcpy(cover, rgba, sizeof(cover));
         writeValue(bytes, colors[i], rgba);
         if (i) writeValue(bytes, aliases[i], rgba);
     }
@@ -924,6 +932,11 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     for (SGPortShaderParam *param in _params) {
         NSUInteger i = param.slot;
         if (param.color && i <= 29) {
+            // The stock tint follows the cover. Preserve a user's custom highlight.
+            if (_barPalette && param.value == param.initial) {
+                memcpy(slots+i, cover, sizeof(cover));
+                continue;
+            }
             unsigned rgb = (unsigned)param.value;
             for (int j=0; j<3; j++) slots[i+j] = ((rgb >> (16-8*j)) & 255)/255.f;
         } else if (i < 32) slots[i] = param.value;

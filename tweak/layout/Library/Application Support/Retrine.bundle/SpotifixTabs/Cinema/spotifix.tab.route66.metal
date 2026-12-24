@@ -9,8 +9,8 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float dx = x-s.x, h = s.size.y, horizon = 0.42f*h;
     float sun = length(float2(dx,y-horizon-9.0f));
     float heat = soft(sun/34.0f)*s.light;
-    float3 gold = mix(float3(1.0f,0.61f,0.22f),s.primary,0.36f), sand = float3(0.59f,0.32f,0.17f);
-    float3 ink = mix(gold,float3(0.18f,0.26f,0.41f),smoothstep(horizon,h,y));
+    float3 gold = s.primary, sand = s.secondary*0.59f;
+    float3 ink = mix(gold,s.secondary*0.44f,smoothstep(horizon,h,y));
     float motes = star(s.p+float2(0.9f*t,0.0f),0.47f*t);
     float ridge = grain(float2(x*0.048f+t*0.086f,1.0f));
     float bluff = smoothstep(0.45f,0.7f,ridge);
@@ -27,10 +27,10 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         float center = soft(road/2.4f)*smoothstep(0.08f,0.18f,fract(z*1.65f+t*1.7f));
         float paint = shoulder+center*0.85f;
         ink = mix(sand*(grainy*0.47f+0.37f),float3(0.078f,0.072f,0.095f)+0.08f*grainy,asphalt);
-        ink += mix(float3(1.0f,0.85f,0.55f),s.secondary,0.34f)*paint*(0.69f+0.68f*s.hit+0.62f*s.high);
+        ink += mix(s.secondary,float3(1.0f),0.23f)*paint*(0.69f+0.68f*s.hit+0.62f*s.high);
         alpha = 0.25f+0.19f*asphalt+0.51f*paint;
     }
-    float glare = soft((y-horizon-9.0f)/3.1f)*soft(dx/73.0f)*s.light;
+    float glare = soft((y-horizon-9.0f)/(3.1f+3.4f*s.hit))*soft(dx/73.0f)*s.light;
     ink += gold*(heat*0.67f+glare*(0.29f+s.arrival+0.76f*s.low)+motes*0.74f);
     return finish(s,ink,alpha+0.36f*glare+0.3f*motes,f.paramSlots.x);
 }

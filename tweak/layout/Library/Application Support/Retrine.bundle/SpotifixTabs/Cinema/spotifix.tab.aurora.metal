@@ -15,14 +15,14 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     frost = saturate(frost+0.66f*fern*grainy)*(1.0f-dry);
     float crystals = smoothstep(0.41f,0.81f,fern*0.55f+grainy*0.45f);
     float curtain = p.x*0.049f+0.15f*sin(p.x*0.18f+t*0.92f)+t*0.48f+s.song*6.28f;
-    float y = p.y/s.size.y-0.56f-0.17f*sin(curtain);
+    float y = p.y/s.size.y-0.51f-0.17f*sin(curtain)-0.105f*s.hit-0.08f*s.wave;
     float light = soft(y*5.1f)*(0.77f+0.23f*sin(curtain*4.0f+t));
-    float3 color = mix(float3(0.12f,0.59f,0.46f),float3(0.32f,0.29f,0.59f),smoothstep(0.0f,0.31f,y));
-    float3 iceSky = float3(0.025f,0.084f,0.18f)+mix(color,s.primary,0.36f)*light*(0.76f+0.88f*s.low+0.42f*s.hit);
-    float3 ink = mix(iceSky,float3(0.64f,0.79f,0.89f)+0.19f*crystals,frost*(0.35f+0.64f*crystals));
+    float3 color = mix(s.primary,s.secondary,smoothstep(0.0f,0.31f,y));
+    float3 iceSky = s.secondary*0.09f+color*light*(0.76f+0.88f*s.low+0.42f*s.hit);
+    float3 ink = mix(iceSky,mix(s.secondary,float3(1.0f),0.35f)+0.14f*crystals,frost*(0.35f+0.64f*crystals));
     float2 wind = float2(-6.5f*t-2.5f*sin(t),8.8f*t);
     float snow = star(p+wind,t)+0.65f*star(1.4f*p+wind*0.47f,t*0.64f);
     snow *= 0.7f+1.4f*s.high;
-    float alpha = 0.14f+0.25f*light+frost*0.58f+0.74f*snow;
+    float alpha = 0.10f+0.23f*light+frost*0.52f+0.74f*snow;
     return finish(s,ink+snow,alpha*(1.0f-0.78f*dry),f.paramSlots.x);
 }

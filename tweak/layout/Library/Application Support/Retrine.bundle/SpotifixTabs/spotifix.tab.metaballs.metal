@@ -7,7 +7,7 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 
 struct Frame {
     float2 resolution, viewSize;
-    float pixelRatio, time, bass;
+    float pixelRatio, time, bass, beat;
     float4 color0, color1, paramSlots, barTab, elementRects[32];
     float barRadii[32];
 };
@@ -43,19 +43,16 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float4 phase = float4(0.0f, 1.7f, 3.2f, 5.1f) + t * float4(1.0f, -0.8f, 1.3f, -1.1f);
     float4 x = local.x - span.x * (0.5f + 0.46f * cos(phase));
     float4 y = (local.y - span.y * float4(1.0f,0.0f,1.0f,0.0f)) * 3.15f + 9.0f * sin(1.6f * phase);
-    float4 field = (1420.0f + f.bass * 620.0f) / (x*x + y*y + 340.0f);
+    float4 field = (1160.0f + f.bass*620.0f + f.beat*1740.0f) / (x*x + y*y + 340.0f);
     float total = dot(field, float4(1.0f));
     float blend = (field.z + field.w) / total;
     float4 lit = f.elementRects[28];
     float dx = p.x - (lit.x + 0.5f * lit.z) * f.viewSize.x;
     total += (1.0f - smoothstep(0.0f, 1.1f, f.barTab.z)) * 1550.0f / (dx*dx + 12.0f*inset*inset + 360.0f);
-    float3 ice = mix(float3(0.02f, 0.91f, 1.0f), f.color0.rgb, 0.17f);
-    float3 berry = mix(float3(1.0f, 0.08f, 0.56f), f.color1.rgb, 0.17f);
-    float3 ink = mix(ice, berry, smoothstep(0.24f, 0.76f, blend));
-    ink = mix(ink, float3(0.48f,0.21f,1.0f), 0.84f * (1.0f - abs(2.0f*blend - 1.0f)));
+    float3 ink = mix(f.color0.rgb, f.color1.rgb, smoothstep(0.24f, 0.76f, blend));
     float body = smoothstep(0.42f, 1.85f, total);
     float lip = 1.0f - smoothstep(0.02f, 0.22f, abs(total - 1.15f));
-    float alpha = (body * (0.14f + 0.56f * bevel) + lip * (0.08f + 0.42f * bevel)
+    float alpha = (body * (0.11f + (0.45f+0.43f*f.beat) * bevel) + lip * (0.08f + 0.42f * bevel)
                    + rim * (0.08f + 0.27f * body)) * f.paramSlots.x;
     ink = mix(ink, float3(1.0f), 0.28f * lip * bevel + 0.18f * rim);
     alpha = min(0.9f, alpha) * clip;

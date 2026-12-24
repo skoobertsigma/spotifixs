@@ -22,12 +22,12 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float lens = soft((p.y-s.size.y+5.0f+0.00029f*(p.x-124.0f)*(p.x-124.0f))/3.0f);
     float signal = (1.0f-smoothstep(0.03f,0.71f,tail))*(0.43f+0.45f*soft((abs(dx)-1.0f)/0.43f));
     float value = glyph*(front*0.56f+signal+0.68f*sweep)*stripe;
-    float3 mint = mix(float3(0.38f,1.0f,0.62f),s.primary,0.38f);
-    value += glyph*(0.44f*s.hit+0.69f*s.high)+0.24f*s.low*front;
+    float3 mint = mix(s.primary,s.secondary,front);
+    value += glyph*(0.76f*s.hit+0.52f*s.high+0.68f*s.wave)+0.24f*s.low*front;
     float caret = soft((p.y-4.4f)/1.15f)*(1.0f-smoothstep(0.09f,0.15f,abs(dx)));
-    float3 ink = float3(0.006f,0.063f,0.051f)+mint*(value+0.11f*signal);
-    ink = mix(ink,float3(0.012f,0.085f,0.056f),clear);
-    ink += float3(0.46f,0.57f,0.63f)*lens*0.36f;
+    float3 ink = 0.065f*s.primary+mint*(value+0.11f*signal);
+    ink = mix(ink,0.086f*s.primary,clear);
+    ink += (s.secondary+0.14f)*lens*0.26f;
     ink += mint*caret*(0.68f+0.32f*sin(4.7f*t))*s.light;
-    return finish(s,ink,0.29f+0.46f*value+0.23f*lens+0.65f*caret,f.paramSlots.x);
+    return finish(s,ink,0.19f+0.39f*value+0.23f*lens+0.65f*caret,f.paramSlots.x);
 }

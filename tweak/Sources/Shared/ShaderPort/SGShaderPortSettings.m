@@ -232,7 +232,7 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
             else if ([shader.identifier isEqual:@"spotifix.tab.periapsis"])
                 subtitle = SGL(@"settings.clover.tab_periapsis_note", @"The beat shifts the sunlit crescent of a moon.");
             else if ([shader.identifier isEqual:@"spotifix.tab.rain"])
-                subtitle = SGL(@"settings.clover.tab_rain_note", @"Green code shimmers with the higher notes.");
+                subtitle = SGL(@"settings.clover.tab_rain_note", @"Code lights up on the beat in colors from the cover.");
             else if ([shader.identifier isEqual:@"spotifix.tab.aurora"])
                 subtitle = SGL(@"settings.clover.tab_aurora_note", @"Bass lifts a curtain of light beyond the frost.");
             else if ([shader.identifier isEqual:@"spotifix.tab.route66"])

@@ -15,9 +15,9 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float shade = smoothstep(0.04f,0.98f,uv.x*0.87f+uv.y*0.52f);
     float halo = soft((r-1.0f)/0.14f)*shade*s.light;
     dust *= 0.67f+1.46f*s.high;
-    float3 sun = mix(float3(1.0f,0.86f,0.66f),s.primary,0.57f);
+    float3 sun = s.primary;
     halo *= 0.79f+0.46f*s.low+0.69f*s.hit;
-    float3 ink = float3(0.02f,0.04f,0.1f)+float3(0.72f,0.85f,1.0f)*dust+sun*halo;
+    float3 ink = 0.08f*s.secondary+mix(s.secondary,float3(1.0f),0.2f)*dust+sun*halo;
     float alpha = 0.18f+0.79f*dust+0.61f*halo;
     if (r<1.03f && s.light>0.0f) {
         float2 rock = uv*28.0f/(0.58f+0.42f*z)+float2(1.55f*s.time+8.0f*s.pulse,0.0f);
@@ -26,9 +26,9 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         float2 bowl = rock-7.0f*cell-float2(3.5f,3.5f);
         float crater = length(bowl)-0.5f-2.1f*seed(cell.x+cell.y*33.0f);
         float rough = (stone-0.49f)*0.29f + soft(crater/0.67f)*clamp(bowl.x+bowl.y,-1.0f,1.0f)*0.21f;
-        float day = uv.x*0.82f+uv.y*0.52f-z*(0.76f-0.48f*s.pulse-0.32f*s.low+0.13f*sin(0.7f*s.time+s.song*6.28f));
+        float day = uv.x*0.82f+uv.y*0.52f-z*(0.76f-0.48f*s.pulse-0.32f*s.low-0.41f*s.hit+0.13f*sin(0.7f*s.time+s.song*6.28f));
         float lit = saturate(day*1.65f+rough);
-        float3 earthshine = float3(0.08f,0.135f,0.22f)*(stone+0.8f);
+        float3 earthshine = s.secondary*0.19f*(stone+0.8f);
         float3 moon = mix(earthshine,sun*(0.52f+stone*0.75f),lit);
         float blend = 1.0f-smoothstep(0.95f,1.03f,r);
         ink = mix(ink,moon+sun*halo*0.32f,blend);

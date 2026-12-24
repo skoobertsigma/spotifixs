@@ -20,13 +20,13 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float2 dustPos = float2(dx+t*2.1f,y-t*5.6f);
     float dust = star(dustPos,t);
     float scratch = soft((fract((dx+t*0.33f)/51.0f)-0.5f)*86.0f)*0.15f;
-    float beam = soft(dx/(12.0f+(h-y)*0.55f))*(0.32f+0.61f*soft((h-y)/17.0f));
-    float3 amber = mix(float3(1.0f,0.73f,0.41f),s.primary,0.49f);
+    float beam = soft(dx/(11.0f+(h-y)*0.55f+13.0f*s.hit))*(0.32f+0.61f*soft((h-y)/17.0f));
+    float3 amber = mix(s.primary,s.secondary,0.46f*beam);
     float3 ink = float3(0.05f,0.027f,0.018f);
     ink += amber*lamp*(beam+0.08f+s.arrival*0.42f+0.38f*s.low+0.27f*s.hit+0.033f*sin(t*12.0f));
     ink += (dust+scratch)*(0.21f+lamp+1.3f*s.high);
     float mat = max(border,frame);
     ink = mix(ink,float3(0.032f,0.018f,0.014f),mat);
-    ink += window*amber*(0.45f+0.65f*lamp);
+    ink += window*amber*(0.44f+0.57f*lamp+0.54f*s.wave);
     return finish(s,ink,0.15f+mat*0.41f+lamp*(0.29f+0.27f*beam)+0.27f*window+0.37f*dust,f.paramSlots.x);
 }

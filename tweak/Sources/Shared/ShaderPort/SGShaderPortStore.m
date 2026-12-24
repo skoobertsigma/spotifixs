@@ -369,7 +369,7 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
     shader.source =
         @"#include <metal_stdlib>\n"
          "using namespace metal;\n"
-         "struct Uniforms { float time, aspect, bass; };\n"
+         "struct Uniforms { float time, aspect, bass, beat, barShown; float4 color0, color1; };\n"
          "struct Out { float4 position [[position]]; float2 uv; };\n"
          "vertex Out port_vertex(uint i [[vertex_id]]) {\n"
          "    float2 p = float2((i << 1) & 2, i & 2);\n"
@@ -380,6 +380,12 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
          "    float x = in.uv.x * clamp(u.aspect, 0.8, 2.0);\n"
          "    float wave = 0.5 + 0.25 * sin(4*x + t) + 0.12 * cos(7*x - t);\n"
          "    float glow = exp(-5.0 * abs(in.uv.y - wave));\n"
+         "    if (u.barShown > 0.5) {\n"
+         "        float3 tone = mix(u.color0.rgb,u.color1.rgb,0.5+0.5*cos(3*x-t));\n"
+         "        float crest = exp(-abs(in.uv.y-wave)*(9.0-6.0*u.beat));\n"
+         "        float light = saturate(0.15+0.29*glow+0.16*u.bass+u.beat*(0.42+0.5*crest));\n"
+         "        return float4(tone*light,light);\n"
+         "    }\n"
          "    float3 ink = mix(float3(0.06,0.82,1), float3(0.92,0.12,0.85), 0.5 + 0.5*cos(3*x-t));\n"
          "    return float4(ink * (0.12 + glow * (0.42 + u.bass * 0.12)), 0.72);\n"
          "}\n";

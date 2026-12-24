@@ -835,7 +835,7 @@ static void logBarOnce(UITabBar *bar) {
 // Attach to the glass itself, behind the track title and transport buttons.
 // A stale touch rect cannot produce a second capsule on a settings page.
 - (void)sg_clearBarLight {
-    [_lightMask removeFromSuperlayer];
+    if (_lightMask.superlayer) [_lightMask removeFromSuperlayer];
 }
 
 - (void)sg_displayBarLight:(SGPortBarLight)light feed:(SGShaderPortFeed *)feed {
@@ -877,31 +877,32 @@ static void logBarOnce(UITabBar *bar) {
         _lightMask.mask.frame = _lightMask.bounds;
     }
     _lightMask.cornerRadius = glass.layer.cornerRadius ?: CGRectGetHeight(glass.bounds)/2;
-    UIColor *primary = feed.color0 ?: feed.accent ?: UIColor.whiteColor;
-    UIColor *secondary = feed.color1 ?: primary;
+    UIColor *primary = feed.barPrimary ?: feed.color0 ?: UIColor.lightGrayColor;
+    UIColor *secondary = feed.barSecondary ?: feed.color1 ?: primary;
     if (_lastPrimary != primary || _lastSecondary != secondary) {
         _lastPrimary = primary;
         _lastSecondary = secondary;
         for (int i=0; i<3; i++) {
             UIColor *sample = i==1 ? secondary : primary;
-            CGFloat hue = 0, saturation = 0;
-            [sample getHue:&hue saturation:&saturation brightness:NULL alpha:NULL];
-            UIColor *tone = [UIColor colorWithHue:hue saturation:MIN(.96,saturation*1.35) brightness:1 alpha:1];
-            UIColor *rim = [UIColor colorWithHue:hue saturation:saturation*.63 brightness:1 alpha:1];
-            id clear = (id)[tone colorWithAlphaComponent:0].CGColor;
-            _rings[i].colors = @[clear,clear,(id)tone.CGColor,(id)rim.CGColor,clear];
+            CGFloat r=0,g=0,b=0;
+            [sample getRed:&r green:&g blue:&b alpha:NULL];
+            UIColor *rim = [UIColor colorWithRed:.28+.72*r green:.28+.72*g blue:.28+.72*b alpha:1];
+            id clear = (id)[sample colorWithAlphaComponent:0].CGColor;
+            _rings[i].colors = @[clear,clear,(id)sample.CGColor,(id)rim.CGColor,clear];
         }
     }
     CGFloat w = CGRectGetWidth(glass.bounds);
     CGFloat start = CGRectGetWidth(art)*.55;
     for (int i=0; i<3; i++) {
-        float travel = fmodf(light.time*light.speed*.26f+i/3.f,1.f);
-        CGFloat r = start+travel*w;
         CAGradientLayer *ring = _rings[i];
+        float remaining = light.hits[i];
+        if (remaining <= 0) { ring.opacity = 0; continue; }
+        CGFloat r = start+(1-remaining)*w;
         ring.position = CGPointMake(CGRectGetMidX(art),CGRectGetMidY(art));
-        ring.bounds = CGRectMake(0,0,2*r,2*r);
-        ring.opacity = fminf(1,light.glow*(.28f+.41f*light.bass+.55f*light.beat+.34f*fmaxf(0,1-light.change))*
-                               fminf(1,travel*17)*fminf(1,(1-travel)*6));
+        ring.bounds = CGRectMake(0,0,128,128);
+        ring.affineTransform = CGAffineTransformMakeScale(r/64,r/64);
+        ring.opacity = fminf(1,light.glow*light.hits.w*(.51f+.27f*light.bass+.46f*light.beat)*
+                               fminf(1,remaining*4));
     }
     [CATransaction commit];
 }

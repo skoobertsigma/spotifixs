@@ -1,26 +1,21 @@
 #include "TabScene.metalh"
 
-// A common clock sends waves from the record across the edge of the
-// glass. The distance between crests remains constant across a split bar.
+// Each wave begins on the same attack as a reflection on the mini player.
+// A paused picker can still demonstrate how a wave travels.
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
     float2 q = s.p-float2(s.x,s.size.y*0.5f);
     float radius = length(q);
-    float pitch = max(53.0f,f.viewSize.x*0.27f);
-    float phase = fract((radius-21.0f)/pitch-s.time*0.78f+0.5f)-0.5f;
-    float d = phase*pitch;
+    float preview = (1.0f-saturate(f.playing))*soft((radius-18.0f-fract(s.time*0.78f)*s.size.x)/7.0f);
     float edge = soft((s.edge-1.0f)/1.55f);
-    float source = soft((radius-0.39f*s.size.y)/7.2f)*s.light;
+    float source = soft((radius-(0.35f+0.11f*s.hit)*s.size.y)/7.2f)*s.light;
     float beat = s.hit+0.54f*s.low;
-    float ring = soft(d/(4.6f+beat*2.4f));
-    float inside = soft(d/2.0f);
-    float focus = soft(radius/(0.44f*s.size.x+22.0f));
+    float ring = max(s.wave,preview);
     float3 ink = mix(s.primary,s.secondary,smoothstep(12.0f,185.0f,radius));
-    float sparkle = inside*edge*(0.46f+s.high+beat);
-    ink += sparkle*0.8f+source*0.16f;
-    float wave = (0.13f+0.69f*edge+0.19f*beat)*ring+0.13f*soft(d/15.0f);
+    ink += ring*edge*(0.19f+0.32f*s.high)+source*0.09f;
+    float wave = (0.34f+0.53f*edge+0.19f*beat)*ring;
     float flash = soft((radius-24.0f-68.0f*(1.0f-s.pulse))/5.0f)*s.pulse;
-    float alpha = wave*focus+source*(0.29f+0.43f*beat)+flash*0.73f+edge*wake(s);
+    float alpha = wave+source*(0.19f+0.65f*beat+0.48f*source*source)+flash*0.73f+edge*wake(s);
     return finish(s,ink,alpha,f.paramSlots.x);
 }

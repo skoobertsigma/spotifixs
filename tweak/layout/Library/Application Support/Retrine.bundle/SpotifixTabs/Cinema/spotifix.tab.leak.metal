@@ -10,7 +10,7 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float bend = 0.31f*(y-0.5f*s.size.y);
     float a = x-beam-bend;
     float b = x-s.x+0.17f*bend;
-    float aperture = 8.0f+18.0f*s.low+8.0f*s.hit;
+    float aperture = 7.0f+15.0f*s.low+20.0f*s.hit;
     float ray = soft(a/aperture);
     float caustic = soft((a-5.0f)/2.1f)+0.56f*soft((a+10.0f)/1.5f);
     float lens = soft(b/s.reach)*s.light;

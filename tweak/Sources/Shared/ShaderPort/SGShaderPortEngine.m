@@ -6,6 +6,7 @@
 #import "SGPortLyricAudio.h"
 #import "SGPortLyricMotion.h"
 #import "SGPortBarLighting.h"
+#import "SGPortBarBeats.h"
 
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
@@ -147,6 +148,9 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSInteger _lyricFocus;
     CFTimeInterval _askLyricsAt;
     SGPortBarFrame _bar;
+    SGBarBeats _barBeats;
+    BOOL _musicBar;
+    SGPortShaderParam *_barSpeed, *_barGlow, *_barResponse;
     CFTimeInterval _selectedAt, _morphAt, _playChangedAt, _barPreviewUntil;
     BOOL _hasBarLayout, _barPlaying, _hasPlaybackState;
 }
@@ -156,6 +160,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (instancetype)initWithShader:(SGPortShader *)shader {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _shader = shader;
+    _musicBar = shader.spot == SGShaderPortSpotTabBar && (shader.bundledTabEffect || shader.builtInPrism);
+    if (_musicBar) {
+        for (SGPortShaderParam *p in shader.params) {
+            if ([p.identifier isEqual:@"speed"]) _barSpeed = p;
+            if ([p.identifier isEqual:@"light"]) _barGlow = p;
+            if ([p.identifier isEqual:@"response"]) _barResponse = p;
+        }
+    }
     _bar.layout.selected = -1;
     _bar.tab = (simd_float4){-1, -1, 10000, 0};
     _hdr = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortHDR];
@@ -374,7 +386,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _sceneInactive = ![name isEqual:UISceneDidActivateNotification];
     }
     if ([name isEqual:SGShaderPortDidChangeNotification] && note.object && ![note.object isEqual:@(_shader.spot)]) return;
-    if ([name isEqual:SGShaderPortPaletteReadyNotification] && (_shader.builtInPrism || _renderer.wantsClip)) return;
+    if ([name isEqual:SGShaderPortPaletteReadyNotification] && ((_shader.builtInPrism && !_musicBar) || _renderer.wantsClip)) return;
     if ([name isEqual:SGKaraokeLinesKeptNotification] && !_renderer.wantsLyrics && _shader.spot != SGShaderPortSpotLyrics) return;
     if ([name isEqual:SGShaderPortDidChangeNotification])
         _hdr = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortHDR];
@@ -404,20 +416,26 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)updateAudioInput {
     BOOL needed = _reading && _renderer.wantsAudio;
-    if (_shader.bundledTabEffect && [_shader.collection isEqual:@"Cinema"])
-        needed &= _shader.params.lastObject.value > 0;
+    if (_barResponse) needed &= _barResponse.value > 0;
     if (_shader.bundledLyricVisualiser && _lyricVisualiser && _lyricResponse && _lyricBrightness)
         needed &= SGPortLyricNeedsAudio(UIAccessibilityIsReduceMotionEnabled(), _lyricVisualiser.value,
                                          _lyricResponse.value, _lyricBrightness.value);
     if (needed == _audioActive) return;
+    if (_musicBar) {
+        _barBeats = (SGBarBeats){0};
+        _bar.hits = (simd_float4){0};
+        _beatAt = _pulse = _beats = _bpm = 0;
+        memset(_levels, 0, sizeof(_levels));
+        if (needed) _analysis = SGRShaderSound(0, (float[SGPortBands]){}, NULL, NULL);
+        else if ([self.superview conformsToProtocol:@protocol(SGPortBarLighting)])
+            [(id<SGPortBarLighting>)self.superview sg_clearBarLight];
+    }
     _audioActive = needed;
     SGRNeedSpectrumReader(needed);
     if (_renderer.wantsDetailedAudio) SGRShaderDetailReader(needed);
 }
 
 - (void)stopInputs {
-    if (_shader.bundledTabEffect && [self.superview conformsToProtocol:@protocol(SGPortBarLighting)])
-        [(id<SGPortBarLighting>)self.superview sg_clearBarLight];
     _reading = NO;
     [self updateAudioInput];
     [_tap.view removeGestureRecognizer:_tap];
@@ -864,7 +882,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
 - (void)audio:(SGPortFrame *)frame at:(CFTimeInterval)now {
     float bands[SGPortBands];
     uint64_t analysis = frame->playing ? SGRShaderSound(_analysis, bands, NULL, NULL) : 0;
-    if (_shader.builtInPrism) {
+    if (_shader.builtInPrism && !_musicBar) {
         if (analysis > _analysis) {
             _analysis = analysis;
             _sampleAt = now;
@@ -881,7 +899,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         memset(_levels,0,sizeof(_levels));
         for (int i=0; i<SGPortBands; i++) _levels[i/8] += fmaxf(0,(bands[i]+60)/60)/8;
         float kick = _levels[0];
-        if (kick > .12 && kick > _average*1.25 && now-_beatAt > .27) {
+        _Static_assert((int)SGPortBands == (int)SGBarBandCount, "Bar analysis expects the playback spectrum");
+        BOOL attack = _musicBar ? SGBarDetectBeat(&_barBeats, now, bands)
+                                : kick > .12 && kick > _average*1.25 && now-_beatAt > .27;
+        if (attack) {
             double interval = now-_beatAt;
             if (interval < 1.1) _bpm = _bpm ? _bpm*.8+12/interval : 60/interval;
             _beatAt = now;
@@ -899,7 +920,12 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame->mid = MIN(1,_levels[1]);
     frame->treble = MIN(1,_levels[2]);
     frame->bpm = _bpm;
-    frame->beat = _pulse;
+    frame->beat = _musicBar ? SGBarAttack(&_barBeats,now) : _pulse;
+    if (_musicBar) {
+        float speed = _barSpeed ? _barSpeed.value : 1;
+        for (int i=0; i<SGBarWaveCount; i++) _bar.hits[i] = SGBarWave(&_barBeats,i,now,speed);
+        _bar.hits.w = _barResponse ? _barResponse.value : 1;
+    }
     frame->beatCount = _beats;
     frame->beatPhase = fmin(1,(now-_beatAt)*_bpm/60);
     frame->beatConfidence = _bpm && frame->playing ? fmax(0,1-fmax(0,now-_beatAt-60/_bpm)) : 0;
@@ -1005,6 +1031,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         _lyricSource = nil;
         _lyricFocus = NSIntegerMin;
         _trackAt = now;
+        _barBeats = (SGBarBeats){0};
+        _bar.hits = (simd_float4){0};
         _beatAt = _average = _bpm = _pulse = _beats = _sampleAt = 0;
         memset(_keys, 0, sizeof(_keys));
         if (_lyricEnvelope) memset(_lyricEnvelope.mutableBytes, 0, _lyricEnvelope.length);
@@ -1025,7 +1053,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame.motion = _motion;
     UIEdgeInsets safe = self.safeAreaInsets;
     frame.safeArea = (simd_float4){safe.top,safe.right,safe.bottom,safe.left};
-    if (_shader.spot == SGShaderPortSpotTabBar && !_shader.builtInPrism)
+    if (_shader.spot == SGShaderPortSpotTabBar)
         [self prepareBarFrame:&frame at:now];
     if (!_shader.builtInPrism && _shader.spot == SGShaderPortSpotPlayer) {
         CGRect cover = SGRShaderCover(self);
@@ -1042,7 +1070,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         CMRotationRate rate = motion.rotationRate;
         frame.gyro = (simd_float4){rate.x,rate.y,rate.z,0};
     }
-    if (!_shader.builtInPrism) [_renderer takeFeed:feed];
+    if (!_shader.builtInPrism || _musicBar) [_renderer takeFeed:feed];
     if (link && _renderer.wantsClip) {
         if (_shader.usesSceneVideo && frame.reduceMotion) {
             if (_scenePlayer || _loadingScene) [self detachVideo];
@@ -1098,12 +1126,14 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         return;
     }
     if (background) _lastLyricBackground = frame.displayTarget;
-    if (frame.playing && uri.length && _shader.bundledTabEffect && [_shader.collection isEqual:@"Cinema"] &&
-        [self.superview conformsToProtocol:@protocol(SGPortBarLighting)]) {
-        float response = _shader.params.lastObject.value;
-        SGPortBarLight light = {frame.time, frame.bass*response, frame.beat*response, frame.sinceTrackChange,
-            _shader.params.count > 1 ? _shader.params[1].value : 1, _shader.params.firstObject.value};
-        [(id<SGPortBarLighting>)self.superview sg_displayBarLight:light feed:feed];
+    if (_musicBar && [self.superview conformsToProtocol:@protocol(SGPortBarLighting)]) {
+        id<SGPortBarLighting> host = (id)self.superview;
+        if (frame.playing && uri.length && (_bar.hits.x || _bar.hits.y || _bar.hits.z)) {
+            SGPortBarLight light = {_bar.hits, frame.bass, frame.beat, _barGlow ? _barGlow.value : 1};
+            [host sg_displayBarLight:light feed:feed];
+        } else {
+            [host sg_clearBarLight];
+        }
     }
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
     BOOL first = _index++ == 0;

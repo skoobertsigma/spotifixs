@@ -1156,7 +1156,7 @@
 "settings.clover.tab_height" = "Altura de la onda";
 "settings.clover.tab_leak_note" = "Los graves ensanchan la luz y los agudos resaltan el cristal.";
 "settings.clover.tab_periapsis_note" = "El ritmo mueve la luz sobre la luna creciente.";
-"settings.clover.tab_rain_note" = "El código verde brilla con los agudos.";
+"settings.clover.tab_rain_note" = "El código se ilumina al ritmo de la música con los colores de la portada.";
 "settings.clover.tab_route66_note" = "Viaja hacia un atardecer con los colores de la portada.";
 "settings.clover.tab_speed" = "Velocidad de deriva";
 "settings.clover.tab_spotlight_note" = "El ritmo aviva la luz del proyector al avanzar la película.";

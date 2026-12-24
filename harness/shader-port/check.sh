@@ -7,6 +7,8 @@ OUT="$HERE/build"
 mkdir -p "$OUT"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 export SDKROOT="$SDK"
+xcrun --sdk macosx clang -std=c11 -O2 -I"$SRC" "$HERE/bar-beats.c" -o "$OUT/bar-beats"
+"$OUT/bar-beats"
 cargo build --locked --manifest-path "$RUST/Cargo.toml" --target-dir "$RUST/build/target"
 xcrun --sdk macosx clang -arch "$(uname -m)" -O1 -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
     -framework AppKit -framework Metal -framework CoreGraphics -framework CoreText -framework ImageIO -framework Accelerate \

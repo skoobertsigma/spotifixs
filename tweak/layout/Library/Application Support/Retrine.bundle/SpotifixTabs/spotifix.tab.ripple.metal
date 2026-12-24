@@ -7,8 +7,8 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 
 struct Frame {
     float2 resolution, viewSize;
-    float pixelRatio, time, beat, beatPhase, beatConfidence;
-    float4 color0, barTab, paramSlots, elementRects[32];
+    float pixelRatio, time, playing, beat;
+    float4 color0, color1, barTab, barHits, paramSlots, elementRects[32];
     float barRadii[32];
 };
 
@@ -48,20 +48,26 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float2 q = p - origin;
     // Elliptical wave fronts read as ripples in a shallow pool of glass.
     float radius = length(float2(q.x, q.y * 2.75f));
-    float phase = f.beatConfidence > 0.3f ? f.beatPhase : f.time * 0.74f;
-    float cycle = radius / 73.0f - phase;
-    float crest = ring(cycle);
-    float echo = ring(cycle + 0.115f);
+    float crest = (1.0f-f.playing)*ring(radius/73.0f-f.time*0.74f);
+    float echo = 0.0f;
+    for (int i=0; i<3; ++i) {
+        float left = f.barHits[i];
+        if (left <= 0.0f) continue;
+        float offset = radius-33.0f-(1.0f-left)*f.viewSize.x;
+        float gain = smoothstep(0.0f,0.28f,left)*f.paramSlots.w;
+        crest += gain*(1.0f-smoothstep(0.0f,13.0f,abs(offset)));
+        echo += gain*(1.0f-smoothstep(0.0f,8.0f,abs(offset+19.0f)));
+    }
     float pulse = 0.0f;
     float age = f.barTab.z;
     if (age < 1.35f)
         pulse = (1.0f - smoothstep(0.0f,18.0f,abs(radius-age*300.0f))) * (1.0f-age/1.35f);
-    float energy = crest * (0.64f + 0.32f*f.beat*f.paramSlots.w) + 0.2f*echo + pulse;
+    float energy = crest + 0.4f*echo + pulse + f.beat*f.paramSlots.w*(1.0f-smoothstep(60.0f,138.0f,radius));
     float spill = 1.0f - smoothstep(0.0f, 0.5f*span.x, abs(local.x - 0.5f*span.x));
     float alpha = (0.08f*bevel + (0.12f + 0.32f*bevel + 0.2f*rim)*energy + 0.26f*rim*spill);
-    float3 tint = mix(f.paramSlots.rgb, float3(0.18f,0.38f,1.0f), 0.6f*echo);
-    tint = mix(tint, f.color0.rgb, 0.15f);
-    float3 ink = mix(tint, float3(1.0f), 0.42f * crest * bevel + 0.35f * pulse);
+    float3 tint = mix(f.color0.rgb, f.color1.rgb, saturate(echo));
+    tint = mix(tint,f.paramSlots.rgb,0.08f);
+    float3 ink = mix(tint, float3(1.0f), saturate(0.24f * crest * bevel + 0.28f * pulse));
     alpha = min(0.9f, alpha) * clip;
     return float4(ink * alpha, alpha);
 }

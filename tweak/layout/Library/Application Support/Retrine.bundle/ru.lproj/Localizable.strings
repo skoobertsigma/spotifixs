@@ -1156,7 +1156,7 @@
 "settings.clover.tab_height" = "Высота волны";
 "settings.clover.tab_leak_note" = "Бас расширяет луч, а высокие ноты зажигают блики на стекле.";
 "settings.clover.tab_periapsis_note" = "Свет на лунном серпе движется в такт музыке.";
-"settings.clover.tab_rain_note" = "Зелёный код мерцает на высоких нотах.";
+"settings.clover.tab_rain_note" = "Код вспыхивает в такт музыке в цветах обложки.";
 "settings.clover.tab_route66_note" = "Дорога ведёт к закату в цветах обложки альбома.";
 "settings.clover.tab_speed" = "Скорость движения";
 "settings.clover.tab_spotlight_note" = "Плёнка движется, а луч проектора пульсирует в такт.";

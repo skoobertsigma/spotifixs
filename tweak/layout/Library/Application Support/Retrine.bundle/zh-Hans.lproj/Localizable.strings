@@ -1156,7 +1156,7 @@
 "settings.clover.tab_height" = "波形高度";
 "settings.clover.tab_leak_note" = "低音拓宽光束，高音让玻璃泛起亮光。";
 "settings.clover.tab_periapsis_note" = "月牙上的光影随节拍移动。";
-"settings.clover.tab_rain_note" = "绿色代码随高音闪烁。";
+"settings.clover.tab_rain_note" = "代码随节拍亮起，色彩取自专辑封面。";
 "settings.clover.tab_route66_note" = "驶向染上专辑封面色彩的落日。";
 "settings.clover.tab_speed" = "漂移速度";
 "settings.clover.tab_spotlight_note" = "胶片向前移动，放映机随节拍亮起。";

@@ -7,7 +7,7 @@
 
 typedef struct {
     SGPortBarLayout layout;
-    simd_float4 tab, morph, track;
+    simd_float4 tab, morph, track, hits;
 } SGPortBarFrame;
 
 typedef struct {

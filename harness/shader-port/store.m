@@ -152,7 +152,6 @@ static void checkBarEffects(void) {
     SGModRow *off = page.sections[1].rows[1];
     HARNESS_CHECK([off.title isEqual:@"Off"] && !off.checked());
     for (SGPortShader *shader in available) {
-        if (shader.builtInPrism) continue;
         BOOL cinema = [shader.collection isEqual:@"Cinema"];
         if (cinema) {
             ++scenes;
@@ -160,20 +159,27 @@ static void checkBarEffects(void) {
             HARNESS_CHECK(!shader.problem && [shader.source containsString:@"Scene tabScene("]);
             HARNESS_CHECK(![shader.source containsString:@"TabScene.metalh"]);
         }
-        HARNESS_CHECK(shader.bundledTabEffect && shader.params.count == (cinema ? 3 : 2) && shader.fps <= 24 && shader.scale <= .5);
-        SGModRow *choice = nil;
-        for (SGModSection *section in page.sections)
-            for (SGModRow *row in section.rows)
-                if ([row.title isEqual:shader.name]) choice = row;
-        HARNESS_CHECK(choice.action && choice.checked && !choice.checked());
-        choice.action();
-        HARNESS_CHECK(choice.checked() && !off.checked() && page.sections[0].rows[0].visible());
-        HARNESS_CHECK(SGShaderPortPick(tab) == shader && [entry.value() isEqual:shader.name]);
-        HARNESS_CHECK([prefs boolForKey:SGKeyShaderPortAmbience] && !SGShaderPortOn());
+        HARNESS_CHECK(shader.fps <= 24 && shader.scale <= .5);
+        if (!shader.builtInPrism) {
+            HARNESS_CHECK(shader.bundledTabEffect && shader.params.count == (cinema ? 3 : 2));
+            SGModRow *choice = nil;
+            for (SGModSection *section in page.sections)
+                for (SGModRow *row in section.rows)
+                    if ([row.title isEqual:shader.name]) choice = row;
+            HARNESS_CHECK(choice.action && choice.checked && !choice.checked());
+            choice.action();
+            HARNESS_CHECK(choice.checked() && !off.checked() && page.sections[0].rows[0].visible());
+            HARNESS_CHECK(SGShaderPortPick(tab) == shader && [entry.value() isEqual:shader.name]);
+            HARNESS_CHECK([prefs boolForKey:SGKeyShaderPortAmbience] && !SGShaderPortOn());
+        }
         SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
         if (!renderer || renderer.problem) HARNESS_FAIL(@"%@: %@", shader.name, renderer.problem);
         HARNESS_CHECK(!renderer.wantsClip && !renderer.wantsLyrics && !renderer.wantsText);
-        if (cinema) HARNESS_CHECK(renderer.wantsAudio && !renderer.wantsDetailedAudio);
+        HARNESS_CHECK(renderer.wantsAudio);
+        if (cinema) HARNESS_CHECK(!renderer.wantsDetailedAudio);
+        SGShaderPortFeed *feed = [SGShaderPortFeed new];
+        feed.barPrimary = feed.barSecondary = UIColor.redColor;
+        [renderer takeFeed:feed];
         // Even if a hidden mini player's old touch rect reaches the renderer,
         // the bundled effects must stay on the tab row during a paused preview.
         SGPortBarFrame bar = {.layout = {.capsule = {{8,72},{304,52}}, .cover = {{16,78},{40,40}},
@@ -186,16 +192,19 @@ static void checkBarEffects(void) {
         desc.storageMode = MTLStorageModeShared;
         id<MTLTexture> texture = [renderer.device newTextureWithDescriptor:desc];
         NSData *previous = nil;
-        for (int pass = 0; pass < (cinema ? 4 : 3); ++pass) {
+        for (int pass = 0; pass < 6; ++pass) {
             frame.playing = pass >= 2;
             if (pass < 3) {
                 frame.time += .2;
                 bar.tab.z += .15;
-            } else {
-                // Hold time and selection fixed to isolate the audio response.
-                frame.bass = .84;
+            } else if (pass == 3) {
+                // Hold time, selection, bass, treble and cover fixed.
                 frame.beat = .92;
-                frame.treble = .74;
+            } else if (pass == 4) {
+                feed.barPrimary = feed.barSecondary = UIColor.blueColor;
+                [renderer takeFeed:feed];
+            } else {
+                bar.hits = (simd_float4){.81,.49,.14,1};
             }
             id<MTLCommandBuffer> command = [renderer draw:frame into:texture opaque:NO];
             [command commit];
@@ -204,9 +213,13 @@ static void checkBarEffects(void) {
             NSMutableData *pixels = [NSMutableData dataWithLength:320*192*4];
             [texture getBytes:pixels.mutableBytes bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,0,320,192) mipmapLevel:0];
             const uint8_t *rgba = pixels.bytes;
-            NSUInteger lit = 0, strong = 0;
+            NSUInteger lit = 0, strong = 0, red = 0, blue = 0;
             for (NSUInteger i = 3; i < pixels.length; i += 4) {
                 if (!rgba[i]) continue;
+                // BGRA8Unorm puts blue first.
+                blue += rgba[i-3];
+                red += rgba[i-1];
+                if (shader.builtInPrism) { ++lit; continue; }
                 NSUInteger y = i / (320*4);
                 HARNESS_CHECK(y >= 130 && y < 184);
                 NSUInteger x = (i / 4) % 320;
@@ -216,10 +229,13 @@ static void checkBarEffects(void) {
                 if ([shader.identifier isEqual:@"spotifix.tab.waveform"]) HARNESS_CHECK(y >= 175);
                 ++lit;
             }
-            HARNESS_CHECK(lit && lit < 320*192);
+            HARNESS_CHECK(lit && (shader.builtInPrism || lit < 320*192));
+            if (pass == 3) HARNESS_CHECK(red > blue);
+            if (pass == 4) HARNESS_CHECK(blue > red);
             // Strong accents should leave most of the native material clear.
-            if (cinema) HARNESS_CHECK(strong > 0 && strong < (240+54)*54/3);
-            if (pass == 1 || pass == 3) HARNESS_CHECK(![previous isEqual:pixels]);
+            if (cinema && pass < 5) HARNESS_CHECK(strong > 0 && strong < (240+54)*54/3);
+            if (pass == 1 || pass == 3 || pass == 4 || (cinema && pass == 5))
+                HARNESS_CHECK(![previous isEqual:pixels]);
             previous = pixels;
         }
     }

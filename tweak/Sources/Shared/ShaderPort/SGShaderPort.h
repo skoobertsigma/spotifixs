@@ -81,6 +81,8 @@ void SGShaderPortChanged(void);
 @interface SGShaderPortFeed : NSObject
 @property (nonatomic, strong) UIColor *accent;      // nil: the engine's neutral
 @property (nonatomic, strong) UIColor *color0, *color1, *color2;
+// Cover-derived lights for the shipped tab effects and mini player only.
+@property (nonatomic, strong) UIColor *barPrimary, *barSecondary;
 @property (nonatomic, strong) UIImage *artwork;
 @property (nonatomic, copy) NSString *trackURI;
 @property (nonatomic, copy) NSString *artworkID;

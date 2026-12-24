@@ -7,8 +7,8 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 
 struct Frame {
     float2 resolution, viewSize;
-    float pixelRatio, time, playing, beat, bass, treble, trackSeed, sinceTrackChange;
-    float4 color0, color1, barTab, paramSlots, elementRects[32];
+    float pixelRatio, time, playing, beat, bass, treble, trackSeed;
+    float4 color0, color1, barTab, barHits, paramSlots, elementRects[32];
     float barRadii[32];
 };
 
@@ -16,7 +16,7 @@ struct Scene {
     float2 p, size; // points from the bottom left of this piece of glass
     float time, x, light, pulse, edge, visibility;
     float lag, arrival, reach;
-    float low, high, hit, change, song;
+    float low, high, hit, wave, song;
     float3 primary, secondary;
 };
 
@@ -66,7 +66,6 @@ Scene tabScene(float4 pos, constant Frame &f) {
     s.low = saturate(f.bass*response);
     s.high = saturate(f.treble*response);
     s.hit = saturate(f.beat*response);
-    s.change = (1.0f-smoothstep(0.0f,1.25f,f.sinceTrackChange))*saturate(f.playing);
     s.song = f.trackSeed;
     s.primary = albumLight(f.color0.rgb);
     s.secondary = albumLight(f.color1.rgb);
@@ -91,6 +90,16 @@ Scene tabScene(float4 pos, constant Frame &f) {
             s.lag = mix(from, dest, smoothstep(0.12f, 0.66f, age));
         }
     }
+    // The mini player and selected tab share the same three wave fronts.
+    float radial = length(s.p-float2(s.x,h.y));
+    for (int i=0; i<3; ++i) {
+        float remaining = f.barHits[i];
+        if (remaining <= 0.0f) continue;
+        float radius = h.y*0.79f+(1.0f-remaining)*f.viewSize.x;
+        float crest = soft((radial-radius)/(4.7f+radius*0.041f));
+        s.wave += crest*smoothstep(0.0f,0.29f,remaining);
+    }
+    s.wave = saturate(s.wave*response*s.light);
     // Protect the actual native buttons and labels during the crossing too.
     float nearest = 10000.0f;
     for (int i=22; i<28; ++i) {
@@ -109,7 +118,13 @@ Scene tabScene(float4 pos, constant Frame &f) {
 
 // Leave the tab material visible under the fine surface details.
 float4 finish(Scene s, float3 ink, float opacity, float glow) {
-    float alpha = saturate(opacity*glow)*s.visibility;
+    float edge = soft((s.edge-1.4f)/3.0f);
+    float local = s.light*soft((s.p.x-s.x)/s.reach);
+    float impact = s.hit*(0.24f+0.76f*local);
+    float shine = saturate((s.wave+impact)*(0.13f+0.78f*edge));
+    float3 reflection = mix(s.secondary,s.primary,0.4f+0.6f*local);
+    ink = mix(ink,reflection+edge*0.13f,shine);
+    float alpha = saturate((opacity*(0.89f+0.21f*impact)+shine)*glow)*s.visibility;
     return float4(clamp(ink,float3(0.0f),float3(1.0f))*alpha,alpha);
 }
 

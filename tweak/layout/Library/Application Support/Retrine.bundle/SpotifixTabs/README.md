@@ -8,6 +8,13 @@ The frame uses the [Workshop bar contract documented in Clover](https://github.c
 The host and renderer build on SpyGdev/Clover under GPL-3.0. These effects ship
 under the same licence as Spotifix.
 
+All 14 built-in tab effects, including Prism, sample two colors from the
+current cover. A black and white cover gives silver reflections. The
+existing spectrum reader detects sudden increases in energy, giving more
+weight to low frequencies. Each hit launches a reflection on the mini
+player and changes the selected effect. A sustained sound does not
+repeatedly trigger the same hit.
+
 ## Cinema
 
 The eight original scenes in Cinema use a shared glass mask and the live tab
@@ -21,10 +28,9 @@ steers toward the tapped icon. Digital Rain scans a phosphor display
 and Spotlight advances a strip of film.
 
 Album Echo sends rings across the glass in cover colors. Light Leak
-widens the reflected light with the bass. All eight use the existing
-low-resolution spectrum while playing. Setting Beat response to zero
-releases the reader. The mini player borrows the same clock and paints
-on its real glass layer, independent of the touch frame.
+widens the reflected light with the bass. Setting Beat response to zero
+releases the Cinema effect’s reader. The mini player uses the same beat
+times and paints on its real glass layer, independent of the touch frame.
 
 The glass study drew on
 [Casey Primozic’s notes on rain and refraction](https://cprimozic.net/notes/posts/building-realistic-rainy-window-pane-in-threejs/).

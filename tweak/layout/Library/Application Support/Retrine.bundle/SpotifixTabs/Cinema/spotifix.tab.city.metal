@@ -14,10 +14,10 @@ float3 traffic(float2 p, float t, Scene s) {
     float2 cab = float2(abs(fract((p.x-53.0f*t)/169.0f)-0.5f)*169.0f-8.0f,p.y-road+3.0f);
     float post = floor((p.x+t*12.0f)/64.0f);
     float2 light = float2(p.x+t*12.0f-64.0f*post-25.0f,p.y-42.0f-14.0f*seed(post+6.0f));
-    float3 bulbs = mix(float3(0.21f,0.59f,0.62f),float3(1.0f,0.64f,0.29f),seed(post+42.0f));
-    float3 color = float3(0.018f,0.058f,0.093f)+mix(bulbs,s.primary,0.59f)*lamp(light,5.9f)*(0.74f+0.64f*s.low);
-    color += float3(0.65f,0.26f,0.088f)*lamp(tail,5.0f);
-    color += mix(float3(0.65f,0.76f,0.81f),s.secondary,0.44f)*lamp(cab,6.0f)*(0.72f+0.46f*s.hit);
+    float3 bulbs = mix(s.primary,s.secondary,seed(post+42.0f));
+    float3 color = s.primary*0.073f+bulbs*lamp(light,5.4f+2.8f*s.hit)*(0.74f+0.64f*s.low);
+    color += s.primary*lamp(tail,4.7f+3.1f*s.hit)*(0.66f+0.34f*s.hit);
+    color += (s.secondary+0.16f)*lamp(cab,6.0f)*(0.72f+0.46f*s.hit);
     return color;
 }
 
@@ -31,8 +31,8 @@ float3 car(Scene s, float2 p) {
     float2 tail = float2(abs(dx)-s.reach*0.69f,p.y-8.0f);
     float brake = lamp(tail,3.4f+2.6f*s.arrival);
     float shine = soft(tail.x/3.8f)*soft((tail.y+5.0f)/5.0f);
-    return s.light*(float3(0.83f,0.89f,0.92f)*light +
-        float3(1.0f,0.11f,0.025f)*(brake+0.56f*shine)*(0.54f+1.3f*s.arrival));
+    return s.light*(mix(s.secondary,float3(1.0f),0.32f)*light +
+        s.primary*(brake+0.56f*shine)*(0.48f+1.3f*s.arrival+0.86f*s.hit));
 }
 
 // Independent pinning sites on two scales. Only a fraction of sites
@@ -93,8 +93,8 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     float3 signal = car(s,p);
     float3 back = traffic(p,t,s)+signal;
     float strength = max(back.r,max(back.g,back.b));
-    float3 ink = back+float3(0.13f,0.19f,0.24f)*mist;
-    float alpha = (0.31f+0.48f*strength+0.06f*mist)*(1.0f-0.91f*dry);
+    float3 ink = back+(s.secondary*0.18f+0.06f)*mist;
+    float alpha = (0.16f+0.37f*strength+0.04f*mist)*(1.0f-0.91f*dry);
     ink += trail*(0.14f+0.43f*back);
     alpha += 0.26f*trail;
     if (r < 1.33f && dry < 0.99f) {
@@ -103,10 +103,11 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         float3 inside = traffic(refracted,t,s)+car(s,refracted);
         float glint = soft(length(normal-float2(-0.28f,0.53f))/0.22f);
         float rim = soft((r-0.76f)/0.16f)*saturate(-normal.y+0.12f);
-        float3 water = inside*(0.71f+0.24f*s.low)+float3(0.77f,0.89f,1.0f)*
-            (glint*(1.18f+1.5f*s.high)+rim*0.69f);
+        float3 water = inside*(0.71f+0.24f*s.low)+mix(s.secondary,float3(1.0f),0.43f)*
+            (glint*(1.18f+1.5f*s.high)+rim*(0.63f+0.62f*s.wave));
         ink = mix(ink*0.46f,water,lens);
         alpha = max(alpha,0.93f*lens);
     }
-    return finish(s,ink,alpha*(1.0f-0.73f*dry)+max(signal.r,signal.b)*0.54f,f.paramSlots.x);
+    float lamps = max(signal.g,max(signal.r,signal.b));
+    return finish(s,ink,alpha*(1.0f-0.73f*dry)+lamps*0.54f,f.paramSlots.x);
 }

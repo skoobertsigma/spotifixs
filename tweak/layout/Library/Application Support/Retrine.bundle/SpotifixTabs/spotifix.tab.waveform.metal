@@ -7,8 +7,8 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 
 struct Frame {
     float2 resolution, viewSize;
-    float pixelRatio, level, playing;
-    float4 color1, paramSlots, barTab, elementRects[32];
+    float pixelRatio, level, playing, beat;
+    float4 color0, color1, paramSlots, barTab, elementRects[32];
     float barRadii[32];
 };
 
@@ -39,14 +39,14 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         float dx = abs(p.x - (tab.x + 0.5f * tab.z) * f.viewSize.x) - f.barTab.z * 310.0f;
         pulse = sin(dx * 0.18f) * (1.0f - smoothstep(0.0f, 56.0f, abs(dx)));
     }
-    float signal = clamp(wave * f.playing * 1.65f + pulse, -1.0f, 1.0f);
+    float signal = clamp(wave*f.playing*(1.5f+1.1f*f.beat)+pulse,-1.0f,1.0f);
     float y = band * (0.49f + 0.41f * signal * f.paramSlots.w);
     float dist = abs(fromBottom - y);
     float trace = 1.0f - smoothstep(0.3f, 1.55f, dist);
     float glow = 1.0f - smoothstep(0.0f, 4.6f, dist);
     float taper = smoothstep(0.0f, 0.8f, -d) * smoothstep(0.0f, 1.2f, band - fromBottom);
-    float alpha = min(1.0f, 0.68f * trace + glow * (0.22f + 0.16f * f.level)) * taper;
-    float3 ink = mix(f.paramSlots.rgb, f.color1.rgb, 0.4f * u);
+    float alpha = min(1.0f, 0.62f * trace + glow * (0.18f + 0.16f * f.level + 0.57f*f.beat)) * taper;
+    float3 ink = mix(mix(f.color0.rgb,f.color1.rgb,u),f.paramSlots.rgb,0.08f);
     ink = mix(ink, float3(1.0f), 0.36f * abs(signal) * trace);
     return float4(ink * alpha, alpha);
 }
