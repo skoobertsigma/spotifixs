@@ -6,14 +6,15 @@ vertex float4 cloverVertex(uint i [[vertex_id]]) {
 }
 
 struct Frame {
-    float2 resolution, viewSize;
-    float pixelRatio, time, playing, beat, bass, treble, trackSeed;
-    float4 color0, color1, barTab, barHits, paramSlots, elementRects[32];
+    float2 resolution, viewSize, barViewport;
+    float time, playing, beat, bass, treble, trackSeed, level, beatCount;
+    float4 color0, color1, barTab, barHits, paramSlots, barRect, elementRects[32];
     float barRadii[32];
 };
 
 struct Scene {
-    float2 p, size; // points from the bottom left of this piece of glass
+    float2 p, size; // points from the bottom left of the entire scene
+    float rowY, rowHeight;
     float time, x, light, pulse, edge, visibility;
     float lag, arrival, reach;
     float low, high, hit, wave, song;
@@ -44,21 +45,63 @@ float star(float2 p, float time) {
     return (1.0f - smoothstep(0.1f, 1.45f, length(q))) * a * (0.72f + 0.28f * sin(time * 1.7f + id));
 }
 
+// Project each pixel into one point space. Only the glass cutout and
+// readability mask are local. The empty gap still takes time to cross.
+struct Pane {
+    float2 screen, local, size;
+    float edge, clip;
+    bool mini;
+};
+
+Pane paneAt(float4 pos, constant Frame &f) {
+    Pane pane = {};
+    pane.mini = f.barViewport.x > 0.0f;
+    float2 uv = pos.xy / (pane.mini ? f.barViewport : round(f.resolution));
+    uv.y = 1.0f - uv.y;
+    float4 card = f.elementRects[0];
+    pane.screen = (pane.mini ? card.xy + uv * card.zw : uv) * f.viewSize;
+    float4 mainGlass = f.elementRects[16];
+    bool main = uv.x >= mainGlass.x && uv.x < mainGlass.x + mainGlass.z;
+    int index = pane.mini ? 0 : (main ? 16 : 17);
+    float4 glass = f.elementRects[index];
+    if (glass.z <= 0.0f || glass.w <= 0.0f) return pane;
+    pane.size = glass.zw * f.viewSize;
+    pane.local = pane.screen - glass.xy * f.viewSize;
+    float2 h = pane.size * 0.5f;
+    float r = f.barRadii[index] > 0.0f ? f.barRadii[index] : min(h.x, h.y);
+    float2 q = abs(pane.local-h) - h + r;
+    pane.edge = r - length(max(q,0.0f)) - min(max(q.x,q.y),0.0f);
+    pane.clip = smoothstep(0.0f, 0.9f, pane.edge);
+    if (pane.mini) pane.clip *= mix(1.0f, 0.24f, smoothstep(3.0f, 0.34f*h.y+4.0f, pane.edge));
+    return pane;
+}
+
+float2 tabCenter(constant Frame &f) {
+    float4 active = f.elementRects[28];
+    if (active.z == 0.0f) active = f.elementRects[22];
+    if (active.z == 0.0f) active = f.elementRects[16];
+    return (active.xy + active.zw*0.5f) * f.viewSize;
+}
+
+float beatFront(float radial, float start, constant Frame &f) {
+    float wave = 0.0f;
+    for (int i=0; i<3; ++i) {
+        float remaining = f.barHits[i];
+        if (remaining <= 0.0f) continue;
+        float radius = start+(1.0f-remaining)*f.viewSize.x;
+        float crest = soft((radial-radius)/(4.7f+radius*0.041f));
+        wave += crest*smoothstep(0.0f,0.29f,remaining);
+    }
+    return saturate(wave);
+}
+
 Scene tabScene(float4 pos, constant Frame &f) {
     Scene s = {};
-    float2 screen = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float4 mainGlass = f.elementRects[16];
-    float localX = screen.x - mainGlass.x * f.viewSize.x;
-    int island = localX >= 0.0f && localX < mainGlass.z * f.viewSize.x ? 16 : 17;
-    float4 glass = f.elementRects[island];
-    if (glass.z <= 0.0f) return s;
-    s.size = glass.zw * f.viewSize;
-    s.p = screen - glass.xy * f.viewSize;
-    float2 h = s.size * 0.5f;
-    float r = f.barRadii[island] > 0.0f ? f.barRadii[island] : min(h.x, h.y);
-    float2 q = abs(s.p-h) - h + r;
-    s.edge = r - length(max(q,0.0f)) - min(max(q.x,q.y),0.0f);
-    if (s.edge <= 0.0f) return s;
+    Pane pane = paneAt(pos,f);
+    if (pane.clip <= 0.0f) return s;
+    s.p = pane.screen - f.barRect.xy;
+    s.size = f.barRect.zw;
+    s.edge = pane.edge;
     s.time = f.time * f.paramSlots.y;
     // Use the existing playback analysis. Paused previews respond to taps
     // without inventing a beat or holding an audio reader open.
@@ -71,9 +114,12 @@ Scene tabScene(float4 pos, constant Frame &f) {
     s.secondary = albumLight(f.color1.rgb);
     float4 active = f.elementRects[28];
     if (active.z == 0.0f) active = f.elementRects[22];
-    float dest = (active.x + 0.5f*active.z - glass.x) * f.viewSize.x;
-    s.light = dest > 0.0f && dest < s.size.x ? 1.0f : 0.0f;
-    s.x = s.light > 0.0f ? dest : h.x;
+    float2 center = tabCenter(f) - f.barRect.xy;
+    float dest = center.x;
+    s.rowY = center.y;
+    s.rowHeight = f.elementRects[16].w * f.viewSize.y;
+    s.light = active.z > 0.0f ? 1.0f : 0.0f;
+    s.x = dest;
     float age = f.barTab.z;
     s.reach = clamp(active.z*f.viewSize.x*0.47f, 22.0f, 48.0f);
     s.pulse = (1.0f-smoothstep(0.15f, 1.0f, age)) * s.light;
@@ -83,36 +129,30 @@ Scene tabScene(float4 pos, constant Frame &f) {
     // press still fires the landing effect without sliding from another tab.
     if (s.light > 0.0f && age < 0.68f && f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
         float4 old = f.elementRects[22 + int(f.barTab.x)];
-        float from = (old.x + old.z * 0.5f - glass.x) * f.viewSize.x;
+        float from = (old.x + old.z * 0.5f) * f.viewSize.x - f.barRect.x;
         if (old.z > 0.0f && from > 0.0f && from < s.size.x) {
             float stretch = clamp((dest-from)*0.06f,-6.0f,6.0f);
             s.x = mix(from, dest, smoothstep(0.0f, 0.37f, age)) + stretch*s.arrival;
             s.lag = mix(from, dest, smoothstep(0.12f, 0.66f, age));
         }
     }
-    // The mini player and selected tab share the same three wave fronts.
-    float radial = length(s.p-float2(s.x,h.y));
-    for (int i=0; i<3; ++i) {
-        float remaining = f.barHits[i];
-        if (remaining <= 0.0f) continue;
-        float radius = h.y*0.79f+(1.0f-remaining)*f.viewSize.x;
-        float crest = soft((radial-radius)/(4.7f+radius*0.041f));
-        s.wave += crest*smoothstep(0.0f,0.29f,remaining);
-    }
-    s.wave = saturate(s.wave*response*s.light);
+    float radial = length(s.p-float2(s.x,s.rowY));
+    s.wave = saturate(beatFront(radial,0.395f*s.rowHeight,f)*response*s.light);
+    s.visibility = pane.clip;
+    if (pane.mini) return s;
     // Protect the actual native buttons and labels during the crossing too.
     float nearest = 10000.0f;
     for (int i=22; i<28; ++i) {
         float4 slot = f.elementRects[i];
         if (slot.z == 0.0f) break;
-        nearest = min(nearest, abs(screen.x - (slot.x + 0.5f*slot.z)*f.viewSize.x));
+        nearest = min(nearest, abs(pane.screen.x - (slot.x + 0.5f*slot.z)*f.viewSize.x));
     }
-    float dist = length(float2(nearest, s.p.y-0.61f*s.size.y));
+    float dist = length(float2(nearest, pane.local.y-0.61f*pane.size.y));
     float glyph = smoothstep(10.0f, 19.0f, dist);
-    float label = soft((s.p.y-0.223f*s.size.y)/5.3f) * (1.0f-smoothstep(23.0f,44.0f,nearest));
+    float label = soft((pane.local.y-0.223f*pane.size.y)/5.3f) * (1.0f-smoothstep(23.0f,44.0f,nearest));
     float gap = mix(0.035f, 1.0f, glyph) * (1.0f - 0.98f * label);
     gap = max(gap,1.0f-smoothstep(4.0f,10.0f,s.edge));
-    s.visibility = gap * smoothstep(0.0f, 0.9f, s.edge);
+    s.visibility *= gap;
     return s;
 }
 

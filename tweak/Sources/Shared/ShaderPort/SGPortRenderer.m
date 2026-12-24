@@ -118,7 +118,7 @@ typedef struct {
     F(textReady) F(textAspect) F(tilt) F(tiltSmooth) F(levelSmooth) F(bassSmooth) F(pinch) F(sinceTouch) F(tap) \
     F(tapElement) F(elementRects) F(elementStates) F(tapCount) F(newTaps) F(imageReady) F(imagesReady) \
     F(barLayer) F(barContracted) F(barHandOff) F(barShown) F(barCanvas) F(barRect) F(barTab) F(barPress) \
-    F(barMorph) F(barInfo) F(barTrack) F(barRadii) F(barHits) \
+    F(barMorph) F(barInfo) F(barTrack) F(barRadii) F(barHits) F(barViewport) \
     F(lyricsReady) F(lyricsTiming) F(lyricIndex) F(lyricCount) F(lyricLines) F(lyricWords) F(gyro) F(motion) \
     F(sinceTrackChange) F(trackSeed) F(beat) F(beatCount) F(beatPhase) F(beatConfidence) F(bpm) F(heard) \
     F(safeArea) F(column) F(anchor) F(em) F(timing) F(inBreak) F(dim) F(glow) F(fade) F(backgroundScale) F(key) \
@@ -738,7 +738,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
 
 // Layout IDs and uniform names follow the Workshop contract 1 bar block.
 // Keep the live bar separate from the player layout's approximate text bands.
-static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFrame *frame) {
+static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFrame *frame, BOOL builtIn) {
     const SGPortBarFrame *bar = frame->bar;
     const SGPortBarLayout *pieces = &bar->layout;
     float width = frame->size.width, height = frame->size.height;
@@ -752,7 +752,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     for (int i = 0; i < 32; i++) {
         CGRect rect;
         BOOL on = NO;
-        if (i == 0) { rect = pieces->capsule; on = frame->playing; }
+        if (i == 0) { rect = builtIn ? bar->miniPlayer : pieces->capsule; on = frame->playing; }
         else if (i == 1) rect = pieces->cover;
         else if (i >= 16 && i < 16 + islands) {
             rect = pieces->islands[i - 16];
@@ -767,6 +767,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
                                 CGRectGetWidth(rect)/width, CGRectGetHeight(rect)/height};
         states[i] = (simd_float4){1, 0, on, on && i >= 22 ? bar->tab.z : 10000};
         radii[i] = MIN(CGRectGetWidth(rect), CGRectGetHeight(rect)) * (i == 1 ? .15 : .5);
+        if (i == 0 && builtIn && bar->miniRadius > 0) radii[i] = MIN(radii[i], bar->miniRadius);
         if (i >= 16 && i < 16 + islands && pieces->islandRadii[i - 16] > 0)
             radii[i] = MIN(radii[i], pieces->islandRadii[i - 16]);
         if (i == 0 || (i >= 16 && i < 22)) bounds = CGRectUnion(bounds, rect);
@@ -778,7 +779,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     writeValue(bytes, &layout->barCanvas, (float[4]){width, height, pieces->overflow, frame->scale});
     writeValue(bytes, &layout->barRect, (float[4]){CGRectGetMinX(bounds), height-CGRectGetMaxY(bounds),
                                                  CGRectGetWidth(bounds), CGRectGetHeight(bounds)});
-    writeValue(bytes, &layout->barInfo, (float[4]){tabs, islands, selected, !CGRectIsEmpty(pieces->capsule)});
+    writeValue(bytes, &layout->barInfo, (float[4]){tabs, islands, selected, rects[0].z > 0});
     writeValue(bytes, &layout->barTab, (const float *)&bar->tab);
     writeValue(bytes, &layout->barMorph, (const float *)&bar->morph);
     writeValue(bytes, &layout->barTrack, (const float *)&bar->track);
@@ -819,7 +820,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     PUT(tap,f.tapX,f.tapY,f.tapCount ? f.tapAge : 10000,f.tapStreak);
     PUT(tapElement,-1);
     if (_bar && f.bar) {
-        fillBar(layout, bytes, &f);
+        fillBar(layout, bytes, &f, _barPalette);
         PUT(barLayer, !_barLayers || (_barLayers & 1) ? 0 : (_barLayers & 2) ? 1 : 2);
     } else if (layout->elementRects.count && width > 0 && height > 0) {
         simd_float4 rects[32] = {}, states[32] = {};
@@ -1173,6 +1174,14 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
         _nextState = old;
     }
     if (_linePass ? ![self encodeLines:command target:target backdrop:backdrop textOnly:frame.lyricTextOnly] : ![self encodePlayer:command target:target opaque:opaque pipeline:_program->_pipeline]) return nil;
+    if (_barPalette && backdrop) {
+        // setFragmentBytes snapshots the first pass. Only the viewport changes
+        // for the second, with the same scene, sample texture and beat phases.
+        const SGPortUniform *viewport = &_program->_layout.barViewport;
+        if (!_uniforms || !viewport->count || !frame.bar || CGRectIsEmpty(frame.bar->miniPlayer)) return nil;
+        writeValue(_uniforms.mutableBytes, viewport, (float[4]){backdrop.width, backdrop.height});
+        if (![self encodePlayer:command target:backdrop opaque:NO pipeline:_program->_pipeline]) return nil;
+    }
     // All reads precede this copy on the same queue, including when several frames are in flight.
     if (_feedback) {
         id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];

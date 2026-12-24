@@ -1,40 +1,12 @@
-#include <metal_stdlib>
-using namespace metal;
-
-vertex float4 cloverVertex(uint i [[vertex_id]]) {
-    return float4(float2((i << 1) & 2u, i & 2u) * 2.0f - 1.0f, 0.0f, 1.0f);
-}
-
-struct Frame {
-    float2 resolution, viewSize;
-    float pixelRatio, time, playing, beat, beatCount;
-    float4 color0, color1, barTab, barHits, paramSlots, elementRects[32];
-    float barRadii[32];
-};
-
-// Distance in points to a tab platter.
-float edge(float2 p, float4 rect, float2 size, float radius) {
-    if (rect.z <= 0.0f) return 10000.0f;
-    float2 h = rect.zw * size * 0.5f;
-    float r = min(h.x, h.y);
-    if (radius > 0.0f) r = min(r, radius);
-    float2 q = abs(p - rect.xy * size - h) - h + r;
-    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
-}
+#include "TabScene.metalh"
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
-    float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float4 glass = f.elementRects[16];
-    float d = edge(p, glass, f.viewSize, f.barRadii[16]);
-    if (d >= 0.0f) {
-        glass = f.elementRects[17];
-        d = edge(p, glass, f.viewSize, f.barRadii[17]);
-        if (d >= 0.0f) return float4(0.0f);
-    }
-    float2 span = glass.zw * f.viewSize;
-    float2 local = p - glass.xy * f.viewSize;
-    float inset = -d;
-    float clip = smoothstep(0.0f, 1.0f, inset);
+    Pane pane = paneAt(pos,f);
+    if (pane.clip <= 0.0f) return float4(0.0f);
+    float2 span = f.barRect.zw;
+    float2 local = pane.screen - f.barRect.xy;
+    float inset = pane.edge;
+    float clip = pane.clip;
     float rim = 1.0f - smoothstep(0.8f, 3.0f, inset);
     float bevel = 1.0f - smoothstep(1.0f, 11.0f, inset);
     float remaining = max(f.barHits.x,max(f.barHits.y,f.barHits.z));

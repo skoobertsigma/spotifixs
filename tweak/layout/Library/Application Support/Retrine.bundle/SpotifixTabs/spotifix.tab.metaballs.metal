@@ -1,54 +1,31 @@
-#include <metal_stdlib>
-using namespace metal;
-
-vertex float4 cloverVertex(uint i [[vertex_id]]) {
-    return float4(float2((i << 1) & 2u, i & 2u) * 2.0f - 1.0f, 0.0f, 1.0f);
-}
-
-struct Frame {
-    float2 resolution, viewSize;
-    float pixelRatio, time, bass, beat;
-    float4 color0, color1, paramSlots, barTab, elementRects[32];
-    float barRadii[32];
-};
-
-// Distance in points to a tab platter.
-float edge(float2 p, float4 rect, float2 size, float radius) {
-    if (rect.z <= 0.0f) return 10000.0f;
-    float2 h = rect.zw * size * 0.5f;
-    float r = min(h.x, h.y);
-    if (radius > 0.0f) r = min(r, radius);
-    float2 q = abs(p - rect.xy * size - h) - h + r;
-    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
-}
+#include "TabScene.metalh"
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
-    float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
-    float4 glass = f.elementRects[16];
-    float d = edge(p, glass, f.viewSize, f.barRadii[16]);
-    if (d >= 0.0f) {
-        glass = f.elementRects[17];
-        d = edge(p, glass, f.viewSize, f.barRadii[17]);
-        if (d >= 0.0f) return float4(0.0f);
-    }
-    float2 span = glass.zw * f.viewSize;
-    float2 local = p - glass.xy * f.viewSize;
-    float inset = -d;
-    float clip = smoothstep(0.0f, 1.0f, inset);
+    Pane pane = paneAt(pos,f);
+    if (pane.clip <= 0.0f) return float4(0.0f);
+    float2 span = f.barRect.zw;
+    float2 local = pane.screen - f.barRect.xy;
+    float inset = pane.edge;
+    float clip = pane.clip;
     float rim = 1.0f - smoothstep(0.8f, 3.0f, inset);
     float bevel = 1.0f - smoothstep(1.0f, 11.0f, inset);
-    // Four pools anchored just outside the glass merge as they pass.
-    // Compress their field vertically, leaving a clear band for the labels.
+    // Let the same pools pass through both facing edges of the glass.
     float t = f.time * (0.54f * f.paramSlots.y);
     float4 phase = float4(0.0f, 1.7f, 3.2f, 5.1f) + t * float4(1.0f, -0.8f, 1.3f, -1.1f);
     float4 x = local.x - span.x * (0.5f + 0.46f * cos(phase));
-    float4 y = (local.y - span.y * float4(1.0f,0.0f,1.0f,0.0f)) * 3.15f + 9.0f * sin(1.6f * phase);
+    float4 height = float4(1.0f,0.0f,1.0f,0.0f);
+    float squeeze = 3.15f;
+    if (f.elementRects[0].z > 0.0f) {
+        height = 0.50f + 0.46f * sin(1.6f * phase);
+        squeeze = 1.25f;
+    }
+    float4 y = (local.y - span.y * height) * squeeze + 9.0f * sin(1.6f * phase);
     float4 field = (1160.0f + f.bass*620.0f + f.beat*1740.0f) / (x*x + y*y + 340.0f);
     float total = dot(field, float4(1.0f));
     float blend = (field.z + field.w) / total;
-    float4 lit = f.elementRects[28];
-    float dx = p.x - (lit.x + 0.5f * lit.z) * f.viewSize.x;
-    total += (1.0f - smoothstep(0.0f, 1.1f, f.barTab.z)) * 1550.0f / (dx*dx + 12.0f*inset*inset + 360.0f);
+    float2 delta = pane.screen - tabCenter(f);
+    float wave = length(delta) - 230.0f*f.barTab.z;
+    total += (1.0f - smoothstep(0.0f, 1.1f, f.barTab.z)) * 1550.0f / (wave*wave + 360.0f);
     float3 ink = mix(f.color0.rgb, f.color1.rgb, smoothstep(0.24f, 0.76f, blend));
     float body = smoothstep(0.42f, 1.85f, total);
     float lip = 1.0f - smoothstep(0.02f, 0.22f, abs(total - 1.15f));

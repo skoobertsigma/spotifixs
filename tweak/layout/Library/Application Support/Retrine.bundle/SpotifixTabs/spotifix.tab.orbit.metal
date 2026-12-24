@@ -1,15 +1,4 @@
-#include <metal_stdlib>
-using namespace metal;
-
-vertex float4 cloverVertex(uint i [[vertex_id]]) {
-    return float4(float2((i << 1) & 2u, i & 2u) * 2.0f - 1.0f, 0.0f, 1.0f);
-}
-
-struct Frame {
-    float2 resolution, viewSize;
-    float pixelRatio, time, playing, beat;
-    float4 color0, color1, barTab, paramSlots, elementRects[32];
-};
+#include "TabScene.metalh"
 
 float oval(float2 p, float2 radii) {
     return (length(p / radii) - 1.0f) * min(radii.x, radii.y);
@@ -26,7 +15,9 @@ float perch(float4 slot, float4 glass, float width) {
 }
 
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
-    float2 p = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
+    Pane pane = paneAt(pos,f);
+    if (pane.clip <= 0.0f) return float4(0.0f);
+    float2 p = pane.screen;
     float4 lit = f.elementRects[28];
     if (lit.z <= 0.0f) lit = f.elementRects[22];
     if (lit.z <= 0.0f) return float4(0.0f);
@@ -52,12 +43,19 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
         scale *= 1.0f - 1.4f * t * (1.0f - t);
     }
     float bounce = f.paramSlots.w * f.playing * (4.3f*f.beat + 0.35f*sin(4.0f*f.time));
-    float2 q = (p - float2(x, top - min(20.0f, size.y * 0.34f) + leap + bounce)) / scale;
-    if (abs(q.x) > 28.0f || abs(q.y) > 24.0f) return float4(0.0f);
-    float2 h = glass.zw * f.viewSize * 0.5f;
-    float r = min(h.x, h.y);
-    float2 corner = abs(p - glass.xy * f.viewSize - h) - h + r;
-    if (length(max(corner, 0.0f)) > r) return float4(0.0f);
+    float2 delta = p - float2(x, top - min(20.0f, size.y * 0.34f) + leap + bounce);
+    float2 q = delta / scale;
+    // One companion. Its orbital wake can reach the glass above or beside it.
+    float4 wakeColor = float4(0.0f);
+    if (f.elementRects[0].z > 0.0f) {
+        float radius = length(delta);
+        float trail = beatFront(radius, 14.0f, f);
+        float arc = soft((radius - 13.0f - 230.0f * f.barTab.z)/4.0f);
+        float shine = saturate(trail + arc) * (0.09f + 0.6f * soft(pane.edge/6.0f));
+        float3 tint = mix(f.color0.rgb, f.color1.rgb, saturate(radius / 160.0f));
+        wakeColor = float4(tint * shine, shine) * pane.clip;
+    }
+    if (pane.mini || abs(q.x) > 28.0f || abs(q.y) > 24.0f) return wakeColor;
 
     // The cover colors light the cat and its moon. The moon moves in
     // front of and behind its helmet as the cat follows the selected tab.
@@ -88,5 +86,5 @@ fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buff
     alpha = max(alpha, border);
     if (plane.y < 0.0f) ink = mix(ink, glow, ring);
     if (sin(angle) < 0.0f) ink = mix(ink, gold, moon);
-    return float4(ink * alpha, alpha);
+    return float4(ink * alpha, alpha) * pane.clip + wakeColor * (1.0f - alpha);
 }

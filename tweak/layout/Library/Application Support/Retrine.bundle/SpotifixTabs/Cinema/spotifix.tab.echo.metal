@@ -1,15 +1,14 @@
 #include "TabScene.metalh"
 
-// Each wave begins on the same attack as a reflection on the mini player.
-// A paused picker can still demonstrate how a wave travels.
+// The selected tab is the only emitter, including during a paused preview.
 fragment float4 cloverFragment(float4 pos [[position]], constant Frame &f [[buffer(0)]]) {
     Scene s = tabScene(pos, f);
     if (s.visibility <= 0.0f) return float4(0.0f);
-    float2 q = s.p-float2(s.x,s.size.y*0.5f);
+    float2 q = s.p-float2(s.x,s.rowY);
     float radius = length(q);
     float preview = (1.0f-saturate(f.playing))*soft((radius-18.0f-fract(s.time*0.78f)*s.size.x)/7.0f);
     float edge = soft((s.edge-1.0f)/1.55f);
-    float source = soft((radius-(0.35f+0.11f*s.hit)*s.size.y)/7.2f)*s.light;
+    float source = soft((radius-(0.35f+0.11f*s.hit)*s.rowHeight)/7.2f)*s.light;
     float beat = s.hit+0.54f*s.low;
     float ring = max(s.wave,preview);
     float3 ink = mix(s.primary,s.secondary,smoothstep(12.0f,185.0f,radius));

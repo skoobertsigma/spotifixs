@@ -870,86 +870,23 @@ static void logBarOnce(UITabBar *bar) {
 @property (nonatomic) BOOL foreground;
 @end
 
-@implementation SGRBarAmbience {
-    CALayer *_lightMask;
-    CAGradientLayer *_rings[3];
-    UIColor *_lastPrimary, *_lastSecondary;
-}
+@implementation SGRBarAmbience
 
-// Attach to the glass itself, behind the track title and transport buttons.
-// A stale touch rect cannot produce a second capsule on a settings page.
-- (void)sg_clearBarLight {
-    if (_lightMask.superlayer) [_lightMask removeFromSuperlayer];
-}
-
-- (void)sg_displayBarLight:(SGPortBarLight)light feed:(SGShaderPortFeed *)feed {
+// Spotify can keep an old touch frame while the card is off screen. Use
+// the live material, behind the title and transport controls, or nothing.
+- (UIView *)sg_miniPlayerGlass {
     UIView *glass = nil;
     UIView *card = SGRNowPlayingCardSource(&glass);
     if (!self.window || glass.window != self.window || card.window != self.window ||
         !glass.superview || card.hidden || glass.hidden || card.alpha < .01 || glass.alpha < .01 ||
-        CGRectIsEmpty(glass.bounds) || !CGRectIntersectsRect(glass.bounds, [glass convertRect:card.bounds fromView:card])) {
-        [self sg_clearBarLight];
-        return;
-    }
+        CGRectIsEmpty(glass.bounds) || !CGRectIntersectsRect(glass.bounds, [glass convertRect:card.bounds fromView:card]))
+        return nil;
     CGRect art = SGRNowPlayingVisibleArtwork(glass);
-    if (CGRectIsEmpty(art) || !CGRectContainsPoint(glass.bounds, CGPointMake(CGRectGetMidX(art),CGRectGetMidY(art)))) {
-        [self sg_clearBarLight];
-        return;
-    }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    if (!_lightMask) {
-        _lightMask = [CALayer layer];
-        _lightMask.masksToBounds = YES;
-        CAGradientLayer *edge = [CAGradientLayer layer];
-        UIColor *soft = [UIColor colorWithWhite:1 alpha:.13];
-        edge.colors = @[(id)UIColor.whiteColor.CGColor,(id)soft.CGColor,(id)soft.CGColor,(id)UIColor.whiteColor.CGColor];
-        edge.locations = @[@0,@.21,@.79,@1];
-        _lightMask.mask = edge;
-        for (int i=0; i<3; i++) {
-            CAGradientLayer *ring = _rings[i] = [CAGradientLayer layer];
-            ring.type = kCAGradientLayerRadial;
-            ring.startPoint = CGPointMake(.5,.5);
-            ring.endPoint = CGPointMake(1,1);
-            ring.locations = @[@0,@.72,@.88,@.92,@1];
-            [_lightMask addSublayer:ring];
-        }
-    }
-    if (_lightMask.superlayer != glass.layer) [glass.layer addSublayer:_lightMask];
-    if (!CGRectEqualToRect(_lightMask.frame,glass.bounds)) {
-        _lightMask.frame = glass.bounds;
-        _lightMask.mask.frame = _lightMask.bounds;
-    }
-    _lightMask.cornerRadius = glass.layer.cornerRadius ?: CGRectGetHeight(glass.bounds)/2;
-    UIColor *primary = feed.barPrimary ?: feed.color0 ?: UIColor.lightGrayColor;
-    UIColor *secondary = feed.barSecondary ?: feed.color1 ?: primary;
-    if (_lastPrimary != primary || _lastSecondary != secondary) {
-        _lastPrimary = primary;
-        _lastSecondary = secondary;
-        for (int i=0; i<3; i++) {
-            UIColor *sample = i==1 ? secondary : primary;
-            CGFloat r=0,g=0,b=0;
-            [sample getRed:&r green:&g blue:&b alpha:NULL];
-            UIColor *rim = [UIColor colorWithRed:.28+.72*r green:.28+.72*g blue:.28+.72*b alpha:1];
-            id clear = (id)[sample colorWithAlphaComponent:0].CGColor;
-            _rings[i].colors = @[clear,clear,(id)sample.CGColor,(id)rim.CGColor,clear];
-        }
-    }
-    CGFloat w = CGRectGetWidth(glass.bounds);
-    CGFloat start = CGRectGetWidth(art)*.55;
-    for (int i=0; i<3; i++) {
-        CAGradientLayer *ring = _rings[i];
-        float remaining = light.hits[i];
-        if (remaining <= 0) { ring.opacity = 0; continue; }
-        CGFloat r = start+(1-remaining)*w;
-        ring.position = CGPointMake(CGRectGetMidX(art),CGRectGetMidY(art));
-        ring.bounds = CGRectMake(0,0,128,128);
-        ring.affineTransform = CGAffineTransformMakeScale(r/64,r/64);
-        ring.opacity = fminf(1,light.glow*light.hits.w*(.51f+.27f*light.bass+.46f*light.beat)*
-                               fminf(1,remaining*4));
-    }
-    [CATransaction commit];
+    if (CGRectIsEmpty(art) || !CGRectContainsPoint(glass.bounds, CGPointMake(CGRectGetMidX(art), CGRectGetMidY(art))))
+        return nil;
+    return glass;
 }
+
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
@@ -963,7 +900,6 @@ static void logBarOnce(UITabBar *bar) {
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window) [self sg_clearBarLight];
     SGShaderPortAttach(self, SGShaderPortSpotTabBar, NO);
 }
 - (void)layoutSubviews {
@@ -1029,8 +965,7 @@ static void coverBarFade(UIView *stockBar, BOOL covered) {
 #if SG_CLOVER
     // The canvas can live under either the fade or the tab host. A hidden
     // ancestor stops the display link. Recheck eligibility on keyboard exit.
-    if (covered) [fade.ambience sg_clearBarLight];
-    else if (fade.ambience.window) SGShaderPortAttach(fade.ambience, SGShaderPortSpotTabBar, NO);
+    if (fade.ambience.window) SGShaderPortAttach(fade.ambience, SGShaderPortSpotTabBar, NO);
 #endif
 }
 

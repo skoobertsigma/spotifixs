@@ -369,7 +369,7 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
     shader.source =
         @"#include <metal_stdlib>\n"
          "using namespace metal;\n"
-         "struct Uniforms { float time, aspect, bass, beat, barShown; float4 color0, color1; };\n"
+         "struct Uniforms { float time, aspect, bass, beat, barShown; float4 color0, color1, elementRects[1]; float2 barViewport; };\n"
          "struct Out { float4 position [[position]]; float2 uv; };\n"
          "vertex Out port_vertex(uint i [[vertex_id]]) {\n"
          "    float2 p = float2((i << 1) & 2, i & 2);\n"
@@ -377,13 +377,17 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
          "}\n"
          "fragment float4 port_fragment(Out in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {\n"
          "    float t = u.time * 1.04719755;\n"
-         "    float x = in.uv.x * clamp(u.aspect, 0.8, 2.0);\n"
+         "    float4 card = u.elementRects[0];\n"
+         "    bool mini = u.barViewport.x > 0.0;\n"
+         "    float2 uv = mini ? card.xy + in.uv * card.zw : in.uv;\n"
+         "    float x = uv.x * clamp(u.aspect, 0.8, 2.0);\n"
          "    float wave = 0.5 + 0.25 * sin(4*x + t) + 0.12 * cos(7*x - t);\n"
-         "    float glow = exp(-5.0 * abs(in.uv.y - wave));\n"
+         "    float glow = exp(-5.0 * abs(uv.y - wave));\n"
          "    if (u.barShown > 0.5) {\n"
          "        float3 tone = mix(u.color0.rgb,u.color1.rgb,0.5+0.5*cos(3*x-t));\n"
-         "        float crest = exp(-abs(in.uv.y-wave)*(9.0-6.0*u.beat));\n"
+         "        float crest = exp(-abs(uv.y-wave)*(9.0-6.0*u.beat));\n"
          "        float light = saturate(0.15+0.29*glow+0.16*u.bass+u.beat*(0.42+0.5*crest));\n"
+         "        if (mini) light *= 0.28 + 0.67 * smoothstep(0.25,0.49,abs(in.uv.y-0.5));\n"
          "        return float4(tone*light,light);\n"
          "    }\n"
          "    float3 ink = mix(float3(0.06,0.82,1), float3(0.92,0.12,0.85), 0.5 + 0.5*cos(3*x-t));\n"
@@ -452,8 +456,12 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
     // Metal compiles from a string. Resolve just the shipped shared header
     // once per scan, without enabling filesystem includes for imports.
     BOOL tabCinema = !root && [bundleFolder isEqual:@"SpotifixTabs"] && [folder.lastPathComponent isEqual:@"Cinema"];
-    NSString *tabHeader = tabCinema ? [NSString stringWithContentsOfURL:[folder URLByAppendingPathComponent:@"TabScene.metalh"]
-        encoding:NSUTF8StringEncoding error:nil] : nil;
+    NSString *tabHeader = nil;
+    if ((root || tabCinema) && [bundleFolder isEqual:@"SpotifixTabs"]) {
+        NSURL *shared = root ? [folder URLByAppendingPathComponent:@"Cinema"] : folder;
+        tabHeader = [NSString stringWithContentsOfURL:[shared URLByAppendingPathComponent:@"TabScene.metalh"]
+            encoding:NSUTF8StringEncoding error:nil];
+    }
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {

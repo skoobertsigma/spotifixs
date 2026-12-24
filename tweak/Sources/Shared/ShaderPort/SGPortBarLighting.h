@@ -1,14 +1,7 @@
 #import "SGShaderPort.h"
-#import <simd/simd.h>
 
-// The host owns the real mini player glass. Borrow the tab renderer's
-// clock and spectrum so the two surfaces never need separate readers.
-typedef struct {
-    simd_float4 hits;
-    float bass, beat, glow;
-} SGPortBarLight;
-
+// Only the real, visible glass can host the second viewport of the tab scene.
+// The renderer owns both drawables and submits them on the same command buffer.
 @protocol SGPortBarLighting <NSObject>
-- (void)sg_displayBarLight:(SGPortBarLight)light feed:(SGShaderPortFeed *)feed;
-- (void)sg_clearBarLight;
+- (UIView *)sg_miniPlayerGlass;
 @end

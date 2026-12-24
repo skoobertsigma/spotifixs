@@ -238,6 +238,58 @@ static void checkBarEffects(void) {
                 HARNESS_CHECK(![previous isEqual:pixels]);
             previous = pixels;
         }
+
+        // The player is above the drawable, so its y is negative in UIKit.
+        // Neither its offset nor the stale touch frame is a second emitter.
+        for (int i = 0; i < 2; ++i) {
+            bar.layout.islands[i].origin.y = 0;
+            bar.layout.tabs[i].origin.y = 0;
+        }
+        bar.tab.z = 10000;
+        bar.hits = (simd_float4){.782,0,0,1};
+        bar.miniPlayer = CGRectMake(8,-58,304,52);
+        bar.miniRadius = 26;
+        frame.beat = 0;
+        desc.width = 304;
+        desc.height = 52;
+        id<MTLTexture> mini = [renderer.device newTextureWithDescriptor:desc];
+        renderer.backdrop = mini;
+        id<MTLCommandBuffer> pair = [renderer draw:frame into:texture opaque:NO];
+        renderer.backdrop = nil;
+        [pair commit];
+        [pair waitUntilCompleted];
+        HARNESS_CHECK(pair.status == MTLCommandBufferStatusCompleted);
+        uint8_t card[52][304][4];
+        [mini getBytes:card bytesPerRow:304*4 fromRegion:MTLRegionMake2D(0,0,304,52) mipmapLevel:0];
+        NSUInteger light = 0;
+        for (int y=0; y<52; ++y)
+            for (int x=0; x<304; ++x) light += card[y][x][3];
+        HARNESS_CHECK(light > 0);
+        if (!shader.builtInPrism) HARNESS_CHECK(!card[0][0][3] && !card[51][303][3]);
+        if ([shader.identifier isEqual:@"spotifix.tab.echo"]) {
+            // One 91 pt circle around (128,27) meets the tab rim at x=215,
+            // the near card rim at x=212, and the far card rim at x=164.
+            uint8_t row[320][4];
+            [texture getBytes:row bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,1,320,1) mipmapLevel:0];
+            HARNESS_CHECK(row[215][3] > 160 && card[50][204][3] > 160 && card[1][156][3] > 160);
+            HARNESS_CHECK(card[1][204][3] < 96 && card[50][156][3] < 96);
+
+            // Inline, the same front reaches x=126 from the leading tab.
+            // Keep the 304 px target to exercise a different scale on each axis.
+            bar.layout.islands[0] = bar.layout.tabs[0] = CGRectMake(8,0,54,54);
+            bar.layout.tabs[1] = bar.layout.islands[1];
+            bar.layout.selected = 0;
+            bar.tab = (simd_float4){1,0,10000,1};
+            bar.miniPlayer = CGRectMake(70,1,176,52);
+            renderer.backdrop = mini;
+            pair = [renderer draw:frame into:texture opaque:NO];
+            renderer.backdrop = nil;
+            [pair commit];
+            [pair waitUntilCompleted];
+            HARNESS_CHECK(pair.status == MTLCommandBufferStatusCompleted);
+            [mini getBytes:card bytesPerRow:304*4 fromRegion:MTLRegionMake2D(0,0,304,52) mipmapLevel:0];
+            HARNESS_CHECK(card[25][96][3] > 22 && card[25][174][3] < 8);
+        }
     }
     HARNESS_CHECK(scenes == 8);
     off.action();
