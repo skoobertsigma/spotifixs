@@ -270,6 +270,21 @@ static void completion(void) {
     HARNESS_CHECK([hint.currentTitle isEqual:@"adee"] && [hint.accessibilityValue isEqual:@"Bladee"]);
     HARNESS_CHECK(hint.isAccessibilityElement && (hint.accessibilityTraits & UIAccessibilityTraitButton));
     HARNESS_CHECK(CGRectGetMinX(hint.frame) > 112 && CGRectGetMaxX(hint.frame) <= 270);
+    // The mock caret remains fixed. The completion must follow the text
+    // when its baseline moves independently inside the search field.
+    UIEdgeInsets insets = field.textContainerInset;
+    CGFloat centers[2];
+    for (int i = 0; i < 2; i++) {
+        field.textContainerInset = UIEdgeInsetsMake(insets.top + 4 * i, insets.left, insets.bottom, insets.right);
+        [field layoutIfNeeded];
+        NSTextLayoutManager *layout = field.textLayoutManager;
+        if (layout) [layout ensureLayoutForRange:layout.textContentManager.documentRange];
+        [page.list layoutSubviews];
+        [hint layoutIfNeeded];
+        centers[i] = [hint convertPoint:hint.titleLabel.center toView:field].y;
+    }
+    HARNESS_CHECK(fabs(centers[1] - centers[0] - 4) < 1);
+    field.textContainerInset = insets;
     inkCopies = inkWrites = 0;
     [page.list.suggestion layoutSubviews];
     [page.list.first layoutSubviews];
@@ -518,6 +533,9 @@ static void saveTrack(void) {
     UIView *button = saveIn(host);
     HARNESS_CHECK(button.isAccessibilityElement && (button.accessibilityTraits & UIAccessibilityTraitButton));
     HARNESS_CHECK(CGRectEqualToRect(button.frame, CGRectMake(250, 8, 50, 48)));
+    CGRect halo = [slot convertRect:slot.subviews.firstObject.frame toView:row.cell];
+    HARNESS_CHECK(CGRectGetMaxX(halo) <= CGRectGetMaxX(cardOf(row).frame) - 4);
+    HARNESS_CHECK(halo.size.width >= stock.bounds.size.width && halo.size.width == halo.size.height);
     HARNESS_CHECK(textContrastOn(UIColor.whiteColor, slot.subviews.firstObject.backgroundColor) >= 4.5);
     [row.cell layoutIfNeeded];
     backgroundMode = SGBackgroundPhoto;
@@ -561,6 +579,8 @@ static void saveTrack(void) {
     [row.cell layoutSubviews];
     UIView *next = saveIn(host);
     HARNESS_CHECK(CGRectEqualToRect(next.frame, CGRectMake(0, 8, 50, 48)) && ![button accessibilityActivate]);
+    halo = [slot convertRect:slot.subviews.firstObject.frame toView:row.cell];
+    HARNESS_CHECK(CGRectGetMinX(halo) >= 8 + 4);
     UIView *query = [UIView new];
     UILabel *label = [UILabel new];
     label.text = @"Blue";

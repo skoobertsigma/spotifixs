@@ -773,9 +773,52 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 @interface SGRTabBarHost : UIView
 // Keep the expanded row's edges available to the card while the tabs become circles.
 @property (nonatomic) CGFloat expandedInset;
+@property (nonatomic) CGRect keyboardOnScreen;
+- (void)updateKeyboardCover;
 @end
 
+static void coverBarFade(UIView *stockBar, BOOL covered);
+
 @implementation SGRTabBarHost
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center removeObserver:self name:UIKeyboardWillChangeFrameNotification object:nil];
+    [center removeObserver:self name:UIKeyboardWillHideNotification object:nil];
+    UIWindow *window = self.window;
+    if (!window) return;
+    [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [center addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillHideNotification object:nil];
+    self.keyboardOnScreen = [window convertRect:window.keyboardLayoutGuide.layoutFrame toCoordinateSpace:window.screen.coordinateSpace];
+    [self updateKeyboardCover];
+}
+
+- (void)keyboardChanged:(NSNotification *)note {
+    UIWindow *window = self.window;
+    if (!window || ([note.object isKindOfClass:UIScreen.class] && note.object != window.screen)) return;
+    NSValue *end = note.userInfo[UIKeyboardFrameEndUserInfoKey];
+    self.keyboardOnScreen = end && ![note.name isEqual:UIKeyboardWillHideNotification] ? end.CGRectValue : CGRectNull;
+    [self updateKeyboardCover];
+}
+
+// A translucent docked keyboard otherwise shows a second row of icons
+// through its bottom strip. Leave detached keyboards and the safe area alone.
+- (void)updateKeyboardCover {
+    UIWindow *window = self.window;
+    if (!window) return;
+    CGRect row = [self convertRect:self.bounds toView:window];
+    CGRect keyboard = self.keyboardOnScreen;
+    if (!CGRectIsNull(keyboard)) keyboard = [window convertRect:keyboard fromCoordinateSpace:window.screen.coordinateSpace];
+    BOOL covered = !CGRectIsEmpty(row) && !CGRectIsEmpty(keyboard) &&
+        CGRectGetHeight(keyboard) > window.safeAreaInsets.bottom + 1 &&
+        CGRectGetMaxY(keyboard) >= CGRectGetMaxY(window.bounds) - 1 &&
+        CGRectGetMinY(keyboard) <= CGRectGetMidY(row) &&
+        CGRectGetWidth(CGRectIntersection(keyboard, row)) >= .9 * CGRectGetWidth(row);
+    if (self.hidden == covered) return;
+    self.hidden = covered;
+    coverBarFade(self.superview, covered);
+}
+
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     return (SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) && hit == self ? nil : hit;
@@ -978,6 +1021,17 @@ static void logBarOnce(UITabBar *bar) {
 
 // The now playing card (56), its gap over the bar (8) and 24 more, whether a song is playing or not.
 const CGFloat SGRBarFadeAbovePt = 88;
+
+static void coverBarFade(UIView *stockBar, BOOL covered) {
+    SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
+    fade.hidden = covered;
+#if SG_CLOVER
+    // The canvas can live under either the fade or the tab host. A hidden
+    // ancestor stops the display link. Recheck eligibility on keyboard exit.
+    if (covered) [fade.ambience sg_clearBarLight];
+    else if (fade.ambience.window) SGShaderPortAttach(fade.ambience, SGShaderPortSpotTabBar, NO);
+#endif
+}
 
 void SGRStyleBarFade(CAGradientLayer *layer) {
     // Eased rather than straight, so the fade has no edge where it starts.
@@ -1408,6 +1462,9 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
     if (apartBar.hidden) apartBar.sources = nil;
 
     placeFade(stockBar, height);
+    [host updateKeyboardCover];
+    SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
+    if (fade.hidden != host.hidden) fade.hidden = host.hidden;
     CGRect mainFrame = host.bounds, apartFrame = CGRectZero;
     if (minimized) {
         CGFloat side = SGRBarApartItemWidthPt + 2 * SGRBarPlatterInsetPt;

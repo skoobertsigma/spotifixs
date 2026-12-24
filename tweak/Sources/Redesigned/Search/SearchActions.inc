@@ -9,6 +9,30 @@ static NSString *completionSuffix(NSString *typed, NSString *query) {
     return [query substringFromIndex:NSMaxRange(match)];
 }
 
+// The insertion caret can be taller than the typed text. Use the actual
+// line's baseline, preserving whichever TextKit version the field uses.
+static CGFloat completionBaseline(UITextView *field, CGRect caret, UIFont *font) {
+    CGFloat top = field.textContainerInset.top;
+    CGFloat fallback = CGRectGetMidY(caret) + (font.ascender + font.descender) / 2;
+    if (!field.text.length || [field.text hasSuffix:@"\n"]) return fallback;
+    if (@available(iOS 16.0, *)) {
+        NSTextLayoutManager *manager = field.textLayoutManager;
+        if (manager) {
+            NSTextContentManager *content = manager.textContentManager;
+            id<NSTextLocation> last = [content locationFromLocation:content.documentRange.endLocation withOffset:-1];
+            NSTextLayoutFragment *fragment = last ? [manager textLayoutFragmentForLocation:last] : nil;
+            NSTextLineFragment *line = fragment.textLineFragments.lastObject;
+            if (!line || !line.characterRange.length) return fallback;
+            return top + CGRectGetMinY(fragment.layoutFragmentFrame) + CGRectGetMinY(line.typographicBounds) + line.glyphOrigin.y;
+        }
+    }
+    NSLayoutManager *manager = field.layoutManager;
+    NSUInteger glyph = [manager glyphIndexForCharacterAtIndex:field.text.length - 1];
+    if (glyph >= manager.numberOfGlyphs) return fallback;
+    CGRect line = [manager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL];
+    return top + CGRectGetMinY(line) + [manager locationForGlyphAtIndex:glyph].y;
+}
+
 @interface SGRSearchHint : UIButton
 @property(nonatomic, weak) UICollectionView *list;
 @property(nonatomic, weak) UITextView *field;
@@ -16,9 +40,20 @@ static NSString *completionSuffix(NSString *typed, NSString *query) {
 @property(nonatomic, weak) UILabel *suggestion;
 @property(nonatomic, copy) NSIndexPath *path;
 @property(nonatomic, copy) NSString *typed;
+@property(nonatomic) CGFloat baseline;
 @end
 
 @implementation SGRSearchHint
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UILabel *label = self.titleLabel;
+    if (self.baseline <= 0 || !label) return;
+    UIFont *font = label.font;
+    CGPoint center = label.center;
+    CGFloat scale = MAX(1, self.traitCollection.displayScale);
+    center.y = round((self.baseline - (font.ascender + font.descender) / 2) * scale) / scale;
+    if (center.y != label.center.y) label.center = center;
+}
 - (void)stopObserving {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_field removeObserver:self forKeyPath:@"selectedRange" context:&kHint];
@@ -68,7 +103,9 @@ static NSString *completionSuffix(NSString *typed, NSString *query) {
     CGFloat gap = 2;
     CGFloat edge = rtl ? CGRectGetMinX(caret) - gap : CGRectGetMaxX(caret) + gap;
     CGFloat available = rtl ? edge - CGRectGetMinX(bounds) : CGRectGetMaxX(bounds) - edge;
-    UIFont *font = field.font ?: [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    NSTextStorage *text = field.textStorage;
+    UIFont *runFont = text.length ? [text attribute:NSFontAttributeName atIndex:text.length - 1 effectiveRange:NULL] : nil;
+    UIFont *font = runFont ?: field.font ?: [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     if (!CGRectIntersectsRect(bounds, caret) || available < font.pointSize) {
         [self invalidate:nil];
         return;
@@ -80,6 +117,8 @@ static NSString *completionSuffix(NSString *typed, NSString *query) {
     CGFloat width = MIN(available, MAX(SGRGlassCircleSize, ceil(self.titleLabel.intrinsicContentSize.width)));
     CGRect target = CGRectMake(rtl ? edge - width : edge, CGRectGetMidY(caret) - SGRGlassCircleSize / 2, width, SGRGlassCircleSize);
     self.frame = CGRectIntersection(field.superview.bounds, [field convertRect:target toView:field.superview]);
+    self.baseline = [field convertPoint:CGPointMake(0, completionBaseline(field, caret, font)) toView:self].y;
+    [self setNeedsLayout];
     self.accessibilityValue = [field.text stringByAppendingString:suffix];
     self.hidden = NO;
 }
@@ -254,7 +293,10 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
     save.frame = SGFrameIn(slot, cell.contentView);
     UIView *plate = save.plate;
     if (plate.superview != slot) [slot insertSubview:plate atIndex:0];
-    CGFloat side = MIN(SGRGlassCircleSize, MIN(slot.bounds.size.width, slot.bounds.size.height)) - SGRGrid;
+    // Keep a small halo around the 18pt glyph, leaving the entire native
+    // 50pt slot available for taps. The old 36pt disk crossed the card edge.
+    CGFloat side = MIN(CGRectGetWidth(stock.bounds) + SGRGrid,
+                       MAX(0, MIN(slot.bounds.size.width, slot.bounds.size.height) - 2 * (kCardPadding + SGRGrid / 2)));
     plate.bounds = CGRectMake(0, 0, side, side);
     plate.center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
     plate.layer.cornerRadius = side / 2;

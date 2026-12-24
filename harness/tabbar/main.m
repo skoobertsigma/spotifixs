@@ -836,11 +836,40 @@ static void expectFade(SGHarnessChrome *chrome, BOOL on, NSString *moment) {
     fflush(stdout);
 }
 
+static void checkKeyboardCover(SGHarnessChrome *chrome) {
+    UIWindow *window = chrome.view.window;
+    UIView *stock = chrome.tabs.bar;
+    UIView *host = viewsNamed(stock, @"SGRTabBarHost").firstObject;
+    UIView *fade = viewsNamed(stock, @"SGRBarFade").firstObject;
+    HARNESS_CHECK(host && fade && !host.hidden && !fade.hidden);
+    CGRect row = [host convertRect:host.bounds toView:window];
+    CGFloat top = MAX(0, CGRectGetMinY(row) - 150);
+    CGRect dock = CGRectMake(0, top, CGRectGetWidth(window.bounds), CGRectGetHeight(window.bounds) - top);
+    void (^move)(CGRect) = ^(CGRect frame) {
+        CGRect screen = [window convertRect:frame toCoordinateSpace:window.screen.coordinateSpace];
+        [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillChangeFrameNotification object:window.screen
+            userInfo:@{UIKeyboardFrameEndUserInfoKey:[NSValue valueWithCGRect:screen]}];
+    };
+    move(dock);
+    HARNESS_CHECK(host.hidden && fade.hidden && !stock.hidden);
+    [stock setNeedsLayout];
+    [stock layoutIfNeeded];
+    HARNESS_CHECK(host.hidden && fade.hidden);
+    move(CGRectInset(dock, dock.size.width / 4, 0));
+    HARNESS_CHECK(!host.hidden && !fade.hidden);
+    move(CGRectOffset(dock, 0, -100));
+    HARNESS_CHECK(!host.hidden && !fade.hidden);
+    move(dock);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:window.screen];
+    HARNESS_CHECK(!host.hidden && !fade.hidden && CGRectEqualToRect(row, [host convertRect:host.bounds toView:window]));
+}
+
 // `fade toggle`: the switch flipped live, over and over, minimized and with the bar hidden; nothing kept from a
 // fade switched off. With `split` the bar has a split tab; with `regular` it is Spotify's regular width bar, which
 // never minimizes, so the minimized steps are left out.
 static void runFadeChecks(SGHarnessChrome *chrome) {
     expectFade(chrome, YES, @"on");
+    checkKeyboardCover(chrome);
     __weak UIView *first = viewsNamed(chrome.tabs.bar, @"SGRBarFade").firstObject;
     @autoreleasepool { setFade(chrome, NO); }
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
@@ -972,6 +1001,7 @@ static NSArray<NSValue *> *shownPlatters(SGHarnessChrome *chrome) {
 static void expectEdges(SGHarnessChrome *chrome, NSString *moment) {
     UIWindow *window = chrome.view.window;
     NSArray<NSString *> *args = SGHarnessTabArguments();
+    BOOL split = [args containsObject:@"split"] || [args containsObject:@"split2"];
     BOOL spotify = [args containsObject:@"regular"] || [args containsObject:@"rtl"];
     CGFloat width = window.bounds.size.width;
     NSArray<NSValue *> *platters = shownPlatters(chrome);
