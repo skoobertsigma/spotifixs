@@ -191,6 +191,10 @@ jobs:
       - name: Check DJ picks, memory backups and Echo Stage
         run: sh harness/mix-dj/check.sh
 
+      - name: Check lyric word timing and provider credits
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        run: sh harness/lyrics-sources/state-build.sh --word-sync
+
       - name: Check stereo stem rendering
         run: |
           export OUT="$RUNNER_TEMP/stem-render"

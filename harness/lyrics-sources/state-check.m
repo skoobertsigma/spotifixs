@@ -1068,6 +1068,80 @@ static void checkMissingRecovery(void) {
     puts("missing recovery: final and early positive deliveries clear negative marks");
 }
 
+static void checkWordSync(void) {
+    NSArray *clock = @[@1000, @3000, @5000, @7000, @9000];
+    // A lower-priority source splits the first row and joins its end to the
+    // next row. The middle row is different. Its clock must stay line-only.
+    NSArray<SGKaraokeLine *> *preferred = SGKaraokeEstimatedLines(clock,
+        @[@"Alpha, beta!", @"Gamma DELTA", @"Local", @"Alpha, beta!", @"Echo echo"]);
+    preferred[0].translation = @"Translation";
+    preferred[1].voice = @"v2";
+    preferred[1].align = SGKaraokeAlignTrailing;
+    NSArray<SGKaraokeLine *> *timed = SGKaraokeEstimatedLines(@[@1100, @1620, @5100, @7060, @9000],
+        @[@"alpha", @"beta gamma delta", @"other", @"alpha beta", @"echo echo"]);
+    for (SGKaraokeLine *row in timed) row.timing = SGKaraokeTimingWords;
+    timed[1].words[0].end = 2100;
+    timed[1].words[1].start = 2950;
+    timed[1].words[1].end = 3400;
+    timed[1].words[2].start = 3500;
+    timed[1].words[2].end = timed[1].end = 4100;
+    SGLyricsResult *source = SGLyricsResultWithLines(preferred, @"Preferred");
+    SGLyricsResult *timing = SGLyricsResultWithLines(timed, @"Timing");
+    SGLyricsLink *firstLink = SGLyricsLink.new, *nextLink = SGLyricsLink.new;
+    source.creditLinks = @[firstLink];
+    source.creditRequired = YES;
+    timing.creditLinks = @[nextLink];
+
+    // Replay only captured replies so the test has no network or player dependency.
+    SGLyricsWalk *walk = SGLyricsWalk.new;
+    walk.query = SGLyricsQuery.new;
+    walk.query.trackID = NSUUID.UUID.UUIDString;
+    walk.generation = SGLyricsPinGeneration(walk.query.trackID);
+    sg_walks[walk.query.trackID] = walk;
+    walk.typeFirst = YES;
+    walk.originalOrder = @[SGSpicyLyricsKey, @"lrclib"];
+    walk.sequence = [walk.originalOrder mutableCopy];
+    walk.answers = [@{SGSpicyLyricsKey: source, @"lrclib": timing} mutableCopy];
+    SGLyricsReselect(walk);
+    SGLyricsResult *synced = walk.merged;
+    NSArray<SGKaraokeLine *> *rows = synced.karaokeLines;
+    CHECK(synced.wordTimed && SGLyricsCompleteSync(synced));
+    CHECK([synced.provider containsString:@"Preferred"] && [synced.provider containsString:@"Timing"]);
+    CHECK(synced.creditRequired && ([synced.creditLinks isEqual:@[firstLink, nextLink]]));
+    CHECK([SGLyricsCreditLinks(synced.provider) isEqual:synced.creditLinks]);
+    CHECK([synced.pageProvider isEqual:synced.provider] && [synced.texts.firstObject isEqual:@"Alpha, beta!"]);
+    CHECK([synced.starts.firstObject isEqual:@1100] && rows.count == preferred.count);
+    CHECK(rows[0].words.count == 2 && rows[0].words[1].start == 1620 && rows[0].end == 2100);
+    CHECK([rows[0].translation isEqual:@"Translation"] && [rows[1].voice isEqual:@"v2"]);
+    CHECK(rows[1].start == 2950 && rows[1].align == SGKaraokeAlignTrailing);
+    CHECK(rows[2].timing == SGKaraokeTimingLine && rows[2].start == 5000 && rows[3].start == 7060);
+    for (NSUInteger i = 0; i < rows.count; i++) CHECK([SGKaraokeLineText(rows[i]) isEqual:SGKaraokeLineText(preferred[i])]);
+    CHECK(preferred[0].start == 1000 && preferred[0].timing == SGKaraokeTimingLine && timed[1].words.count == 3);
+    walk.concurrent = YES;
+    SGLyricsReselect(walk);
+    CHECK([walk.merged.provider isEqual:@"Timing"] && walk.merged.karaokeLines == timing.karaokeLines);
+    walk.concurrent = NO;
+    walk.typeFirst = NO;
+    SGLyricsReselect(walk);
+    CHECK([walk.merged.provider isEqual:@"Preferred"] && !walk.merged.wordTimed);
+    walk.typeFirst = YES;
+    NSArray *full = SGKaraokeEstimatedLines(clock, @[@"First", @"Second", @"Third", @"Fourth", @"Fifth"]);
+    walk.answers[SGSpicyLyricsKey] = SGLyricsResultWithLines(full, @"Different recording");
+    SGLyricsReselect(walk);
+    CHECK([walk.merged.provider isEqual:@"Different recording"] && !walk.merged.wordTimed);
+    [sg_walks removeObjectForKey:walk.query.trackID];
+
+    BOOL mismatch = NO;
+    CHECK(!syncPreferredLines(full, timed, &mismatch) && mismatch);
+    mismatch = NO;
+    timed[0].fileOwned = YES;
+    CHECK(!syncPreferredLines(preferred, timed, &mismatch) && !mismatch);
+    timed[0].fileOwned = NO;
+    timed[1].words[1].start = 1900;
+    CHECK(!syncPreferredLines(preferred, timed, &mismatch) && !mismatch);
+    puts("Word timing across providers preserves text, voices, credits and unmatched clocks");
+}
+
 static void checkWalkTypes(void) {
     NSArray *keys = @[@"musixmatch", @"netease", @"unison"];
     NSMutableArray *saved = [NSMutableArray array], *asked = [NSMutableArray array];
@@ -7585,6 +7659,8 @@ int main(void) {
         SGLyricsProviderFor(@"musixmatch").ask = heldMusixmatchAsk;
         if (getenv("RETRINE_PIXIE_ONLY")) { checkPixieQueue(); return 0; }
         if (getenv("RETRINE_PIXIE_COLD")) { checkColdQueue(@(getenv("RETRINE_PIXIE_COLD"))); return 0; }
+        checkWordSync();
+        if (getenv("RETRINE_WORD_SYNC_ONLY")) return 0;
         if (!aheadOnly) {
             checkLanguageStore();
             checkAskModeMigration();

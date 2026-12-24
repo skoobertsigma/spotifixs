@@ -2,6 +2,8 @@
 #import "LyricsWalk.h"
 #import "Shared/Lyrics/LyricsStore.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
+#include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     NSUInteger sung, distinct, words;
@@ -19,6 +21,8 @@ static BOOL sungLine(NSString *text) {
     return [text rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].length &&
         ![credit firstMatchInString:text options:0 range:NSMakeRange(0, text.length)];
 }
+
+#include "LyricsWordSync.inc"
 
 static SGSheetQuality quality(NSArray<SGKaraokeLine *> *lines) {
     SGSheetQuality sheet = {.timing = SGKaraokeTimingNone};
@@ -196,7 +200,8 @@ static BOOL mergeReply(SGLyricsWalk *walk, SGLyricsProvider *provider, SGLyricsR
         return NO;
     }
     NSUInteger rank = [walk.originalOrder indexOfObject:provider.key];
-    NSComparisonResult comparison = compareSheets(candidate, quality(merged.karaokeLines));
+    SGSheetQuality current = quality(merged.karaokeLines);
+    NSComparisonResult comparison = compareSheets(candidate, current);
     BOOL finer = comparison == NSOrderedDescending || (comparison == NSOrderedSame &&
         walk.typeFirst && fresh.karaokeLines.count && rank < walk.lineRank &&
         !(walk.concurrent && timing == SGKaraokeTimingWords));
@@ -206,6 +211,33 @@ static BOOL mergeReply(SGLyricsWalk *walk, SGLyricsProvider *provider, SGLyricsR
     if (fresh.texts.count && merged.texts.count && fresh.karaokeLines.count &&
         walk.lineRank == walk.pageRank && comparison != NSOrderedSame && (walk.typeFirst || timing == walk.pageTiming))
         replaceText = finer;
+    if (finer && walk.typeFirst && !walk.concurrent && !walk.picked && !walk.pin &&
+        rank > walk.lineRank && ![provider.key isEqual:SGImportedLRCKey] &&
+        !merged.doubtful && !fresh.doubtful && current.timing == SGKaraokeTimingLine && !current.words &&
+        timing == SGKaraokeTimingWords && healthyCoverage(current) && healthyCoverage(candidate)) {
+        BOOL mismatch = NO;
+        NSArray *lines = syncPreferredLines(merged.karaokeLines, fresh.karaokeLines, &mismatch);
+        if (lines) {
+            NSString *source = fresh.provider ?: provider.name;
+            NSString *credit = [NSString stringWithFormat:@"%@ · ⏱ %@", merged.provider, source];
+            SGLyricsResult *synced = SGLyricsResultWithLines(lines, credit);
+            synced.pageProvider = credit;
+            synced.creditRequired = merged.creditRequired || fresh.creditRequired;
+            synced.creditLinks = [(merged.creditLinks ?: @[]) arrayByAddingObjectsFromArray:fresh.creditLinks ?: @[]];
+            synced.fetchedAt = merged.fetchedAt && fresh.fetchedAt ?
+                [merged.fetchedAt earlierDate:fresh.fetchedAt] : merged.fetchedAt ?: fresh.fetchedAt;
+            synced.cachePolicy = fresh.cachePolicy;
+            if (!walk.offline) SGLyricsNoteCredit(synced);
+            walk.merged = synced;
+            walk.lineRank = walk.pageRank = rank;
+            walk.pageTiming = SGKaraokeTimingWords;
+            return SGLyricsCurrentWalk(walk);
+        }
+        // A search result for a different recording must not replace a known
+        // line sheet. The normal walk can still use the next enabled source.
+        if (mismatch && ([provider.key isEqual:@"kugou"] || [provider.key isEqual:@"deezer"] ||
+                         [provider.key isEqual:@"lrclib"])) return YES;
+    }
     if (finer) {
         walk.lineRank = rank;
         merged.karaokeLines = SGLyricsMergeTiming(merged.karaokeLines, fresh.karaokeLines);
