@@ -194,10 +194,13 @@ static NSArray<SGPortShaderParam *> *paramsFromArray(NSArray *array) {
     return params;
 }
 
-SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
+static SGPortShader *readShader(NSURL *url, SGShaderPortSpot folderSpot, NSString *tabHeader) {
     NSError *error = nil;
     BOOL package = [url.pathExtension.lowercaseString isEqual:@"json"];
     NSString *source = package ? nil : [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error];
+    NSString *directive = @"#include \"TabScene.metalh\"";
+    if (tabHeader.length && [source hasPrefix:directive])
+        source = [tabHeader stringByAppendingString:[source substringFromIndex:directive.length]];
     NSString *stem = url.lastPathComponent.stringByDeletingPathExtension;
     if (!package && source.length == 0) {
         SGPortShader *broken = [[SGPortShader alloc] init];
@@ -349,6 +352,10 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
     return shader;
 }
 
+SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
+    return readShader(url, folderSpot, nil);
+}
+
 // A visible, six-second loop in each picker, even on a fresh install with no Documents yet.
 // The same source tests the clock and reflected aspect on a phone, bar or 3:4 movie.
 static SGPortShader *prism(SGShaderPortSpot spot) {
@@ -399,6 +406,7 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
 }
 
 NSString *SGShaderPortCollectionTitle(NSString *folder) {
+    if ([folder isEqual:@"Cinema"]) return SGL(@"settings.player.landscape.cinema", @"Cinema");
     if ([folder isEqual:@"Messages"]) return SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages");
     if ([folder isEqual:@"Newspaper"]) return SGL(@"settings.clover.newspaper", @"Newspaper");
     if ([folder isEqual:@"Duotone"]) return SGL(@"settings.clover.duotone", @"Duotone");
@@ -435,6 +443,11 @@ static SGPortShader *albumCard(NSString *collection, NSString *font, NSString *a
 static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
                     NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
+    // Metal compiles from a string. Resolve just the shipped shared header
+    // once per scan, without enabling filesystem includes for imports.
+    BOOL tabCinema = !root && [bundleFolder isEqual:@"SpotifixTabs"] && [folder.lastPathComponent isEqual:@"Cinema"];
+    NSString *tabHeader = tabCinema ? [NSString stringWithContentsOfURL:[folder URLByAppendingPathComponent:@"TabScene.metalh"]
+        encoding:NSUTF8StringEncoding error:nil] : nil;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
@@ -446,7 +459,7 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
         if (![ext isEqual:@"metal"] && ![ext isEqual:@"json"]) continue;
         if ([ext isEqual:@"json"] && [NSFileManager.defaultManager fileExistsAtPath:
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
-        SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
+        SGPortShader *shader = readShader(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent), tabHeader);
         if (!shader) continue;
         // Keep both the native Spotifix edition and the matching Workshop original.
         // The old style ID still selects the edition after an upgrade.
@@ -464,8 +477,22 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
         // A local file with a matching stem must never inherit that privilege.
         if (previous.bundledTabEffect) continue;
         if (shader.spot == SGShaderPortSpotTabBar && [bundleFolder isEqual:@"SpotifixTabs"]) {
-            shader.collection = @"Spotifix";
+            shader.collection = tabCinema ? @"Cinema" : @"Spotifix";
             shader.bundledTabEffect = YES;
+            if (tabCinema) {
+                if ([shader.identifier isEqual:@"spotifix.tab.city"])
+                    shader.name = SGL(@"settings.visual_mode.night_city", @"Night City");
+                else if ([shader.identifier isEqual:@"spotifix.tab.periapsis"])
+                    shader.name = SGL(@"settings.visual_mode.periapsis", @"Periapsis");
+                else if ([shader.identifier isEqual:@"spotifix.tab.rain"])
+                    shader.name = SGL(@"settings.visual_mode.rain", @"Digital Rain");
+                else if ([shader.identifier isEqual:@"spotifix.tab.aurora"])
+                    shader.name = SGL(@"settings.visual_mode.aurora", @"Aurora");
+                else if ([shader.identifier isEqual:@"spotifix.tab.route66"])
+                    shader.name = SGL(@"settings.visual_mode.sundown", @"Route 66");
+                else if ([shader.identifier isEqual:@"spotifix.tab.spotlight"])
+                    shader.name = SGL(@"settings.clover.spotlight", @"Spotlight");
+            }
         }
         if (previous && !previous.problem && shader.problem) continue;
         // An older manual import shouldn't hide a revised bundled scene.

@@ -1,0 +1,83 @@
+#include <metal_stdlib>
+using namespace metal;
+
+vertex float4 cloverVertex(uint i [[vertex_id]]) {
+    return float4(float2((i << 1) & 2u, i & 2u) * 2.0f - 1.0f, 0.0f, 1.0f);
+}
+
+struct Frame {
+    float2 resolution, viewSize;
+    float pixelRatio, time;
+    float4 barTab, paramSlots, elementRects[32];
+    float barRadii[32];
+};
+
+struct Scene {
+    float2 p, size; // points from the bottom left of this piece of glass
+    float time, x, light, pulse, edge, visibility;
+};
+
+float seed(float n) {
+    float a = fract(n * 0.1031f);
+    a *= a + 33.33f;
+    return fract(a * (a + a));
+}
+
+float soft(float x) { return 1.0f / (1.0f + x*x); }
+
+float star(float2 p, float time) {
+    float ix = floor(p.x / 13.0f), iy = floor(p.y / 11.0f);
+    float id = ix + 37.0f * iy;
+    float a = seed(id + 7.0f), b = seed(id + 31.0f);
+    float2 q = p - float2(13.0f * ix + 2.0f + a * 9.0f, 11.0f * iy + 2.0f + b * 7.0f);
+    return (1.0f - smoothstep(0.1f, 1.45f, length(q))) * a * (0.72f + 0.28f * sin(time * 1.7f + id));
+}
+
+Scene tabScene(float4 pos, constant Frame &f) {
+    Scene s = {};
+    float2 screen = float2(pos.x, f.resolution.y - pos.y) / f.pixelRatio;
+    float4 mainGlass = f.elementRects[16];
+    float localX = screen.x - mainGlass.x * f.viewSize.x;
+    int island = localX >= 0.0f && localX < mainGlass.z * f.viewSize.x ? 16 : 17;
+    float4 glass = f.elementRects[island];
+    if (glass.z <= 0.0f) return s;
+    s.size = glass.zw * f.viewSize;
+    s.p = screen - glass.xy * f.viewSize;
+    float2 h = s.size * 0.5f;
+    float r = f.barRadii[island] > 0.0f ? f.barRadii[island] : min(h.x, h.y);
+    float2 q = abs(s.p-h) - h + r;
+    s.edge = r - length(max(q,0.0f)) - min(max(q.x,q.y),0.0f);
+    if (s.edge <= 0.0f) return s;
+    s.time = f.time * f.paramSlots.y;
+    float4 active = f.elementRects[28];
+    if (active.z == 0.0f) active = f.elementRects[22];
+    float dest = (active.x + 0.5f*active.z - glass.x) * f.viewSize.x;
+    s.light = dest > 0.0f && dest < s.size.x ? 1.0f : 0.0f;
+    s.x = s.light > 0.0f ? dest : h.x;
+    s.pulse = (1.0f-smoothstep(0.0f, 1.1f, f.barTab.z)) * s.light;
+    if (s.light > 0.0f && f.barTab.z < 0.48f && f.barTab.x >= 0.0f && f.barTab.x < 6.0f) {
+        float4 old = f.elementRects[22 + int(f.barTab.x)];
+        float from = (old.x + old.z * 0.5f - glass.x) * f.viewSize.x;
+        if (old.z > 0.0f && from > 0.0f && from < s.size.x)
+            s.x = mix(from, dest, smoothstep(0.0f, 0.48f, f.barTab.z));
+    }
+    // Preserve the actual native buttons and labels. Leave narrow gutters
+    // between icons for the skyline and other tall details.
+    float nearest = 10000.0f;
+    for (int i=22; i<28; ++i) {
+        float4 slot = f.elementRects[i];
+        if (slot.z == 0.0f) break;
+        nearest = min(nearest, abs(screen.x - (slot.x + 0.5f*slot.z)*f.viewSize.x));
+    }
+    float dist = length(float2(nearest, s.p.y-0.61f*s.size.y));
+    float glyph = smoothstep(9.0f, 24.0f, dist);
+    float label = soft((s.p.y-0.223f*s.size.y)/5.3f) * (1.0f-smoothstep(23.0f,44.0f,nearest));
+    float gap = mix(0.07f, 1.0f, glyph) * (1.0f - 0.95f * label);
+    s.visibility = gap * smoothstep(0.0f, 0.9f, s.edge);
+    return s;
+}
+
+float4 sceneColor(Scene s, float3 ink, float opacity, float glow) {
+    float alpha = saturate(opacity * glow * s.visibility);
+    return float4(clamp(ink, float3(0.0f), float3(1.0f)) * alpha, alpha);
+}

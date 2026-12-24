@@ -144,7 +144,8 @@ static void checkBarEffects(void) {
     [prefs setBool:YES forKey:SGKeyShaderPortAmbience];
     HARNESS_CHECK(SGShaderPortPick(tab) == SGShaderPortTabAmbience());
     NSArray<SGPortShader *> *available = SGShaderPortShadersForSpot(tab);
-    HARNESS_CHECK(available.count == 6);
+    HARNESS_CHECK(available.count == 12);
+    NSUInteger scenes = 0;
     SGModRow *entry = SGShaderPortSections()[1].rows[1];
     HARNESS_CHECK([entry.title isEqual:@"Tab bar"] && !entry.waitsOn);
     SGModPage *page = (SGModPage *)SGShaderPortTabBarPage();
@@ -152,6 +153,11 @@ static void checkBarEffects(void) {
     HARNESS_CHECK([off.title isEqual:@"Off"] && !off.checked());
     for (SGPortShader *shader in available) {
         if (shader.builtInPrism) continue;
+        if ([shader.collection isEqual:@"Cinema"]) {
+            ++scenes;
+            HARNESS_CHECK(!shader.problem && [shader.source containsString:@"Scene tabScene("]);
+            HARNESS_CHECK(![shader.source containsString:@"TabScene.metalh"]);
+        }
         HARNESS_CHECK(shader.bundledTabEffect && shader.params.count == 2 && shader.fps <= 24 && shader.scale <= .5);
         SGModRow *choice = nil;
         for (SGModSection *section in page.sections)
@@ -193,6 +199,9 @@ static void checkBarEffects(void) {
                 if (!rgba[i]) continue;
                 NSUInteger y = i / (320*4);
                 HARNESS_CHECK(y >= 130 && y < 184);
+                NSUInteger x = (i / 4) % 320;
+                if ([shader.collection isEqual:@"Cinema"])
+                    HARNESS_CHECK((x >= 8 && x < 248) || (x >= 254 && x < 308));
                 if ([shader.identifier isEqual:@"spotifix.tab.waveform"]) HARNESS_CHECK(y >= 175);
                 ++lit;
             }
@@ -201,6 +210,7 @@ static void checkBarEffects(void) {
             previous = pixels;
         }
     }
+    HARNESS_CHECK(scenes == 6);
     off.action();
     HARNESS_CHECK(off.checked() && !SGShaderPortPick(tab) && ![prefs boolForKey:SGKeyShaderPortAmbience]);
     HARNESS_CHECK(![prefs objectForKey:SGKeyShaderPortTabBar]);

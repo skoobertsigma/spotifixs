@@ -227,6 +227,18 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
                 subtitle = SGL(@"settings.clover.waveform_note", @"A thin line traces the music across the tabs.");
             else if ([shader.identifier isEqual:@"spotifix.tab.orbit"])
                 subtitle = SGL(@"settings.clover.orbit_note", @"A little cat follows your tabs and naps when you pause.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.city"])
+                subtitle = SGL(@"settings.clover.tab_city_note", @"Neon towers shimmer in the rain above a strip of water.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.periapsis"])
+                subtitle = SGL(@"settings.clover.tab_periapsis_note", @"A ring of starlight bends around the selected tab.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.rain"])
+                subtitle = SGL(@"settings.clover.tab_rain_note", @"Columns of green code cascade between the tabs.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.aurora"])
+                subtitle = SGL(@"settings.clover.tab_aurora_note", @"Curtains of northern lights sweep over snowy peaks.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.route66"])
+                subtitle = SGL(@"settings.clover.tab_route66_note", @"A desert highway leads to the sunset above your tab.");
+            else if ([shader.identifier isEqual:@"spotifix.tab.spotlight"])
+                subtitle = SGL(@"settings.clover.tab_spotlight_note", @"A warm beam of light follows the selected tab.");
         }
         else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
             subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");

@@ -431,7 +431,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     // or mean something different on the receiving device.
     if ([key isEqual:SGKeyShaderPortTabBar])
         return [@[@"builtin:prism", @"spotifix.tab.metaballs", @"spotifix.tab.ripple",
-                  @"spotifix.tab.sheen", @"spotifix.tab.waveform", @"spotifix.tab.orbit"] containsObject:value];
+                  @"spotifix.tab.sheen", @"spotifix.tab.waveform", @"spotifix.tab.orbit",
+                  @"spotifix.tab.city", @"spotifix.tab.periapsis", @"spotifix.tab.rain",
+                  @"spotifix.tab.aurora", @"spotifix.tab.route66", @"spotifix.tab.spotlight"] containsObject:value];
     if ([key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
         [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
         [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort] ||
