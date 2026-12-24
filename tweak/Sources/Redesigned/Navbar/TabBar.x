@@ -12,6 +12,7 @@
 // Tree (trees/home.txt): NavigationUI_TabBarImpl.TabBarView > TabBarCompactView > UIStackView of
 //   ElementContentView<TabBarItemElement>, each with an SPTEncoreIconView and an SPTEncoreLabel.
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "BarBackdrop.h"
@@ -1336,7 +1337,10 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
     }
 
     NSArray<UIView *> *sources = tabItems(stockBar);
-    BOOL canForward = sources.count != 0;
+    // A vertical rail belongs to Spotify. Reuse the stock restoration path
+    // when a previously horizontal bar changes axis during a resize.
+    CGRect bounds = SGRFitHorizontalSafeArea(stockBar, stockBar.bounds);
+    BOOL canForward = sources.count != 0 && bounds.size.width > bounds.size.height;
     for (UIView *source in sources) {
         if (!routeTap(source, NO)) { canForward = NO; break; }
     }
@@ -1429,16 +1433,15 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         [apart removeAllObjects];
     }
     sg_rowApartCount = apart.count;
-    host.expandedInset = bar.legacy ? 0 : SGRIconRowInset(stockBar.bounds.size.width, main.count, apart.count,
+    host.expandedInset = bar.legacy ? 0 : SGRIconRowInset(bounds.size.width, main.count, apart.count,
                                                         hideLabels, stockBar.traitCollection);
     // Minimized, the bar keeps two tabs, glyph only, each on a circle: at the trailing end trailingTab's, on the second
     // bar, and at the leading end the tab it is on, or when that is the trailing one the first other tab of the main
     // bar. With no trailing tab the now playing card has the rest of the row.
     BOOL minimized = SGRTabBarMinimized();
-    CGRect bounds = stockBar.bounds;
     CGFloat width = bounds.size.width;
     CGFloat height = MAX(bounds.size.height, SGRTabBarGlassHeight(bar, stockBar));
-    CGRect frame = CGRectMake(0, CGRectGetMaxY(bounds) - height, width, height);
+    CGRect frame = CGRectMake(CGRectGetMinX(bounds), CGRectGetMaxY(bounds) - height, width, height);
     if (!CGRectEqualToRect(host.frame, frame)) host.frame = frame;
     if (minimized && CGRectIsNull(inlineSlot(stockBar, host, trailing != nil))) {
         detachCard();

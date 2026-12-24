@@ -163,8 +163,11 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGRHeaderButtonsDidChangeNotification object:nil];
         });
     SGModRow *beside = SGSwitchRow(SGL(@"settings.pages.cover_beside", @"Cover beside the title"),
-        SGL(@"settings.pages.cover_beside.subtitle", @"Albums and playlists in wide iPad windows. Applies immediately."), SGRKeyCoverBeside);
-    beside.visible = ^BOOL { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; };
+        SGL(@"settings.pages.cover_beside.subtitle", @"Applies immediately to albums and playlists in wide windows."), SGRKeyCoverBeside);
+    beside.visible = ^BOOL {
+        return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ||
+            SGRRegularPhoneCanvas(SGTopController().viewIfLoaded.window.traitCollection);
+    };
     SGModRow *bars = SGOptionRow(SGL(@"settings.appearance.playing_bars.title", @"Playing bars in lists"),
         SGL(@"settings.appearance.playing_bars.subtitle", @"Mark the current track with animated bars in queues, playlists, artist pages and albums"), SGRKeyPlayingBars);
     bars.changed = ^(BOOL on) {

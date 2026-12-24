@@ -2912,7 +2912,7 @@
 "settings.page.waiting.a11y" = "Hãy bật %@ trước.";
 
 "settings.pages.cover_beside" = "Ảnh bìa cạnh tiêu đề";
-"settings.pages.cover_beside.subtitle" = "Album và danh sách phát trên cửa sổ iPad rộng. Áp dụng ngay.";
+"settings.pages.cover_beside.subtitle" = "Áp dụng ngay cho album và danh sách phát trong cửa sổ rộng.";
 
 "settings.pixie.action.cancel_download" = "Hủy tải xuống";
 "settings.pixie.action.download_current_album" = "Tải album của bài hiện tại";

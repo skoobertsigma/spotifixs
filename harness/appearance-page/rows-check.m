@@ -9,6 +9,7 @@
 #import "Redesigned/Theme/SGRTheme.h"
 SGRThemePalette *(*SGRThemeForView)(UIView *);
 UIViewController *SGRThemeSettingsPage(void) { return nil; }
+UIViewController *SGTopController(void) { return nil; }
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"

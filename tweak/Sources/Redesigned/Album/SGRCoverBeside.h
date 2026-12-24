@@ -1,4 +1,5 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
 
 #define SGRKeyCoverBeside @"spotifyglass.redesign.pages.coverBeside"
 

@@ -3,6 +3,8 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
+#import "Redesigned/Player/PlayerPanes.h"
 #import "../harness-fail.h"
 
 static UIViewController *sg_info, *sg_duration, *sg_floating, *sg_header;
@@ -19,7 +21,6 @@ static CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:v
 static CGRect SGRPlayerArtworkAreaIn(UIView *host) { return artworkArea; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return artworkCover; }
 static BOOL wideIn(UIView *host) { return NO; }
-static CGRect wideColumn(UIView *host) { return CGRectZero; }
 static BOOL sg_alone, sg_queuePage, sg_open, sg_wide;
 static BOOL keepsTitle(void) { return NO; }
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return nil; }
@@ -525,8 +526,42 @@ static void checkPausedPanels(UIView *host) {
     NSLog(@"PASS paused panel round trip: sleeve corners, collapsed frame, title origin and clearance over duration");
 }
 
+static void checkDuoLayouts(void) {
+    UITraitCollection *phone = [UITraitCollection traitCollectionWithUserInterfaceIdiom:UIUserInterfaceIdiomPhone];
+    UITraitCollection *wide = [UITraitCollection traitCollectionWithHorizontalSizeClass:UIUserInterfaceSizeClassRegular];
+    UITraitCollection *tall = [UITraitCollection traitCollectionWithVerticalSizeClass:UIUserInterfaceSizeClassRegular];
+    UITraitCollection *shortHeight = [UITraitCollection traitCollectionWithVerticalSizeClass:UIUserInterfaceSizeClassCompact];
+    HARNESS_CHECK(SGRRegularCanvas([UITraitCollection traitCollectionWithTraitsFromCollections:@[phone, wide, tall]]));
+    HARNESS_CHECK(!SGRRegularCanvas([UITraitCollection traitCollectionWithTraitsFromCollections:@[phone, wide, shortHeight]]));
+    HARNESS_CHECK(!SGRRegularCanvas([UITraitCollection traitCollectionWithTraitsFromCollections:@[phone, tall]]));
+
+    CGRect safe = CGRectMake(64, 24, 875, 617);
+    CGRect book = CGRectMake(462, 0, 27, 669);
+    CGRect laptop = CGRectMake(0, 461, 669, 29);
+    for (int rtl = 0; rtl <= 1; ++rtl) {
+        SGRPlayerPanes panes = SGRFitPlayerPanes(safe, book, rtl);
+        HARNESS_CHECK(!panes.stacked && CGRectContainsRect(safe, panes.controls) && CGRectContainsRect(safe, panes.stage));
+        HARNESS_CHECK(!CGRectIntersectsRect(book, panes.controls) && !CGRectIntersectsRect(book, panes.stage));
+        HARNESS_CHECK(CGRectGetMinX(rtl ? panes.stage : panes.controls) == 64);
+        HARNESS_CHECK(CGRectGetMaxX(rtl ? panes.stage : panes.controls) == CGRectGetMinX(book));
+        HARNESS_CHECK(CGRectGetMinX(rtl ? panes.controls : panes.stage) == CGRectGetMaxX(book));
+        panes = SGRFitPlayerPanes(CGRectMake(16, 30, 630, 900), laptop, rtl);
+        HARNESS_CHECK(panes.stacked && CGRectGetMaxY(panes.stage) == CGRectGetMinY(laptop));
+        HARNESS_CHECK(CGRectGetMinY(panes.artwork) == CGRectGetMaxY(laptop));
+        HARNESS_CHECK(CGRectGetMinY(panes.controls) == CGRectGetMaxY(laptop));
+        HARNESS_CHECK(!CGRectIntersectsRect(panes.controls, panes.artwork));
+        HARNESS_CHECK((CGRectGetMinX(panes.controls) < CGRectGetMinX(panes.artwork)) == rtl);
+    }
+    HARNESS_CHECK(CGRectIsEmpty(SGRFitPlayerPanes(CGRectMake(0, 0, 466, 678), CGRectNull, false).controls));
+    HARNESS_CHECK(CGRectIsEmpty(SGRFitPlayerPanes(CGRectMake(0, 0, 420, 669), book, false).controls));
+    HARNESS_CHECK(CGRectIsEmpty(SGRFitPlayerPanes(safe, CGRectMake(175, 0, 20, 669), false).controls));
+    HARNESS_CHECK(SGRFitPlayerPanes(CGRectMake(0, 0, 644, 800), CGRectNull, false).controls.size.width == 320);
+    HARNESS_CHECK(!CGRectIsEmpty(SGRFitPlayerPanes(safe, CGRectNull, false).stage));
+}
+
 int main(void) {
     @autoreleasepool {
+        checkDuoLayouts();
         UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
         sg_info = [UIViewController new];
         sg_info.view = [[UIView alloc] initWithFrame:CGRectMake(0, 550, 393, 64)];

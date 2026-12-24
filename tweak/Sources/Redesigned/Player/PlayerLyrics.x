@@ -24,7 +24,7 @@
 // The geometry is re-applied on every layout pass of the units, since a new track rebuilds the
 // elements inside them. A dragged page stays live until dismissal commits.
 //
-// The two column player (SGRPlayerTwoColumns): on an iPad of regular width, in a player wide enough for both columns
+// The two column player (SGRPlayerTwoColumns): on a regular canvas, in a player wide enough for both columns
 // (Spotify's expanded player; its side panel, 352 pt in 9.1.90, keeps the narrow layout), Spotify's bottom stack is
 // narrowed into a column on the leading side, with the cover over it drawn by the same overlay, and the side column
 // beside it shows the lyrics or the queue (PlayerQueue.m's list) for as long as the player is that wide, whatever the
@@ -48,6 +48,8 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Player.h"
+#import "PlayerPanes.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerLyricLine.h"
@@ -85,12 +87,7 @@ static const CGFloat kAloneLinesTop = 16;
 // There the sung line's view stands this far from the top of the player (its first line's capitals 246 pt down on
 // the Music app's), where the lines would otherwise rest at a share of their height, well lower.
 static const CGFloat kAloneLineTop = 238;
-// The two columns: the leading one never narrower than the narrowest iPhone Spotify lays its controls out for, the
-// side one never narrower than this, this far apart, so a player is wide enough for both from their sum on. The
-// leading column takes this share of the safe width: half on a window taller than wide, less on its side, where the
-// height rather than the width limits the cover. The cover stands this far in from each side of its column.
-static const CGFloat kColumnMinWidth = 320, kSideMinWidth = 300, kColumnGap = 24;
-static const CGFloat kColumnSharePortrait = 0.5, kColumnShareLandscape = 0.42;
+// Clearance inside the artwork pane.
 static const CGFloat kColumnCoverInset = 16;
 // The mini player's lyrics button asks for the lyrics of a player that is about to open: the ask holds this long.
 static const NSTimeInterval kLyricsOnOpenWindow = 3;
@@ -233,19 +230,9 @@ static void syncFadedFloating(void);
 #pragma mark - the wide player's control column
 
 static BOOL wideIn(UIView *host) {
-    if (!host || !SGRPlayerIPadRegular(host)) return NO;
-    CGFloat width = SGRPlayerVisibleSafeArea(host).size.width;
-    return width >= kColumnMinWidth + kColumnGap + kSideMinWidth;
-}
-
-static CGRect wideColumn(UIView *host) {
-    CGRect safe = SGRPlayerVisibleSafeArea(host);
-    CGFloat room = safe.size.width - kColumnGap;
-    CGFloat share = safe.size.height > safe.size.width ? kColumnSharePortrait : kColumnShareLandscape;
-    CGFloat width = round(MIN(MAX(room * share, kColumnMinWidth), room - kSideMinWidth));
-    BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    return CGRectMake(rtl ? CGRectGetMaxX(safe) - width : CGRectGetMinX(safe),
-                      CGRectGetMinY(safe), width, safe.size.height);
+    // Only a candidate. Measure the two panes once, with the artwork and
+    // controls, before committing a change to Spotify's constraints.
+    return SGRRegularCanvas(host.window.traitCollection) && host.bounds.size.width >= SGRPlayerMinimumPaneWidth;
 }
 
 // Narrow the actual stack, not a scaled snapshot: labels reflow and every button keeps its touch size.
@@ -287,12 +274,12 @@ static BOOL restoreColumn(SGRLyricsColumn *column, UIView *stack, UIView *host) 
     return YES;
 }
 
-static void placeColumn(UIView *host, BOOL open) {
+static void placeColumn(UIView *host, CGRect frame) {
     if (!host || sg_placingColumn) return;
     sg_placingColumn = YES;
     BOOL changed = NO;
     SGRLyricsColumn *column = objc_getAssociatedObject(host, &kColumnKey);
-    UIView *stack = open && wideIn(host) ? SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey) : nil;
+    UIView *stack = !CGRectIsEmpty(frame) ? SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey) : nil;
     if (!column && !stack) {
         sg_placingColumn = NO;
         return;
@@ -327,12 +314,11 @@ static void placeColumn(UIView *host, BOOL open) {
         if (original.count) changed = YES;
         if (!column.autoresizing) {
             column.left = [stack.leftAnchor constraintEqualToAnchor:host.leftAnchor];
-            column.width = [stack.widthAnchor constraintEqualToConstant:wideColumn(host).size.width];
+            column.width = [stack.widthAnchor constraintEqualToConstant:frame.size.width];
         }
         objc_setAssociatedObject(host, &kColumnKey, column, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (column) {
-        CGRect frame = wideColumn(host);
         if (column.autoresizing) {
             CGRect placed = stack.frame;
             CGRect original = column.originalFrame;
@@ -400,10 +386,12 @@ static BOOL keepsTitle(void) {
     UIView *_thumb, *_stage;
     UIImageView *_cover;
     SGRKaraokeView *_lyrics;
+    CGRect _observedFold;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    _observedFold = CGRectNull;
     _thumb = [[UIView alloc] initWithFrame:CGRectZero];
     // A tap on the cover beside the lines brings the full player back.
     [_thumb addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_thumbTapped)]];
@@ -450,7 +438,19 @@ static BOOL keepsTitle(void) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self updateRendering];
+    if (SGRRegularPhoneCanvas(self.window.traitCollection)) [self setNeedsUpdateConstraints];
     if (self.superview) SGViewFlushPendingRefresh(self.superview, &kLyricsHostRefreshKey);
+}
+
+// UIKit tracks reserved regions read in updateConstraints. The hinge can
+// become active with no change to the window's bounds or size classes.
+- (void)updateConstraints {
+    CGRect fold = SGRActiveFold(self);
+    if (!CGRectEqualToRect(fold, _observedFold)) {
+        _observedFold = fold;
+        [self.superview setNeedsLayout];
+    }
+    [super updateConstraints];
 }
 
 - (void)sgr_thumbTapped {
@@ -554,6 +554,7 @@ static void syncThumb(void) {
 typedef struct {
     BOOL ok;
     BOOL wide;
+    CGRect controls;  // the bottom stack's horizontal placement in the wide player
     CGRect cover;     // where Spotify draws the cover now, in the player
     CGRect thumb;     // where it goes
     CGRect stage;     // where the lines go
@@ -585,10 +586,17 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
     // stays under. A phone's band reaches behind its header too, but there the row is put away for the grabber, and a
     // row left showing anything is a live row, which the thumbnail stands under below.
     BOOL bandBehindHeader = contentTop > CGRectGetMinY(area) && host.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone;
-    if (host.window) contentTop = MAX(contentTop, CGRectGetMinY(SGRPlayerVisibleSafeArea(host)));
+    CGRect safe = host.window ? SGRPlayerVisibleSafeArea(host) : host.bounds;
+    if (CGRectIsEmpty(safe)) {
+        if (wide) return l;
+        safe = UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets);
+    }
+    contentTop = MAX(contentTop, CGRectGetMinY(safe));
     CGRect row = untransformed(info, host), bar = untransformed(duration, host);
+    BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     if (wide) {
-        CGRect safe = SGRPlayerVisibleSafeArea(host), column = wideColumn(host);
+        SGRPlayerPanes panes = SGRFitPlayerPanes(safe, SGRActiveFold(host), rtl);
+        if (CGRectIsEmpty(panes.controls)) return l;
         CGFloat top = contentTop + kThumbTop;
         // The cover ends over the chips (Switch to video), which stay over the title in the column.
         CGFloat bottom = CGRectGetMinY(row);
@@ -596,29 +604,30 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
         if (floating.window && !floating.hidden && (floating.alpha > 0.01 || (sg_open && !sg_wide)) && floating.bounds.size.height >= 1) {
             bottom = MIN(bottom, CGRectGetMinY(untransformed(floating, host)));
         }
-        // As large as the column and the room over the stack allow, in the middle of that room as Spotify's own sits.
-        CGFloat band = bottom - kLyricsTop - top;
-        CGFloat side = floor(MIN(column.size.width - 2 * kColumnCoverInset, band));
-        BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        CGFloat sideWidth = safe.size.width - column.size.width - kColumnGap;
+        // The stack keeps its native vertical constraints. Do not use a folded
+        // layout if its top row would land on the hinge.
+        if (panes.stacked && bottom < CGRectGetMinY(panes.controls)) return l;
+        CGFloat artTop = panes.stacked ? CGRectGetMinY(panes.artwork) + kColumnCoverInset : top;
+        CGFloat artBottom = panes.stacked ? CGRectGetMaxY(panes.artwork) - kColumnCoverInset : bottom - kLyricsTop;
+        CGFloat side = floor(MIN(panes.artwork.size.width - 2 * kColumnCoverInset, artBottom - artTop));
         l.wide = YES;
+        l.controls = panes.controls;
         l.cover = cover;
-        l.thumb = CGRectMake(round(CGRectGetMidX(column) - side / 2), round(top + (band - side) / 2), side, side);
-        l.stage = CGRectMake(rtl ? CGRectGetMinX(safe) : CGRectGetMaxX(column) + kColumnGap,
-                             top, sideWidth, CGRectGetMaxY(safe) - kLyricsBottom - top);
+        l.thumb = CGRectMake(round(CGRectGetMidX(panes.artwork) - side / 2), round((artTop + artBottom - side) / 2), side, side);
+        l.stage = CGRectMake(CGRectGetMinX(panes.stage), top, panes.stage.size.width, CGRectGetMaxY(panes.stage) - kLyricsBottom - top);
         l.ok = side >= kThumbSide && l.stage.size.height > kLivingHeight / 2;
         return l;
     }
     // The thumbnail takes the title's own leading edge, so the two line up down the page, and the title slides
     // toward its trailing side.
-    BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGRect titleFrame = title ? untransformed(title, host) : CGRectInset(area, SGRSideMargin, 0);
     CGFloat leading = rtl ? CGRectGetMaxX(titleFrame) - kThumbSide : CGRectGetMinX(titleFrame);
+    leading = MAX(CGRectGetMinX(safe), MIN(leading, CGRectGetMaxX(safe) - kThumbSide));
     l.cover = cover;
     CGFloat thumbTop = contentTop + kThumbTop;
     if (host.window) {
         CGFloat headerAwareTop = thumbTop;
-        thumbTop = CGRectGetMinY(SGRPlayerVisibleSafeArea(host)) + kGrabberTopSpacing + kGrabberHeight + kArtworkToGrabberSpacing;
+        thumbTop = CGRectGetMinY(safe) + kGrabberTopSpacing + kGrabberHeight + kArtworkToGrabberSpacing;
         if (bandBehindHeader) thumbTop = MAX(thumbTop, headerAwareTop);
     }
     // A header row whose controls stay on show (the AI DJ's buttons, an arrow kept to close by) keeps them clear: the
@@ -653,7 +662,7 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
         CGRect drawn = SGFrameIn(slider, host);
         bottom = CGRectGetMinY(drawn) - duration.transform.ty - kLyricsOverBar;
     }
-    l.stage = CGRectMake(CGRectGetMinX(host.bounds), stageTop, host.bounds.size.width, bottom - stageTop);
+    l.stage = CGRectMake(CGRectGetMinX(safe), stageTop, safe.size.width, bottom - stageTop);
     CGFloat room = l.stage.size.height - l.head;
     // Alone, the lines start kAloneLinesTop lower and then run down the whole safe area (aloneStage): judged on the room
     // they had under the controls, so the move is measured wherever going alone was.
@@ -708,7 +717,7 @@ static void placeTitleRow(SGRLyricsLayout l) {
     SGRShownTitleSlide(sg_titleElement ? fabs(round(shift)) : 0);
     // To the pixel, not the point: riding with the queue page's list, a whole point at a time stepped against rows that
     // move by the pixel, and the title looked to scroll at a lower rate than the list.
-    CGFloat pixels = info.traitCollection.displayScale ?: UIScreen.mainScreen.scale;
+    CGFloat pixels = info.traitCollection.displayScale ?: info.window.traitCollection.displayScale ?: 1;
     CGAffineTransform rise = CGAffineTransformMakeTranslation(0, round(lift * pixels) / pixels);
     if (!CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
     UIView *title = sg_titleElement;
@@ -1300,7 +1309,17 @@ static void replace(void) {
             return;
         }
     } else {
+        // Only restore an explicitly opened page on a phone. An automatically
+        // displayed side panel should collapse back to the ordinary player.
+        BOOL restorePage = sg_wide && sg_sidePick != SGRSidePickNone &&
+            host.window.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+        BOOL queue = sg_sidePick == SGRSidePickQueue;
         leaveWide(host);
+        if (restorePage && (queue || SGRPlayerLyricsAvailable())) {
+            sg_queuePage = queue;
+            setOpen(YES, NO);
+            if (!sg_open) sg_queuePage = NO;
+        }
     }
     answerLyricsOnOpen(host);
     SGRLyricsLayout l = layoutIn(host, NO);

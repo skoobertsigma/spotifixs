@@ -2912,7 +2912,7 @@
 "settings.page.waiting.a11y" = "请先开启 %@。";
 
 "settings.pages.cover_beside" = "标题旁显示封面";
-"settings.pages.cover_beside.subtitle" = "在宽屏 iPad 窗口中显示专辑和歌单。立即生效。";
+"settings.pages.cover_beside.subtitle" = "立即应用于宽窗口中的专辑和歌单。";
 
 "settings.pixie.action.cancel_download" = "取消下载";
 "settings.pixie.action.download_current_album" = "下载当前歌曲的专辑";

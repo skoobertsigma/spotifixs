@@ -128,6 +128,10 @@ static void runChecks(void) {
         }
         EXPECT_WALKS(0, "500 layouts of an unchanged window");
 
+        tabBar.frame = CGRectMake(0, 0, 64, 800);
+        EXPECT_INSET(table, 0, "leading tab rail");
+        tabBar.frame = CGRectMake(336, 0, 64, 800);
+        EXPECT_INSET(table, 0, "trailing tab rail");
         tabBar.frame = CGRectMake(0, 700, 400, 100);
         EXPECT_INSET(table, 100, "tab bar resized");
         tabBar.alpha = 0;
@@ -151,6 +155,9 @@ static void runChecks(void) {
         UIView *playing = addBar(bars, kNowPlaying, CGRectMake(0, 640, 400, 60));
         EXPECT_INSET(table, 160, "bar attached mid-page");
         EXPECT_WALKS(1, "a bar attached mid-page");
+        tabBar.frame = CGRectMake(0, 0, 64, 800);
+        EXPECT_INSET(table, 160, "player above the bottom edge with tabs at the side");
+        tabBar.frame = CGRectMake(0, 700, 400, 100);
         EXPECT_INSET(table, 160, "mid-page bar again");
         EXPECT_WALKS(0, "layouts after the attach");
 

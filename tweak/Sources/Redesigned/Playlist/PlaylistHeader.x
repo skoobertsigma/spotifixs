@@ -823,7 +823,8 @@ static NSString *artistTitle(UIView *block) {
     _font = font;
     _contrast = self.traitCollection.accessibilityContrast;
     // Cover Beside can switch fonts after this pass; its unlimited lines must keep natural font metrics.
-    BOOL compact = self.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPad;
+    BOOL compact = self.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPad &&
+        !SGRRegularPhoneCanvas(self.traitCollection);
     _preview = SGREditorialPreview(body, font, NO, compact);
     UILabel *measure = [UILabel new];
     measure.attributedText = _preview;
@@ -1279,7 +1280,7 @@ static UIView *fullbleedIn(UIView *layout) {
 static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
     // On iPad the native content can be constrained to its readable guide: not
     // necessarily 60% of the header, nor centered underneath the artwork.
-    if (layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+    if (layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad || SGRRegularPhoneCanvas(layout.traitCollection)) {
         UIView *owner = SGRFindByIdentifier(layout, @"HeaderActionsRow", &kRowKey);
         while (owner && owner.superview != layout) owner = owner.superview;
         if (owner && owner != cover && owner != fullbleed && !CGRectIsEmpty(owner.bounds)) return owner;
@@ -1362,7 +1363,8 @@ static void applyHeader(UIView *layout) {
              [v.accessibilityIdentifier isEqualToString:SGRCollectionArtistListIdentifier]);
     });
     UIView *toolbar = applyToolbar(headerRoot, scroll);
-    BOOL tabletCover = cover && plane && layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    BOOL wideCover = cover && plane && (layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad ||
+                                        SGRRegularPhoneCanvas(layout.traitCollection));
 
     // The header and list can resize on separate passes. Keep the last measured Find
     // inset through that gap, but never carry it across to a different list.
@@ -1396,7 +1398,7 @@ static void applyHeader(UIView *layout) {
     CGFloat top = cover ? CGRectGetMinY(cover.frame) : 0;
     CGRect available = CGRectMake(20, top, layout.bounds.size.width - 40,
         CGRectGetMaxY(block.frame) - top - SGRHeaderInfoBottom);
-    if (tabletCover) available = besideAvailable(layout, page, plane, available, scrolled);
+    if (wideCover) available = besideAvailable(layout, page, plane, available, scrolled);
     __weak UIView *weakLayout = layout;
     SGRMirrorButton *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
     SGRMirrorButton *download = objc_getAssociatedObject(page, &kPinnedDownloadKey);

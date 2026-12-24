@@ -2912,7 +2912,7 @@
 "settings.page.waiting.a11y" = "Allumez %@ d'abord.";
 
 "settings.pages.cover_beside" = "Couverture à côté du titre";
-"settings.pages.cover_beside.subtitle" = "Albums et playlists dans de larges fenêtres iPad. S'applique immédiatement.";
+"settings.pages.cover_beside.subtitle" = "S’applique immédiatement aux albums et aux playlists dans les fenêtres larges.";
 
 "settings.pixie.action.cancel_download" = "Cancel download";
 "settings.pixie.action.download_current_album" = "Download current track's album";

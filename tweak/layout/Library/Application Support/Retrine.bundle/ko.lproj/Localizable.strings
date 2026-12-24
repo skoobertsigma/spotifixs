@@ -2912,7 +2912,7 @@
 "settings.page.waiting.a11y" = "먼저 %@을(를) 켜세요.";
 
 "settings.pages.cover_beside" = "제목 옆에 커버 표시";
-"settings.pages.cover_beside.subtitle" = "넓은 iPad 윈도우의 앨범과 플레이리스트에 바로 적용됩니다.";
+"settings.pages.cover_beside.subtitle" = "넓은 윈도우의 앨범과 플레이리스트에 바로 적용됩니다.";
 
 "settings.pixie.action.cancel_download" = "다운로드 취소";
 "settings.pixie.action.download_current_album" = "현재 트랙의 앨범 다운로드";

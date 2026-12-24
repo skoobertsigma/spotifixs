@@ -17,6 +17,7 @@
 #import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
 #if SG_CLOVER
@@ -55,6 +56,22 @@ static BOOL sg_shut;
 static __weak UIViewController *sg_player;
 static __weak UIViewController *sg_dismissingPlayer;
 
+// The auxiliary window is only for a full-screen, portrait-locked phone.
+// An unfolded scene handles its own rotation. A compact Split View can have
+// the same traits as the outer screen, but occupies only part of its display.
+static BOOL sceneManagesRotation(UIWindow *window) {
+    if (SGRRegularPhoneCanvas(window.traitCollection)) return YES;
+    if (@available(iOS 27.0, *)) {
+        UIWindowScene *scene = window.windowScene;
+        if (!scene) return NO;
+        id<UICoordinateSpace> screen = scene.screen.coordinateSpace;
+        CGRect frame = [window convertRect:window.bounds toCoordinateSpace:screen];
+        return CGRectGetWidth(frame) + 1 < CGRectGetWidth(screen.bounds) ||
+               CGRectGetHeight(frame) + 1 < CGRectGetHeight(screen.bounds);
+    }
+    return NO;
+}
+
 #pragma mark - the screen
 
 typedef NS_ENUM(NSUInteger, LandscapeScrub) {
@@ -92,6 +109,7 @@ typedef NS_ENUM(NSUInteger, LandscapeScrub) {
 
 // Portrait once the screen is on its way out, or the scene could not turn back while it fades.
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    if (sceneManagesRotation(self.viewIfLoaded.window)) return UIInterfaceOrientationMaskAll;
     return sg_window.rootViewController == self ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
 }
 
@@ -309,6 +327,15 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    UIWindow *window = self.view.window;
+    if (window && window == sg_window && sceneManagesRotation(window)) {
+        // Unfolding need not send a device-orientation event. Retire the
+        // overlay after this layout, without rotating the new scene back.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (window == sg_window && sceneManagesRotation(window)) SGRPlayerShowLandscape(NO);
+        });
+        return;
+    }
     CGRect safe = UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets);
     _laidOutSize = CGSizeZero;
     if (CGRectIsEmpty(safe) || safe.size.width <= safe.size.height) return;
@@ -713,7 +740,7 @@ static NSString *timeLabel(double seconds) {
 static UIInterfaceOrientationMask (*sg_origOrientations)(id, SEL, UIApplication *, UIWindow *);
 
 static UIInterfaceOrientationMask orientationsFor(id self, SEL _cmd, UIApplication *application, UIWindow *window) {
-    if (window && window == sg_window) return UIInterfaceOrientationMaskLandscape;
+    if (window && window == sg_window && !sceneManagesRotation(window)) return UIInterfaceOrientationMaskLandscape;
     return sg_origOrientations ? sg_origOrientations(self, _cmd, application, window) : UIInterfaceOrientationMaskPortrait;
 }
 
@@ -777,7 +804,7 @@ void SGRPlayerShowLandscape(BOOL show) {
     if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return;
     // The scene the screen went up in, or for a new one the player's, in front.
     UIWindowScene *scene = sg_window.windowScene ?: (show ? playerScene() : nil);
-    if (show && !scene) return;
+    if (show && (!scene || sceneManagesRotation(sg_player.viewIfLoaded.window))) return;
     if (show && !sg_window) {
         if (scene.activationState != UISceneActivationStateForegroundActive) return;
         answerForOrientations();
@@ -804,7 +831,7 @@ void SGRPlayerShowLandscape(BOOL show) {
         // A sheet up over the lines (a line's meanings) goes with them, or it would be left on a hidden window.
         [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-        if (scene) requestOrientations(scene, UIInterfaceOrientationMaskPortrait);
+        if (scene && !sceneManagesRotation(window)) requestOrientations(scene, UIInterfaceOrientationMaskPortrait);
         // Faded out as the scene turns back; the player is key again once it is gone, unless the lines came
         // back meanwhile.
         SGRAnimate(SGRMotionFade, ^{ window.alpha = 0; }, ^(BOOL finished) {

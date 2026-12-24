@@ -23,6 +23,7 @@
 // well, so the card is the painted view that holds the track and has no strip in it. The strip stays out
 // of the card's glass and gets a pane of its own above it, since its own paint goes clear with the rest.
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Core/SGCore.h"
 #import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRField.h"
@@ -2067,10 +2068,19 @@ static void styleNowPlayingBar(UIViewController *container) {
             else sg_barNeedsStyle = YES;
         });
     }
-    BOOL capsule = SGRPlayerIPadRegular(container.view);
+    // The Duo can present a full-width card or a narrow card beside the
+    // navigation rail. Budget for the artwork, title and six touch targets
+    // using the container, independent of the card's current constraints.
+    UIView *containerView = container.view;
+    BOOL capsule = SGRPlayerIPadRegular(containerView);
+    if (SGRRegularPhoneCanvas(containerView.window.traitCollection)) {
+        CGFloat room = MIN(CGRectGetWidth(bar.bounds), SGRFitHorizontalSafeArea(containerView, containerView.bounds).size.width);
+        capsule = room >= 6 * kMinTouchTarget + kCapsuleTextWidth + 88 &&
+                  CGRectIsNull(SGRActiveFold(containerView));
+    }
     if (capsule != sg_capsule) {
         sg_capsule = capsule;
-        SGLog(@"now playing bar: %@", capsule ? @"the iPad capsule" : @"the card");
+        SGLog(@"now playing bar: %@", capsule ? @"the wide capsule" : @"the card");
     }
     SGRBarButtons layout = buttonRow(bar);
     placeNextButton(bar, layout);

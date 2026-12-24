@@ -319,7 +319,11 @@ static CGFloat barsHeight(UITableView *table) {
     CGFloat top = window.bounds.size.height;
     for (UIView *v in barsIn(window, table)) {
         if (v.hidden || v.alpha == 0 || v.bounds.size.height == 0) continue;
-        top = MIN(top, SGFrameIn(v, window).origin.y);
+        CGRect frame = SGFrameIn(v, window);
+        // A vertical tab bar reserves space on one side, never the entire
+        // height of the settings list. UIKit handles its horizontal inset.
+        if (frame.size.height >= frame.size.width || !CGRectIntersectsRect(window.bounds, frame)) continue;
+        top = MIN(top, CGRectGetMinY(frame));
     }
     return window.bounds.size.height - top;
 }

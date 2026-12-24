@@ -2912,7 +2912,7 @@
 "settings.page.waiting.a11y" = "Сначала включите «%@».";
 
 "settings.pages.cover_beside" = "Обложка рядом с названием";
-"settings.pages.cover_beside.subtitle" = "Альбомы и плейлисты в широких окнах iPad. Применяется сразу.";
+"settings.pages.cover_beside.subtitle" = "Сразу применяется к альбомам и плейлистам в широких окнах.";
 
 "settings.pixie.action.cancel_download" = "Отменить загрузку";
 "settings.pixie.action.download_current_album" = "Скачать альбом текущего трека";

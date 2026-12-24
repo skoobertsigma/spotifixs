@@ -541,7 +541,7 @@ static void leaveWide(UIView *host) {
     clearStage(overlay.stage);
     [overlay removeFromSuperview];
     overlay.thumb.isAccessibilityElement = YES;
-    placeColumn(host, NO);
+    placeColumn(host, CGRectZero);
     placeTitleRow((SGRLyricsLayout){0});
     if (sg_orderedForVoiceOver) host.accessibilityElements = nil;
     sg_orderedForVoiceOver = NO;
@@ -565,8 +565,12 @@ static BOOL placeWide(UIView *host) {
         return NO;
     }
     BOOL wasLyrics = !sg_wide && sg_open && !sg_queuePage;
-    if (!sg_wide && sg_open) setOpen(NO, NO);
-    placeColumn(host, YES);
+    if (!sg_wide && sg_open) {
+        if (host.window.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone)
+            sg_sidePick = sg_queuePage ? SGRSidePickQueue : SGRSidePickLyrics;
+        setOpen(NO, NO);
+    }
+    placeColumn(host, l.controls);
     BOOL entering = !sg_wide;
     if (entering) SGRPlayerCancelTrackMotion();
     sg_wide = YES;
@@ -590,7 +594,7 @@ static BOOL placeWide(UIView *host) {
     SGRPlayerRefreshFieldArtwork();
     // The footer lays out again for its queue glyph.
     SGRPlayerLookChanged();
-    SGLog(@"redesign player: two columns, the stack %@, the cover %@, the side %@", NSStringFromCGRect(wideColumn(host)),
+    SGLog(@"redesign player: two columns, the stack %@, the cover %@, the side %@", NSStringFromCGRect(l.controls),
           NSStringFromCGRect(l.thumb), NSStringFromCGRect(l.stage));
     return YES;
 }

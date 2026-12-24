@@ -514,7 +514,8 @@ static UIView *fullBleedBehind(UIView *info) {
         [self setNeedsLayout];
         if (_titleGeometryChanged) _titleGeometryChanged();
     }
-    if (_besideRefresh && (textSize || previous.horizontalSizeClass != self.traitCollection.horizontalSizeClass)) _besideRefresh();
+    if (_besideRefresh && (textSize || previous.horizontalSizeClass != self.traitCollection.horizontalSizeClass ||
+                            previous.verticalSizeClass != self.traitCollection.verticalSizeClass)) _besideRefresh();
 }
 
 // Artist lettering stays live text under the logo. This also covers offline pages
@@ -589,14 +590,28 @@ static UIView *fullBleedBehind(UIView *info) {
                 });
             }];
     }
-    BOOL eligible = space.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
-        space.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular && SGEnabled(SGRKeyCoverBeside);
+    BOOL eligible = SGRRegularCanvas(space.traitCollection) && SGEnabled(SGRKeyCoverBeside);
+    BOOL rtl = direction == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGRect fold = CGRectNull;
+    if (eligible && SGRRegularPhoneCanvas(space.traitCollection)) {
+        available = SGRFitHorizontalSafeArea(space, available);
+        fold = SGRActiveFold(space);
+    }
     if (eligible || _besideFonts) [self sgr_besideTypography:eligible traits:space.traitCollection];
     // Fit the whole row, including the existing download/More capsule, before committing either column.
     const CGFloat gap = 28, maximumCover = 320, coverShare = 0.4;
     CGFloat side = MIN(maximumCover, available.size.width * coverShare);
     if (fitHeight) side = MIN(side, available.size.height);
     CGFloat column = available.size.width - side - gap;
+    CGFloat coverInset = 0;
+    if (CGRectIntersectsRect(fold, available) && fold.size.height > fold.size.width) {
+        CGFloat left = CGRectGetMinX(fold) - CGRectGetMinX(available);
+        CGFloat right = CGRectGetMaxX(available) - CGRectGetMaxX(fold);
+        CGFloat artRoom = rtl ? right : left;
+        side = MIN(side, artRoom);
+        coverInset = (artRoom - side) / 2;
+        column = rtl ? left : right;
+    }
     CGFloat extra = ((!more.hidden && more) ? SGRGlassCircleSize : 0) +
                     ((!download.hidden && download) ? SGRGlassCircleSize : 0);
     CGFloat rowWidth = MAX(kPlayWidth, [_play sgr_width]) + 2 * (SGRActionHeight + kRowSpacing);
@@ -630,11 +645,10 @@ static UIView *fullBleedBehind(UIView *info) {
     _besideDownload = beside ? download : nil;
     CGRect cover = CGRectZero;
     if (beside) {
-        BOOL rtl = direction == UIUserInterfaceLayoutDirectionRightToLeft;
         self.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
         CGFloat top = CGRectGetMinY(available) + (available.size.height - side) / 2;
-        cover = CGRectMake(rtl ? CGRectGetMaxX(available) - side : CGRectGetMinX(available), top, side, side);
-        CGRect text = CGRectMake(rtl ? CGRectGetMinX(available) : CGRectGetMaxX(cover) + gap, top, column, side);
+        cover = CGRectMake(rtl ? CGRectGetMaxX(available) - side - coverInset : CGRectGetMinX(available) + coverInset, top, side, side);
+        CGRect text = CGRectMake(rtl ? CGRectGetMinX(available) : CGRectGetMaxX(available) - column, top, column, side);
         if (self.superview != space) [space addSubview:self];
         if (!CGRectEqualToRect(self.frame, text)) self.frame = text;
         NSMutableArray *order = [NSMutableArray array];

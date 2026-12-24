@@ -2056,9 +2056,7 @@ static void applyHeader(UIView *header, UIView *page) {
     UIView *bar = applyWash(page);
     NSString *artist, *album;
     NSArray *parts;
-    BOOL besideEligible = header.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
-                          header.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular &&
-                          SGEnabled(SGRKeyCoverBeside);
+    BOOL besideEligible = SGRRegularCanvas(header.traitCollection) && SGEnabled(SGRKeyCoverBeside);
     UIView *headerItem = arrangedHeaderItem(header);
     SGRHeaderInfo *info = applyInfo(header, page, headerItem, &artist, &album, &parts, besideEligible);
 
