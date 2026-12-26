@@ -27,6 +27,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -I"$SRC/Redesigned/ContextMenu" "$OUT/DropdownButtons.gen.m" "$SRC/Redesigned/ContextMenu/SGRDropdownController.m" \
     "$SRC/Redesigned/Kit/SGRSurface.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" "$SRC/Core/SGLocalize.m" \
+    "$SRC/Redesigned/Home/HomeCinema.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
     "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \

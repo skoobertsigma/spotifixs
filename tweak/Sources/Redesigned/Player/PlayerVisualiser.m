@@ -18,7 +18,7 @@
 // It moves only while it is in a window, Spotify is in front, the player is not opening or closing, Low Power
 // Mode is off and the song plays; a pause lets the hills settle and the link stops, and nothing is read from
 // the sound while it is stopped. The link asks for the rate the view draws at (-drawRate): 60 frames a second
-// (Bars and Halo 120 on a ProMotion screen), 30 while the lyrics, which have a link of their own, are open and
+// at most, 30 while the lyrics, which have a link of their own, are open and
 // the hills are blurred behind them, and with Reduce Motion 15, with every band easing over seconds. Its range
 // reaches up to the screen's rate, so the system may run it faster for another request, and the ticks between
 // draws are then skipped. While the player opens or closes the link is down, and comes back only once the
@@ -52,6 +52,7 @@
 // only finite layer paths/transforms driven here. Silence stops drawing; a low-frequency timer watches for sound.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFrameClock.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -218,7 +219,8 @@ static NSDictionary *noActions(void) {
     BOOL _reading, _idle, _inactive, _stopped, _presented;
     float _front[kBands], _back[kBands], _peak, _pulse;
     uint64_t _generation;
-    CFTimeInterval _fresh, _last;
+    CFTimeInterval _fresh;
+    SGRFrameClock _clock;
     CGRect _idleBounds;
     NSUInteger _palette;
     SGRVisualiserStyleKind _style;
@@ -944,7 +946,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _generation = SGRSpectrumRead(unused);
         _fresh = 0;
         _idle = NO;
-        _last = 0;
+        _clock = (SGRFrameClock){0};
     }
     SGRNeedSpectrumReader(reading);
 }
@@ -955,17 +957,18 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         if (!_link) {
             _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
             [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-            _last = 0;
+            _clock = (SGRFrameClock){0};
         }
         // The link asks for the rate the view draws at, so a calmer one lets a ProMotion screen come down. Its
         // maximum stays the screen's: the player's transitions and the lyrics' own link may run the screen faster,
         // and tick: skips the extra ticks.
         _drawRate = [self drawRate];
-        _link.preferredFrameRateRange = CAFrameRateRangeMake(_drawRate, (float)self.window.screen.maximumFramesPerSecond, _drawRate);
+        CAFrameRateRange range = CAFrameRateRangeMake(_drawRate, (float)self.window.screen.maximumFramesPerSecond, _drawRate);
+        if (!CAFrameRateRangeIsEqualToRange(_link.preferredFrameRateRange, range)) _link.preferredFrameRateRange = range;
     } else if (_link) {
         [_link invalidate];
         _link = nil;
-        _last = 0;
+        _clock = (SGRFrameClock){0};
     }
     if (changed && self.superview == SGRPlayerField()) SGRPlayerHoldField();
 }
@@ -995,11 +998,9 @@ static float ease(float value, float target, float rise, float fall) {
         return;
     }
     CFTimeInterval now = link.timestamp;
-    // The link may tick faster than the draw rate when another request runs the screen faster; a tick less than a
-    // frame short of the wanted interval is skipped, and the next one that draws takes the time since the last draw.
-    if (_last && now - _last < 1 / _drawRate - link.duration / 2) return;
-    double dt = _last ? MIN(now - _last, 0.1) : link.duration;
-    _last = now;
+    double dt = SGRFrameStep(&_clock, now, link.duration, _drawRate);
+    if (dt < 0) return;
+    if (!dt) dt = link.duration;
     if (_stage) [self readLine];
     float levels[kBands];
     uint64_t generation = SGRSpectrumRead(levels);

@@ -1,5 +1,8 @@
 #import <UIKit/UIKit.h>
 
+// A film-specific reflection inside the existing glass, below the button row.
+void SGRPlaceCinemaLight(UITabBar *bar, UIView *pane, UIView *selectedButton);
+
 @interface SGRModeTabSurface : UIView
 @end
 

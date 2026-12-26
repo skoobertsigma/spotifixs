@@ -90,7 +90,7 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    if (SGCurrentVisualMode()) {
+    if (SGRUsesCustomTabSurface()) {
         _surface = [SGRModeTabSurface new];
         _surface.userInteractionEnabled = NO;
         [self addSubview:_surface];
@@ -203,8 +203,7 @@
         UIButton *button = (id)_white.subviews[i];
         [button layoutIfNeeded];
         SGRRollInk *ink = [self copyInk:button];
-        // During the roll the moving selection is hidden. Keep dark ticket ink off the bare scenery.
-        if (!_surface.layer.contents && _bar.selectedItem == _bar.items[i] && (_surface || SGHidden(SGRKeyNavbarLensAccent)))
+        if (_bar.selectedItem == _bar.items[i] && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)))
             ink.glyph.tintColor = ink.name.textColor = _bar.tintColor;
         [_ink setObject:ink forKey:sources[i]];
     }
@@ -214,7 +213,7 @@
     SGRRollInk *ink = [SGRRollInk new];
     ink.glyph = [[UIImageView alloc] initWithImage:button.configuration.image];
     ink.glyph.contentMode = UIViewContentModeScaleAspectFit;
-    ink.glyph.tintColor = _surface ? SGRBarTextInk(NO) : UIColor.whiteColor;
+    ink.glyph.tintColor = SGCurrentVisualMode() ? SGRTabIdleInk() : UIColor.whiteColor;
     ink.glyph.frame = [button.imageView convertRect:button.imageView.bounds toView:_roll];
     ink.name = [UILabel new];
     ink.name.attributedText = button.configuration.attributedTitle;
@@ -312,8 +311,8 @@
     }
     _accent.superview.frame = self.bounds;
     for (UIView *group in @[_white,_accent]) {
-        UIColor *color = group == _accent && (_surface || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
-                         _surface ? SGRBarTextInk(NO) : UIColor.whiteColor;
+        UIColor *color = group == _accent && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
+                         SGCurrentVisualMode() ? SGRTabIdleInk() : UIColor.whiteColor;
         group.frame = self.bounds;
         while (group.subviews.count > count) [group.subviews.lastObject removeFromSuperview];
         for (NSUInteger i=0; i<count; i++) {
@@ -335,7 +334,7 @@
                 config.baseForegroundColor = color;
                 if (item.title.length) {
                     UIFont *font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
-                    font = SGRModeLabelFont(font, UIFontWeightSemibold);
+                    if (!SGModeCinema(SGCurrentVisualMode())) font = SGRModeLabelFont(font, UIFontWeightSemibold);
                     config.attributedTitle = [[NSAttributedString alloc] initWithString:item.title attributes:@{NSFontAttributeName:font}];
                 }
                 config.contentInsets = NSDirectionalEdgeInsetsZero;

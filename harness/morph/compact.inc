@@ -346,6 +346,7 @@ static void afterFrames(void (^block)(void)) {
     UIView *grabber = [[UIView alloc] initWithFrame:CGRectMake(165,52,60,6)];
     grabber.backgroundColor = UIColor.whiteColor;
     [player addSubview:grabber];
+    sg_header = grabber;
     UIView *topEdge = [[UIView alloc] initWithFrame:CGRectMake(165,0,60,4)];
     topEdge.backgroundColor = UIColor.whiteColor;
     [player addSubview:topEdge];
@@ -802,6 +803,7 @@ static void afterFrames(void (^block)(void)) {
         checkCoverPixel(scene, CGPointMake(195,452), 0,0,0, @"above open face");
         checkCoverPixel(scene, CGPointMake(195,785), 0,0,0, @"below open face");
         CGFloat artWidth = [self drawn:self.flyer].size.width;
+        HARNESS_CHECK(sg_header.layer.mask && CGRectGetMaxY(sg_header.layer.mask.frame) <= 0);
         [self checkDiscPrint];
         HARNESS_CHECK(artWidth > 40 && artWidth < 342 && sg_cover.alpha == 0);
         CAFrameRateRange range = self.observedLink.preferredFrameRateRange;
@@ -809,6 +811,7 @@ static void afterFrames(void (^block)(void)) {
         [self drag:.98 velocity:1];
         afterFrames(^{
             nearValue([self drawn:liveField].size.width, 389.68, @"held open face");
+            HARNESS_CHECK(CGRectContainsRect(sg_header.layer.mask.frame, sg_header.bounds));
             [self checkDiscPrint];
             UIImageView *oldArt = self.flyer;
             HARNESS_CHECK([self drawn:oldArt].size.width > artWidth);
@@ -830,7 +833,7 @@ static void afterFrames(void (^block)(void)) {
             self.coordinator.transition = self.transition;
             [self.transition startInteractiveTransition:close];
             UIImageView *closeArt = self.flyer;
-            HARNESS_CHECK(!oldArt.superview && closeArt && overlay.layer.mask && sg_coverHeld);
+            HARNESS_CHECK(!oldArt.superview && closeArt && overlay.layer.mask && sg_coverHeld && !sg_header.layer.mask);
             SEL tick = self.observedTick, finish = NSSelectorFromString(@"finish");
             ((void (*)(id,SEL,id))[self.observedTarget methodForSelector:tick])(self.observedTarget,tick,self.observedLink);
             ((void (*)(id,SEL))[self.observedTarget methodForSelector:finish])(self.observedTarget,finish);
@@ -1142,7 +1145,9 @@ static void afterFrames(void (^block)(void)) {
         if (SGIsGlassSurface(view.subviews.firstObject)) landing = view;
     HARNESS_CHECK(landing && overlay.layer.mask && self.flyer && !CGRectIsNull(SGRPlayerCoverFrameIn(overlay)));
     SEL tick = self.observedTick;
+    NSUInteger reads = sg_coverReads;
     ((void (*)(id,SEL,id))[self.observedTarget methodForSelector:tick])(self.observedTarget, tick, self.observedLink);
+    HARNESS_CHECK(sg_coverReads == reads && [sg_header.layer.mask animationForKey:@"sgr.morph.position"]);
     HARNESS_CHECK(self.flyer.layer.animationKeys.count > 0);
     self.observedLink.paused = YES;
     HarnessWhen(@"stalled warm tap open advances flyer in lockstep with overlay", ^BOOL {
@@ -1167,7 +1172,7 @@ static void afterFrames(void (^block)(void)) {
             if (settleDelay >= 0.45)
                 HARNESS_FAIL(@"stalled warm tap open hung %.2fs after resume", settleDelay);
             HARNESS_CHECK(self.context.result && !overlay.layer.backgroundColor && !overlay.layer.animationKeys.count);
-            HARNESS_CHECK(!landing.superview && !self.flyer && !sg_coverHeld && sg_cover.alpha == 1);
+            HARNESS_CHECK(!landing.superview && !self.flyer && !sg_coverHeld && sg_cover.alpha == 1 && !sg_header.layer.mask);
             [self tapOpen:4];
         });
     });
@@ -1201,6 +1206,8 @@ static void afterFrames(void (^block)(void)) {
     }, ^{
         CALayer *shown = landing.layer.presentationLayer;
         HARNESS_CHECK(shown.opacity > 0 && !shown.hidden && shown.masksToBounds && shown.cornerRadius == 24);
+        nearValue(self.context.to.view.layer.mask.bounds.size.height,
+                  56 * 390.0 / 374 * (1 - fraction) + 844 * fraction, @"paused tap keeps the primed mask height");
         HARNESS_CHECK(CGRectEqualToRect([self drawn:landing], card));
         CGRect native = [self drawn:thumb];
         HARNESS_CHECK(bar.layer.presentationLayer.opacity > 0 && !bar.hidden && !CGRectIsEmpty(native));
@@ -1213,6 +1220,8 @@ static void afterFrames(void (^block)(void)) {
             HARNESS_CHECK(sg_coverHeld && sg_cover.alpha == 0 && !art.hidden && art.opacity == 1);
             HARNESS_CHECK(!CGRectContainsPoint(art.frame, tip));
             HARNESS_CHECK(art.frame.size.width > 40 && art.frame.size.width < 342);
+            nearValue(art.frame.size.width, 40 + (342 - 40) * fraction, @"paused tap keeps the primed width");
+            nearValue(art.frame.origin.y, 705 + (115 - 705) * fraction, @"paused tap keeps the primed position");
             nearValue(art.frame.size.width, art.frame.size.height, @"square tap-open sleeve");
             checkCoverPixel(self.context.containerView.layer.presentationLayer,
                             CGPointMake(CGRectGetMidX(art.frame), CGRectGetMidY(art.frame)), 0,0,255,

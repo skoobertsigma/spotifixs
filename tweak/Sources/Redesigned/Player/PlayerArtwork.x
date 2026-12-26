@@ -461,6 +461,13 @@ void SGRPlayerCoverUnderRow(UIView *row, BOOL live, UIView *player) {
     SGRPlayerMotionHeaderChanged();
 }
 
+UIView *SGRPlayerOpeningHeaderIn(UIView *host) {
+    for (UIView *row in sg_liveRows) {
+        if ([row isDescendantOfView:host] && !CGRectIsEmpty(row.bounds)) return row;
+    }
+    return nil;
+}
+
 BOOL SGRPlayerHeaderShowsIn(UIView *view) {
     UIWindow *window = view.window;
     for (UIView *row in sg_liveRows) {

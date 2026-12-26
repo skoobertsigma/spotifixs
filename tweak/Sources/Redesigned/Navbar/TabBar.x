@@ -28,6 +28,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "TabBarRoom.h"
 #import "TabBarLegacy.h"
+#import "TabBarLens.h"
 #import "TabBarGeometry.h"
 #import "Shared/Navigation/TabItems.h"
 #if SG_CLOVER
@@ -85,6 +86,7 @@ static void previewBarShader(CFTimeInterval duration) {
 static BOOL isTabButton(UIView *view);
 static BOOL isLitCopy(UIView *view, UIView *host);
 static UIView *platterOf(UIView *bar);
+static NSArray<UIView *> *tabButtons(SGRSystemTabBar *bar);
 
 #pragma mark - reading Spotify's items
 
@@ -631,6 +633,11 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
         if (![NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) continue;
         SGRGlassRestyle(sub);
         SGRTintTabPane(sub, YES);
+        if (SGModeCinema(SGCurrentVisualMode())) {
+            NSUInteger index = self.selectedItem ? [self.items indexOfObject:self.selectedItem] : NSNotFound;
+            NSArray<UIView *> *buttons = index != NSNotFound ? tabButtons(self) : nil;
+            SGRPlaceCinemaLight(self, sub, index < buttons.count ? buttons[index] : nil);
+        }
     }
     noteGlassRow();
 }
@@ -638,7 +645,7 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 - (void)refreshTint:(NSNotification *)note {
     if ([note.name isEqual:SGPageThemeDidChange]) {
         self.tintColor = SGRBarSelectedInk();
-        self.unselectedItemTintColor = SGRThemeEnabled() ? SGRBarTextInk(NO) : nil;
+        self.unselectedItemTintColor = SGRThemeEnabled() ? SGRTabIdleInk() : nil;
     }
     [self setNeedsLayout];
 }
@@ -665,6 +672,11 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
     main.pendingSelection = nil;
     BOOL again = item == self.shown;
     self.shown = item;
+    // A selection can update the native lens without laying out the platter.
+    if (!again && !self.legacy && SGModeCinema(SGCurrentVisualMode())) {
+        [self setNeedsLayout];
+        [self.partner setNeedsLayout];
+    }
 #if SG_CLOVER
     // Reselecting a tab doesn't necessarily cause a layout pass.
     previewBarShader(1.4);
@@ -767,10 +779,6 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 
 @end
 
-static BOOL usesLegacyPlatter(void) {
-    return SGBelowiOS26() || SGCurrentVisualMode() != SGModeNormal;
-}
-
 // The system bar's own view in Spotify's bar. UIKit measures the system bar and lays it out by the safe
 // area of the view it stands in, and the room made under Spotify's bar is not the phone's: on a phone
 // with a home button it went under the platter as well, squeezing it to 49 pt. So this view hands the
@@ -826,7 +834,7 @@ static void coverBarFade(UIView *stockBar, BOOL covered);
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    return hit == self && usesLegacyPlatter() ? nil : hit;
+    return hit == self && SGRUsesLegacyPlatter() ? nil : hit;
 }
 - (UIEdgeInsets)safeAreaInsets {
     UIEdgeInsets insets = [super safeAreaInsets];
@@ -875,6 +883,11 @@ static void logBarOnce(UITabBar *bar) {
 @end
 
 @implementation SGRBarAmbience
+
+// Dim both viewports equally without changing the effect's saved strength.
+- (CGFloat)sg_barLightOpacity {
+    return SGModeCinema(SGCurrentVisualMode()) ? .24 : 1;
+}
 
 // Spotify can keep an old touch frame while the card is off screen. Use
 // the live material, behind the title and transport controls, or nothing.
@@ -939,7 +952,7 @@ static void logBarOnce(UITabBar *bar) {
         if (pick.bundledTabEffect) {
             _ambience.foreground = YES;
             _ambience.layer.mask = nil;
-            _ambience.alpha = 1;
+            _ambience.alpha = [_ambience sg_barLightOpacity];
             return;
         }
         _ambience.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -1046,12 +1059,12 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // the system is, and so is the bar.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
-    if (SGRThemeEnabled()) bar.unselectedItemTintColor = SGRBarTextInk(NO);
+    if (SGRThemeEnabled()) bar.unselectedItemTintColor = SGRTabIdleInk();
     for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
     // Reuse the draggable platter for modes with a shaped selection and custom ink.
-    if (usesLegacyPlatter()) {
+    if (SGRUsesLegacyPlatter()) {
         bar.legacy = [SGRLegacyPlatterView new];
         [bar addSubview:bar.legacy];
     }
@@ -1176,7 +1189,10 @@ static void selectActive(SGRSystemTabBar *bar, UIView *active) {
     if (!active) return;
     NSUInteger index = [bar.sources indexOfObject:active];
     UITabBarItem *item = index == NSNotFound ? nil : bar.items[index];
-    if (bar.selectedItem != item) bar.selectedItem = item;
+    if (bar.selectedItem != item) {
+        bar.selectedItem = item;
+        if (!bar.legacy && SGModeCinema(SGCurrentVisualMode())) [bar setNeedsLayout];
+    }
     bar.shown = item;
 }
 
@@ -2038,10 +2054,9 @@ static UIView *platterOf(UIView *bar) {
     return widest;
 }
 
-#if SG_CLOVER
 // Use UIKit's unhighlighted button row. The second copy is animated by the
 // selection lens and would shift a tab's anchor while the finger moves.
-static NSArray<UIView *> *shaderButtons(SGRSystemTabBar *bar) {
+static NSArray<UIView *> *tabButtons(SGRSystemTabBar *bar) {
     if (bar.legacy || bar.items.count < 2) return nil;
     UIView *first = SGFirstView(bar, ^BOOL(UIView *view) {
         return isTabButton(view) && !isLitCopy(view, bar);
@@ -2052,6 +2067,7 @@ static NSArray<UIView *> *shaderButtons(SGRSystemTabBar *bar) {
     return buttons.count == bar.items.count ? buttons : nil;
 }
 
+#if SG_CLOVER
 // Sample the two live platters only after UIKit has finished the layout pass.
 // Geometry and selection travel with the bar, without a second display link.
 static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemTabBar *bar) {
@@ -2067,7 +2083,7 @@ static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemT
     layout->islands[island] = rect;
     layout->islandRadii[island] = bar.legacy && SGCurrentVisualMode()
         ? SGRModeSurfaceRadius(SGRModeTabs, MIN(rect.size.width, rect.size.height)) : pane.layer.cornerRadius;
-    NSArray<UIView *> *buttons = shaderButtons(bar);
+    NSArray<UIView *> *buttons = tabButtons(bar);
     CGFloat width = rect.size.width;
     BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     for (NSUInteger i = 0; i < count && layout->tabCount < 6; i++) {

@@ -15,6 +15,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$HERE/../catalyst-start.c" "$HERE/main.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Home/HomeTiles.m" "$SRC/Redesigned/Home/HomeShelves.m" "$SRC/Redesigned/Kit/SGRGlass.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
+    "$SRC/Redesigned/Home/HomeCinema.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Core/SGBrand.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGGlass.m" \
@@ -49,3 +50,4 @@ check -spotifyglass.redesign.home.shortcutGlass NO
 check -harness.below26 YES
 check -harness.below26 YES -spotifyglass.redesign.legacyglass YES
 check -harness.showcase YES
+check cinema

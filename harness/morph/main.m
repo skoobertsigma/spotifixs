@@ -53,7 +53,13 @@ CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
     if (radius) *radius = sg_barArt.layer.cornerRadius;
     return [host convertRect:sg_barArt.bounds fromView:sg_barArt];
 }
+static __weak UIView *sg_header;
+static NSUInteger sg_coverReads;
+UIView *SGRPlayerOpeningHeaderIn(UIView *host) {
+    return [sg_header isDescendantOfView:host] ? sg_header : nil;
+}
 CGRect SGRPlayerCoverFrameIn(UIView *host) {
+    sg_coverReads++;
     return sg_cover.window ? [host convertRect:sg_cover.bounds fromView:sg_cover] : CGRectNull;
 }
 void SGRPlayerSetCoverHidden(BOOL hidden) {

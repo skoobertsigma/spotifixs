@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 
 #import "Settings/SGModPage.h"
+#import "Core/SGVisualMode.m"
 SGModRow *SGLyricsWordTimingRow(void) { return SGActionRow(@"Timing", nil, nil); }
 NSNotificationName const SGPortSceneVideoChanged = @"SGPortSceneVideoChanged";
 NSURL *SGPortSceneVideoURL(SGPortShader *shader) { return nil; }
@@ -301,6 +302,95 @@ static void checkBarEffects(void) {
     HARNESS_CHECK(![prefs objectForKey:SGKeyShaderPortTabBar]);
 }
 
+static void checkFilmMotion(SGPortShader *shader) {
+    SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
+    if (!renderer || renderer.problem) HARNESS_FAIL(@"%@: %@", shader.name, renderer.problem);
+    HARNESS_CHECK(renderer.wantsAudio && !renderer.wantsDetailedAudio);
+    SGPortBarFrame bar = {.layout = {
+        .islands = {{{8,0},{304,54}}}, .tabs = {{{8,0},{76,54}},{{84,0},{76,54}}},
+        .tabCount = 2, .islandCount = 1, .selected = 1}, .tab = {0,1,10000,1},
+        .miniPlayer = {{8,-58},{304,52}}, .miniRadius = 18};
+    SGPortFrame frame = {.size={320,54}, .scale=1, .time=1, .playing=YES, .bar=&bar};
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+        width:320 height:54 mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    desc.storageMode = MTLStorageModeShared;
+    id<MTLTexture> row = [renderer.device newTextureWithDescriptor:desc];
+    desc.width = 304;
+    desc.height = 52;
+    id<MTLTexture> mini = [renderer.device newTextureWithDescriptor:desc];
+    NSMutableArray<NSData *> *previous = [NSMutableArray array];
+    for (int pass = 0; pass < 4; ++pass) {
+        // Change one input at a time across both drawables.
+        if (pass == 1) frame.time += .75;
+        if (pass == 2) frame.beat = .93;
+        if (pass == 3) bar.tab.z = .2;
+        renderer.backdrop = mini;
+        id<MTLCommandBuffer> pair = [renderer draw:frame into:row opaque:NO];
+        renderer.backdrop = nil;
+        [pair commit];
+        [pair waitUntilCompleted];
+        HARNESS_CHECK(pair.status == MTLCommandBufferStatusCompleted);
+        for (int pane = 0; pane < 2; pane++) {
+            id<MTLTexture> texture = pane ? mini : row;
+            NSUInteger w = texture.width, h = texture.height;
+            NSMutableData *pixels = [NSMutableData dataWithLength:w*h*4];
+            [texture getBytes:pixels.mutableBytes bytesPerRow:w*4 fromRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0];
+            const uint8_t *data = pixels.bytes;
+            HARNESS_CHECK(!data[3] && !data[pixels.length-1]);
+            if (pass && [previous[pane] isEqual:pixels])
+                HARNESS_FAIL(@"%@ pane %d did not respond to pass %d", shader.name, pane, pass);
+            previous[pane] = pixels;
+        }
+    }
+}
+
+static void checkFilmBars(void) {
+    SGShaderPortSpot tab = SGShaderPortSpotTabBar;
+    NSArray *saved = sg_library;
+    NSURL *folder = [resources.resourceURL URLByAppendingPathComponent:@"SpotifixTabs"];
+    SGShaderPortSetPick(tab, @"spotifix.tab.sheen");
+    int linked = 0, custom = 0;
+    for (SGVisualMode mode = SGModeNormal; mode < SGModeCount; ++mode) @autoreleasepool {
+        sg_modeAtLaunch = mode;
+        const SGCinemaStyle *style = SGModeCinema(mode);
+        if (!style) {
+            HARNESS_CHECK([SGShaderPortPickIdentifier(tab) isEqual:@"spotifix.tab.sheen"]);
+            continue;
+        }
+        // Rescan just the bar folder as if each film had launched separately.
+        NSMutableDictionary *effects = [NSMutableDictionary dictionary];
+        collect(folder, YES, @"SpotifixTabs", effects);
+        sg_library = effects.allValues;
+        SGPortShader *pick = SGShaderPortPick(tab);
+        HARNESS_CHECK(pick.bundledTabEffect && [pick.collection isEqual:@"Cinema"]);
+        if (SGModeFilmStyle(mode)) {
+            ++custom;
+            HARNESS_CHECK([pick.name isEqual:style->film] && effects.count == 14);
+            checkFilmMotion(pick);
+        } else {
+            ++linked;
+            NSString *expected = mode == SGModeNightCity ? @"spotifix.tab.city" :
+                mode == SGModePeriapsis ? @"spotifix.tab.periapsis" : @"spotifix.tab.rain";
+            HARNESS_CHECK([pick.identifier isEqual:expected] && effects.count == 13);
+        }
+        SGShaderPortSetPick(tab, nil);
+        HARNESS_CHECK(!SGShaderPortPick(tab));
+        sg_modeAtLaunch = SGModeNormal;
+        HARNESS_CHECK([SGShaderPortPickIdentifier(tab) isEqual:@"spotifix.tab.sheen"]);
+        sg_modeAtLaunch = mode;
+        HARNESS_CHECK(!SGShaderPortPick(tab));
+        SGShaderPortSetPick(tab, @"spotifix.tab.echo");
+        HARNESS_CHECK([SGShaderPortPick(tab).identifier isEqual:@"spotifix.tab.echo"]);
+        SGShaderPortSetPick(tab, pick.identifier);
+        HARNESS_CHECK(SGShaderPortPick(tab) == pick);
+    }
+    sg_modeAtLaunch = SGModeNormal;
+    sg_library = saved;
+    HARNESS_CHECK(linked == 3 && custom == 17);
+    SGShaderPortSetPick(tab, nil);
+}
+
 static void checkCombinedPack(NSURL *bundle) {
     NSFileManager *manager = NSFileManager.defaultManager;
     NSArray *folders = @[legacyFolder, @"CinemaCards", @"SpotifixLyrics", @"SpotifixTabs"];
@@ -314,6 +404,7 @@ static void checkCombinedPack(NSURL *bundle) {
     SGShaderPortSpot player = SGShaderPortSpotPlayer, lock = SGShaderPortSpotLockScreen;
     HARNESS_CHECK(SGShaderPortShadersForSpot(player).count == 184);
     checkBarEffects();
+    checkFilmBars();
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 40);
     NSArray<SGPortShader *> *cards = SGShaderPortShadersForSpot(lock);
     HARNESS_CHECK(cards.count == 58);

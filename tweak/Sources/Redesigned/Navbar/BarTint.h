@@ -1,5 +1,6 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGGlass.h"
+#import "Core/SGUIMode.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -11,6 +12,16 @@
 #define SGRKeyTabTint @"spotifyglass.redesign.navbar.tintRGB"
 #define SGRKeyMiniTint @"spotifyglass.redesign.nowPlayingBar.tintRGB"
 #define SGRKeyMiniTintMode @"spotifyglass.redesign.nowPlayingBar.tintMode"
+
+// Only styles with a custom tab shape need to replace UIKit's platter.
+static inline BOOL SGRUsesCustomTabSurface(void) {
+    SGVisualMode mode = SGCurrentVisualMode();
+    return mode != SGModeNormal && !SGModeCinema(mode);
+}
+
+static inline BOOL SGRUsesLegacyPlatter(void) {
+    return SGBelowiOS26() || SGRUsesCustomTabSurface();
+}
 
 typedef NS_ENUM(NSInteger, SGRMiniTintMode) {
     SGRMiniTintDefault, SGRMiniTintArtwork, SGRMiniTintCustom
@@ -75,14 +86,8 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
         film.userInteractionEnabled = NO;
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         film.layer.cornerCurve = kCACornerCurveContinuous;
-        if (!platter && SGModeCinema(SGCurrentVisualMode()))
-            film.image = SGRCinemaMiniImage(SGResourceBundle(), SGCurrentVisualMode(), NO);
-        if (film.image) {
-            film.layer.borderColor = [UIColor colorWithWhite:1 alpha:.21].CGColor;
-            film.layer.borderWidth = .5;
-        } else if (SGCurrentVisualMode()) {
-            CAGradientLayer *finish = [CAGradientLayer layer];
-            SGRModeGradient(finish, platter ? SGRModeTabs : SGRModeBar);
+        if (SGCurrentVisualMode()) {
+            CAGradientLayer *finish = SGRModePlateFor(SGCurrentVisualMode(), platter ? SGRModeTabs : SGRModeBar);
             finish.cornerCurve = kCACornerCurveContinuous;
             [film.layer addSublayer:finish];
             objc_setAssociatedObject(film, SGRBarFilmKey(), finish, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -97,12 +102,14 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
     film.layer.cornerRadius = radius;
     if (SGCurrentVisualMode()) {
         CAGradientLayer *finish = objc_getAssociatedObject(film, SGRBarFilmKey());
-        if (!finish) return;
-        if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius) {
+        CGFloat opacity = SGModeCinema(SGCurrentVisualMode()) ? SGRCinemaBarOpacity() : 1;
+        if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius ||
+            finish.opacity != (float)opacity) {
             [CATransaction begin];
             [CATransaction setDisableActions:YES];
             finish.frame = film.bounds;
             finish.cornerRadius = radius;
+            finish.opacity = opacity;
             [CATransaction commit];
         }
         return;
@@ -116,8 +123,8 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
 static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
     UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
     if (!film) return;
-    BOOL platter = SGModeCinema(SGCurrentVisualMode()) && !film.image;
-    SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, platter);
+    // Both Cinema panes use the same tint. Copies are hosted in a fresh effect view.
+    SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
 }
 
 static inline UIColor *SGRBarFilmColor(UIColor *color) {
@@ -151,6 +158,12 @@ static inline UIColor *SGRBarTextInk(BOOL secondary) {
     if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
     if (!SGRThemeEnabled()) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
+}
+
+static inline UIColor *SGRTabIdleInk(void) {
+    if (SGModeCinema(SGCurrentVisualMode()) && !UIAccessibilityDarkerSystemColorsEnabled())
+        return SGColorRGB(0xD9DADD);
+    return SGRBarTextInk(NO);
 }
 
 static inline void SGRTintTabPane(UIView *pane, BOOL platter) {

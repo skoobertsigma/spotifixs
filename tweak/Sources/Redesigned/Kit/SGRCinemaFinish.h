@@ -1,28 +1,35 @@
 #pragma once
-#import "Core/SGVisualMode.h"
+#import "Core/SGCinemaBar.h"
 #import "Settings/SGModPage.h"
 
-// Rendered at 3x. The selection travels with the same layer that masks the tab ink.
-static inline UIImage *SGRCinemaTabImage(NSBundle *bundle, SGVisualMode mode, BOOL selected) {
-    if (!bundle || !SGModeCinema(mode)) return nil;
-    NSString *name = [SGModePhotoKey(mode) stringByAppendingString:selected ? @"-Key" : @""];
-    NSString *path = [bundle pathForResource:name ofType:@"png" inDirectory:@"CinemaTabs"];
-    return path ? [UIImage imageWithContentsOfFile:path] : nil;
+// Only tint the glass. UIKit supplies the outside edge, refraction and lens.
+// The mini's play control and the pre-26 selection need their own inner fill.
+static inline void SGRCinemaBarGradient(SGVisualMode mode, CAGradientLayer *layer, BOOL key) {
+    SGCinemaBarPalette palette = SGCinemaBarColors(mode);
+    CGFloat r, g, b, red, green, blue;
+    [SGColorRGB(palette.shade) getRed:&r green:&g blue:&b alpha:NULL];
+    [SGColorRGB(palette.ink) getRed:&red green:&green blue:&blue alpha:NULL];
+    id (^reflection)(CGFloat) = ^id(CGFloat amount) {
+        return (id)[UIColor colorWithRed:r + (red-r)*amount green:g + (green-g)*amount
+                                    blue:b + (blue-b)*amount alpha:1].CGColor;
+    };
+    layer.colors = key ? @[reflection(.23), reflection(.18), reflection(.14), reflection(.17)]
+                       : @[reflection(.045), reflection(.015), reflection(0), reflection(.015)];
+    layer.locations = @[@0, @.16, @.86, @1];
+    if (key) {
+        layer.borderWidth = .5;
+        layer.borderColor = [UIColor colorWithWhite:1 alpha:.16].CGColor;
+    }
+    layer.cornerCurve = kCACornerCurveContinuous;
+    layer.masksToBounds = YES;
 }
 
-// The mini player and its transition copy use UIImage's bundle cache. A stretch
-// region keeps both ends intact, including on the 100pt minimum-width card.
-static inline UIImage *SGRCinemaMiniImage(NSBundle *bundle, SGVisualMode mode, BOOL dial) {
-    if (!bundle || !SGModeCinema(mode)) return nil;
-    NSString *name = [NSString stringWithFormat:@"CinemaTabs/%@-%@.png", SGModePhotoKey(mode), dial ? @"Dial" : @"Mini"];
-    UIImage *image = [UIImage imageNamed:name inBundle:bundle compatibleWithTraitCollection:nil];
-    if (!image.CGImage || dial) return image;
-    UIImage *strip = [UIImage imageWithCGImage:image.CGImage scale:3 orientation:UIImageOrientationUp];
-    return [strip resizableImageWithCapInsets:UIEdgeInsetsMake(0, 44, 0, 52) resizingMode:UIImageResizingModeStretch];
+static inline CGFloat SGRCinemaBarOpacity(void) {
+    if (UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled()) return 1;
+    return .78;
 }
 
-// These are finishes on the existing moving selection and transport layers.
-// A mode's progress rail is independent of the material under its controls.
+// Full-size transport controls retain the original film finishes.
 typedef NS_ENUM(NSInteger, SGRCinemaMaterial) {
     SGRCinemaNeon, SGRCinemaStreak, SGRCinemaLine, SGRCinemaEnamel,
     SGRCinemaPoster, SGRCinemaConsole, SGRCinemaTicket

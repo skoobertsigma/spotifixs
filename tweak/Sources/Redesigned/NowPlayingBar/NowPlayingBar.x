@@ -1049,10 +1049,9 @@ static void showPlayerOptions(void) {
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
     // Shuffle and repeat sit directly on the dark housing, outside the selection key.
     SGVisualMode mode = SGCurrentVisualMode();
-    UIColor *lit = SGModeFilmStyle(mode) ? SGColorRGB(SGModeCinema(mode)->accent) :
-                   SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
-    if (SGCurrentVisualMode() && SGRThemeEnabled())
-        lit = SGCurrentVisualMode() == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
+    UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
+    if (mode && !SGModeCinema(mode) && SGRThemeEnabled())
+        lit = mode == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
     UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
@@ -1570,7 +1569,7 @@ static char kUnitLayers;
 static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *family) {
     UIFont *font = SGCategoryCappedFont(style, weight, UIContentSizeCategoryLarge);
     if (!family.length && SGCurrentVisualMode() == SGModeTokyoStereo && SGInt(SGKeyAppFont, -1) != -1) return font;
-    if (!family.length) return SGRModeLabelFont(font, weight);
+    if (!family.length) return SGModeCinema(SGCurrentVisualMode()) ? font : SGRModeLabelFont(font, weight);
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
         UIFontDescriptorFamilyAttribute: family,
         UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(weight)},
@@ -2101,17 +2100,9 @@ static void styleNowPlayingBar(UIViewController *container) {
     placeNextButton(bar, layout);
     placeCapsuleButtons(bar, layout, capsule);
     if (SGCurrentVisualMode()) {
-        // The mode is fixed at launch. Reuse the same dial through title changes,
-        // collapse and expansion without changing Spotify's play/pause hit area.
-        static dispatch_once_t once;
-        static UIImage *dial;
-        dispatch_once(&once, ^{
-            if (SGModeCinema(SGCurrentVisualMode()))
-                dial = SGRCinemaMiniImage(SGResourceBundle(), SGCurrentVisualMode(), YES);
-        });
         layout.buttons.tintColor = SGRBarTextInk(NO);
-        layout.play.tintColor = dial ? SGRModeMiniInk(SGCurrentVisualMode()) : SGRModePlayInk(SGCurrentVisualMode());
-        SGRModeControlWithArt(layout.play, SGRModePlay, 36, dial);
+        layout.play.tintColor = SGRModeMiniInk(SGCurrentVisualMode());
+        SGRModeControl(layout.play, SGRModeMiniPlay, 36);
     }
     CGFloat trim = placeInline(container, layout, strip);
 

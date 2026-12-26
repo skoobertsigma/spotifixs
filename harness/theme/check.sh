@@ -73,7 +73,9 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGGlowSwitch.m" \
     "$SRC/Settings/SGSettingsSearch.m" "$SRC/Settings/SGSettingsIndex.m" \
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGTopController.m" "$SRC/Core/SGLocalize.m" \
+    "$SRC/Redesigned/Home/HomeCinema.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Redesigned/Kit/SGRModeThumb.m" \
+    "$SRC/Redesigned/Navbar/TabBarLens.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGGlassTouch.m" "$HERE/../glass-choices/legacy-renderer.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/AudioEffects/AudioEffectsPresets.m" "$SRC/Shared/AudioEffects/AudioEffectsSettings.m" \
     -DSG_VERSION=\"test\" -framework OSLog -framework UniformTypeIdentifiers -framework Symbols \
@@ -81,7 +83,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     -o "$APP/Contents/MacOS/Theme"
 bundle="$APP/Contents/Resources/Retrine.bundle"
 mkdir -p "$bundle"
-cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle/"{Info.plist,ModePhotos.plist,Modes,CinemaCards,CinemaTabs} "$bundle/"
+cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle/"{Info.plist,ModePhotos.plist,Modes,CinemaCards} "$bundle/"
 codesign -f -s - "$APP"
 for mode in {1..28}; do
     sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: visual mode launch and reuse passed' --args "mode=$mode"

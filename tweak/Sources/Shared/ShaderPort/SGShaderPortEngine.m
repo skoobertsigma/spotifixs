@@ -739,6 +739,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         _backdrop = [CAMetalLayer layer];
         _backdrop.device = _renderer.device;
         _backdrop.opaque = NO;
+        // This viewport is attached to the mini, outside the tab canvas.
+        _backdrop.opacity = [host sg_barLightOpacity];
         configureOutput(_backdrop, _extended);
     }
     CGSize size = glass.bounds.size;

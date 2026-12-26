@@ -64,28 +64,29 @@
 
 - (void)showMode:(SGVisualMode)mode name:(NSString *)name {
     _mode = mode;
-    _rim.image = SGRModeCoverTexture(mode, 52);
+    BOOL cinema = SGModeCinema(mode) != NULL;
+    _rim.image = cinema ? nil : SGRModeCoverTexture(mode, 52);
     if (_example) _track.text = name;
     _panel.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", _track.text, _artist.text ?: @""];
-    _track.font = SGRModeLabelFontFor(mode, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], UIFontWeightSemibold);
-    _artist.font = SGRModeLabelFontFor(mode, [UIFont systemFontOfSize:14], UIFontWeightRegular);
+    UIFont *title = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], *artist = [UIFont systemFontOfSize:14];
+    _track.font = cinema ? title : SGRModeLabelFontFor(mode, title, UIFontWeightSemibold);
+    _artist.font = cinema ? artist : SGRModeLabelFontFor(mode, artist, UIFontWeightRegular);
     _track.textColor = mode == SGModeAeroDay ? SGColorRGB(0x082947) :
         mode == SGModeTokyoStereo ? SGColorRGB(0x93FFDC) : UIColor.whiteColor;
-    NSBundle *bundle = SGModeCinema(mode) ? SGResourceBundle() : nil;
-    UIImage *face = SGRCinemaMiniImage(bundle, mode, NO);
-    UIImage *dial = SGRCinemaMiniImage(bundle, mode, YES);
-    _artist.textColor = face ? SGColorRGB(0xE0E4EA) : [_track.textColor colorWithAlphaComponent:0.84];
-    _glyph.tintColor = dial ? SGRModeMiniInk(mode) : SGRModePlayInk(mode);
+    _artist.textColor = cinema ? SGColorRGB(0xE0E4EA) : [_track.textColor colorWithAlphaComponent:0.84];
+    _glyph.tintColor = SGRModeMiniInk(mode);
     // Replace the three small layers on selection. A gradient's direction,
     // stops and type must never leak from the previous selection.
     [_face removeFromSuperlayer];
     [_key removeFromSuperlayer];
     [_rail removeFromSuperlayer];
-    _face = SGRModePlateFor(mode, SGRModeBar, face);
-    _key = SGRModePlateFor(mode, SGRModePlay, dial);
+    _face = SGRModePlateFor(mode, SGRModeBar);
+    if (cinema) _face.opacity = SGRCinemaBarOpacity();
+    _key = SGRModePlateFor(mode, SGRModeMiniPlay);
     [_panel.layer insertSublayer:_face atIndex:0];
     [_panel.layer insertSublayer:_key above:_face];
     _rail = SGRModeMakeRail(mode);
+    if (cinema) _rail.sublayers.firstObject.backgroundColor = _glyph.tintColor.CGColor;
     if (mode == SGModeAeroDay) {
         _rail.backgroundColor = [SGColorRGB(0x18638C) colorWithAlphaComponent:0.24].CGColor;
         _rail.sublayers.firstObject.backgroundColor = SGColorRGB(0x054D72).CGColor;
@@ -116,7 +117,7 @@
     _face.frame = _panel.bounds;
     _face.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModeBar, h);
     _key.frame = _glyph.frame;
-    _key.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModePlay, 44);
+    _key.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModeMiniPlay, 44);
     SGRModePlaceRail(_rail, _mode, CGRectMake(22, 68, w - 44, 14), _share, rtl);
     [CATransaction commit];
 }

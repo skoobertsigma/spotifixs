@@ -13,6 +13,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "HomeCinema.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
@@ -30,6 +31,11 @@ static void roundCorners(UIView *view, CGFloat radius) {
 
 static void roundCover(UIView *card) {
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kImageKey);
+    if (SGRHomeCinema()) {
+        SGRModeRemoveReflection(holder);
+        SGRHomeCinemaShelf(card, holder);
+        return;
+    }
     if (SGCurrentVisualMode()) {
         // The shelf can swap in a nested bitmap or an animated cover after layout.
         // Finish the stable artwork slot once, above all its image variants.
@@ -161,7 +167,7 @@ static void style(UIView *button) {
         settle(button);
         SGRHomeStyleLargeCard(button);
         CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
-        if (SGCurrentVisualMode()) radius = SGRModeTileRadius(radius);
+        if (SGCurrentVisualMode() && !SGRHomeCinema()) radius = SGRModeTileRadius(radius);
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         if (SGRHomeShowcase()) recognizeGrid(button);
@@ -178,6 +184,7 @@ static void style(UIView *button) {
         }
         return;
     }
+    if (SGRHomeCinema()) SGRHomeCinemaClear(button);
     static Class dj;
     if (!dj) dj = NSClassFromString(@"_TtC30Discovery_MediumDensityCardKit9DJMDCView");
     if (dj && [button.superview isKindOfClass:dj]) {

@@ -5,6 +5,9 @@
 #import "SGPortContract.h"
 #import "Core/SGFileHash.h"
 #import "Core/SGCore.h"
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+#import "Core/SGCinemaBar.h"
+#endif
 #import "Headers/SPTPlayer.h"
 
 @implementation SGPortShaderParam
@@ -460,6 +463,37 @@ static SGPortShader *albumCard(NSString *collection, NSString *font, NSString *a
     return card;
 }
 
+// Follow the same launch snapshot as the glass. A pending mode change
+// must not swap the scene under the visible bar before the next launch.
+static NSString *barDefault(NSString **preference) {
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+    SGVisualMode mode = SGCurrentVisualMode();
+    NSString *effect = SGCinemaBarEffect(mode);
+    if (effect && preference)
+        *preference = [NSString stringWithFormat:SGKeyShaderPortTabBar @".cinema.%ld", (long)mode];
+    return effect;
+#else
+    return nil;
+#endif
+}
+
+static BOOL configureFilmBar(SGPortShader *shader) {
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+    if (![barDefault(NULL) isEqual:shader.identifier]) return NO;
+    SGVisualMode mode = SGCurrentVisualMode();
+    shader.name = SGModeCinema(mode)->film;
+    // Both constants come from the bundled mode table. Generate only
+    // the active film's path, with no per-pixel mode selection.
+    NSInteger ink = SGCinemaBarColors(mode).ink;
+    shader.source = [NSString stringWithFormat:
+        @"#define FILM_%@ 1\n#define FILM_INK (float3(%ld,%ld,%ld)/255.0f)\n%@",
+        SGModePhotoKey(mode), (long)(ink >> 16), (long)((ink >> 8) & 255), (long)(ink & 255), shader.source];
+    return YES;
+#else
+    return NO;
+#endif
+}
+
 static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
                     NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
@@ -485,6 +519,8 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = readShader(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent), tabHeader);
         if (!shader) continue;
+        if (shader.spot == SGShaderPortSpotTabBar && [shader.identifier isEqual:@"spotifix.tab.film"] &&
+            (!tabCinema || !configureFilmBar(shader))) continue;
         // Keep both the native Spotifix edition and the matching Workshop original.
         // The old style ID still selects the edition after an upgrade.
         if (shader.lockStyle && bundleFolder) {
@@ -720,7 +756,11 @@ static NSString *pickKey(SGShaderPortSpot spot) {
 
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if (spot == SGShaderPortSpotTabBar && ![defaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
+    if (spot == SGShaderPortSpotTabBar) {
+        NSString *key = nil, *effect = barDefault(&key);
+        if (effect) return [defaults stringForKey:key] ?: effect;
+        if (![defaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
+    }
     NSString *picked = [defaults stringForKey:pickKey(spot)];
     // Legacy settings and backups only stored the Prism toggle.
     if (spot == SGShaderPortSpotTabBar && !picked.length) return @"builtin:prism";
@@ -758,7 +798,13 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier) {
     if (tab || ![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
         NSString *key = pickKey(spot);
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        if (tab) {
+        NSString *effect = tab ? barDefault(&key) : nil;
+        if (effect) {
+            // Off and manual picks belong to this film. Choosing the
+            // matching row again restores its default without a saved copy.
+            if (!identifier.length) identifier = @"off";
+            if ([identifier isEqual:effect]) identifier = nil;
+        } else if (tab) {
             if ([identifier isEqual:@"off"]) identifier = nil;
             [defaults setBool:identifier.length != 0 forKey:SGKeyShaderPortAmbience];
         }

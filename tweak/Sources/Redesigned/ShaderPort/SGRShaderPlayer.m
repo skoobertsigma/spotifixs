@@ -212,9 +212,7 @@ static void updatePalette(SGShaderPortFeed *feed, UIImage *image) {
 
 static BOOL needsShaderFeed(void) {
     if (SGShaderPortOn()) return YES;
-    if (!SGRedesignedUI() || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) return NO;
-    SGPortShader *bar = SGShaderPortPick(SGShaderPortSpotTabBar);
-    return bar != nil;
+    return SGRedesignedUI() && SGShaderPortPick(SGShaderPortSpotTabBar) != nil;
 }
 
 static void refreshFeed(void) {
@@ -250,7 +248,7 @@ static void refreshFeed(void) {
 @end
 @implementation SGRShaderFeedObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (SGShaderPortOn() || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) refreshFeed();
+    if (SGShaderPortOn() || ![SGShaderPortPickIdentifier(SGShaderPortSpotTabBar) isEqual:@"off"]) refreshFeed();
 }
 @end
 

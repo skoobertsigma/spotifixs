@@ -27,6 +27,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "HomeArtwork.h"
+#import "HomeCinema.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "HomeSizing.h"
 #import "HomeCaptions.inc"
@@ -896,6 +897,7 @@ static NSArray<UILabel *> *spotifyLabels(UIView *card, SGRLargeCardParts *parts)
 }
 
 static void restore(UIView *card, SGRLargeCardParts *parts) {
+    if (SGRHomeCinema()) SGRHomeCinemaClear(card);
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kCoverKey);
     if (holder.alpha == 0) holder.alpha = 1;
     card.layer.cornerRadius = 0;
@@ -910,6 +912,11 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
+    if (SGRHomeCinema() && parts.surface.superview) {
+        UIView *card = parts.surface.superview;
+        SGRHomeCinemaPanel(card, parts.surface, card.layer.cornerRadius, color);
+        return;
+    }
     if (parts.themed) return;
     color = color ?: SGRElevated(UIColor.blackColor);
     if ([parts.surface.backgroundColor isEqual:color]) return;
@@ -1091,7 +1098,7 @@ static void focusStack(SGRLargeCardParts *parts, CGFloat side) {
 }
 
 static void updateCardCover(SGRLargeCardParts *parts, UIImageView *source) {
-    UIImage *art = parts.record ? SGRHomeSquareCover(source) : source.image;
+    UIImage *art = parts.record || SGRHomeCinema() ? SGRHomeSquareCover(source) : source.image;
     if (parts.cover.image != art) parts.cover.image = art;
 }
 
@@ -1197,7 +1204,10 @@ static BOOL styleLargeCard(UIView *card) {
         square = CGRectMake(0, 8, side, side);
     }
     if (!parts.record && !CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
-    if (!parts.record) SGRModeFinishCover(parts.cover);
+    if (SGRHomeCinema()) {
+        if (!parts.themed && !SGRThemeStyle) parts.surface.backgroundColor = SGRHomeCinemaFill();
+        SGRHomeCinemaPanel(card, parts.surface, radius, parts.sample.color);
+    } else if (!parts.record) SGRModeFinishCover(parts.cover);
 
     NSArray<UILabel *> *theirs = spotifyLabels(card, parts);
     for (UILabel *label in theirs) {
@@ -1239,7 +1249,7 @@ static BOOL styleLargeCard(UIView *card) {
     if (SGRThemeStyle) {
         SGRThemePalette *palette = SGRThemeForPage(@"home");
         parts.themed = YES;
-        SGRThemeStyle(parts.surface, nil, palette.card);
+        SGRThemeStyle(parts.surface, nil, SGRHomeCinema() ? SGRHomeCinemaFill() : palette.card);
         SGRThemeStyle(parts.lead, palette.primary, nil);
         SGRThemeStyle(parts.second, palette.secondary, nil);
         if (parts.eyebrow) SGRThemeStyle(parts.eyebrow, palette.secondary, nil);

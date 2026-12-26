@@ -12,7 +12,7 @@
 // All decorations live on the original controls. No additional hit targets,
 // observers, artwork copies or animation clocks.
 typedef NS_ENUM(NSInteger, SGRModeSurface) {
-    SGRModeBar, SGRModeTabs, SGRModeSelection, SGRModePlay, SGRModeSkip
+    SGRModeBar, SGRModeTabs, SGRModeSelection, SGRModePlay, SGRModeSkip, SGRModeMiniPlay
 };
 
 // The selected tab, its ink mask and the shader cutout follow the same
@@ -20,9 +20,11 @@ typedef NS_ENUM(NSInteger, SGRModeSurface) {
 static inline CGFloat SGRModeSurfaceRadiusFor(SGVisualMode mode, SGRModeSurface role, CGFloat side) {
     CGFloat half = side / 2;
     BOOL bar = role == SGRModeBar || role == SGRModeTabs, selected = role == SGRModeSelection;
+    if ((bar || selected || role == SGRModeMiniPlay) && SGModeCinema(mode))
+        return role == SGRModeBar ? MIN(24, side * .36) : half;
+    if (role == SGRModeMiniPlay) role = SGRModePlay;
     const SGRCinemaFinish *finish = SGRCinemaFinishFor(mode);
     if (finish) {
-        if (bar || selected) return MIN(half, selected ? finish->keyRadius : finish->radius);
         if (finish->material == SGRCinemaConsole) return MIN(half, 5);
         if (finish->material == SGRCinemaTicket) return MIN(half, finish->keyRadius);
         return half;
@@ -121,6 +123,11 @@ static inline UIColor *SGRModePlayInk(SGVisualMode mode) {
 }
 
 static inline void SGRModeGradientFor(SGVisualMode mode, CAGradientLayer *layer, SGRModeSurface role) {
+    if (role != SGRModePlay && role != SGRModeSkip && SGModeCinema(mode)) {
+        SGRCinemaBarGradient(mode, layer, role == SGRModeSelection || role == SGRModeMiniPlay);
+        return;
+    }
+    if (role == SGRModeMiniPlay) role = SGRModePlay;
     BOOL day = mode == SGModeAeroDay, play = role == SGRModePlay;
     BOOL selected = role == SGRModeSelection;
     if (mode == SGModeNormal) {
@@ -219,37 +226,24 @@ static inline void SGRModeGradient(CAGradientLayer *layer, SGRModeSurface role) 
     SGRModeGradientFor(SGCurrentVisualMode(), layer, role);
 }
 
-// The mini player and the mode picker use the same dial and ink. Full-size
-// controls keep their existing films and contrast.
+// The mini player and picker share the selected tab's ink.
 static inline UIColor *SGRModeMiniInk(SGVisualMode mode) {
-    if (mode == SGModePeriapsis || mode == SGModeDigitalRain) return SGColorRGB(0x071B30);
+    if (SGModeCinema(mode)) return SGColorRGB(SGCinemaBarColors(mode).ink);
     return SGRModePlayInk(mode);
 }
 
-static inline CALayer *SGRModePlateFor(SGVisualMode mode, SGRModeSurface role, UIImage *art) {
-    if (!art.CGImage) {
-        CAGradientLayer *fallback = [CAGradientLayer layer];
-        SGRModeGradientFor(mode, fallback, role);
-        return fallback;
-    }
-    CALayer *plate = [CALayer layer];
-    plate.contents = (__bridge id)art.CGImage;
-    plate.contentsScale = 3;
-    plate.masksToBounds = YES;
-    if (role == SGRModeBar) {
-        UIEdgeInsets caps = art.capInsets;
-        CGFloat width = art.size.width;
-        plate.contentsCenter = CGRectMake(caps.left / width, 0, (width - caps.left - caps.right) / width, 1);
-    }
+static inline CAGradientLayer *SGRModePlateFor(SGVisualMode mode, SGRModeSurface role) {
+    CAGradientLayer *plate = [CAGradientLayer layer];
+    SGRModeGradientFor(mode, plate, role);
     return plate;
 }
 
-static inline void SGRModeControlWithArt(UIView *host, SGRModeSurface role, CGFloat diameter, UIImage *art) {
+static inline void SGRModeControl(UIView *host, SGRModeSurface role, CGFloat diameter) {
     if (!host || !SGCurrentVisualMode()) return;
     static char controlKey;
     CALayer *plate = objc_getAssociatedObject(host, &controlKey);
     if (!plate) {
-        plate = SGRModePlateFor(SGCurrentVisualMode(), role, art);
+        plate = SGRModePlateFor(SGCurrentVisualMode(), role);
         [host.layer insertSublayer:plate atIndex:0];
         objc_setAssociatedObject(host, &controlKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -262,10 +256,6 @@ static inline void SGRModeControlWithArt(UIView *host, SGRModeSurface role, CGFl
     plate.frame = rect;
     plate.cornerRadius = SGRModeSurfaceRadius(role, side);
     [CATransaction commit];
-}
-
-static inline void SGRModeControl(UIView *host, SGRModeSurface role, CGFloat diameter) {
-    SGRModeControlWithArt(host, role, diameter, nil);
 }
 
 static inline CGFloat SGRModeCoverRadiusFor(SGVisualMode mode, CGFloat side) {

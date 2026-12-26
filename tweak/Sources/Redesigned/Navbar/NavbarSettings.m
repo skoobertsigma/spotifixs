@@ -7,6 +7,7 @@
 #import "BarTint.h"
 #import "BarGeometry.h"
 #import "TabBarLegacy.h"
+#import "TabBarLens.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
@@ -77,13 +78,17 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     SGRLegacyPlatterView *_platter;
 }
 - (void)refreshTint:(NSNotification *)note {
+    if (SGModeCinema(SGCurrentVisualMode())) self.unselectedItemTintColor = SGRTabIdleInk();
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (!SGBelowiOS26() && !SGCurrentVisualMode()) {
-        for (UIView *sub in self.subviews)
-            if ([NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) SGRTintTabPane(sub, YES);
+    if (!SGRUsesLegacyPlatter()) {
+        for (UIView *sub in self.subviews) {
+            if (![NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) continue;
+            SGRTintTabPane(sub, YES);
+            if (SGModeCinema(SGCurrentVisualMode())) SGRPlaceCinemaLight(self, sub, nil);
+        }
         return;
     }
     if (!_platter) { _platter = [SGRLegacyPlatterView new]; [self addSubview:_platter]; }
@@ -93,12 +98,14 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
 
 static UITabBar *previewBar(void) {
     UITabBar *bar = [SGRTabPreviewControl new];
-    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                             UIAccessibilityDarkerSystemColorsStatusDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     // Dark whatever the system is, as TabBar.x's bars are.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.userInteractionEnabled = NO;
     bar.tintColor = SGRBarSelectedInk();
+    if (SGModeCinema(SGCurrentVisualMode())) bar.unselectedItemTintColor = SGRTabIdleInk();
     return bar;
 }
 

@@ -2,8 +2,8 @@
 // what it reads:
 //   - the Lyrics style clears the words when its source changes to lyrics that are not synced (a kept-lines
 //     notification for the playing track), instead of leaving the old source's line on screen;
-//   - the display link asks for the rate the view draws at, up to the screen's: 60 (Bars 120 on a 120 Hz screen,
-//     60 on a 60 Hz one), 30 with the player's lyrics open over the hills, 15 with Reduce Motion; and the hills draw
+//   - the display link asks for 60 even with Bars on a 120 Hz screen,
+//     30 with the player's lyrics open over the hills, 15 with Reduce Motion; and the hills draw
 //     60, 30 and 15 times a second in those three cases from a 120 Hz link's ticks;
 //   - the five first style ids, their order and names stay, Poster and Cut follow them, and an unknown or absent
 //     stored style reads as Hills;
@@ -448,7 +448,7 @@ int main(void) {
         gReduceMotion = NO;
         SGRSetVisualiserStyle(@"builtin:bars");
         [probe setMoving:YES];
-        HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(link.preferredFrameRateRange, CAFrameRateRangeMake(120, 120, 120)));
+        HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(link.preferredFrameRateRange, CAFrameRateRangeMake(60, 120, 60)));
         window.screen.maximumFramesPerSecond = 60;
         [probe setMoving:YES];
         HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(link.preferredFrameRateRange, CAFrameRateRangeMake(60, 60, 60)));
@@ -476,6 +476,9 @@ int main(void) {
         HARNESS_CHECK(drawsOf(view, clock, 1, YES) == 1 && CGPathGetBoundingBox(front.path).size.height > flat);
         // The hills draw 60 times a second normally, 30 behind the player's lyrics and 15 with Reduce Motion.
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 60);
+        clock.duration = 1.0 / 80;
+        HARNESS_CHECK(drawsOf(view, clock, 80, YES) == 60);
+        clock.duration = 1.0 / 120;
         [probe setBlurred:YES animated:NO];
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 30);
         [probe setBlurred:NO animated:NO];

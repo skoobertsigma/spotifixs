@@ -27,6 +27,9 @@ SGPortShader *SGShaderPortPick(SGShaderPortSpot spot) {
     HARNESS_CHECK(spot == SGShaderPortSpotTabBar);
     return testEffect;
 }
+NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
+    return SGShaderPortPick(spot).name ?: @"off";
+}
 NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
     return SGShaderPortPick(spot).name ?: @"Off";
 }

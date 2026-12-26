@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Navbar/TabBarLens.h"
 #import "Redesigned/Navbar/BarVisualState.h"
 #import "Redesigned/Kit/SGRModeRail.h"
 #import "Shared/AppBackground/SGAppBackgroundSettings.h"
@@ -2508,16 +2509,25 @@ static void checkModeLaunch(UIWindow *window) {
     NSDictionary *credit = SGModePhotoCredit(SGResourceBundle(), (SGVisualMode)mode);
     const SGCinemaStyle *film = SGModeCinema(mode);
     if (film) {
-        UIImage *strip = SGRCinemaTabImage(SGResourceBundle(), mode, NO);
-        UIImage *key = SGRCinemaTabImage(SGResourceBundle(), mode, YES);
-        HARNESS_CHECK(strip.CGImage && CGImageGetWidth(strip.CGImage) == 1080 && CGImageGetHeight(strip.CGImage) == 186);
-        HARNESS_CHECK(key.CGImage && CGImageGetWidth(key.CGImage) == 300 && CGImageGetHeight(key.CGImage) == 162);
-        UIImage *face = SGRCinemaMiniImage(SGResourceBundle(), mode, NO);
-        UIImage *dial = SGRCinemaMiniImage(SGResourceBundle(), mode, YES);
-        HARNESS_CHECK(face.CGImage && CGSizeEqualToSize(face.size, CGSizeMake(360, 56)));
-        HARNESS_CHECK(face.capInsets.left + face.capInsets.right < SGRBarMinimumWidthPt);
-        HARNESS_CHECK(dial.CGImage && CGImageGetWidth(dial.CGImage) == 108 && CGImageGetHeight(dial.CGImage) == 108);
+        HARNESS_CHECK(!SGRUsesCustomTabSurface() && SGRUsesLegacyPlatter() == SGBelowiOS26());
+        CAGradientLayer *tabs = SGRModePlateFor(mode, SGRModeTabs);
+        CAGradientLayer *key = SGRModePlateFor(mode, SGRModeSelection);
+        CAGradientLayer *face = SGRModePlateFor(mode, SGRModeBar);
+        CAGradientLayer *dial = SGRModePlateFor(mode, SGRModeMiniPlay);
+        HARNESS_CHECK([tabs.colors isEqual:face.colors] && [key.colors isEqual:dial.colors]);
+        HARNESS_CHECK(![tabs.colors isEqual:key.colors] && !tabs.borderWidth && !face.borderWidth);
         HARNESS_CHECK(rgb(SGRModeMiniInk(mode)) == rgb(SGRBarSelectedInk()));
+        for (id stop in key.colors)
+            HARNESS_CHECK(brightness(SGRBarSelectedInk()) / brightness([UIColor colorWithCGColor:(__bridge CGColorRef)stop]) >= 4.5);
+        // Check the tint over solid white, even if the native blur is clear.
+        for (id stop in tabs.colors) {
+            CGFloat r,g,b, a = SGRCinemaBarOpacity();
+            [[UIColor colorWithCGColor:(__bridge CGColorRef)stop] getRed:&r green:&g blue:&b alpha:NULL];
+            double y = brightness([UIColor colorWithRed:1-a+a*r green:1-a+a*g blue:1-a+a*b alpha:1]);
+            for (UIColor *ink in @[SGRTabIdleInk(), SGRBarTextInk(YES), SGRBarSelectedInk()])
+                HARNESS_CHECK(brightness(ink) / y >= 4.5);
+        }
+        HARNESS_CHECK(SGRModeSurfaceRadius(SGRModeSelection, 54) == 27 && SGRModeSurfaceRadius(SGRModeTabs, 62) == 31);
         // Compact, expanded, tablet and picker covers keep the same profile as their bar.
         const CGFloat sizes[][2] = {{36, 48}, {40, 56}, {60, 76}, {52, 92}};
         for (NSUInteger i = 0; i < sizeof sizes / sizeof *sizes; i++) {
@@ -2528,13 +2538,52 @@ static void checkModeLaunch(UIWindow *window) {
             HARNESS_CHECK(fabs(inner / side - outer / height) < .001);
             HARNESS_CHECK((inner == side / 2) == (outer == height / 2));
         }
-        CALayer *sample = SGRModePlateFor(mode, SGRModeBar, face);
-        HARNESS_CHECK(sample.contents && sample.contentsCenter.size.width > 0 && sample.contentsCenter.size.width < 1);
+        UITabBar *bar = [UITabBar new];
+        bar.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+        bar.items = @[[UITabBarItem new], [UITabBarItem new]];
+        bar.selectedItem = bar.items.firstObject;
+        UIView *platter = [[UIView alloc] initWithFrame:CGRectMake(0,0,192,62)];
+        SGRTintTabPane(platter, YES);
+        SGRPlaceCinemaLight(bar, platter, nil);
+        UIView *tint = objc_getAssociatedObject(platter, SGRBarFilmKey());
+        CALayer *light = tint.layer.sublayers.lastObject;
+        CAShapeLayer *detail = (id)light.sublayers.firstObject;
+        HARNESS_CHECK(!tint.userInteractionEnabled && detail.path && !CGPathIsEmpty(detail.path));
+        HARNESS_CHECK(CGRectContainsRect(detail.bounds, CGPathGetPathBoundingBox(detail.path)));
+        CGFloat start = light.position.x;
+        bar.selectedItem = bar.items.lastObject;
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(tint.layer.sublayers.count == 2 && light == tint.layer.sublayers.lastObject);
+        HARNESS_CHECK(light.position.x != start && !light.animationKeys.count);
+        bar.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(fabs(light.position.x - start) < .01);
+        UIView *slot = [[UIView alloc] initWithFrame:CGRectMake(43, 0, 50, 62)];
+        [platter addSubview:slot];
+        SGRPlaceCinemaLight(bar, platter, slot);
+        HARNESS_CHECK(fabs(light.position.x - CGRectGetMidX(slot.frame)) < .01);
+        bar.selectedItem = nil; // The selected item moved to a detached platter.
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(light.hidden);
+        bar.selectedItem = bar.items.firstObject;
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(!light.hidden);
+        solid = YES;
+        SGRTintTabPane(platter, YES);
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(light.hidden && tint.layer.sublayers.firstObject.opacity == 1);
+        solid = NO;
+        contrast = YES;
+        HARNESS_CHECK(SGRCinemaBarOpacity() == 1);
+        contrast = NO;
+        SGRTintTabPane(platter, YES);
+        SGRPlaceCinemaLight(bar, platter, nil);
+        HARNESS_CHECK(!light.hidden && tint.layer.sublayers.firstObject.opacity < 1);
         UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 360, 56)];
         CGFloat radius = SGRModeSurfaceRadius(SGRModeBar, 56);
         SGRPlaceBarFilm(pane, nil, radius, NO);
         UIImageView *mounted = objc_getAssociatedObject(pane, SGRBarFilmKey());
-        HARNESS_CHECK(mounted.image.CGImage && !mounted.userInteractionEnabled);
+        HARNESS_CHECK(!mounted.image && !mounted.userInteractionEnabled && mounted.layer.sublayers.count == 1);
         pane.bounds = CGRectMake(0, 0, SGRBarMinimumWidthPt, 48);
         SGRPlaceBarFilm(pane, nil, SGRModeSurfaceRadius(SGRModeBar, 48), NO);
         HARNESS_CHECK(pane.subviews.count == 1 && pane.subviews.firstObject == mounted);
@@ -2542,11 +2591,13 @@ static void checkModeLaunch(UIWindow *window) {
         UIView *copy = [[UIView alloc] initWithFrame:pane.bounds];
         SGRCopyBarFilm(pane, copy);
         UIImageView *snapshot = objc_getAssociatedObject(copy, SGRBarFilmKey());
-        HARNESS_CHECK(snapshot != mounted && snapshot.image.CGImage && snapshot.layer.cornerRadius == mounted.layer.cornerRadius);
+        HARNESS_CHECK(snapshot != mounted && !snapshot.image && snapshot.layer.cornerRadius == mounted.layer.cornerRadius);
+        HARNESS_CHECK([((CAGradientLayer *)snapshot.layer.sublayers.firstObject).colors isEqual:face.colors]);
         UIView *toggle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
-        SGRModeControlWithArt(toggle, SGRModePlay, 36, dial);
-        SGRModeControlWithArt(toggle, SGRModePlay, 36, dial);
-        HARNESS_CHECK(toggle.layer.sublayers.count == 1 && toggle.layer.sublayers.firstObject.contents);
+        SGRModeControl(toggle, SGRModeMiniPlay, 36);
+        SGRModeControl(toggle, SGRModeMiniPlay, 36);
+        HARNESS_CHECK(toggle.layer.sublayers.count == 1 && !toggle.layer.sublayers.firstObject.contents);
+        HARNESS_CHECK([((CAGradientLayer *)toggle.layer.sublayers.firstObject).colors isEqual:dial.colors]);
         HARNESS_CHECK(CGRectEqualToRect(toggle.layer.sublayers.firstObject.frame, CGRectMake(4, 4, 36, 36)));
         UIImage *poster = [UIImage imageNamed:film->poster inBundle:SGResourceBundle() compatibleWithTraitCollection:nil];
         HARNESS_CHECK(poster.CGImage && poster.CGImage != wallpaper.CGImage);
@@ -2555,20 +2606,19 @@ static void checkModeLaunch(UIWindow *window) {
             HARNESS_CHECK(rgb(SGRModeRailInk(mode)) == film->accent);
             const SGRCinemaFinish *finish = SGRCinemaFinishFor(mode);
             HARNESS_CHECK(finish && finish->radius > 0 && finish->keyRadius > 0);
-            HARNESS_CHECK(rgb(SGRBarSelectedInk()) == finish->ink && rgb(SGRModePlayInk(mode)) == finish->ink);
+            HARNESS_CHECK(rgb(SGRModePlayInk(mode)) == finish->ink);
             CGFloat ink = SGLuminanceRGB(finish->ink) + .05;
             for (NSNumber *stop in @[@(finish->top), @(finish->bottom)]) {
                 CGFloat fill = SGLuminanceRGB(stop.integerValue) + .05;
                 HARNESS_CHECK(MAX(fill, ink) / MIN(fill, ink) >= 4.5);
             }
-            CAGradientLayer *tabs = [CAGradientLayer layer], *mini = [CAGradientLayer layer];
-            SGRModeGradient(tabs, SGRModeTabs);
-            SGRModeGradient(mini, SGRModeBar);
-            BOOL sameStops = tabs.locations == mini.locations || [tabs.locations isEqual:mini.locations];
-            HARNESS_CHECK(![tabs.colors isEqual:mini.colors] || !sameStops);
-            HARNESS_CHECK(SGRModeSurfaceRadius(SGRModeSelection, 60) <= SGRModeSurfaceRadius(SGRModeTabs, 60));
         }
         if (mode == SGModeNightCity) HARNESS_CHECK(rgb(SGRModeRailInk(mode)) == 0xFFA3DF);
+    }
+    if (!film) {
+        HARNESS_CHECK(SGRUsesCustomTabSurface() && SGRUsesLegacyPlatter());
+        HARNESS_CHECK(rgb(SGRModeMiniInk(mode)) == rgb(SGRModePlayInk(mode)));
+        HARNESS_CHECK([SGRModePlateFor(mode, SGRModeMiniPlay).colors isEqual:SGRModePlateFor(mode, SGRModePlay).colors]);
     }
     if (originalArt) HARNESS_CHECK(!credit);
     else {
@@ -2688,7 +2738,7 @@ static void checkModeLaunch(UIWindow *window) {
             HARNESS_CHECK(mask.path && !CGPathIsEmpty(mask.path) && !mask.animationKeys.count);
             HARNESS_CHECK(CGRectContainsRect(CGRectInset(mask.bounds, -0.01, -0.01), CGPathGetPathBoundingBox(mask.path)));
         }
-        for (NSInteger role = SGRModeBar; role <= SGRModeSkip; ++role) {
+        for (NSInteger role = SGRModeBar; role <= SGRModeMiniPlay; ++role) {
             CGFloat radius = SGRModeSurfaceRadius((SGRModeSurface)role, w);
             HARNESS_CHECK(radius >= 0 && radius <= w / 2);
         }
@@ -2703,10 +2753,11 @@ static void checkModeLaunch(UIWindow *window) {
         HARNESS_CHECK(SGModeSceneOpacity(NO) <= 0.62);
         HARNESS_CHECK(SGRModeCoverRadius(96) > 0 && SGRModeCoverRadius(96) < 24);
         HARNESS_CHECK(![play.layer.sublayers.firstObject.animationKeys count]);
-        for (NSInteger role = SGRModeBar; role <= SGRModeSkip; ++role) {
+        for (NSInteger role = SGRModeBar; role <= SGRModeMiniPlay; ++role) {
             CAGradientLayer *surface = [CAGradientLayer layer];
             SGRModeGradient(surface, (SGRModeSurface)role);
-            HARNESS_CHECK(surface.colors.count >= 2 && surface.borderWidth > 0);
+            BOOL nativeEdge = film && (role == SGRModeBar || role == SGRModeTabs);
+            HARNESS_CHECK(surface.colors.count >= 2 && (nativeEdge ? !surface.borderWidth : surface.borderWidth > 0));
             HARNESS_CHECK(!surface.locations || surface.locations.count == surface.colors.count);
         }
         // Pending settings must never change a partly visible page.
