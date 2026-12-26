@@ -235,6 +235,7 @@ static inline UIColor *SGRModeMiniInk(SGVisualMode mode) {
 static inline CAGradientLayer *SGRModePlateFor(SGVisualMode mode, SGRModeSurface role) {
     CAGradientLayer *plate = [CAGradientLayer layer];
     SGRModeGradientFor(mode, plate, role);
+    plate.masksToBounds = YES;
     return plate;
 }
 
@@ -258,35 +259,40 @@ static inline void SGRModeControl(UIView *host, SGRModeSurface role, CGFloat dia
     [CATransaction commit];
 }
 
+// Cinema keeps the same clean sleeve from a Home shelf to the full player.
+static inline CGFloat SGRCinemaCoverRadius(CGFloat side) {
+    return MIN(7, side * .06);
+}
+
 static inline CGFloat SGRModeCoverRadiusFor(SGVisualMode mode, CGFloat side) {
-    if (SGModeFilmStyle(mode)) {
-        SGVisualMode shape = SGModeCinema(mode)->rail;
-        if (shape == SGModeBubbles) return MIN(18, side * .2);
-        if (shape == SGModePixelCity) return MIN(3, side * .04);
-        mode = shape;
-    }
+    if (SGModeCinema(mode)) return SGRCinemaCoverRadius(side);
     switch (mode) {
-        case SGModeBubbles: return side / 2;
+        case SGModeBubbles: return MIN(18, side * .14);
         case SGModePixelCity: return 0;
         case SGModeAurora: return MIN(20, side * 0.16);
-        case SGModeNightCity: return MIN(8, side * 0.08);
         case SGModeTokyoStereo: return MIN(5, side * 0.045);
-        case SGModePeriapsis: return MIN(16, side * 0.14);
-        case SGModeDigitalRain: return 2;
         case SGModeSundown: return MIN(6, side * 0.045);
         case SGModeLunaXP: return MIN(5, side * 0.09);
         default: return MIN(10, side * 0.075);
     }
 }
 
-// Scale the visible mini player's corner to the cover. A capsule gives a
-// circle, even when the card collapses or grows to the tablet layout.
+// Fit a sleeve into a curved card without clipping its two leading corners.
+// At 45 degrees the inner and outer arcs touch when sqrt(2)*(R-inset-r)+r = R.
+static inline CGFloat SGRMiniCoverFitRadius(CGFloat outer, CGFloat inset) {
+    return ceil((M_SQRT2 * (outer - inset) - outer) / (M_SQRT2 - 1));
+}
+
 static inline CGFloat SGRModeMiniCoverRadiusFor(SGVisualMode mode, CGFloat side, CGFloat height) {
     if (side <= 0 || height <= 0) return 0;
     if (mode == SGModeNormal || mode == SGModeTokyoStereo) return SGRModeCoverRadiusFor(mode, side);
     if (mode == SGModePixelCity) return MIN(side / 2, 2);
     if (mode == SGModeAeroDay || mode == SGModeAeroNight) return MIN(8, side * .2);
     CGFloat corner = SGRModeSurfaceRadiusFor(mode, SGRModeBar, height);
+    if (mode == SGModeBubbles || SGModeCinema(mode)) {
+        CGFloat fit = SGRMiniCoverFitRadius(corner, MAX(0, (height - side) / 2));
+        return MIN(side / 2, MAX(SGRModeCoverRadiusFor(mode, side), fit));
+    }
     return corner >= height / 2 ? side / 2 : side * corner / height;
 }
 

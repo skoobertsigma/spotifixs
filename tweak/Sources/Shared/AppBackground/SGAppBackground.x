@@ -221,10 +221,12 @@ static BOOL canHost(UIView *view, NSString *page) {
 
 static void scan(UIView *view, BOOL inside) {
     if (excluded(view)) return;
-    if (!inside && canHost(view, SGBrowsingPage(view))) {
+    NSString *page = inside ? nil : SGBrowsingPage(view);
+    if (canHost(view, page)) {
         inside = YES;
         if (![hosts objectForKey:view]) {
             SGAppBackgroundView *back = [[SGAppBackgroundView alloc] initWithFrame:view.bounds];
+            back.protectsRows = ![page isEqual:@"home"];
             [hosts setObject:back forKey:view];
             if ([view isKindOfClass:UICollectionView.class]) {
                 UICollectionView *list = (id)view;

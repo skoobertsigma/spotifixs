@@ -375,7 +375,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
     CGFloat textHeight = MAX(titleHeight + artistHeight, kControlSide), controlsHeight = kControlSide;
     CGFloat clockHeight = _clock.hidden ? 0 : kSide;
-    CGFloat stack = textHeight + kCoverGap + controlsHeight;
+    CGFloat gap = kCoverGap, stack = textHeight + gap + controlsHeight;
     CGFloat info, textTop, controlsWidth, controlsLeft;
     if (_cinema) {
         _cover.frame = _scrim.frame = self.view.bounds;
@@ -393,12 +393,18 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         controlsWidth = MIN(kBareControlsWidth, info);
         controlsLeft = left;
     } else {
-        CGFloat side = MIN(column - kSide, safe.size.height - 2 * kSide - stack - kCoverGap - clockHeight);
-        info = MAX(side, 3 * kControlSide);
+        // Budget for the type, clock and 44 pt keys first. Tighten the
+        // margins before taking space from the cover or the scrolling title.
+        info = MAX(column - kSide, 3 * kControlSide);
+        CGFloat freeHeight = safe.size.height - textHeight - controlsHeight - clockHeight;
+        CGFloat margin = MIN(kSide, MAX(8, floor((freeHeight - 100) / 3)));
+        gap = MIN(kCoverGap, MAX(8, floor((freeHeight - 100 - 2 * margin) / 2)));
+        stack = textHeight + gap + controlsHeight;
+        CGFloat side = MAX(0, MIN(info, freeHeight - 2 * (margin + gap)));
         if (_right) left = CGRectGetMaxX(safe) - kSide - info;
-        CGFloat top = CGRectGetMidY(safe) - (side + kCoverGap + stack - clockHeight) / 2;
+        CGFloat top = CGRectGetMidY(safe) - (side + gap + stack - clockHeight) / 2;
         _cover.frame = CGRectMake(left + (info - side) / 2, top, side, side);
-        textTop = CGRectGetMaxY(_cover.frame) + kCoverGap;
+        textTop = CGRectGetMaxY(_cover.frame) + gap;
         controlsWidth = MAX(info * 0.8, 3 * kControlSide);
         controlsLeft = left + (info - controlsWidth) / 2;
     }
@@ -406,7 +412,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _close.frame = CGRectMake(left + info - kControlSide + 12, textTop + (textHeight - kControlSide) / 2, kControlSide, kControlSide);
     _title.frame = CGRectMake(left, textTop + (textHeight - titleHeight - artistHeight) / 2, info - kControlSide, titleHeight);
     _artist.frame = CGRectMake(left, CGRectGetMaxY(_title.frame), info - kControlSide, artistHeight);
-    _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + kCoverGap, controlsWidth, controlsHeight);
+    _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + gap, controlsWidth, controlsHeight);
     if (SGCurrentVisualMode()) {
         [_controls layoutIfNeeded];
         for (UIView *key in _controls.arrangedSubviews) {

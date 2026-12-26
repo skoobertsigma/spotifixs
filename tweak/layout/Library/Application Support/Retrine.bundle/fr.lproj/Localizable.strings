@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Les albums et les listes de lecture se développent à partir de la couverture que vous appuyez sur et de revenir à elle quand vous retournez. Recommencer à appliquer";
 "settings.appearance.page_zoom.title" = "Ouvrir des pages de leur œuvre d'art";
 "settings.appearance.pages.header" = "Pages & badges";
-"settings.appearance.play_page_color.subtitle" = "Le symbole et le mot du bouton Jouer prennent la couleur de la page. Ils prennent la couleur de l'accent";
+"settings.appearance.play_page_color.subtitle" = "Lecture utilise la couleur de la page si cette option est activée et la couleur d’accentuation sinon. Les modes visuels ont leurs propres couleurs pour les playlists et les albums.";
 "settings.appearance.play_page_color.title" = "Jouer dans la couleur de la page";
 "settings.appearance.playing_bars.subtitle" = "Marquez la piste actuelle avec des barres animées dans les files d'attente, les playlists, les pages d'artiste et les albums";
 "settings.appearance.playing_bars.title" = "Jouer les bars dans les listes";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Inherit";
 "settings.theme.light" = "Light";
 "settings.theme.limit" = "Delete a custom theme before creating another.";
+"settings.theme.mode_active" = "Le mode %@ est actif. Passez en mode Normal et redémarrez Spotify pour utiliser votre thème enregistré.";
 "settings.theme.name" = "Theme name";
 "settings.theme.primary" = "Primary text";
 "settings.theme.rename" = "Rename theme";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Aurore boréale";
 "settings.visual_mode.aurora_note" = "Aurore boréale au-dessus d’un village et commandes vert menthe.";
 "settings.visual_mode.bubbles" = "Bulles";
-"settings.visual_mode.bubbles_note" = "Une bulle au large de Cabo San Lucas, des pochettes rondes et une barre ondulée.";
+"settings.visual_mode.bubbles_note" = "Une bulle au large de Cabo San Lucas, des pochettes aux coins arrondis et une barre ondulée.";
 "settings.visual_mode.cinema_note" = "Ouvrez le lecteur pour découvrir %@.";
 "settings.visual_mode.day" = "Aero de jour";
 "settings.visual_mode.day_note" = "Éoliennes, eau limpide et verre argenté au soleil de midi.";

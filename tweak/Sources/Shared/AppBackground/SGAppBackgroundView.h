@@ -1,6 +1,7 @@
 #import "Settings/SGPageTheme.h"
 
 @interface SGAppBackgroundView : UIView
+@property (nonatomic) BOOL protectsRows;
 - (void)refresh:(id<SGPageTheme>)theme;
 - (void)coverBacking:(CALayer *)backing;
 - (CALayer *)sceneIn:(UIView *)container;

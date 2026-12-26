@@ -11,6 +11,9 @@
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController : UIViewController @end
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController @end
 
+@interface _TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView : UIView @end
+@implementation _TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView @end
+
 static UILabel *label(NSString *text, UIView *parent) {
     UILabel *l = [UILabel new];
     l.text = text;
@@ -78,6 +81,20 @@ static void checkCollapsingCover(void) {
     UIImage *resized = coverCopy(source.bounds.size);
     source.image = resized;
     HARNESS_CHECK(hero.picture.image == resized);
+    // A Mix keeps its full-size source, including the printed title, for
+    // the viewer. The bottom band stays out of the live title while pulling.
+    hero.restHeight = 362;
+    UIView *mix = [_TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView new];
+    [hero bindContainer:mix requestedCard:NO playlistURI:nil];
+    for (NSNumber *pull in @[@0, @56, @0]) {
+        hero.frame = CGRectMake(0, 0, 390, hero.restHeight + pull.doubleValue);
+        [hero layoutIfNeeded];
+        HARNESS_CHECK(hero.picture.image == resized && hero.layer.mask &&
+            CGRectGetMaxY(hero.layer.mask.frame) == CGRectGetMaxY(hero.bounds) - round(.22 * hero.restHeight));
+    }
+    [hero bindContainer:source requestedCard:NO playlistURI:nil];
+    [hero layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(hero.layer.mask.frame, hero.bounds));
 }
 
 #ifdef SGR_PLAYLIST_DETAIL

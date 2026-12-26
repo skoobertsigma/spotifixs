@@ -21,6 +21,7 @@
 #import "Core/SGDataRoot.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
+#import "PlayerPoster.h"
 
 NSNotificationName const SGRPlayerPhotoDidChangeNotification = @"spotifyglass.redesign.player.photoDidChange";
 static const CGFloat kLongestSide = 2048;
@@ -182,8 +183,7 @@ static UIImage *storedPhoto(void) {
     if (wasPoster != _poster) [self setNeedsLayout];
     if ((stereo || _poster) && !_deck) {
         _deck = [CAGradientLayer layer];
-        _deck.colors = _poster ? @[(id)UIColor.clearColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:.30].CGColor,
-                                   (id)UIColor.blackColor.CGColor] : @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
+        _deck.colors = _poster ? SGRPosterColors() : @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
                          (id)[UIColor colorWithRed:0.05 green:0.08 blue:0.09 alpha:0.68].CGColor,
                          (id)[UIColor colorWithRed:0.05 green:0.08 blue:0.09 alpha:0.94].CGColor];
         [_photo.layer addSublayer:_deck];
@@ -248,15 +248,12 @@ static UIImage *storedPhoto(void) {
     CGRect frame = CGRectIsEmpty(self.screen) ? bounds : self.screen;
     // Fit the entire width of the 3:4 Cinema cards above the transport.
     // Full-height aspect fill would crop the dancers out of Twist Contest.
-    if (_poster && _photo.image.size.width > 0) {
-        CGFloat height = frame.size.width * _photo.image.size.height / _photo.image.size.width;
-        frame.size.height = MIN(frame.size.height, height);
-    }
+    if (_poster) frame = SGRPosterFrame(frame, _photo.image.size);
     _photo.frame = frame;
     if (_deck && !CGRectEqualToRect(_deck.frame, _photo.bounds)) {
         _deck.frame = _photo.bounds;
         BOOL wide = CGRectGetWidth(_photo.bounds) > CGRectGetHeight(_photo.bounds);
-        _deck.locations = wide ? @[@0, @0.34, @1] : _poster ? @[@.60, @.78, @1] : @[@0.38, @0.61, @1];
+        _deck.locations = _poster ? SGRPosterStops(_photo.bounds.size) : wide ? @[@0, @0.34, @1] : @[@0.38, @0.61, @1];
     }
     _dim.frame = bounds;
     _blur.frame = bounds;

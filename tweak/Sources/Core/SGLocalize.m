@@ -155,3 +155,18 @@ NSString *SGLanguage(void) {
     load();
     return sg_language;
 }
+
+NSArray<NSString *> *SGClassicModeTitles(void) {
+    return @[SGL(@"settings.visual_mode.normal", @"Normal"),
+             SGL(@"settings.visual_mode.day", @"Aero Day"),
+             SGL(@"settings.visual_mode.night", @"Aero Night"),
+             SGL(@"settings.visual_mode.pixel", @"Pixel City"),
+             SGL(@"settings.visual_mode.bubbles", @"Bubbles"),
+             SGL(@"settings.visual_mode.night_city", @"Night City"),
+             SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
+             SGL(@"settings.visual_mode.rain", @"Digital Rain"),
+             SGL(@"settings.visual_mode.aurora", @"Aurora"),
+             SGL(@"settings.visual_mode.sundown", @"Route 66"),
+             SGL(@"settings.visual_mode.luna", @"Luna XP"),
+             SGL(@"settings.visual_mode.tokyo_stereo", @"Tokyo Stereo")];
+}

@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply";
 "settings.appearance.page_zoom.title" = "Open pages from their artwork";
 "settings.appearance.pages.header" = "Pages & badges";
-"settings.appearance.play_page_color.subtitle" = "The Play button's symbol and word take the page's color. Off, they take the accent color";
+"settings.appearance.play_page_color.subtitle" = "Play uses the page color when on and the accent when off. Visual modes set their own Play colors on playlists and albums.";
 "settings.appearance.play_page_color.title" = "Play in the page's color";
 "settings.appearance.playing_bars.subtitle" = "Mark the current track with animated bars in queues, playlists, artist pages and albums";
 "settings.appearance.playing_bars.title" = "Playing bars in lists";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Inherit";
 "settings.theme.light" = "Light";
 "settings.theme.limit" = "Delete a custom theme before creating another.";
+"settings.theme.mode_active" = "%@ is active. Switch to Normal and restart Spotify to use your saved theme.";
 "settings.theme.name" = "Theme name";
 "settings.theme.primary" = "Primary text";
 "settings.theme.rename" = "Rename theme";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Aurora";
 "settings.visual_mode.aurora_note" = "Northern lights over a village with mint controls.";
 "settings.visual_mode.bubbles" = "Bubbles";
-"settings.visual_mode.bubbles_note" = "An air bubble off Cabo San Lucas with round covers and a wavy progress bar.";
+"settings.visual_mode.bubbles_note" = "An air bubble off Cabo San Lucas with rounded-square covers and a wavy progress bar.";
 "settings.visual_mode.cinema_note" = "Open the player to reveal %@.";
 "settings.visual_mode.day" = "Aero Day";
 "settings.visual_mode.day_note" = "Wind turbines, clear water and silver glass in the midday sun.";

@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRModeRail.h"
 #import "Redesigned/Player/PlayerTransport.h"
+#import "Redesigned/Player/PlayerPoster.h"
 #import "Settings/SGPageStyle.h"
 
 // One opening snapshot for the entire comparison. The preview never starts
@@ -13,6 +14,7 @@
 @interface SGModeSample : UIView
 @property (nonatomic, readonly) UIImageView *scene;
 @property (nonatomic, readonly) UIView *panel;
+@property (nonatomic) BOOL player, poster;
 - (void)showMode:(SGVisualMode)mode name:(NSString *)name;
 @end
 
@@ -21,6 +23,7 @@
     UILabel *_track, *_artist;
     CALayer *_rail;
     CALayer *_face, *_key;
+    CAGradientLayer *_deck;
     CGFloat _share;
     SGVisualMode _mode;
     BOOL _example;
@@ -35,6 +38,9 @@
     _scene.contentMode = UIViewContentModeScaleAspectFill;
     _scene.clipsToBounds = YES;
     [self addSubview:_scene];
+    _deck = [CAGradientLayer layer];
+    _deck.colors = SGRPosterColors();
+    [_scene.layer addSublayer:_deck];
     _panel = [UIView new];
     _panel.userInteractionEnabled = NO;
     _panel.isAccessibilityElement = YES;
@@ -98,7 +104,25 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect frame = self.bounds;
+    BOOL photoOnly = _panel.hidden;
+    _scene.contentMode = photoOnly ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
+    if (_player || (photoOnly && SGModeCinema(_mode))) {
+        frame.origin.y += 58;
+        frame.size.height = MAX(0, frame.size.height - 58);
+    }
+    if (_player && !photoOnly) {
+        CGFloat width = MIN(frame.size.width, frame.size.height * 9 / 19.5);
+        frame.origin.x = (frame.size.width - width) / 2;
+        frame.size.width = width;
+        if (_poster) frame = SGRPosterFrame(frame, _scene.image.size);
+    }
     _scene.frame = frame;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _deck.hidden = !_poster || photoOnly;
+    _deck.frame = _scene.bounds;
+    _deck.locations = SGRPosterStops(_scene.bounds.size);
+    [CATransaction commit];
     CGFloat w = CGRectGetWidth(self.bounds) - 28, h = 92;
     if (w < 160) return;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -138,6 +162,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 @implementation SGModePickerController {
     SGModeSample *_sample;
+    NSLayoutConstraint *_homeHeight, *_playerHeight;
     UIScrollView *_strip;
     UISegmentedControl *_collection, *_frameChoice;
     SGVisualMode _lastChoice[2];
@@ -239,6 +264,8 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide, *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
     NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-32];
     width.priority = 999;
+    _homeHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:0.83];
+    _playerHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:1.22];
     [NSLayoutConstraint activateConstraints:@[
         [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
@@ -249,7 +276,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:10],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-28],
         width, [column.widthAnchor constraintLessThanOrEqualToConstant:460],
-        [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:0.83],
+        _homeHeight,
         [_eye.widthAnchor constraintEqualToConstant:44], [_eye.heightAnchor constraintEqualToConstant:44],
         [_eye.topAnchor constraintEqualToAnchor:_sample.topAnchor constant:10],
         [_eye.trailingAnchor constraintEqualToAnchor:_sample.trailingAnchor constant:-10],
@@ -264,6 +291,12 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     _lastChoice[1] = SGModeCinema(mode) ? mode : SGModeNightCity;
     _collection.selectedSegmentIndex = SGModeCinema(mode) ? 1 : 0;
     [self changeCollection];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(contrastChanged:)
+        name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+}
+
+- (void)contrastChanged:(NSNotification *)note {
+    [self refreshStrength];
 }
 
 - (void)makeStrip {
@@ -371,6 +404,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)setPhotoOnly:(BOOL)photoOnly {
     _sample.panel.hidden = photoOnly;
+    [_sample setNeedsLayout];
     _eye.accessibilityLabel = photoOnly ? SGL(@"settings.visual_mode.show_player", @"Show controls")
                                         : SGL(@"settings.visual_mode.show_photo", @"Show photo only");
     [_eye setImage:[UIImage systemImageNamed:photoOnly ? @"eye.slash" : @"eye"] forState:UIControlStateNormal];
@@ -384,8 +418,10 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 - (void)refreshStrength {
     _amount.text = [NSString stringWithFormat:@"%ld%%", (long)_percent[_choice]];
     _strength.accessibilityValue = _amount.text;
-    CGFloat limit = SGModeSceneLimit(_choice, UIAccessibilityDarkerSystemColorsEnabled());
-    _sample.scene.alpha = _sample.panel.hidden ? 1 : limit * _percent[_choice] / 100.0;
+    BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
+    _sample.scene.alpha = _sample.panel.hidden ? 1 : _sample.player
+        ? SGModePlayerOpacity(_choice, contrast, _percent[_choice])
+        : SGModeSceneLimit(_choice, contrast) * _percent[_choice] / 100.0;
 }
 
 - (void)adjust {
@@ -432,7 +468,16 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     _credit.hidden = !_credit.text.length;
     [_requestedPhoto cancel];
     _requestedPhoto = nil;
-    if (!poster) _sample.scene.image = mode ? _chips[mode].currentImage : nil;
+    // Never show the previous film while a new player image is decoding.
+    _sample.player = poster != nil;
+    _sample.poster = poster && mode != SGModeNightCity;
+    if (_playerHeight.active != _sample.player) {
+        (_sample.player ? _homeHeight : _playerHeight).active = NO;
+        (_sample.player ? _playerHeight : _homeHeight).active = YES;
+    }
+    _sample.scene.image = mode && !poster ? _chips[mode].currentImage : nil;
+    [_sample setNeedsLayout];
+    [self refreshStrength];
     if (!mode) return;
     NSBundle *bundle = _bundle;
     __weak SGModePickerController *weakSelf = self;
@@ -442,10 +487,12 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
             UIImage *frame = [UIImage imageWithContentsOfFile:[bundle.resourcePath stringByAppendingPathComponent:poster]];
             photo = [frame imageByPreparingThumbnailOfSize:CGSizeMake(720, 850)];
         }
+        BOOL hasPoster = photo != nil;
         if (!photo) photo = SGModePickerPhoto(bundle, mode);
         if (photo) dispatch_async(dispatch_get_main_queue(), ^{
             SGModePickerController *page = weakSelf;
             if (page && page->_choice == mode && (page->_frameChoice.selectedSegmentIndex == 1) == (poster != nil)) {
+                page->_sample.poster = hasPoster && mode != SGModeNightCity;
                 page->_sample.scene.image = photo;
                 [page->_sample setNeedsLayout];
             }

@@ -3,6 +3,7 @@
 #import "Redesigned/Navbar/TabBarLens.h"
 #import "Redesigned/Navbar/BarVisualState.h"
 #import "Redesigned/Kit/SGRModeRail.h"
+#import "Redesigned/Player/PlayerPoster.h"
 #import "Shared/AppBackground/SGAppBackgroundSettings.h"
 #import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Shared/AppBackground/SGAppBackgroundView.h"
@@ -2531,6 +2532,71 @@ static void checkPlaylistBackgrounds(UIWindow *window, UIImage *image) {
     puts("theme: playlists retain their cover without a second picture, including live background changes");
 }
 
+static void checkHeaderPlay(UIWindow *window, SGVisualMode mode) {
+    SGRHeaderInfo *header = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 300)];
+    UIButton *source = [UIButton buttonWithType:UIButtonTypeCustom];
+    source.frame = CGRectMake(0, 0, 48, 48);
+    source.accessibilityLabel = @"Play";
+    [source setImage:[UIImage systemImageNamed:@"play.fill"] forState:UIControlStateNormal];
+    [window addSubview:header];
+    [header showShuffle:nil play:source trailing:nil trailingFallback:nil playColor:SGColorRGB(0xCDCCCB)];
+    SGRPlayCapsule *play = [header valueForKey:@"play"];
+    UILabel *word = [play valueForKey:@"title"];
+    UIImageView *glyph = [play valueForKey:@"glyph"];
+    for (NSNumber *width in @[@390, @104, @390]) {
+        header.frame = CGRectMake(0, 0, width.doubleValue, 300);
+        [header setNeedsLayout];
+        [header layoutIfNeeded];
+        [play layoutIfNeeded];
+        HARNESS_CHECK(!play.hidden && play.round == (width.integerValue == 104));
+        HARNESS_CHECK(word.hidden == play.round && rgb(word.textColor) == rgb(glyph.tintColor));
+        HARNESS_CHECK(play.accessibilityLabel.length && play.bounds.size.height == SGRActionHeight);
+        if (mode) {
+            CAGradientLayer *plate = play.modePlate;
+            HARNESS_CHECK(plate.superlayer == play.layer && CGRectEqualToRect(plate.frame, play.bounds));
+            HARNESS_CHECK(plate.cornerRadius == SGRModeSurfaceRadiusFor(mode, SGRModePlay, SGRActionHeight));
+            HARNESS_CHECK(plate.colors.count >= 2 && rgb(word.textColor) == rgb(SGRModePlayInk(mode)));
+            double ink = brightness(word.textColor);
+            for (id stop in plate.colors) {
+                double fill = brightness([UIColor colorWithCGColor:(__bridge CGColorRef)stop]);
+                HARNESS_CHECK(MAX(ink, fill) / MIN(ink, fill) >= 4.5);
+            }
+        } else {
+            HARNESS_CHECK(!play.modePlate && 1.05 / brightness(word.textColor) >= 4.5);
+            HARNESS_CHECK(play.layer.cornerRadius == SGRActionHeight / 2);
+        }
+    }
+    [header removeFromSuperview];
+}
+
+static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
+    UIViewController *player = [_TtC21NowPlaying_ScrollImpl23NPVScrollViewController new];
+    [window addSubview:player.view];
+    NSMutableArray *glyphs = [NSMutableArray array];
+    for (NSString *identifier in @[@"SPTNowPlayingPlayButton", @"SPTNowPlayingNextTrackButton"]) {
+        BOOL play = !glyphs.count;
+        UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,56,56)];
+        host.accessibilityIdentifier = identifier;
+        [player.view addSubview:host];
+        SGRGlyphView *glyph = [[SGRGlyphView alloc] initWithSymbol:play ? @"play.fill" : @"forward.fill"
+                                                        pointSize:30 weight:UIImageSymbolWeightRegular];
+        placeGlyph(glyph, host, 0, play);
+        [glyphs addObject:glyph];
+    }
+    NSInteger canvas = rgb(SGRThemeForPage(@"home").canvas);
+    NSString *key = SGRThemeDuplicate(SGRThemeLight, @"Saved preset");
+    HARNESS_CHECK(key && SGRThemeSetColor(key, @"player", @"canvas", @0x101123));
+    HARNESS_CHECK(SGRThemePreview(@"home").style == UIUserInterfaceStyleLight);
+    HARNESS_CHECK(SGRThemePreview(@"home").requested[@"canvas"].integerValue == 0xF2F4F8);
+    HARNESS_CHECK(SGRThemePreview(@"player").requested[@"canvas"].integerValue == 0x101123);
+    HARNESS_CHECK(SGRThemePreview(@"player").style == UIUserInterfaceStyleDark);
+    HARNESS_CHECK(rgb(SGRThemeForPage(@"home").canvas) == canvas && SGCurrentVisualMode() == mode);
+    HARNESS_CHECK(rgb([glyphs.firstObject tintColor]) == rgb(SGRModePlayInk(mode)));
+    HARNESS_CHECK(rgb([glyphs.lastObject tintColor]) == rgb(SGRThemeForPage(@"player").primary));
+    [player.view removeFromSuperview];
+    HARNESS_CHECK(SGRThemeDelete(key));
+}
+
 static void checkModeLaunch(UIWindow *window) {
     NSInteger mode = modeLaunch();
     HARNESS_CHECK(SGCurrentVisualMode() == mode && SGRThemeEnabled());
@@ -2564,15 +2630,21 @@ static void checkModeLaunch(UIWindow *window) {
                 HARNESS_CHECK(brightness(ink) / y >= 4.5);
         }
         HARNESS_CHECK(SGRModeSurfaceRadius(SGRModeSelection, 54) == 27 && SGRModeSurfaceRadius(SGRModeTabs, 62) == 31);
-        // Compact, expanded, tablet and picker covers keep the same profile as their bar.
+        // Mini, expanded, tablet and picker covers retain the printed corners.
         const CGFloat sizes[][2] = {{36, 48}, {40, 56}, {60, 76}, {52, 92}};
         for (NSUInteger i = 0; i < sizeof sizes / sizeof *sizes; i++) {
             CGFloat side = sizes[i][0], height = sizes[i][1];
-            CGFloat outer = SGRModeSurfaceRadiusFor(mode, SGRModeBar, height);
             CGFloat inner = SGRModeMiniCoverRadiusFor(mode, side, height);
             HARNESS_CHECK(inner > 0 && inner <= side / 2);
-            HARNESS_CHECK(fabs(inner / side - outer / height) < .001);
-            HARNESS_CHECK((inner == side / 2) == (outer == height / 2));
+            HARNESS_CHECK(inner == SGRModeCoverRadiusFor(mode, side));
+        }
+        HARNESS_CHECK(SGRModeMiniCoverRadiusFor(mode, 40, 48) < 20);
+        CGRect portrait = CGRectMake(0, 0, 390, 844);
+        CGRect frame = SGRPosterFrame(portrait, CGSizeMake(720, 960));
+        HARNESS_CHECK(frame.size.width == 390 && frame.size.height == 520);
+        for (NSNumber *h in @[@320, @390]) {
+            CGRect wide = CGRectMake(0,0,844,h.doubleValue);
+            HARNESS_CHECK(CGRectEqualToRect(SGRPosterFrame(wide, CGSizeMake(720,960)), wide));
         }
         UITabBar *bar = [UITabBar new];
         bar.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
@@ -2671,7 +2743,10 @@ static void checkModeLaunch(UIWindow *window) {
     HARNESS_CHECK(large.CGImage && large.size.height <= 850 && large.size.height > preview.size.height);
     HARNESS_CHECK(SGModePlayerOpacity(mode, NO, 0) == 0);
     HARNESS_CHECK(SGModePlayerOpacity(mode, YES, 60) < SGModePlayerOpacity(mode, NO, 60));
-    HARNESS_CHECK(SGModePlayerOpacity(mode, NO, 100) <= 0.62);
+    if (mode == SGModeBlueSession) {
+        HARNESS_CHECK(fabs(SGModePlayerOpacity(mode, NO, 100) - .72) < .001);
+        HARNESS_CHECK(fabs(SGModePlayerOpacity(mode, YES, 100) - .28) < .001);
+    } else HARNESS_CHECK(SGModePlayerOpacity(mode, NO, 100) <= 0.62);
     UIFont *modeFont = SGRModeLabelFont([UIFont systemFontOfSize:10], UIFontWeightSemibold);
     HARNESS_CHECK(modeFont.pointSize == 10);
     HARNESS_CHECK((SGRThemeForPage(@"home").style == UIUserInterfaceStyleLight) == (mode == SGModeAeroDay || mode == SGModeLunaXP));
@@ -2699,7 +2774,13 @@ static void checkModeLaunch(UIWindow *window) {
         CALayer *still = handoff.sublayers.firstObject;
         HARNESS_CHECK(still && still != originalPhoto && still.contents == originalPhoto.contents);
         HARNESS_CHECK(still.opacity == originalPhoto.opacity && CGRectEqualToRect(still.frame, originalPhoto.frame));
-        HARNESS_CHECK(handoff.sublayers.count == 1 && !handoff.superlayer);
+        HARNESS_CHECK(source.protectsRows && source.layer.sublayers.count <= 2);
+        HARNESS_CHECK(handoff.sublayers.count == source.layer.sublayers.count && !handoff.superlayer);
+        if (handoff.sublayers.count == 2) {
+            CALayer *fade = handoff.sublayers.lastObject, *live = source.layer.sublayers.lastObject;
+            HARNESS_CHECK(fade != live && fade.contents && fade.contents == live.contents && fade.opacity == live.opacity);
+            HARNESS_CHECK(CGImageGetWidth((__bridge CGImageRef)fade.contents) == 16 && CGRectEqualToRect(fade.frame, still.frame));
+        }
     }
     HARNESS_CHECK(rgb(label.textColor) == rgb(SGRThemeForPage(nil).primary));
     [menu removeFromSuperview];
@@ -2713,8 +2794,9 @@ static void checkModeLaunch(UIWindow *window) {
     SGRModeFinishCover(art);
     CALayer *finish = art.layer.sublayers.lastObject;
     for (int i = 0; i < 30; i++) SGRModeFinishCover(art);
-    HARNESS_CHECK(art.layer.sublayers.count == 1 && art.layer.sublayers.lastObject == finish && finish.contents);
-    HARNESS_CHECK((art.layer.cornerRadius == 48) == (mode == SGModeBubbles));
+    HARNESS_CHECK(art.layer.sublayers.count == 1 && art.layer.sublayers.lastObject == finish && finish.borderWidth > 0);
+    HARNESS_CHECK((finish.contents != nil) == (film == NULL));
+    HARNESS_CHECK(art.layer.cornerRadius == SGRModeCoverRadius(96) && art.layer.cornerRadius < 48);
     id largeTexture = finish.contents;
     art.bounds = CGRectMake(0,0,60,60);
     SGRModeFinishCover(art);
@@ -2806,6 +2888,8 @@ static void checkModeLaunch(UIWindow *window) {
     SGBackgroundSelect(SGBackgroundDefault);
     HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundScene);
     checkPlaylistBackgrounds(window, wallpaper);
+    checkHeaderPlay(window, mode);
+    checkModeEditorAndTransport(window, mode);
     puts("theme: visual mode launch and reuse passed");
 }
 
@@ -2832,6 +2916,7 @@ static void checkModeLaunch(UIWindow *window) {
         checkThemeBackup([[NSUserDefaults alloc] initWithSuiteName:suite], suite);
         UICollectionView *search = darkSearchResults(home.window);
         HarnessWhen(@"Dark Search artwork wash", ^BOOL { return search.backgroundView != nil; }, ^{
+            checkHeaderPlay(self.window, SGModeNormal);
             checkLive(home, search);
             checkObservers();
             checkLateExclusion(home);

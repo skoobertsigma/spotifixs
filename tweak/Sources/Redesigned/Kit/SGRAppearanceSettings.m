@@ -205,7 +205,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
             SGL(@"settings.appearance.page_zoom.subtitle", @"Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply"),
             SGRKeyPageZoom), @"arrow.up.left.and.arrow.down.right"),
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),
-            SGL(@"settings.appearance.play_page_color.subtitle", @"The Play button's symbol and word take the page's color. Off, they take the accent color"),
+            SGL(@"settings.appearance.play_page_color.subtitle", @"Play uses the page color when on and the accent when off. Visual modes set their own Play colors on playlists and albums."),
             SGRKeyPlayInPageColour), @"play.fill"),
         SGWithSymbol(playingTrack, @"music.note"),
         // Round artist Play lives on the Artists page with its cut-out (Artist/ArtistSettings.m).

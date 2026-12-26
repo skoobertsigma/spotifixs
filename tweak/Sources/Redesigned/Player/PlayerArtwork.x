@@ -761,6 +761,14 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
     return [host convertRect:cd.bounds fromView:cd];
 }
 
+CGFloat SGRPlayerCoverRadius(CGFloat displayedSide, BOOL thumbnail) {
+    CGFloat scale = thumbnail ? 1 : SGRPlayerCoverScale();
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (mode && displayedSide > 0 && (thumbnail || !sg_cdEnabled))
+        return SGRModeCoverRadiusFor(mode, displayedSide / scale) * scale;
+    return thumbnail ? SGRRadiusCover : (SGRFocus() ? 8.0 : SGRRadiusArtwork) * scale;
+}
+
 CGFloat SGRPlayerCoverScale(void) {
     if (SGRFocus()) return 1;
     SPTPlayerState *state = SGPlayerState();
@@ -1544,7 +1552,8 @@ static void retirePlaceholderTilt(UIView *tilt) {
     if (SGCurrentVisualMode() && !placeholder && !cdIn(tilt)) SGRModeFinishCover(cover);
     else {
         SGRModeRemoveReflection(cover);
-        cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
+        cover.layer.cornerRadius = !sg_cdEnabled && SGCurrentVisualMode() ? SGRModeCoverRadius(cover.bounds.size.width) :
+            (SGRFocus() ? 8.0 : SGRRadiusArtwork);
         cover.layer.cornerCurve = kCACornerCurveContinuous;
     }
     cover.clipsToBounds = YES;

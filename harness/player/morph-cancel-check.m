@@ -22,9 +22,8 @@ static CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) {
     return city;
 }
 static UIImageView *sleeve;
-static const CGFloat SGRRadiusArtwork = 12;
 static NSString *const SGCurrentArtworkDidChange = @"harness.art";
-static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
+static CGFloat SGRPlayerCoverRadius(CGFloat side, BOOL thumbnail) { return 12 * .73; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sleeve.bounds fromView:sleeve]; }
 static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
 static UIView *header;

@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Los álbumes y las playlists se abren desde la portada que tocas y vuelven a ella al retroceder. Reinicia para aplicar";
 "settings.appearance.page_zoom.title" = "Abrir páginas desde su portada";
 "settings.appearance.pages.header" = "Páginas y etiquetas";
-"settings.appearance.play_page_color.subtitle" = "El símbolo y la palabra de Reproducir toman el color de la página. Desactivado, usan el color de énfasis";
+"settings.appearance.play_page_color.subtitle" = "Si se activa, Reproducir usa el color de la página. Si se desactiva, usa el color de acento. Los modos visuales usan sus propios colores en listas y álbumes.";
 "settings.appearance.play_page_color.title" = "Reproducir con el color de la página";
 "settings.appearance.playing_bars.subtitle" = "Marca la pista actual con barras animadas en colas, playlists, artistas y álbumes";
 "settings.appearance.playing_bars.title" = "Barras de reproducción en listas";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Heredar";
 "settings.theme.light" = "Claro";
 "settings.theme.limit" = "Elimina un tema personalizado antes de crear otro.";
+"settings.theme.mode_active" = "El modo %@ está activo. Cambia a Normal y reinicia Spotify para usar tu tema guardado.";
 "settings.theme.name" = "Nombre del tema";
 "settings.theme.primary" = "Texto principal";
 "settings.theme.rename" = "Cambiar el nombre del tema";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Aurora";
 "settings.visual_mode.aurora_note" = "Aurora boreal sobre un pueblo y controles verde menta.";
 "settings.visual_mode.bubbles" = "Burbujas";
-"settings.visual_mode.bubbles_note" = "Una burbuja frente a Cabo San Lucas, portadas redondas y una barra ondulada.";
+"settings.visual_mode.bubbles_note" = "Una burbuja frente a Cabo San Lucas, portadas con esquinas redondeadas y una barra ondulada.";
 "settings.visual_mode.cinema_note" = "Abre el reproductor para ver %@.";
 "settings.visual_mode.day" = "Aero de día";
 "settings.visual_mode.day_note" = "Aerogeneradores, agua cristalina y cristal plateado al sol del mediodía.";

@@ -6,6 +6,7 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import <objc/runtime.h>
@@ -311,7 +312,7 @@ void SGRHomeCinemaShelf(UIView *card, UIView *art) {
     HomeFinish kind = shelfKind(card, art);
     SGRHomeCinemaFinish *finish = finishFor(card, art, kind);
     CALayer *light = finish.light;
-    CGFloat radius = MIN(kind == HomeCompact ? 5 : 7, side * .06);
+    CGFloat radius = SGRCinemaCoverRadius(side);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     finish.radius = radius;

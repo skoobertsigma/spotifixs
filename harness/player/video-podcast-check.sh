@@ -132,6 +132,7 @@ static const CGFloat SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12;
 static BOOL SGRFocus(void) { return NO; }
 static NSInteger SGCurrentVisualMode(void) { return 0; }
+static CGFloat SGRModeCoverRadius(CGFloat side) { return SGRRadiusArtwork; }
 static void SGRModeFinishCover(UIView *art) {}
 static void SGRModeRemoveReflection(UIView *art) {}
 static char kPlateKey, kStripFillKey, kCDKey, kPageGeometry;

@@ -1,6 +1,6 @@
 // The text and the controls of a redesigned page's header, under its full bleed picture, the way the Music
 // app (iOS 26.4) sets a playlist or an album: the title, the creator and the length centered, one row of
-// shuffle, a white Play capsule and one more round button, and the description under the row.
+// shuffle, a Play capsule and one more round button, and the description under the row.
 //
 // A page conceals what Spotify draws in its header and puts this in its place, so nothing of Spotify's lays
 // it out. It keeps no state of its own: the page hands it the text it read (from Spotify's model or from
@@ -30,8 +30,7 @@ BOOL SGRHeroCoversStatusBar(UIView *hero);
 #define SGRKeyAlbumFullCover @"spotifyglass.redesign.album.fullCover"
 #define SGRKeyPlaylistFullCover @"spotifyglass.redesign.playlist.fullCover"
 BOOL SGRPageFullCover(NSString *key);
-// Read at launch. Play's glyph and word in the color the page hands over (on unless switched off), else the accent;
-// the capsule stays white either way.
+// Read at launch. Prefer the page color on a white Play capsule by default, or the accent when off.
 #define SGRKeyPlayInPageColour @"spotifyglass.redesign.playInPageColour"
 #define SGRKeyFlatHeaderButtons @"spotifyglass.redesign.pages.flatHeaderButtons"
 #define SGRHeaderButtonsDidChangeNotification @"SGRHeaderButtonsDidChange"
@@ -40,8 +39,7 @@ BOOL SGRPageFullCover(NSString *key);
 // The artist page's Play round, its glyph alone (off unless switched on): Artist/ArtistHeader.x sets roundPlay.
 #define SGRKeyArtistRoundPlay @"spotifyglass.redesign.artist.roundPlay"
 // Read at launch, off unless switched on, and only for round Play (roundPlay): the circle with its glyph cut out of it
-// (SGRPlayCapsule's cutOut), white, or in the accent with SGRKeyAccentPlay. Every other Play keeps
-// SGRKeyPlayInPageColour.
+// (SGRPlayCapsule's cutOut), white, or in the accent with SGRKeyAccentPlay.
 #define SGRKeyArtistCutOutPlay @"spotifyglass.redesign.artist.cutOutPlay"
 #define SGRKeyAccentPlay @"spotifyglass.redesign.accentPlay"
 
@@ -80,9 +78,9 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 @property (nonatomic) BOOL showActions; // A podcast show's settings, word-only Follow and bell.
 // Spotify's controls, each drawn from and fired; nil hides that button. Play stays in the middle of the
 // page whether the other two are there or not. Stacked, where the buttons shown would not fit either side of the capsule
-// at its width (SGRPlayCapsule's sgr_width) with the usual gap, Play is a circle the row's height, its glyph alone.
-// `trailingFallback` is drawn when Spotify's trailing control has no image to copy. `playColor` is the color of the capsule's glyph and word, taken while
-// SGRKeyPlayInPageColour is on; off, they are the accent.
+// at its width (SGRPlayCapsule's sgr_width) with the usual gap, Play shrinks to the row's height and shows the glyph alone.
+// `trailingFallback` is drawn when Spotify's trailing control has no image to copy. On white the glyph and word use
+// `playColor` with SGRKeyPlayInPageColour on, otherwise the accent. A mode supplies its own paired finish and ink.
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil

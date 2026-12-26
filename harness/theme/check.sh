@@ -32,7 +32,7 @@ PLIST
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Kit/SGRRepaint.x" > "$OUT/SGRRepaint.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/AppBackground/SGAppBackground.x" > "$OUT/SGAppBackground.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Kit/SGRAccent.x" > "$OUT/SGRAccent.m"
-sed -n -e '/^void SGRPlayerPlaceGlyph(/,/^}/p' \
+sed -n -e '/^static void placeGlyph(/,/^}/p' -e '/^void SGRPlayerPlaceGlyph(/,/^}/p' \
     -e '/^static const CGFloat kBarFillAlpha =/,/^static char kBarKey,/{ /^static char kBarKey,/!p; }' \
     "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/bar-colors.inc"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Library/LibraryRows.x" > "$OUT/LibraryRows.gen.m"

@@ -25,3 +25,4 @@ NSString *SGL(NSString *key, NSString *english) NS_FORMAT_ARGUMENT(2);
 
 // The language the mod's screens are in this launch: an .lproj of the bundle's, or "en".
 NSString *SGLanguage(void);
+NSArray<NSString *> *SGClassicModeTitles(void);

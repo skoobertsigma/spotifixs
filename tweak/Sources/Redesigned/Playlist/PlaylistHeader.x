@@ -162,6 +162,12 @@ static void bindBarPlay(UIView *page) {
 - (void)fitSquare:(UIView *)cover;
 @end
 
+static Class mixHeaderClass(void) {
+    static Class fullbleed;
+    if (!fullbleed) fullbleed = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView");
+    return fullbleed;
+}
+
 // The picture across the top of the page, a scrim over its top for the status bar, and its bottom masked
 // away so the field shows through whatever color it is at that height: pulled down, the hero ends where
 // the field is already fading to black, and a fade to the field's flat color showed as an edge.
@@ -201,7 +207,7 @@ static void bindBarPlay(UIView *page) {
     UIView *_surface;
     __weak UIView *_container;
     SGRPlaylistBesideCover *_concealed;
-    BOOL _requestedCard;
+    BOOL _requestedCard, _mixCover;
     UITapGestureRecognizer *_tap;
     UILongPressGestureRecognizer *_hold;
     SGRHeaderClip *_clip;
@@ -417,6 +423,7 @@ static void bindBarPlay(UIView *page) {
 }
 
 - (void)bindContainer:(UIView *)container requestedCard:(BOOL)card playlistURI:(NSString *)uri {
+    if (_container != container) _mixCover = [container isKindOfClass:mixHeaderClass()];
     _container = container;
     _requestedCard = card;
     self.playlistURI = uri;
@@ -478,8 +485,16 @@ static void bindBarPlay(UIView *page) {
     _veil.color = SGRPlaylistFieldColor(self);
 }
 
+// Spotify's full-bleed Mix jackets can print the title in the bottom fifth.
+// Leave the live title on the page field, retaining the full source for taps.
+// Size from rest so a pull doesn't move the fade relative to the title.
+- (CGFloat)printedBand {
+    return _mixCover && !_clip && !_squareOnly && CGRectIsEmpty(_besideFrame) ? round(_restHeight * .22) : 0;
+}
+
 - (CGFloat)dissolveHeight {
-    return round(_restHeight * SGRStretchHeroDissolve);
+    // Header ink uses half this distance as the 50% opacity crossover.
+    return round(_restHeight * SGRStretchHeroDissolve) + self.printedBand;
 }
 
 - (void)layoutSubviews {
@@ -497,7 +512,10 @@ static void bindBarPlay(UIView *page) {
     }
     [_clip setFrame:_picture.frame];
     SGRHeroTopScrim(_scrim, bounds);
-    SGRHeroDissolve(_dissolve, bounds, self.dissolveHeight);
+    CGFloat band = self.printedBand;
+    CGRect photo = bounds;
+    photo.size.height = MAX(0, photo.size.height - band);
+    SGRHeroDissolve(_dissolve, photo, round(_restHeight * SGRStretchHeroDissolve) - band);
     self.layer.mask = CGRectIsEmpty(_besideFrame) ? _dissolve : nil;
     _scrim.hidden = _squareOnly || !CGRectIsEmpty(_besideFrame);
     SGRHeroTitleScrim(_titleShade, bounds, SGRHeaderInfoTitleRise, UIColor.blackColor, _scrim.hidden ? 0 : SGRHeroTitleShade);
@@ -1260,8 +1278,7 @@ static UIView *applyBackground(UIView *layout) {
 // The full bleed picture a mix is given instead of the artwork square: a child of the layout, as wide as the
 // page and at the top of it.
 static UIView *fullbleedIn(UIView *layout) {
-    static Class fullbleed;
-    if (!fullbleed) fullbleed = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView");
+    Class fullbleed = mixHeaderClass();
     for (UIView *sub in layout.subviews) {
         if ([sub isKindOfClass:fullbleed]) return sub;
     }

@@ -498,7 +498,7 @@ static void checkCinema(void) {
     holder.frame = CGRectMake(2, 0, 91, 91);
     SGRHomeCinemaShelf(card, holder);
     index = [card.layer.sublayers indexOfObject:holder.layer];
-    HARNESS_CHECK(!card.layer.sublayers[index - 1].contents && holder.layer.cornerRadius == 5);
+    HARNESS_CHECK(!card.layer.sublayers[index - 1].contents && fabs(holder.layer.cornerRadius - 91 * .06) < .01);
     holder.frame = CGRectMake(2, 0, 91, 60);
     SGRHomeCinemaShelf(card, holder);
     HARNESS_CHECK(card.layer.sublayers.count == count && holder.layer.cornerRadius == 3 && !holder.clipsToBounds);
@@ -508,6 +508,7 @@ static void checkCinema(void) {
     SGRHomeStyleTile(tile.tile);
     UIView *panel = tile.tile.subviews[1];
     HARNESS_CHECK(panel.layer.sublayers.count == 1 && tile.square.layer.sublayers.count == 1);
+    HARNESS_CHECK(fabs(tile.square.layer.cornerRadius - tile.square.bounds.size.height * .06) < .01);
     if (!SGRHomeSolidGlass()) HARNESS_CHECK(panel.layer.sublayers.firstObject.contents == edge.contents);
     SGRHomeStyleTile(tile.tile);
     HARNESS_CHECK(panel.layer.sublayers.count == 1 && tile.title.alpha == 0);

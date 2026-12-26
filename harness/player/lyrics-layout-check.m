@@ -9,12 +9,13 @@
 
 static UIViewController *sg_info, *sg_duration, *sg_floating, *sg_header;
 static UIView *sg_titleElement;
-static char kColumnKey;
 static CGRect artworkArea, artworkCover;
 static const CGFloat SGRSideMargin = 24, SGRGrid = 8;
-static const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
-static BOOL SGRFocus(void) { return NO; }
-static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
+static BOOL cinemaSleeve;
+static CGFloat SGRPlayerCoverRadius(CGFloat side, BOOL thumbnail) {
+    if (cinemaSleeve) return MIN(7 * (thumbnail ? 1 : .73), side * .06);
+    return thumbnail ? 8 : 12 * .73;
+}
 static UIView *SGRowIn(UIView *view) { return view; }
 static void SGRShownTitleSlide(CGFloat slide) {}
 static CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
@@ -517,6 +518,10 @@ static void checkPausedPanels(UIView *host) {
         placeTitleRow(layout);
         HARNESS_CHECK(fabs(thumb.frame.origin.x - 24) < 0.001 && fabs(thumb.frame.origin.y - 114) < 0.001 &&
                       fabs(thumb.frame.size.width - 72) < 0.001 && fabs(thumbRadius(layout, YES) * thumb.transform.a - 8) < 0.001);
+        cinemaSleeve = YES;
+        HARNESS_CHECK(fabs(thumbRadius(layout, NO) - 7 * .73) < .001 &&
+                      fabs(thumbRadius(layout, YES) * thumb.transform.a - 72 * .06) < .001);
+        cinemaSleeve = NO;
         CGRect title = SGFrameIn(sg_titleElement, host);
         HARNESS_CHECK(title.origin.x == 112 && title.origin.y == 118 && CGRectGetMaxY(layout.stage) == 606);
     }

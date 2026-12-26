@@ -200,9 +200,11 @@ static void inset(UIView *square) {
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
-    if (!SGCurrentVisualMode() || SGRHomeCinema()) {
-        if (layer.cornerRadius != radius) layer.cornerRadius = radius;
+    BOOL cinema = SGRHomeCinema();
+    if (!SGCurrentVisualMode() || (cinema && layer.cornerRadius < side / 2 - .5)) {
+        CGFloat radius = cinema ? SGRCinemaCoverRadius(side * scale) :
+            (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore);
+        if (layer.cornerRadius != radius / scale) layer.cornerRadius = radius / scale;
         if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     }
     if (!layer.masksToBounds) layer.masksToBounds = YES;
@@ -389,7 +391,10 @@ static void poster(UIView *tile, SGRTileParts parts, UIView *surface, UIImage *a
     if (image.superview != surface) [surface addSubview:image];
     if (image.image != artwork) image.image = artwork;
     if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
-    if (!SGRHomeCinema()) SGRModeFinishCover(image);
+    if (SGRHomeCinema()) {
+        CGFloat radius = SGRCinemaCoverRadius(art.size.width);
+        if (image.layer.cornerRadius != radius) image.layer.cornerRadius = radius;
+    } else SGRModeFinishCover(image);
     [image placePlaybackInTile:tile];
     if (parts.square.alpha != 0) parts.square.alpha = 0;
     UILabel *source = (UILabel *)SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);

@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Album và danh sách phát mở lớn từ ảnh bìa bạn chạm và thu về khi quay lại. Khởi động lại để áp dụng";
 "settings.appearance.page_zoom.title" = "Mở trang từ ảnh bìa";
 "settings.appearance.pages.header" = "Trang & nhãn";
-"settings.appearance.play_page_color.subtitle" = "Biểu tượng và chữ trên nút Phát mang màu của trang. Khi tắt, chúng dùng màu nhấn";
+"settings.appearance.play_page_color.subtitle" = "Khi bật, nút Phát dùng màu của trang. Khi tắt, nút dùng màu nhấn. Các chế độ giao diện dùng màu riêng cho nút Phát trong danh sách phát và album.";
 "settings.appearance.play_page_color.title" = "Nút Phát theo màu trang";
 "settings.appearance.playing_bars.subtitle" = "Đánh dấu bài hát hiện tại bằng các thanh động trong hàng chờ, danh sách phát, trang nghệ sĩ và album";
 "settings.appearance.playing_bars.title" = "Thanh đang phát trong danh sách";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Kế thừa";
 "settings.theme.light" = "Sáng";
 "settings.theme.limit" = "Hãy xóa một chủ đề tùy chỉnh trước khi tạo chủ đề mới.";
+"settings.theme.mode_active" = "Đang dùng chế độ %@. Chuyển sang chế độ Bình thường rồi khởi động lại Spotify để dùng chủ đề đã lưu.";
 "settings.theme.name" = "Tên chủ đề";
 "settings.theme.primary" = "Văn bản chính";
 "settings.theme.rename" = "Đổi tên chủ đề";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Cực quang";
 "settings.visual_mode.aurora_note" = "Cực quang trên ngôi làng và các nút màu bạc hà.";
 "settings.visual_mode.bubbles" = "Bong bóng";
-"settings.visual_mode.bubbles_note" = "Bọt khí ngoài khơi Cabo San Lucas, ảnh bìa tròn và thanh tiến trình gợn sóng.";
+"settings.visual_mode.bubbles_note" = "Bọt khí ngoài khơi Cabo San Lucas, ảnh bìa vuông bo góc và thanh tiến trình gợn sóng.";
 "settings.visual_mode.cinema_note" = "Mở trình phát để xem cảnh %@.";
 "settings.visual_mode.day" = "Aero ban ngày";
 "settings.visual_mode.day_note" = "Tua-bin gió, nước trong veo và kính bạc dưới nắng trưa.";

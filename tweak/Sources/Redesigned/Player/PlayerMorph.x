@@ -137,7 +137,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     CGRect _openingCover, _openingTarget;
     BOOL _slotFound;
     CGFloat _slotProgress;
-    CGFloat _cardRadius, _barArtworkRadius;
+    CGFloat _cardRadius, _barArtworkRadius, _sleeveWidth, _sleeveRadius;
     id _overlayColor; // ARC owns the layer's original CGColor even if the transition is abandoned
     UIColor *_overlayPaint; // the sheet's color while the player's own layer carries it
     BOOL _coverHidden;
@@ -536,10 +536,6 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
     _headerReveal.position = headerPosition(bounds, t);
 }
 
-static CGFloat sleeveRadius(void) {
-    return (SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale();
-}
-
 - (void)apply:(CGFloat)t presentation:(CALayer *)drawn {
     UIView *container = _container, *overlay = _overlay;
     if (!container || !overlay) return;
@@ -653,15 +649,21 @@ static CGFloat sleeveRadius(void) {
                 self->_cover.hidden = YES;
             } else {
                 self->_cover.hidden = NO;
+                // The target includes the paused shrink. Keep its radius for
+                // tap, interactive takeover and reversal until the slot resizes.
+                if (self->_sleeveWidth != coverInPlayer.size.width) {
+                    self->_sleeveWidth = coverInPlayer.size.width;
+                    self->_sleeveRadius = SGRPlayerCoverRadius(self->_sleeveWidth, NO);
+                }
                 // The render server interpolates the two endpoints directly. Applying the
                 // sheet scale again on takeover shrinks the sleeve under a stationary finger.
                 if (self->_route.opening && !self->_inlineShift) {
                     self->_cover.frame = lerpRect(self->_barArtwork, coverInPlayer, t);
-                    self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, sleeveRadius(), t);
+                    self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, self->_sleeveRadius, t);
                 } else {
                     CGRect to = CGRectApplyAffineTransform(coverInPlayer, CGAffineTransformMakeScale(scale, scale));
                     self->_cover.frame = CGRectOffset(lerpRect(from, to, t), sheet.origin.x, sheet.origin.y);
-                    self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, sleeveRadius() * scale, t);
+                    self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, self->_sleeveRadius * scale, t);
                 }
                 // The field itself carries full-bleed art. Only fly to a real sleeve.
                 self->_cover.alpha = flying ? 1 : 0;
@@ -727,7 +729,7 @@ static CGFloat sleeveRadius(void) {
                                                 [NSValue valueWithCGPoint:CGPointMake(CGRectGetMidX(_barArtwork), CGRectGetMidY(_barArtwork))],
                                                 [NSValue valueWithCGPoint:CGPointMake(CGRectGetMidX(_openingTarget), CGRectGetMidY(_openingTarget))])
                             forKey:@"sgr.morph.position"];
-        [_cover.layer addAnimation:openingMatch(position, @"cornerRadius", @(_barArtworkRadius), @(sleeveRadius()))
+        [_cover.layer addAnimation:openingMatch(position, @"cornerRadius", @(_barArtworkRadius), @(_sleeveRadius))
                             forKey:@"sgr.morph.cornerRadius"];
         if (_headerReveal) {
             CGRect row = _header.bounds;

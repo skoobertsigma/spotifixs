@@ -797,9 +797,9 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
 
 // The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.
 static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
-    if (!open) return (SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale();
+    if (!open) return SGRPlayerCoverRadius(l.cover.size.width, NO);
     CGFloat scale = l.cover.size.width > 0 ? l.thumb.size.width / l.cover.size.width : 1;
-    return scale > 0 ? SGRRadiusCover / scale : (SGRFocus() ? 8.0 : SGRRadiusArtwork);
+    return scale > 0 ? SGRPlayerCoverRadius(l.thumb.size.width, YES) / scale : SGRPlayerCoverRadius(l.cover.size.width, NO);
 }
 
 #pragma mark - the lines on their own

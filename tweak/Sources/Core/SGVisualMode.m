@@ -85,7 +85,7 @@ static SGCinemaFraming cinemaFraming(SGVisualMode mode) {
         [SGModeCaravan] = {0.502, 0.839, 0.017, 0.480},
         [SGModeSixthStation] = {0.496, 0.720, 0.056, 0.350},
         [SGModeWingsOfLight] = {0.493, 0.840, 0.010, 0.250},
-        [SGModeBlueSession] = {0.607, 0.835, 0.025, 0.650},
+        [SGModeBlueSession] = {0.577, 0.800, 0.102, 0.780},
         [SGModeBlackout] = {0.484, 0.800, 0.025, 0.580},
         [SGModeJellyfishJam] = {0.500, 0.851, 0.020, 0.120},
         [SGModeOctoberFlight] = {0.728, 0.940, 0.000, 0.150},
@@ -105,6 +105,44 @@ static CGRect stillFrame(SGCinemaFraming shot, CGFloat aspect, CGSize source, CG
     *canvas = CGSizeMake(width, height);
     CGFloat origin = MAX(width - span, MIN(0, width * .5 - focus));
     return CGRectMake(origin, shot.top * height, span, height * shot.height);
+}
+
+// The TV frame is only 720 lines tall. Restore fine ink before scaling
+// it to a phone, with a bounded five-tap filter to avoid halos in the sky.
+// Only runs on a cache miss, never on thumbnails or while scrolling.
+static UIImage *sessionDetail(UIImage *photo) {
+    size_t w = CGImageGetWidth(photo.CGImage), h = CGImageGetHeight(photo.CGImage);
+    if (w < 3 || h < 3 || w > 1920 || h > 1080) return photo;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    size_t stride = w * 4;
+    CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, stride, space,
+                                            kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!ctx) return photo;
+    CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), photo.CGImage);
+    uint8_t *dst = CGBitmapContextGetData(ctx);
+    // Preserve neighbouring rows while writing the sharpened values in place.
+    uint8_t *rows = malloc(3 * stride);
+    if (rows) {
+        memcpy(rows, dst, 2 * stride);
+        for (size_t y = 1; y + 1 < h; y++) {
+            uint8_t *before = rows + ((y - 1) % 3) * stride;
+            uint8_t *line = rows + (y % 3) * stride;
+            uint8_t *after = rows + ((y + 1) % 3) * stride;
+            memcpy(after, dst + (y + 1) * stride, stride);
+            for (size_t x = 4; x < stride - 4; x++) {
+                int v = line[x], edge = 4 * v - line[x - 4] - line[x + 4] - before[x] - after[x];
+                dst[y * stride + x] = MIN(255, MAX(0, v + MIN(15, MAX(-15, edge / 5))));
+            }
+        }
+        free(rows);
+    }
+    CGImageRef image = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    if (!image) return photo;
+    UIImage *result = [UIImage imageWithCGImage:image];
+    CGImageRelease(image);
+    return result ?: photo;
 }
 
 // Keep the film's own color. Only the edges dissolve into the dark canvas.
@@ -150,6 +188,7 @@ static UIImage *modePhoto(NSBundle *bundle, SGVisualMode mode, CGFloat maxHeight
         photo = [photo imageByPreparingThumbnailOfSize:CGSizeMake(ceil(ratio * limit), limit)];
         if (!photo.CGImage) return nil;
     }
+    if (mode == SGModeBlueSession && limit >= 720) photo = sessionDetail(photo);
     if (movie) return cinemaStill(photo, mode, maxHeight, aspect);
 
     CGImageRef source = photo.CGImage;

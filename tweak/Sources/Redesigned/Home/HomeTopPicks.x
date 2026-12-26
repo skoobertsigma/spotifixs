@@ -1205,6 +1205,8 @@ static BOOL styleLargeCard(UIView *card) {
     }
     if (!parts.record && !CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
     if (SGRHomeCinema()) {
+        if (!parts.record && parts.cover.layer.cornerRadius != SGRCinemaCoverRadius(side))
+            parts.cover.layer.cornerRadius = SGRCinemaCoverRadius(side);
         if (!parts.themed && !SGRThemeStyle) parts.surface.backgroundColor = SGRHomeCinemaFill();
         SGRHomeCinemaPanel(card, parts.surface, radius, parts.sample.color);
     } else if (!parts.record) SGRModeFinishCover(parts.cover);

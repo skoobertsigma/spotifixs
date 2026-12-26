@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "누른 커버에서 앨범과 플레이리스트가 펼쳐지고, 뒤로 가면 커버로 돌아갑니다. 다시 시작하면 적용됩니다";
 "settings.appearance.page_zoom.title" = "커버에서 페이지 열기";
 "settings.appearance.pages.header" = "페이지 및 배지";
-"settings.appearance.play_page_color.subtitle" = "재생 버튼의 기호와 글자가 페이지 색상을 따릅니다. 끄면 강조 색상을 따릅니다";
+"settings.appearance.play_page_color.subtitle" = "켜면 재생 버튼에 페이지 색상을, 끄면 강조 색상을 사용합니다. 시각 모드에서는 플레이리스트와 앨범에 모드별 재생 버튼 색상을 사용합니다.";
 "settings.appearance.play_page_color.title" = "페이지 색상의 재생 버튼";
 "settings.appearance.playing_bars.subtitle" = "대기열, 플레이리스트, 아티스트 페이지와 앨범에서 현재 곡을 움직이는 막대로 표시합니다";
 "settings.appearance.playing_bars.title" = "목록에 재생 막대 표시";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "기본값 사용";
 "settings.theme.light" = "라이트";
 "settings.theme.limit" = "새 테마를 만들려면 사용자 설정 테마를 하나 삭제하세요.";
+"settings.theme.mode_active" = "현재 %@ 모드입니다. 저장한 테마를 사용하려면 기본 모드로 전환하고 Spotify를 다시 시작하세요.";
 "settings.theme.name" = "테마 이름";
 "settings.theme.primary" = "기본 텍스트";
 "settings.theme.rename" = "테마 이름 변경";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "오로라";
 "settings.visual_mode.aurora_note" = "마을 위의 오로라와 민트색 컨트롤.";
 "settings.visual_mode.bubbles" = "물방울";
-"settings.visual_mode.bubbles_note" = "카보산루카스 앞바다의 공기 방울, 둥근 커버와 물결 모양 진행 막대.";
+"settings.visual_mode.bubbles_note" = "카보산루카스 앞바다의 공기 방울, 모서리가 둥근 사각형 커버와 물결 모양 진행 막대.";
 "settings.visual_mode.cinema_note" = "플레이어를 열어 %@ 장면을 보세요.";
 "settings.visual_mode.day" = "에어로 낮";
 "settings.visual_mode.day_note" = "한낮의 햇살 아래 풍력 발전기와 맑은 물, 은빛 유리.";

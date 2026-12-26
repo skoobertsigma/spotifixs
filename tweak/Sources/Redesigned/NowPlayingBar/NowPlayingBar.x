@@ -350,19 +350,12 @@ static void roundView(UIView *view, CGFloat radius) {
     view.layer.cornerCurve = kCACornerCurveContinuous;
 }
 
-// A rounded square cover's corners in the iPad capsule: standing `inset` in from the capsule's ends of `radius`, a corner
-// of r stays inside their curve while √2·(radius − inset − r) + r ≤ radius. The iPad's 60 pt cover in its 76 pt capsule
-// needs 11 pt; the phone's card's corner leaves room for kArtworkSquareRadius.
-static CGFloat capsuleSquareRadius(CGFloat radius, CGFloat inset) {
-    return MAX(kArtworkSquareRadius, ceil((M_SQRT2 * (radius - inset) - radius) / (M_SQRT2 - 1)));
-}
-
 // The cover's corners for the Player page's Artwork shape (SGRKeyBarArtworkShape), on a card `cardHeight` high.
 static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
     SGVisualMode mode = SGCurrentVisualMode();
     if (mode != SGModeNormal) return SGRModeMiniCoverRadiusFor(mode, width, cardHeight);
     if (SGInt(SGRKeyBarArtworkShape, SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
-    return sg_capsule ? capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2) : kArtworkSquareRadius;
+    return sg_capsule ? MAX(kArtworkSquareRadius, SGRMiniCoverFitRadius(cardHeight / 2, (cardHeight - width) / 2)) : kArtworkSquareRadius;
 }
 
 // A music video can play in the cover's place in a view that is not square (Eevee issue #193), which the square cover
@@ -475,7 +468,9 @@ static void restyleCardContent(UIView *card, CGFloat visibleHeight) {
     // A single fine keyline separates a dark sleeve from the glass. Keep Spotify's own borders and
     // video masks intact, and edge only the outer wrapper when the cover has nested image views.
     if (shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) && !shownArtwork.layer.borderWidth) {
-        shownArtwork.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        UIColor *edge = SGCurrentVisualMode() == SGModeBubbles ? [UIColor colorWithRed:.72 green:.94 blue:1 alpha:.58] :
+            [UIColor colorWithWhite:1 alpha:.22];
+        shownArtwork.layer.borderColor = edge.CGColor;
         shownArtwork.layer.borderWidth = 1 / MAX(1, shownArtwork.traitCollection.displayScale);
     }
     SGRAnimatedCovers *arbiter = SGRExtraCovers();

@@ -260,24 +260,13 @@ static UIViewController *modSettingsPage(void) {
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
 
-    NSArray *looks = @[SGL(@"settings.visual_mode.normal", @"Normal"),
-                       SGL(@"settings.visual_mode.day", @"Aero Day"),
-                       SGL(@"settings.visual_mode.night", @"Aero Night"),
-                       SGL(@"settings.visual_mode.pixel", @"Pixel City"),
-                       SGL(@"settings.visual_mode.bubbles", @"Bubbles"),
-                       SGL(@"settings.visual_mode.night_city", @"Night City"),
-                       SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
-                       SGL(@"settings.visual_mode.rain", @"Digital Rain"),
-                       SGL(@"settings.visual_mode.aurora", @"Aurora"),
-                       SGL(@"settings.visual_mode.sundown", @"Route 66"),
-                       SGL(@"settings.visual_mode.luna", @"Luna XP"),
-                       SGL(@"settings.visual_mode.tokyo_stereo", @"Tokyo Stereo")];
+    NSArray *looks = SGClassicModeTitles();
     NSArray<NSString *> *notes = @[
         SGL(@"settings.visual_mode.normal_note", @"Use your usual theme and backgrounds."),
         SGL(@"settings.visual_mode.day_note", @"Wind turbines, clear water and silver glass in the midday sun."),
         SGL(@"settings.visual_mode.night_note", @"The same shoreline under the stars, with deep blue glass."),
         SGL(@"settings.visual_mode.pixel_note", @"Arcade cabinets, gold keys and a segmented progress bar."),
-        SGL(@"settings.visual_mode.bubbles_note", @"An air bubble off Cabo San Lucas with round covers and a wavy progress bar."),
+        SGL(@"settings.visual_mode.bubbles_note", @"An air bubble off Cabo San Lucas with rounded-square covers and a wavy progress bar."),
         SGL(@"settings.visual_mode.night_city_note", @"A hologram above Los Angeles. Open the player to reach the bridge in Blade Runner 2049."),
         SGL(@"settings.visual_mode.periapsis_note", @"Saturn in Interstellar with a precision time scale."),
         SGL(@"settings.visual_mode.rain_note", @"The Matrix in green code with terminal keys."),

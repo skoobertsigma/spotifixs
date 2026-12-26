@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Album e playlist si espandono dalla copertina che tocchi e si richiudono su di essa quando torni indietro. Riavvia per applicare";
 "settings.appearance.page_zoom.title" = "Apri le pagine dalla copertina";
 "settings.appearance.pages.header" = "Pagine e contrassegni";
-"settings.appearance.play_page_color.subtitle" = "Il simbolo e la scritta del pulsante Riproduci prendono il colore della pagina. Se disattivato, usano il colore principale";
+"settings.appearance.play_page_color.subtitle" = "Se attivo, Riproduci usa il colore della pagina, altrimenti usa il colore principale. Le modalità visive usano colori propri per playlist e album.";
 "settings.appearance.play_page_color.title" = "Riproduci nel colore della pagina";
 "settings.appearance.playing_bars.subtitle" = "Indica il brano in riproduzione con barre animate nella coda, nelle playlist, nelle pagine degli artisti e negli album";
 "settings.appearance.playing_bars.title" = "Barre di riproduzione negli elenchi";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Eredita";
 "settings.theme.light" = "Chiaro";
 "settings.theme.limit" = "Elimina un tema personalizzato prima di crearne un altro.";
+"settings.theme.mode_active" = "La modalità %@ è attiva. Passa alla modalità Normale e riavvia Spotify per usare il tema salvato.";
 "settings.theme.name" = "Nome del tema";
 "settings.theme.primary" = "Testo principale";
 "settings.theme.rename" = "Rinomina tema";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Aurora";
 "settings.visual_mode.aurora_note" = "Aurora boreale sopra un villaggio con comandi verde menta.";
 "settings.visual_mode.bubbles" = "Bolle";
-"settings.visual_mode.bubbles_note" = "Una bolla d’aria al largo di Cabo San Lucas con copertine tonde e una barra di avanzamento ondulata.";
+"settings.visual_mode.bubbles_note" = "Una bolla d’aria al largo di Cabo San Lucas con copertine con angoli arrotondati e una barra di avanzamento ondulata.";
 "settings.visual_mode.cinema_note" = "Apri il lettore per scoprire %@.";
 "settings.visual_mode.day" = "Aero giorno";
 "settings.visual_mode.day_note" = "Pale eoliche, acqua limpida e vetro argentato nel sole di mezzogiorno.";

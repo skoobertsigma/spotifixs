@@ -61,6 +61,9 @@ static inline CGFloat SGModeSceneOpacity(BOOL contrast) {
 static inline CGFloat SGModePlayerOpacity(SGVisualMode mode, BOOL subdued, NSInteger strength) {
     if (!mode) return 0;
     CGFloat cap = (mode == SGModeAeroDay || mode == SGModeLunaXP) ? 0.40 : MIN(0.62, SGModeSceneLimit(mode, NO));
+    // A dark dusk poster with the faces above the fade. Lyrics and
+    // increased contrast retain the common subdued exposure.
+    if (mode == SGModeBlueSession) cap = 0.72;
     return (subdued ? 0.28 : cap) * MIN(100, MAX(0, strength)) / 100.0;
 }
 

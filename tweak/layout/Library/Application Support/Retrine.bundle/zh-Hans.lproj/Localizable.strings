@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "专辑和歌单会从你轻点的封面放大，返回时再缩回。重启后生效";
 "settings.appearance.page_zoom.title" = "从封面打开页面";
 "settings.appearance.pages.header" = "页面与徽章";
-"settings.appearance.play_page_color.subtitle" = "播放按钮的图标和文字采用页面颜色。关闭时采用强调色";
+"settings.appearance.play_page_color.subtitle" = "开启后，播放按钮使用页面颜色，关闭时使用强调色。视觉模式会为歌单和专辑的播放按钮设置专属颜色。";
 "settings.appearance.play_page_color.title" = "播放按钮采用页面颜色";
 "settings.appearance.playing_bars.subtitle" = "在播放队列、歌单、艺人页和专辑中用律动条标记当前歌曲";
 "settings.appearance.playing_bars.title" = "列表播放律动条";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "继承";
 "settings.theme.light" = "浅色";
 "settings.theme.limit" = "请先删除一个自定义主题，再创建新主题。";
+"settings.theme.mode_active" = "当前模式为“%@”。切换到普通模式并重启 Spotify 即可使用已保存的主题。";
 "settings.theme.name" = "主题名称";
 "settings.theme.primary" = "主要文字";
 "settings.theme.rename" = "重命名主题";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "极光";
 "settings.visual_mode.aurora_note" = "村庄上空的极光与薄荷绿控件。";
 "settings.visual_mode.bubbles" = "气泡";
-"settings.visual_mode.bubbles_note" = "卡波圣卢卡斯近海的气泡、圆形封面和波浪进度条。";
+"settings.visual_mode.bubbles_note" = "卡波圣卢卡斯近海的气泡、圆角方形封面和波浪进度条。";
 "settings.visual_mode.cinema_note" = "打开播放器，进入「%@」场景。";
 "settings.visual_mode.day" = "Aero 白昼";
 "settings.visual_mode.day_note" = "午后阳光下的风机、清澈水面和银色玻璃。";

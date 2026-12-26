@@ -475,6 +475,8 @@ static UIView *fullBleedBehind(UIView *info) {
     if (!_themed && palette) [self sgr_updateHeroStatus];
     _themed = palette != nil;
     [self sgr_styleLogo:palette];
+    if (_play.cutOut) [self sgr_fillPlay];
+    [_play refreshInk];
     if (self.artistControls) {
         _trailing.onGlyphColor = palette.accent;
         [_trailing refreshSymbolTint];
@@ -1094,7 +1096,8 @@ static UIView *fullBleedBehind(UIView *info) {
     if (_leadingOwn) shuffle = nil;
     else if (shuffle) [_shuffle feedFrom:shuffle];
     if (play) {
-        if (playColor && playInPageColour()) _play.contentColor = playColor;
+        // A reused header can lose its page color while the next artwork loads.
+        _play.contentColor = playColor && playInPageColour() ? playColor : nil;
         // The accent as it is now: Automatic moves it with the page.
         if (_play.cutOut) [self sgr_fillPlay];
         [_play feedFrom:play];

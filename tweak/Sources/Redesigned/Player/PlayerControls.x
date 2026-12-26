@@ -88,7 +88,7 @@ SGRGlyphView *SGRPlayerGlyphFor(UIView *owner, const void *key, NSString *symbol
 // Centered by the autoresizing mask as well as here: the unit lays out before the buttons in its row
 // have a size, so a center set then is the middle of nothing, (0, 0), and no later pass of the unit's
 // comes to move it (trees/continuous/1.txt, 2026-09-17: glyphs at {-23.7, -14.7} in 56pt buttons).
-void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
+static void placeGlyph(UIView *view, UIView *host, CGFloat dy, BOOL play) {
     if (view.superview != host) {
         view.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
                               | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
@@ -97,7 +97,14 @@ void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
         [host bringSubviewToFront:view];
     }
     view.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds) + dy);
-    if (SGRThemeStyle) SGRThemeStyle(view, SGRThemeForPage(@"player").primary, nil);
+    if (SGRThemeStyle) {
+        SGVisualMode mode = SGCurrentVisualMode();
+        SGRThemeStyle(view, play && mode ? SGRModePlayInk(mode) : SGRThemeForPage(@"player").primary, nil);
+    }
+}
+
+void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
+    placeGlyph(view, host, dy, NO);
 }
 
 // The shared glyph helper deliberately keeps its first configuration. Only these transport symbols change
@@ -400,10 +407,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     CGFloat points = playPointSize(host);
     if (SGCurrentVisualMode()) points = round(points * 0.68);
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
-    SGRPlayerPlaceGlyph(glyph, button, 0);
+    placeGlyph(glyph, button, 0, YES);
     SGRModeControl(button, SGRModePlay, 64);
-    if ((SGCurrentVisualMode() == SGModePixelCity || SGCurrentVisualMode() == SGModeTokyoStereo) && SGRThemeStyle)
-        SGRThemeStyle(glyph, SGRModePlayInk(SGCurrentVisualMode()), nil);
     SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : round(1.6 * points), SGRPressScale);
     sg_playView = play;
     sg_playButton = button;

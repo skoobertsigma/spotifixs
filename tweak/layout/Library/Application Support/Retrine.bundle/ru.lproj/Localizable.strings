@@ -633,7 +633,7 @@
 "settings.appearance.page_zoom.subtitle" = "Альбомы и плейлисты раскрываются из нажатой обложки и возвращаются в неё при закрытии. Применяется после перезапуска";
 "settings.appearance.page_zoom.title" = "Открывать страницы из обложки";
 "settings.appearance.pages.header" = "Страницы и метки";
-"settings.appearance.play_page_color.subtitle" = "Значок и текст кнопки «Воспроизвести» принимают цвет страницы. Если выключено — цвет акцента";
+"settings.appearance.play_page_color.subtitle" = "Если включено, кнопка воспроизведения использует цвет страницы, иначе — акцентный цвет. В плейлистах и альбомах визуальные режимы задают свои цвета кнопки.";
 "settings.appearance.play_page_color.title" = "Кнопка Play в цвете страницы";
 "settings.appearance.playing_bars.subtitle" = "Отмечает текущий трек анимированными полосками в очередях, плейлистах, на страницах исполнителей и альбомов";
 "settings.appearance.playing_bars.title" = "Индикатор воспроизведения в списках";
@@ -4526,6 +4526,7 @@
 "settings.theme.inherit" = "Наследовать";
 "settings.theme.light" = "Светлая";
 "settings.theme.limit" = "Чтобы создать новую тему, удалите одну из своих тем.";
+"settings.theme.mode_active" = "Включён режим «%@». Выберите обычный режим и перезапустите Spotify, чтобы применить сохранённую тему.";
 "settings.theme.name" = "Название темы";
 "settings.theme.primary" = "Основной текст";
 "settings.theme.rename" = "Переименовать тему";
@@ -4786,7 +4787,7 @@
 "settings.visual_mode.aurora" = "Северное сияние";
 "settings.visual_mode.aurora_note" = "Северное сияние над посёлком и мятные кнопки.";
 "settings.visual_mode.bubbles" = "Пузырьки";
-"settings.visual_mode.bubbles_note" = "Воздушный пузырь у берегов Кабо-Сан-Лукаса, круглые обложки и волнистая шкала.";
+"settings.visual_mode.bubbles_note" = "Воздушный пузырь у берегов Кабо-Сан-Лукаса, обложки со скруглёнными углами и волнистая шкала.";
 "settings.visual_mode.cinema_note" = "Откройте плеер, чтобы увидеть сцену «%@».";
 "settings.visual_mode.day" = "Aero днём";
 "settings.visual_mode.day_note" = "Ветряки, чистая вода и серебристое стекло под полуденным солнцем.";

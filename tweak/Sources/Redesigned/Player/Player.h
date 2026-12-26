@@ -180,6 +180,8 @@ void SGRPlayerMorphSetCoverProvider(BOOL (^replaced)(void));
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
+// Corners in screen points at the expanded or lyric-thumbnail endpoint.
+CGFloat SGRPlayerCoverRadius(CGFloat displayedSide, BOOL thumbnail);
 // The band that cover sits in -- the room the player gives its artwork, between the header row and the
 // title -- in `host`'s coordinates; CGRectNull when no cover has laid out.
 CGRect SGRPlayerArtworkAreaIn(UIView *host);

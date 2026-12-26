@@ -1,10 +1,6 @@
 #import "SGRTheme.h"
 #import "Core/SGVisualMode.h"
-#import "Redesigned/Kit/SGRAurora.h"
-#import "Redesigned/Kit/SGRSundown.h"
-#import "Redesigned/Kit/SGRNightCity.h"
-#import "Redesigned/Kit/SGRTokyoStereo.h"
-#import "Redesigned/Kit/SGRPeriapsis.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Core/SGCore.h"
@@ -13,6 +9,7 @@
 #import "Headers/SPTEncoreIconView.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRActionRow.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRField.h"
@@ -84,7 +81,9 @@ static NSDictionary *modePreset(void) {
 }
 
 SGRThemePalette *SGRThemePreview(NSString *page) {
-    return SGRThemeForPage(page) ?: SGRThemeResolve(SGRThemePreset(SGRThemeDocument()[@"active"]), page, field, SGRIncreaseContrast());
+    // The editor and its color pickers always describe the saved preset.
+    NSDictionary *saved = SGRThemePreset(SGRThemeDocument()[@"active"]);
+    return SGRThemeResolve(saved, page, field, SGRIncreaseContrast());
 }
 
 // Main-thread tree walks; a class absent on first use can still load later.
@@ -512,7 +511,8 @@ static SGRThemePalette *attachedPalette(UIView *view, NSString *page, BOOL *shee
     for (UIView *v = view; v; v = v.superview) {
         if (candidate && ([v.nextResponder isKindOfClass:SGPage.class] ||
             ([v isKindOfClass:UITableView.class] && [((UITableView *)v).delegate isKindOfClass:SGPage.class]))) return nil;
-        if ([v isKindOfClass:appBackgroundClass()] ||
+        // The Play label and glyph share ink resolved against the control's own fill.
+        if ([v isKindOfClass:SGRPlayCapsule.class] || [v isKindOfClass:appBackgroundClass()] ||
             [v isKindOfClass:ambientClass()] || [v isKindOfClass:glassClass()] ||
             [v isKindOfClass:veilClass()] || [v isKindOfClass:searchPlateClass()] ||
             [v isKindOfClass:surfaceClass()] || [v isKindOfClass:likedClass()] ||
@@ -763,9 +763,8 @@ static void headerCoverageChanged(UIView *page) {
 }
 
 static UIColor *transportInk(NSString *identifier) {
-    SGRThemePalette *player = SGRThemeForPage(@"player");
-    BOOL darkKey = SGCurrentVisualMode() == SGModePixelCity || SGCurrentVisualMode() == SGModeTokyoStereo;
-    return darkKey && [identifier isEqual:SGRPlayerPlayID] ? player.canvas : player.primary;
+    SGVisualMode mode = SGCurrentVisualMode();
+    return mode && [identifier isEqual:SGRPlayerPlayID] ? SGRModePlayInk(mode) : SGRThemeForPage(@"player").primary;
 }
 
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
@@ -795,6 +794,17 @@ static void attach(UIView *view) {
         return;
     }
     if (old || [view isKindOfClass:UIVisualEffectView.class]) return;
+    if ([view isKindOfClass:SGRPlayCapsule.class]) {
+        SGRPlayCapsule *play = (id)view;
+        SGVisualMode mode = SGCurrentVisualMode();
+        if (mode && !play.modePlate) {
+            CAGradientLayer *plate = SGRModePlateFor(mode, SGRModePlay);
+            plate.cornerRadius = SGRModeSurfaceRadiusFor(mode, SGRModePlay, SGRActionHeight);
+            [play installModePlate:plate ink:SGRModePlayInk(mode)];
+        }
+        [play refreshInk];
+        return;
+    }
     if ([view isKindOfClass:karaokeClass()]) {
         // The lyrics and both tools leave the shared stage together when the Queue replaces them.
         SGRThemePalette *player = SGRThemeForPage(@"player");

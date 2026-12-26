@@ -73,7 +73,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
     return [host convertRect:sg_liveDisc.bounds fromView:sg_liveDisc];
 }
 static CGFloat sg_coverScale = 1;
-CGFloat SGRPlayerCoverScale(void) { return sg_coverScale; }
+CGFloat SGRPlayerCoverRadius(CGFloat side, BOOL thumbnail) { return 12 * sg_coverScale; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
 id SGRPlayerField(void) { return liveField; }
