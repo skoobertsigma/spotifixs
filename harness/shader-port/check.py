@@ -13,6 +13,8 @@ WORKSHOP = TWEAK / "CloverShaders"
 CINEMA = TWEAK / "layout/Library/Application Support/Retrine.bundle/ChromaShaders"
 CARDS = CINEMA.parent / "CinemaCards"
 ORIGINALS = CINEMA.parent / "SpotifixLyrics"
+SCENE_LOOPS = {"Pulp Fiction", "Portrait of a Lady on Fire", "Whiplash", "The Matrix",
+               "Neon Genesis Evangelion", "The End of Evangelion"}
 
 
 def check(path, condition, message):
@@ -67,6 +69,18 @@ def validate(path, kind):
         check(path, shader["id"] == "spotifix.lyrics." + path.stem.lower() and
               manifest["name"] == path.stem and 0 < manifest["fps"] <= 30,
               "unexpected visualiser identity or frame rate")
+    if kind == "Cinema" and path.stem in SCENE_LOOPS:
+        check(path, manifest.get("sceneClip") is True and "chromaClipTexture" in shader["msl"]
+              and "u.clipReady" in shader["msl"], "no movie sampler or built-in fallback")
+        clip = path.with_suffix("") / "Scene.mp4"
+        check(path, clip.is_file(), "missing bundled loop")
+        # Require the movie header before the frames. The native store harness
+        # checks the actual tracks with AVFoundation.
+        with clip.open("rb") as stream:
+            header = stream.read(65536)
+        check(clip, header[4:8] == b"ftyp" and 0 < header.find(b"moov") < header.find(b"mdat")
+              and b"vide" in header and b"soun" not in header[:header.find(b"mdat")],
+              "expected a silent fast-start MP4")
     if shader["id"] == "spotifix.cinema.vol3.case":
         check(path, manifest.get("danceRig") is True and manifest.get("sceneClip") is True,
               "Twist Contest needs both its dance rig and the optional clip input")
@@ -157,12 +171,17 @@ def main():
     counts["Visualisers"] = len(originals)
     for kind, expected in {"Player": 163, "Cinema": 20, "Lyrics": 36, "LockScreen": 27}.items():
         check(WORKSHOP, counts[kind] == expected, f"expected {expected} {kind} entries, found {counts[kind]}")
+    clips = list(CINEMA.rglob("*.mp4"))
+    check(CINEMA, len(clips) == len(SCENE_LOOPS) and {f.parent.name for f in clips} == SCENE_LOOPS,
+          "unexpected, duplicate or missing video file")
+    counts["Scene loops"] = len(clips)
     counts["Cinema cards"] = check_catalog(groups)
     counts["Lock Screen classics"] = len(groups["LockScreen"]) - counts["LockScreen"]
     for font in (WORKSHOP / "Fonts").rglob("*.ttf"):
         check(font, (font.parent / "OFL.txt").is_file(), "missing font licence")
         counts["Fonts"] += 1
-    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "LockScreen", "Lock Screen classics", "Fonts"):
+    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "Scene loops",
+                 "LockScreen", "Lock Screen classics", "Fonts"):
         check(WORKSHOP, counts[kind], f"no {kind} entries")
         print(f"{kind} {counts[kind]}")
 

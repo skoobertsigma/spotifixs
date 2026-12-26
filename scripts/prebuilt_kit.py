@@ -30,7 +30,7 @@ INPUTS = (
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
     "vendor/audio/", "vendor/clover-wgsl/", "icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
-    "version.txt", "CHANGELOG.md",
+    "version.txt", "spotifix-version.txt", "spotifix-changelog.md",
 )
 GENERATED = {
     "tweak/Sources/Shared/Flags/SGFlagList.m", "tweak/Sources/App/Onboarding/SGWhatsNewNotes.h",
@@ -232,8 +232,9 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
     manifest, outcome = verify_kit(kit, check_inputs)
     if outcome != "ready":
         return outcome
-    variant = "wireguard" if enable_wireguard else "standard"
-    if f"tweak/{variant}/spotifyglass.dylib" not in manifest["files"]:
+    if enable_wireguard:
+        raise ValueError("Spotifix kits only include the standard settings")
+    if "tweak/standard/spotifyglass.dylib" not in manifest["files"]:
         raise ValueError("kit lacks requested variant")
     validation = subprocess.run([sys.executable, "-B", ROOT / "scripts/validate-ipa.py", ipa],
                                 capture_output=True)
@@ -242,18 +243,15 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
     spec = importlib.util.spec_from_file_location("transport", ROOT / "scripts/spotify-transport-scan.py")
     transport = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(transport)
-    if enable_wireguard:
-        identity = transport.scan(ipa, wireguard_compatible=True)["wireguard_target"]
-    else:
-        with ExitStack() as stack:
-            read = transport.reader(ipa, stack)
-            info = plistlib.loads(read("Info.plist", transport.MAX_PLIST_BYTES))
-            identity = {"version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"]}
-            for key, name, filetype in (("main", "Spotify", 2), ("shared", transport.SHARED, 6)):
-                image = MachO(read(name, transport.MAX_IMAGE_BYTES))
-                if image.filetype != filetype or not image.uuid or any(image.cryptids):
-                    raise ValueError("invalid IPA image identity")
-                identity[key] = image.uuid
+    with ExitStack() as stack:
+        read = transport.reader(ipa, stack)
+        info = plistlib.loads(read("Info.plist", transport.MAX_PLIST_BYTES))
+        identity = {"version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"]}
+        for key, name, filetype in (("main", "Spotify", 2), ("shared", transport.SHARED, 6)):
+            image = MachO(read(name, transport.MAX_IMAGE_BYTES))
+            if image.filetype != filetype or not image.uuid or any(image.cryptids):
+                raise ValueError("invalid IPA image identity")
+            identity[key] = image.uuid
     if not isinstance(identity["build"], str) or not identity["build"].isdigit():
         raise ValueError("invalid Spotify build")
     if not enable_pixie:
@@ -320,7 +318,7 @@ def stage_bundle(stage, variant, bundle):
 
 
 def build(out, driver=False):
-    """Compile everything a Linux assembly needs; macOS with Xcode, Theos and Go only."""
+    """Compile everything a Linux assembly needs; macOS with Xcode and Theos."""
     sys.path.insert(0, str(ROOT / "NativeDownloads/tools"))
     import assembled_template
     import patch_export
@@ -336,19 +334,16 @@ def build(out, driver=False):
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="kit-build-") as directory:
         stage = Path(directory) / "kit"
-        variants = [("standard", 0, 0), ("wireguard", 1, 0)]
+        variants = [("standard", 0)]
         if driver:
-            variants += [("standard-driver", 0, 1), ("wireguard-driver", 1, 1)]
-        for variant, wireguard, with_driver in variants:
-            run("gmake", "-C", "tweak", "stage", "CLOVER=1", f"WIREGUARD={wireguard}", f"SG_DRIVER={with_driver}")
+            variants.append(("standard-driver", 1))
+        for variant, with_driver in variants:
+            run("gmake", "-C", "tweak", "stage", "CLOVER=1", f"SG_DRIVER={with_driver}")
             target = stage / "tweak" / variant
             target.mkdir(parents=True)
             shutil.copy(ROOT / "tweak/.theos/obj/spotifyglass.dylib", target)
             bundle, = (ROOT / "tweak/.theos/_").rglob("Library/Application Support/Retrine.bundle")
             stage_bundle(stage, variant, bundle)
-            if wireguard:
-                (stage / "wireguard").mkdir(exist_ok=True)
-                shutil.copy(ROOT / "WireGuard/build/libsgwg.dylib", stage / "wireguard")
         run("scripts/build-extension.sh", "--template", stage / "extension")
         (stage / "appgroups").mkdir()
         run("scripts/build-appgroups.sh", stage / "appgroups/SpotifyGlassAppGroups.dylib")

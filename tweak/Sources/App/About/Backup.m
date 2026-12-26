@@ -269,7 +269,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB] ||
         [key isEqual:SGKeyVisualMode] || [key isEqual:SGKeyModePlayerBackground]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
-    if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
+    if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme] || [key isEqual:SGKeyModeStrengths]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyArtistOrder] || [key isEqual:SGKeyArtistSearchPinned] ||
         [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
@@ -445,6 +445,18 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyAppBackgroundMode]) return SGBackgroundValidNumber(value, SGBackgroundArtwork);
     if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
     if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
+    if ([key isEqual:SGKeyModeStrengths]) {
+        NSDictionary *strengths = value;
+        if (strengths.count >= SGModeCount) return NO;
+        NSUInteger recognized = 0;
+        for (NSInteger i = 1; i < SGModeCount; ++i) {
+            id percent = strengths[SGModePhotoKey((SGVisualMode)i)];
+            if (!percent) continue;
+            if (!SGBackgroundValidNumber(percent, 100)) return NO;
+            ++recognized;
+        }
+        return recognized == strengths.count;
+    }
     if ([key isEqual:SGKeyAppBackgroundRGB]) return SGBackgroundValidNumber(value, 0xFFFFFF);
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
     if ([key isEqual:SGRKeyTheme]) return SGRThemeValid(value);

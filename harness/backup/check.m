@@ -747,6 +747,11 @@ static void runChecks(UIWindowScene *scene) {
             HARNESS_CHECK([exportSettings(choice) isEqual:choice]);
         }
         HARNESS_CHECK(!exportSettings(@{SGKeyVisualMode:@(SGModeCount)}).count);
+        NSDictionary *strengths = @{SGKeyModeStrengths:@{@"LunaXP":@0, @"NightCity":@55, @"Bubbles":@100}};
+        HARNESS_CHECK([exportSettings(strengths) isEqual:strengths]);
+        for (id bad in @[@(YES), @(-1), @101, @70.5, @"50"])
+            HARNESS_CHECK(!exportSettings(@{SGKeyModeStrengths:@{@"NightCity":bad}}).count);
+        HARNESS_CHECK(!exportSettings(@{SGKeyModeStrengths:@{@"Unknown":@50}}).count);
         NSDictionary *effect = @{SGKeyShaderPortAmbience:@YES, SGKeyShaderPortTabBar:@"spotifix.tab.orbit"};
         HARNESS_CHECK([exportSettings(effect) isEqual:effect]);
         for (NSString *name in @[@"city", @"periapsis", @"rain", @"aurora", @"route66", @"spotlight", @"echo", @"leak"]) {

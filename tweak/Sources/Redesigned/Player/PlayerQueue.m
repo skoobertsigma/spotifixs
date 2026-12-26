@@ -309,6 +309,7 @@ static NSArray<SPTPlayerTrack *> *queueTracks(NSArray *tracks, NSUInteger limit,
     return songs;
 }
 
+#if SG_TRANSITION_HARNESS
 // The blend from the playing song into `next`; nil when the facts say nothing about that pair.
 static NSString *blendInto(SPTPlayerTrack *next) {
     SGTransitionFacts *facts = SGAutoMixCurrentTransition();
@@ -319,7 +320,7 @@ static NSString *blendInto(SPTPlayerTrack *next) {
     if (facts.kind != SGTransitionKindCrossfade || !SGTransitionSettingsRead(&settings)) return nil;
     return [NSString stringWithFormat:SGL(@"settings.player.queue.blend.crossfade", @"Crossfade, %ld s"), lround(settings.milliseconds / 1000.0)];
 }
-
+#endif
 #import "Redesigned/Player/PlayerQueueViews.inc"
 
 @class SGRQueueTrackCell;
@@ -572,8 +573,10 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     SGAddPlayerStateObserver(self);
     // Both are posted on the main thread.
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+#if SG_TRANSITION_HARNESS
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixTransitionDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(showBlend) name:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
+#endif
     [center addObserver:self selector:@selector(djQueueChanged) name:SGDJQueueDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(refreshBadgeStyle) name:SGRExplicitBadgeDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(suspendQueue) name:UIApplicationWillResignActiveNotification object:nil];
@@ -582,6 +585,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 
 // Only the upcoming section owns the transition from current to next, never History.
 - (void)showBlend {
+#if SG_TRANSITION_HARNESS
     if (![self queueIsVisible]) {
         [self suspendQueue];
         return;
@@ -609,6 +613,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     [_upNext setNeedsLayout];
     [self.tableView beginUpdates];
     [self.tableView endUpdates];
+#endif
 }
 
 // The Up Next header's height for the table's width: the heading, and the blend when there is one, measured at the

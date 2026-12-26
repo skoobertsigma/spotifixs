@@ -216,16 +216,6 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
-        with:
-          go-version-file: WireGuard/go.mod
-          cache-dependency-path: WireGuard/go.sum
-
-      - name: Verify pinned Go release
-        env:
-          GOTOOLCHAIN: local
-        run: test "$(go env GOVERSION)" = "go$(awk '$1 == "go" {print $2}' WireGuard/go.mod)"
-
       - name: Build the kit
         run: python3 -B scripts/prebuilt_kit.py build --out "$RUNNER_TEMP/kit"
 

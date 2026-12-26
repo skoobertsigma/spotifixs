@@ -51,6 +51,17 @@ static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
     if (shader.usesSceneVideo) {
+        if (shader.bundledSceneVideo) {
+            NSString *key = SGPortSceneVideoPreference(shader);
+            SGModRow *movie = SGBlockSwitchRow(SGL(@"settings.clover.bundled_video", @"Use included video"),
+                SGL(@"settings.clover.bundled_hint", @"Loops silently offline. Turn off to use the original animation."),
+                ^BOOL { return SGEnabled(key); }, ^(BOOL on) {
+                    SGSetEnabled(key, on);
+                    [NSNotificationCenter.defaultCenter postNotificationName:SGPortSceneVideoChanged object:shader];
+                });
+            movie.visible = ^BOOL { return !SGPortSceneVideoURL(shader); };
+            [rows addObject:movie];
+        }
         [rows addObject:SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"),
             SGL(@"settings.clover.video_hint", @"Loop a silent clip from Files, up to 30 seconds. It stays on this device."),
             ^{ SGPortChooseSceneVideo(shader); })];
@@ -91,6 +102,10 @@ static void fillParameters(SGShaderPortSpot spot, SGSceneParameters *page) {
     }
     if (rows.count) {
         [rows addObject:SGActionRow(SGL(@"settings.clover.reset", @"Reset to defaults"),nil,^{
+            if (shader.bundledSceneVideo && !SGEnabled(SGPortSceneVideoPreference(shader))) {
+                SGSetEnabled(SGPortSceneVideoPreference(shader), YES);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGPortSceneVideoChanged object:shader];
+            }
             for (SGPortShaderParam *p in shader.params) {
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:p.preference];
                 p.value = p.initial;
@@ -278,10 +293,11 @@ static void fillPicker(SGShaderPortSpot spot, SGCloverPicker *page) {
         }
         [section addObject:row];
         if (shader.usesSceneVideo && !shader.problem) {
-            // Show setup beside the checkmark, even far down a long list.
+            // Included clips play automatically. Keep the personal picker in Adjust effect.
+            if (shader.bundledSceneVideo) continue;
             NSString *hint = [shader.manifest[@"danceRig"] isEqual:@YES]
                 ? SGL(@"settings.clover.dance", @"The dancers move with the music. Add a video only if you want to replace the animation.")
-                : SGL(@"settings.clover.still", @"This scene uses a still until you add a clip from Files. Choose up to 30 seconds.");
+                : SGL(@"settings.clover.video_hint", @"Loop a silent clip from Files, up to 30 seconds. It stays on this device.");
             SGModRow *choose = SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"), hint,
                 ^{ SGPortChooseSceneVideo(shader); });
             choose.visible = ^BOOL { return SGShaderPortPick(spot) == shader && !SGPortSceneVideoURL(shader); };

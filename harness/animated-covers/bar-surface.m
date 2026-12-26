@@ -48,5 +48,5 @@ void SGRPlayerShowLyricsOnOpen(void) { HARNESS_FAIL(@"unexpected lyrics open"); 
 void CoverFixtureBarLayout(UIView *card, BOOL regular) {
     sg_capsule = regular;
     sg_cardGlass = (id)card;
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
 }

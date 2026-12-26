@@ -61,8 +61,8 @@
 | **Lock Screen & Live Activity** | Full-screen moving artwork and lyrics on iOS 26+ (6 layouts and an option to keep the original widget cover), plus iOS 17+ Lock Screen and Dynamic Island Live Activities. |
 | **Custom Covers, Local Library & FLAC** | Pick alternate Apple Music animated editions or photos/videos from Photos as custom album covers, import and browse local audio files, replace Spotify streams with local FLAC/ALAC files, customize `⋯` menus, and use the **Open in Retrine** Safari extension. |
 | **Audio Engine, Gestures & Haptics** | Graphic EQ, AutoEq, Convolver, reverb, crossfeed, Liveprog (EEL2), speed & pitch, unified Automix/Crossfade controls, double-tap zones, AirPods head gestures, and background-capable iOS Music Haptics. |
-| **Privacy & Transparent Builds** | Listening stats stay on device and API keys stay in the iOS Keychain. Includes telemetry blocking, tracking-parameter stripping on shared links, ad/upsell hiding, optional app-local WireGuard/proxy, and experimental Pixie native downloads. |
-| **6 Built-in Languages** | Full localization in English, 한국어, Español, Tiếng Việt, Русский, and 简体中文 across the UI, settings, and Safari extension. |
+| **Privacy & Transparent Builds** | Listening stats stay on device and API keys stay in the iOS Keychain. Includes telemetry blocking, tracking-parameter stripping on shared links, ad/upsell hiding, and experimental Pixie native downloads. |
+| **8 Built-in Languages** | Choose English, 한국어, Español, Français, Русский, Tiếng Việt, 简体中文 or Italiano in Spotifix settings. |
 
 ## Two looks
 
@@ -146,23 +146,24 @@ Imported lyrics (LRC, TTML, XML, TXT), BiniLyrics, Open Lyrics, LyricsPlus, Musi
 | **Gestures & vibrations** | Use player double-tap zones, AirPods head gestures, control haptics, and background-capable iOS Music Haptics. |
 | **Blocking & privacy** | Skip blocked artists and songs. SponsorBlock for podcasts is off by default. Listening stats stay on device, with controls to block telemetry and strip tracking parameters from shared links. |
 | **Ads & Premium state** | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells, and Spoof Premium together. Hide upsells filters in-app Premium offers; Spoof Premium enables DJ, SongDNA cards, music video options, and **Add to Queue** on album pages. |
-| **Network** | Route Spotify through app-local WireGuard or a proxy after configuring and enabling it. [Coverage and limitations](#wireguard-and-proxy) |
 
 ## Supported languages
 
-Retrine’s interface, Mod Settings, and the **Open in Retrine** Safari extension ship with full localization in 6 languages:
+Spotifix supports these eight menu languages. Restart Spotify after changing the language.
 
-`English` · `한국어` · `Español` · `Tiếng Việt` · `Русский` · `简体中文`
+`English` · `한국어` · `Español` · `Français` · `Русский` · `Tiếng Việt` · `简体中文` · `Italiano`
+
+The share and Safari extensions follow the system language and support the same languages except French.
+Live Activity and Control Center labels are available in English and Italian.
 
 ## Requirements
 
 | Component | Supported versions |
 |---|---|
-| **Spotify** | Decrypted IPAs of **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4**, **9.2.6** (release base and primary Pixie target), and **9.2.10** (experimental compatibility). On other versions, the build inspects the IPA to fit Pixie and WireGuard automatically and stops if any check fails. Versions outside the supported list show a warning without blocking launch. |
+| **Spotify** | Decrypted IPAs of **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4**, **9.2.6** (release base and primary Pixie target), and **9.2.10** (experimental compatibility). On other versions, the build inspects the IPA to fit Pixie automatically and stops if any check fails. Versions outside the supported list show a warning without blocking launch. |
 | **Redesign & Lock Screen full-screen artwork** | **iOS 26+** |
 | **Spotify’s own look** | iOS 16.1+ |
 | **Live Activity** | iOS 17+ |
-| **WireGuard / proxy** | A Spotify IPA that passes the build’s transport check; proxy routing requires iOS 17+ |
 
 Retrine hooks Spotify’s internal classes, which change between releases, so versions outside the tested list may build and still break at runtime. The redesign relies on `UIGlassEffect`, introduced in iOS 26. Below iOS 26, turning on Redesigned UI requires confirming an untested warning, and if a launch hangs, the next launch automatically falls back to Spotify’s own look while keeping every other Retrine feature active.
 
@@ -184,7 +185,6 @@ Releases do not include a `.deb` either: injected by hand, the tweak alone misse
 | Decrypted Spotify IPA URL | (required) | Direct download link to your decrypted IPA (Dropbox and Google Drive share links are supported). Masked automatically in logs. |
 | Where to put the result | `artifacts` | `artifacts`, `filebin`, or `both`. With `filebin`, the run summary provides a filebin.net link deleted after a few days of inactivity. |
 | Remove every app extension (PlugIns/) | Off | Removes every app extension from the IPA. See [Signing and bundle ID](#signing-and-bundle-id). |
-| Include app-local WireGuard / proxy | On | See [WireGuard and proxy](#wireguard-and-proxy) for routing requirements and limits. |
 | Include Pixie native downloads | On | For a Spotify build without a checked-in profile, patch sites are discovered automatically in the IPA; if any site cannot be proven, the build fails. |
 | Bundle ID | `app.spotifix.player` | Must match your signing App ID; extension IDs follow it. Type `com.spotify.client` to keep Spotify’s ID. |
 | macOS runner | `macos-latest` | Both `macos-latest` (Apple Silicon) and `macos-26-intel` (Intel) use Xcode 26.6. If queued for over 30 seconds, the build retries the same commit on the other runner; after five switches it waits on the last runner. |
@@ -205,7 +205,6 @@ brew install make ldid zsign libimobiledevice
 uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 ```
 
-- **WireGuard:** Included in default IPA builds and requires the exact Go release pinned in `WireGuard/go.mod`. Build with `WIREGUARD=0` to exclude WireGuard and drop the Go requirement.
 - **Clover shaders:** Default builds include shaders adapted from [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/c259ed9d9b3ccd7a41011f5e074bc5ec5693838c) (GPL-3.0). Source builds require Rust, Cargo, and the `aarch64-apple-ios` target. Build with `CLOVER=0` to omit Clover and the Rust dependency. Prebuilt kits include Clover.
 
 Place the decrypted `.ipa` in `ipa/` (`Spotify-9.2.6.ipa` is picked first if present; select another with `IPA=`), then run:
@@ -265,15 +264,7 @@ On a Mac, `make install` re-signs the app with the explicit App ID in your provi
 
 ## WireGuard and proxy
 
-> [!WARNING]
-> This is **not a leak-proof or device-wide VPN**. It routes the inspected Spotify paths through the tunnel or proxy, and blocks guarded paths when it cannot. Do not treat it as a security boundary.
-
-- Included in the build by default, but stays off until you import a `.conf` or save a proxy, enable it, and restart Spotify.
-- Not covered: background sessions, web sign-in, `AVURLAsset`, traffic before tweak initialization, local-network exemptions, and playback on other Connect devices.
-- WireGuard enables its transport hooks only when the running Spotify executables match the ones inspected at build time. On versions not tested on a device, some traffic may bypass the tunnel.
-- A build without WireGuard (`WIREGUARD=0`) drops all enforcement, even if it was previously enabled.
-
-Full design, coverage, and limitations: [docs/wireguard.md](docs/wireguard.md)
+Spotifix 1.5.2 excludes the app-local WireGuard and proxy module. If you enabled it in an older build, its routing rules no longer apply after the update.
 
 ## Pixie native downloads (experimental)
 
@@ -302,7 +293,6 @@ Releases do not attach an IPA. To update, sync your fork (**Sync fork**) and re-
 | Free Apple ID hits the App ID limit | Enable **Remove every app extension** (`NO_PLUGINS=1`) when building the IPA. |
 | Redesign hangs on iOS below 26 | Reopen the app — Retrine automatically falls back to Spotify’s native look while keeping all other features enabled. |
 | iOS Music Haptics stops in the background | Build the full Retrine IPA instead of manually injecting a `.deb` so the required background capability is embedded. |
-| Traffic is blocked after enabling WireGuard/proxy | Choose **Turn off in-app VPN** in the recovery notice and restart Spotify. |
 
 ### Bug reports and feature requests
 

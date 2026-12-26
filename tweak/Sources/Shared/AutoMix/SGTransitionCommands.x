@@ -187,7 +187,7 @@ static void command(double position, long long relative) {
 %end
 
 %ctor {
-#if SG_PERSONAL
+#if !SG_TRANSITION_HARNESS
     // Only the Spotify progress and cover previews need to track seeks and skips.
     return;
 #endif

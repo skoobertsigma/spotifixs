@@ -330,7 +330,6 @@ static BOOL mixToggleActive(void) {
     [self showOptions:NO];
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserver:self selector:@selector(transitionsChanged) name:SGTransitionSettingsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(transitionsChanged) name:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:SGSleepTimerChangedNotification object:nil];

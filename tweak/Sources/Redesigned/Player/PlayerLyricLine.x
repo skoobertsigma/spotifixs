@@ -1,11 +1,12 @@
-// Player redesign: the line of the lyrics being sung, one line in the gap under the cover and over the title,
+// Player redesign: the current lyric between the artist and the progress bar, or under the cover at larger sizes,
 // while the lyrics are not open in the player and the track has synced lines. It is the one line a place with
 // room for one shows (SGKaraokeLeadLine, as the lock screen's), at the player's position less the Lyrics page's
 // Delay, the way the lyrics view reads it (SGRKaraokeView's positionMs). A tap on it opens the lyrics, as the
 // footer's lyrics glyph does (SGRPlayerToggleLyrics).
 //
 // It is a view of the mod's in SPTNowPlayingView (NowPlayingViewController's view), placed on every layout pass
-// of the player, cover and chips. Synced lyrics own a stable text slot one grid gap above the title or pill.
+// of the player, cover and chips. Compact uses the existing artist-to-bar gap even without a cover.
+// Larger sizes own a stable text slot one grid gap above the title or pill.
 // The ordinary cover fills the remaining room. Its size depends on the reserved rows, never the current words.
 // Spotify's preview is masked while we own the slot and restored when the song has no synced lyrics.
 //
@@ -46,6 +47,11 @@
 static const CGFloat kPreviewInset = 24, kPreviewPoints = 19.098;
 static NSString *const kSmall = @"spotifyglass.redesign.player.lyricLine.small";
 static NSNotificationName const sizeChanged = @"SGRPlayerLineSizeChanged";
+BOOL SGRPlayerLineCompact(void) { return [NSUserDefaults.standardUserDefaults objectForKey:kSmall] == nil; }
+void SGRSetPlayerLineCompact(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kSmall];
+    [NSNotificationCenter.defaultCenter postNotificationName:sizeChanged object:nil];
+}
 BOOL SGRPlayerLineSmall(void) { return [NSUserDefaults.standardUserDefaults boolForKey:kSmall]; }
 void SGRSetPlayerLineSmall(BOOL small) {
     [NSUserDefaults.standardUserDefaults setBool:small forKey:kSmall];
@@ -163,7 +169,7 @@ static void showPreview(UIView *preview) {
 // The playing track has synced lines the line can show.
 static BOOL playingTrackSynced(void) {
     NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
-    return lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
+    return SGKaraokePublishedTiming(lines) != SGKaraokeTimingNone;
 }
 
 // Whether the line has the place under the cover to itself: it takes Spotify's preview's place, which hides every
@@ -198,9 +204,15 @@ static BOOL floatingStripHasVisibleControl(UIView *host) {
     return chipTopInBranch(unit, unit, unit.bounds, &winner, NO, YES) != CGFLOAT_MAX;
 }
 
-// With the line off, the room under the cover stays empty (SGRPlayerHidesPreview) and the cover keeps its whole square
-// over the room Spotify left the preview when no non-lyric floating control occupies the strip; an empty floating strip
-// without a preview is filled by SGRPlayerEmptyStripIn, and a clip playing in its place is left as it is.
+// With the line off or above the bar the cover can fill a hidden preview's space.
+static void reclaimPreviewRoom(UIView *host, UIView *tilt, BOOL hides) {
+    BOOL preview = NO;
+    if (hides && tilt && !SGRPlayerMotionShowing()) SGRPlayerPreviewLayers(tilt.superview, &preview);
+    CGRect normal = preview && !floatingStripHasVisibleControl(host)
+        ? SGRPlayerNormalCover(host, tilt, CGRectGetWidth(CGRectInset(host.bounds, 3 * SGRGrid, 0))) : CGRectNull;
+    SGRPlayerReserveCover(CGRectIsNull(normal) ? nil : tilt, CGRectIsNull(normal) ? 0 : normal.size.width);
+}
+
 static void keepRoomUnderCover(UIView *host) {
     static BOOL keeping;
     UIView *tilt = SGRPlayerShowingCover().superview;
@@ -208,13 +220,28 @@ static void keepRoomUnderCover(UIView *host) {
     keeping = YES;
     BOOL hides = tilt && SGRPlayerHidesPreview(NO, host.bounds.size.height > host.bounds.size.width, NO);
     settlePreview(host, tilt, hides);
-    BOOL preview = NO;
-    SGRPlayerPreviewLayers(tilt.superview, &preview);
-    BOOL reclaim = hides && !SGRPlayerMotionShowing() && preview && !floatingStripHasVisibleControl(host);
-    CGRect normal = reclaim
-        ? SGRPlayerNormalCover(host, tilt, CGRectGetWidth(CGRectInset(host.bounds, 3 * SGRGrid, 0))) : CGRectNull;
-    SGRPlayerReserveCover(CGRectIsNull(normal) ? nil : tilt, CGRectIsNull(normal) ? 0 : normal.size.width);
+    reclaimPreviewRoom(host, tilt, hides);
     keeping = NO;
+}
+
+// The slider's bounds include drag padding. Measure to its centre like PlayerFooter, but leave
+// the entire duration unit to PlayerControls for taps and scrubs. A Canvas may have no tilt.
+static CGRect compactSlot(UIView *host, UIView *stack, UIView *title, CGRect content, SGRLyricLineView *line) {
+    static char artistKey, sliderKey, chapterKey;
+    if (SGRPlayerTwoColumns() || !showsIn(title, host)) return CGRectNull;
+    UIView *artist = SGRFindByIdentifier(stack, @"now-playing-subtitle-label", &artistKey);
+    if (CGRectIsEmpty(artist.bounds) || !showsIn(artist, host)) return CGRectNull;
+    UIView *slider = SGRFindByIdentifier(stack, @"SPTNowPlayingSliderV2", &sliderKey);
+    if (CGRectIsEmpty(slider.bounds) || !showsIn(slider, host))
+        slider = SGRFindByIdentifier(stack, @"ProgressBar.AudioScrubberView.Slider", &chapterKey);
+    if (CGRectIsEmpty(slider.bounds) || !showsIn(slider, host)) return CGRectNull;
+    UIView *duration = slider;
+    while (duration && duration.superview != stack) duration = duration.superview;
+    if (!duration || [artist isDescendantOfView:duration]) return CGRectNull;
+    CGFloat bottom = CGRectGetMaxY([host convertRect:artist.bounds fromView:artist]);
+    CGFloat bar = CGRectGetMidY([host convertRect:slider.bounds fromView:slider]);
+    line.seekTop = CGRectGetMinY([host convertRect:duration.bounds fromView:duration]);
+    return SGRPlayerLineAboveBar(content, bottom, bar, ceil([line font].lineHeight));
 }
 
 // A cover or a preview in the player laid out: the line follows the cover, or the cover keeps its room.
@@ -242,11 +269,14 @@ static void placeLine(void) {
     if (!line) {
         line = [[SGRLyricLineView alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(host, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGLog(@"redesign player: the line under the cover goes into %@", NSStringFromClass(host.class));
+        SGLog(@"redesign player: lyric line goes into %@", NSStringFromClass(host.class));
     }
     if (line.superview != host) [host addSubview:line];
-    reconcileFloatingControls(host);
-    watchLineChip(floatingWatchRootFor(host));
+    // Compact always reaches refreshEmptyStrip below, which also reconciles the controls.
+    if (!line.aboveBar) {
+        reconcileFloatingControls(host);
+        watchLineChip(floatingWatchRootFor(host));
+    }
 
     UIView *art = SGRPlayerShowingCover();
     UIView *tilt = art.superview;
@@ -258,7 +288,7 @@ static void placeLine(void) {
     BOOL rtl = (title ?: stack).effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat priorWidth = line.slot.size.width;
     NSInteger priorRows = [line lyricRows];
-    BOOL wasCompact = line.normalSide > 0;
+    BOOL reservedCover = line.normalSide > 0;
     CGFloat chipTop = CGFLOAT_MAX;
     line.chipArea = CGRectNull;
     line.normalSide = 0;
@@ -266,11 +296,13 @@ static void placeLine(void) {
     BOOL wants = title && SGRPlayerHidesPreview(YES, host.bounds.size.height > host.bounds.size.width, playingTrackSynced());
     CGRect stackFrame = stack ? [host convertRect:stack.bounds fromView:stack] : CGRectNull;
     CGRect anchor = title ? [host convertRect:title.bounds fromView:title] : stackFrame;
-    if (clear && stack && host.bounds.size.height > host.bounds.size.width) {
-        CGFloat inset = title ? (rtl ? CGRectGetMaxX(host.bounds) - CGRectGetMaxX(anchor)
-                                     : CGRectGetMinX(anchor) - CGRectGetMinX(host.bounds)) : kPreviewInset;
-        CGRect slot = CGRectInset(host.bounds, inset, 0);
-        [line setRightToLeft:rtl];
+    CGFloat inset = title ? (rtl ? CGRectGetMaxX(host.bounds) - CGRectGetMaxX(anchor)
+                                 : CGRectGetMinX(anchor) - CGRectGetMinX(host.bounds)) : kPreviewInset;
+    CGRect slot = CGRectInset(host.bounds, inset, 0);
+    [line setRightToLeft:rtl];
+    if (line.aboveBar) {
+        if (wants) room = compactSlot(host, stack, title, slot, line);
+    } else if (clear && stack && host.bounds.size.height > host.bounds.size.width) {
         CGRect unshrunk = CGRectMake(art.center.x - art.bounds.size.width / 2, art.center.y - art.bounds.size.height / 2,
                                      art.bounds.size.width, art.bounds.size.height);
         CGFloat top = clip ? host.safeAreaInsets.top : CGRectGetMaxY([host convertRect:unshrunk fromView:tilt]);
@@ -299,23 +331,24 @@ static void placeLine(void) {
     } else chipTop = visibleChipTop(host, line.chipArea);
     BOOL changed = line.overClip != clip;
     line.overClip = clip;
-    if (!line.normalSide) SGRPlayerReserveCover(nil, 0);
+    if (!line.aboveBar && !line.normalSide) SGRPlayerReserveCover(nil, 0);
     line.room = room;
     BOOL fits = [line placeWithChipTop:chipTop];
     settlePreview(host, tilt, wants && fits);
-    if (!fits) SGRPlayerReserveCover(nil, 0);
+    if (line.aboveBar) reclaimPreviewRoom(host, clear ? tilt : nil, fits);
+    else if (!fits) SGRPlayerReserveCover(nil, 0);
     if (fits && line.normalSide && !clip) SGRPlayerEmptyStripIn(nil);
     else refreshEmptyStrip(host);
 #if SG_DRIVER
     reportChip(host,line.chipArea,chipTop,title ? CGRectGetMinY(anchor) : CGFLOAT_MAX,stackFrame,fits && !clip ? line.normalSide : 0);
 #endif
-    if (!wants && previewShowing(tilt, host)) fits = NO;
+    if (!line.aboveBar && !wants && previewShowing(tilt, host)) fits = NO;
     // Both slots can fit and have the same width. Their ownership still changes
     // which source the clock must show (or clear) on this layout pass.
     UIView *covers = SGRPlayerCoverList();
     if (line.running) [line watchCovers:covers];
     BOOL obscured = SGRPlayerPageOpen() || (covers && covers.alpha <= 0.01);
-    if (fits != line.fits || changed || obscured != line.obscured || wasCompact != (line.normalSide > 0) ||
+    if (fits != line.fits || changed || obscured != line.obscured || reservedCover != (line.normalSide > 0) ||
         priorWidth != line.slot.size.width || priorRows != [line lyricRows]) {
         line.fits = fits;
         [line tick];

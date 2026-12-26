@@ -86,7 +86,7 @@ static SGRTileParts partsOf(UIView *tile) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.layer.cornerRadius = SGCurrentVisualMode() == SGModePixelCity || SGAeroMode() ? 2 : SGRHomeTileRadius;
+    self.layer.cornerRadius = SGRModeTileRadius(SGRHomeTileRadius);
     self.layer.cornerCurve = kCACornerCurveContinuous;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
@@ -113,6 +113,13 @@ static SGRTileParts partsOf(UIView *tile) {
         light.colors = nil;
         light.locations = nil;
         light.borderWidth = 0;
+    } else if (SGCurrentVisualMode() == SGModeLunaXP && !_poster) {
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.96].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.32].CGColor,
+                         (id)[UIColor colorWithRed:0.714 green:0.816 blue:0.980 alpha:0.52].CGColor];
+        light.locations = @[@0, @0.15, @1];
+        light.borderWidth = 1;
+        light.borderColor = [UIColor colorWithRed:0.412 green:0.588 blue:0.792 alpha:1].CGColor;
     } else if (SGRGallery()) {
         // A quiet edge on the shortcuts leaves the large sleeve as the source of colour.
         light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.044].CGColor,

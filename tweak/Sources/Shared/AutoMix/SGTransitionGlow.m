@@ -1,5 +1,5 @@
 #import "SGTransitionGlow.h"
-#if SG_PERSONAL
+#if !SG_TRANSITION_HARNESS
 void SGTransitionGlowSetScrubbing(UISlider *slider, BOOL scrubbing) {}
 void SGTransitionGlowRemove(UISlider *slider) {}
 void SGTransitionGlowPlace(UISlider *slider, UIView *rail, UIColor *ink) {}

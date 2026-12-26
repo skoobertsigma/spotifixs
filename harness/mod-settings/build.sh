@@ -11,7 +11,7 @@ SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/App" -I"$SRC/Redesigned/Playlist" -I"$SRC/Redesigned/Search" -isysroot "$SDK" -Wall -Werror -Wno-deprecated-declarations -DSG_VERSION=\"1.0.0-harness\" \
     "$(dirname "$0")/main.m" "$(dirname "$0")/background-check.m" "$(dirname "$0")/information-check.m" "$(dirname "$0")/prompt-check.m" "$(dirname "$0")/search-pull-check.m" "$(dirname "$0")/../tabbar/touch.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" \
-    "$SRC"/App/RootHeader.m "$SRC"/App/Onboarding/LayoutChoice.m "$SRC"/Core/SGBrand.m "$SRC"/Core/SGBrandLight.m \
+    "$SRC"/App/RootHeader.m "$SRC"/App/ModePicker.m "$SRC"/App/Onboarding/LayoutChoice.m "$SRC"/Core/SGBrand.m "$SRC"/Core/SGBrandLight.m \
     "$SRC"/Shared/MixDJ/MixDJBadge.m "$SRC"/Shared/AutoMix/AutoMixMark.m \
     "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" \
     "$OUT"/gen/ModSettings.m "$(dirname "$0")/playback-probe.m" "$SRC"/App/Pages.m "$SRC"/App/About/Signing.m "$SRC"/App/About/AboutSettings.m "$SRC"/Shared/AnimatedArtwork/AnimatedArtworkSettings.m \
@@ -24,7 +24,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Native/Home/HomeSettings.m "$SRC"/Native/Home/HomeGradientChoices.m \
     "$SRC"/Redesigned/Kit/SGRPagePreview.m "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRPalette.m \
     "$SRC"/Redesigned/Kit/SGRAccentContext.m "$SRC"/Redesigned/Theme/SGRThemeStore.m "$SRC"/Core/SGTopController.m \
-    "$SRC"/Core/SGVisualMode.m \
+    "$SRC"/Core/SGVisualMode.m "$SRC"/Redesigned/Kit/SGRModeCover.m "$SRC"/Redesigned/Kit/SGRModeThumb.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "${PROMPT_SOURCE:-$SRC/Shared/LyricsTranslation/TranslationPrompt.m}" \

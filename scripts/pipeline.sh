@@ -25,8 +25,7 @@
 # so it runs on Linux too with python3, unzip, ldid (scripts/install-ldid.sh) and cyan (with lief in cyan's
 # environment on arm64 Linux, where cyan ships no insert_dylib).
 set -euo pipefail
-export WIREGUARD="${WIREGUARD-1}"
-if [ "${SG_PERSONAL-0}" = 1 ]; then export WIREGUARD=0; fi
+export WIREGUARD=0
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 THEOS="${THEOS:-$HOME/theos}"
@@ -63,13 +62,11 @@ done
 
 KIT_ARG=()
 if [ -n "$PREBUILT" ]; then
-  [ "${SG_PERSONAL-0}" != 1 ] || { echo "Personal settings require a source build. The kit contains the full player UI." >&2; exit 1; }
   [ -d "$PREBUILT" ] || { echo "no such kit: $PREBUILT" >&2; exit 1; }
   PREBUILT="$(cd "$PREBUILT" && pwd)"
   KIT_ARG=(--kit "$PREBUILT")
   [ -z "$KEEP_WATCH" ] || { echo "--keep-watch needs macOS's lipo; build without --prebuilt on a Mac" >&2; exit 1; }
   KIT_VARIANT=standard
-  [ "$WIREGUARD" = 1 ] && KIT_VARIANT=wireguard
   [ "$WITH_FLEX" = 1 ] && KIT_VARIANT="$KIT_VARIANT-driver"
   [ -f "$PREBUILT/tweak/$KIT_VARIANT/spotifyglass.dylib" ] \
     || { echo "the kit has no $KIT_VARIANT tweak (FLEX builds need a kit built with --driver)" >&2; exit 1; }
@@ -88,12 +85,6 @@ if [ "$PIXIE" = 1 ]; then
   PIXIE_NAME="$(python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-input --artifact-name "$MOD_VERSION" ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"})"
 else
   python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-clean ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"}
-fi
-if [ "$WIREGUARD" = 1 ]; then
-  if [ -z "$PREBUILT" ]; then
-    command -v go >/dev/null 2>&1 || { echo "WIREGUARD=1 requires Go; install the toolchain from WireGuard/go.mod" >&2; exit 1; }
-  fi
-  WIREGUARD_SCAN="$(python3 -B "$ROOT/scripts/spotify-transport-scan.py" "$IN" --wireguard-compatible)"
 fi
 mkdir -p "$ROOT/out"
 
@@ -160,9 +151,11 @@ else
   [ "$CLEAN" = 1 ] && TWEAK_TARGETS=(clean stage)
   env -u MAKELEVEL gmake -C "$ROOT/tweak" "${TWEAK_TARGETS[@]}" SG_DRIVER="$WITH_FLEX"
   TWEAK_DYLIB="$ROOT/tweak/.theos/obj/spotifyglass.dylib"
-  # cyan injects every dylib in a deb as a host load command. Give it the
-  # staged tweak and resources, not the on-demand Go sibling.
   STAGE="$(find "$ROOT/tweak/.theos/_" -type d -path '*/Library/Application Support/Retrine.bundle')"
+fi
+# Verify the selected release dylib before injection, including prebuilt kits.
+if [ "$WITH_FLEX" = 0 ]; then
+  python3 -B "$ROOT/scripts/spotifix_settings.py" "$TWEAK_DYLIB"
 fi
 cp -R "$STAGE" "$WORK/Retrine.bundle"
 if [ -n "$PREBUILT" ]; then
@@ -186,7 +179,7 @@ elif [ -n "$PREBUILT" ]; then
 elif xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
   EXT_DIR="$ROOT/out/extension"
   # Built again only when what it is made from changed: its sources, the host's Info.plist or Xcode.
-  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT/scripts/extension-plist.py" "$ROOT"/extension/LiveActivity/* \
+  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT/scripts/extension-plist.py" "$ROOT"/extension/LiveActivity/*.{swift,plist} "$ROOT"/extension/LiveActivity/*.lproj/*.strings \
     "$ROOT"/extension/OpenInRetrine/*.{m,plist} "$ROOT"/extension/OpenInRetrine/*.lproj/*.strings \
     "$ROOT"/tweak/Sources/Shared/Navigation/LinkURL.{h,m} \
     "$ROOT"/tweak/Sources/Shared/LiveActivity/*.swift "$HOST_INFO_PLIST" "$ROOT/icons/Disco_Violet.png"
@@ -225,9 +218,8 @@ FILES+=("$GROUPS_DYLIB")
 # than replacing it (scripts/merge-overlay.py).
 OVERLAY="$WORK/overlay.plist"
 python3 -B "$ROOT/scripts/merge-overlay.py" "$ROOT/plist/liquid-glass.plist" "$HOST_INFO_PLIST" "$OVERLAY"
-# WireGuard's runtime admission accepts only the Spotify images the transport preflight checked.
-WIREGUARD_SCAN="${WIREGUARD_SCAN:-}" python3 -B - "$HOST_INFO_PLIST" "$OVERLAY" "$BUNDLE_ID" <<'PY'
-import json, os, plistlib, sys
+python3 -B - "$HOST_INFO_PLIST" "$OVERLAY" "$BUNDLE_ID" <<'PY'
+import plistlib, sys
 with open(sys.argv[1], 'rb') as f:
     host = plistlib.load(f)
 with open(sys.argv[2], 'rb') as f:
@@ -247,8 +239,6 @@ if bundle and (key in host or 'fetch' not in host.get('UIBackgroundModes', [])):
     if echo not in jobs:
         jobs.append(echo)
     overlay[key] = jobs
-if os.environ['WIREGUARD_SCAN']:
-    overlay['RetrineWireGuardTarget'] = json.loads(os.environ['WIREGUARD_SCAN'])['wireguard_target']
 with open(sys.argv[2], 'wb') as f:
     plistlib.dump(overlay, f)
 PY
@@ -258,14 +248,6 @@ echo "==> injecting"
 WATCH=(-w)
 [ -n "$KEEP_WATCH" ] && WATCH=()
 cyan -i "$IN" -o "$APP" -f "${FILES[@]}" -l "$OVERLAY" ${BUNDLE_ID:+-b "$BUNDLE_ID"} ${NAME:+-n "$NAME"} ${ICON:+-k "$ICON"} ${WATCH[@]+"${WATCH[@]}"} -s -u --overwrite
-
-if [ "$WIREGUARD" = 1 ]; then
-  if [ -n "$PREBUILT" ]; then
-    cp "$PREBUILT/wireguard/libsgwg.dylib" "$APP/Frameworks/"
-  else
-    cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
-  fi
-fi
 
 if [ -n "$KEEP_WATCH" ]; then
   echo "==> keeping the Watch app, its arm64 build only (untested)"
@@ -314,12 +296,8 @@ fi
 
 if [[ -n "$OUT" && "$OUT" != *.app ]]; then
   PACKAGE=(--package-only --output "$OUT")
-  [ "$WIREGUARD" = 1 ] && PACKAGE+=(--check-packaged-host)
   python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$APP" "${PACKAGE[@]}"
 else
-  if [ "$WIREGUARD" = 1 ]; then
-    python3 -B "$ROOT/scripts/spotify-transport-scan.py" "$APP" --check-packaged-host
-  fi
   if [ -n "$OUT" ]; then
     mv "$APP" "$OUT"
     APP="$OUT"

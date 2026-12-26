@@ -182,7 +182,7 @@ def scan_sources():
     for path in sorted(source_files()):
         text = open(path, encoding='utf-8').read()
         pixie = os.path.commonpath((path, PIXIE_SOURCES)) == PIXIE_SOURCES
-        rel = os.path.relpath(path, ROOT if pixie else SOURCES)
+        rel = os.path.relpath(path, ROOT if pixie else SOURCES).replace(os.sep, '/')
         units = literals(text)
         for index, (s, e, raw) in enumerate(units):
             before = text[max(0, s - 200):s]

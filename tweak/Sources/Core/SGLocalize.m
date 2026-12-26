@@ -105,7 +105,7 @@ static void load(void) {
     dispatch_once(&once, ^{
         NSInteger choice = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLanguage];
         // Append only. Existing installs keep their selected language.
-        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"fr", @"ru", @"vi", @"zh-Hans"];
+        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"fr", @"ru", @"vi", @"zh-Hans", @"it"];
         NSString *wanted = choice > 0 && choice <= (NSInteger)languages.count ? languages[choice - 1] : appLanguage();
         if ([wanted isEqualToString:@"en"]) return;
         NSBundle *bundle = SGResourceBundle();

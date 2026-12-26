@@ -405,6 +405,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if ([name isEqual:SGShaderPortDidChangeNotification] || [name isEqual:SGShaderPortPaletteReadyNotification] ||
         [name isEqual:SGKaraokeLinesKeptNotification]) _needsStill = YES;
     [self updateMotion];
+    // A change to Reduce Motion can leave playback and the display rate unchanged.
+    if ([name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) [self updateTiltInput];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -451,6 +453,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self detachVideo];
 }
 
+- (void)updateTiltInput {
+    if (!_tilt) return;
+    BOOL needed = _reading && !UIAccessibilityIsReduceMotionEnabled() && _tilt.deviceMotionAvailable;
+    if (needed == _tilt.deviceMotionActive) return;
+    if (needed) [_tilt startDeviceMotionUpdates];
+    else [_tilt stopDeviceMotionUpdates];
+}
+
 - (void)startInputs {
     _reading = YES;
     [self updateAudioInput];
@@ -462,7 +472,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _tap.delaysTouchesEnded = NO;
         [self.window addGestureRecognizer:_tap];
     }
-    if (_tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled()) [_tilt startDeviceMotionUpdates];
+    [self updateTiltInput];
 }
 
 - (void)freeze {
@@ -780,23 +790,27 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     CGRect full = [canvas convertRect:self.window.bounds fromView:self.window];
     if (CGRectIsEmpty(full)) return nil;
     CGSize pixels = CGSizeMake(MAX(1,round(full.size.width*frame->scale)),MAX(1,round(full.size.height*frame->scale)));
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    if (_backdrop.superlayer != canvas.layer) {
-        if ([page isDescendantOfView:canvas])
-            [canvas.layer insertSublayer:_backdrop atIndex:0];
-        else {
-            _backdrop.zPosition = 2;
-            [canvas.layer addSublayer:_backdrop];
+    BOOL attach = _backdrop.superlayer != canvas.layer;
+    BOOL resized = !CGRectEqualToRect(_backdrop.frame, full);
+    if (attach || resized || _backdrop.hidden || !CGSizeEqualToSize(_backdrop.drawableSize, pixels)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        if (attach) {
+            if ([page isDescendantOfView:canvas]) {
+                _backdrop.zPosition = 0;
+                [canvas.layer insertSublayer:_backdrop atIndex:0];
+            } else {
+                _backdrop.zPosition = 2;
+                [canvas.layer addSublayer:_backdrop];
+            }
         }
+        if (resized) _backdrop.frame = full;
+        // Updating the frame may have resized the drawable at the layer's native scale.
+        if (!CGSizeEqualToSize(_backdrop.drawableSize, pixels)) _backdrop.drawableSize = pixels;
+        if (_backdrop.hidden) _backdrop.hidden = NO;
+        [CATransaction commit];
     }
-    if (!CGRectEqualToRect(_backdrop.frame,full)) _backdrop.frame = full;
-    if (!CGSizeEqualToSize(_backdrop.drawableSize,pixels)) _backdrop.drawableSize = pixels;
-    if (_backdrop.hidden) _backdrop.hidden = NO;
-    [CATransaction commit];
-    id<CAMetalDrawable> drawable = [_backdrop nextDrawable];
-    if (!drawable) return nil;
-    return drawable;
+    return [_backdrop nextDrawable];
 }
 
 - (void)maskLines {
@@ -886,7 +900,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
 - (AVPlayerItem *)sceneItem {
     if (!_sceneChecked) {
         _sceneChecked = YES;
-        NSURL *url = SGPortSceneVideoURL(_shader);
+        NSURL *url = SGPortScenePlaybackURL(_shader, SGPortSceneVideoURL(_shader));
         if (url) [self loadScene:url];
     }
     if (!_scenePlayer) return nil;
@@ -1130,8 +1144,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
             frame.focusRadius = cover.size.width/MIN(frame.size.width,frame.size.height);
         }
     }
-    CMDeviceMotion *motion = _tilt.deviceMotion;
-    if (motion && !frame.reduceMotion) {
+    CMDeviceMotion *motion = frame.reduceMotion ? nil : _tilt.deviceMotion;
+    if (motion) {
         frame.tiltX = motion.gravity.x;
         frame.tiltY = motion.gravity.y;
         CMRotationRate rate = motion.rotationRate;

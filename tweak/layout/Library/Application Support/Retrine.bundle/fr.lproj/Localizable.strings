@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Je m'habille…";
 "settings.automix.analysis_failed" = "L'analyse de ces chansons par Spotify n'est pas venue. Fermez ça et réessayez en un instant.";
 "settings.automix.apply" = "Appliquer";
-"settings.automix.artwork.title" = "Artwork moves with the mix";
 "settings.automix.back" = "Retour à %@…";
 "settings.automix.bar_earlier" = "Un bar plus tôt";
 "settings.automix.bar_later" = "Un bar plus tard";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Lancez %@ pour écouter la transition.";
 "settings.automix.playback_log" = "Copier le journal de lecture";
 "settings.automix.playback_log_hint" = "Pauses, interruptions et sauts de cette session, avec leur origine : Spotify, vous ou Spotifix.";
-"settings.automix.player.footer" = "In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.";
 "settings.automix.playing" = "Lecture";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Mélange de %ld s, sur le rythme";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Enregistrer la transition";
 "settings.automix.saved" = "Enregistré";
 "settings.automix.saved_note" = "Enregistrez une transition pour la retrouver chaque fois que ces deux titres se suivent dans cet ordre, quelle que soit la playlist.";
-"settings.automix.showprogress.title" = "Transitions in the progress bar";
-"settings.automix.showqueue.title" = "Transitions in the queue";
 "settings.automix.sound" = "Son";
 "settings.automix.stopped" = "Arrête. Rejouez-le quand vous êtes prêt.";
 "settings.automix.tempo" = "Synchroniser les tempos";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "Vidéo ajoutée à la scène";
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
 "settings.clover.bar_note" = "Touchez un effet pour le prévisualiser pendant quatre secondes. Il s’anime pendant la lecture et quand vous touchez un onglet. Réduire les animations et Réduire la transparence masquent les effets.";
+"settings.clover.bundled_hint" = "La vidéo tourne en boucle sans son et hors ligne. Désactivez cette option pour retrouver l’animation d’origine.";
+"settings.clover.bundled_video" = "Utiliser la vidéo incluse";
 "settings.clover.card" = "Carte avec paroles synchronisées";
 "settings.clover.card_motion" = "Animer les cartes";
 "settings.clover.card_motion_detail" = "Affiche une animation en boucle sans son sur l’écran verrouillé. Désactivez cette option pour garder une image fixe.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Une pellicule aux couleurs de la pochette.";
 "settings.clover.spotlight" = "Projecteur";
-"settings.clover.still" = "La scène reste fixe tant que vous n’ajoutez pas une vidéo de 30 secondes maximum depuis Fichiers.";
 "settings.clover.tab_aurora_note" = "Les basses soulèvent un rideau de lumière derrière le givre.";
 "settings.clover.tab_bar" = "Barre d’onglets";
 "settings.clover.tab_beat" = "Réaction au rythme";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "Polices gratuites";
 "settings.font.more.header" = "Plus de polices";
 "settings.font.row.title" = "Police";
-"settings.font.style_count.format" = "%lu style %@";
 "settings.font.title" = "Police";
 "settings.font.yours.header" = "Vos polices";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Création mobile avec des paroles";
 "settings.lockscreen.artwork.note.every_song" = "Utilise l'œuvre d'art mobile lorsque disponible; sinon utilise votre arrière-plan sélectionné.";
 "settings.lockscreen.artwork.note.lyrics" = "Lyrics, une ligne à la fois.";
-"settings.lockscreen.artwork.note.moving" = "La toile ou la pochette animée d'Apple Music.";
+"settings.lockscreen.artwork.note.moving" = "Affiche un Canvas Spotify ou une pochette animée Apple Music. La pochette reste fixe si aucune vidéo n’est disponible ou si le mode économie d’énergie ou l’option Réduire les animations est activé.";
 "settings.lockscreen.artwork.note.off" = "Feuilles L'œuvre de Spotify est inchangée.";
 "settings.lockscreen.artwork.row.title" = "Oeuvres en plein écran";
 "settings.lockscreen.artwork.subtitle" = "Mets les paroles sur la Toile ou la couverture animée.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "Toujours";
 "settings.lockscreen.lyrics_style.subtitle" = "Toujours dessine chaque ligne une fois; Animé déplace doucement le fond sélectionné. S'applique lorsque l'œuvre d'art en mouvement n'est pas disponible.";
 "settings.lockscreen.lyrics_style.title" = "Style lyrique";
-"settings.lockscreen.needs_ios26.alert.message" = "Cet iPhone possède iOS %@. L'écran de verrouillage prend des œuvres d'art en mouvement depuis iOS 26 sur, de sorte que les couvertures animées de Canvas et Apple Music peuvent y montrer une fois l'iPhone mis à jour.";
-"settings.lockscreen.needs_ios26.alert.title" = "Besoins iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Besoins iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "Sous iOS %@, la pochette reste fixe sur l’écran verrouillé même si un Canvas est en cours de lecture dans Spotify. Pour afficher la ligne de paroles en cours à la place de l’artiste, activez les paroles sur l’écran verrouillé et redémarrez Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Les pochettes animées nécessitent iOS 26 ou une version ultérieure";
+"settings.lockscreen.needs_ios26.status" = "Image fixe";
 "settings.lockscreen.star_switch.subtitle" = "L'étoile du widget d'écran de verrouillage échange l'œuvre d'art en mouvement pour les paroles et retour. Il remplace les boutons de Spotify comme et n'aiment pas";
 "settings.lockscreen.star_switch.title" = "Commuter avec l'étoile";
 "settings.lockscreen.translations.subtitle" = "Sous la ligne, lorsque les paroles ont une ou une traduction automatique fait une";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "Offre test construit avant chaque sortie";
 "settings.mod.include_betas.title" = "Inclure les bêtas";
 "settings.mod.keychain.action.clear" = "Vider le trousseau";
-"settings.mod.keychain.alert.message" = "Ceci supprime ce que Spotifix a enregistré dans le Keychain : paroles et clés de traduction, la clé fanart.tv, le Deezer ARL, et le profil WireGuard et les identifiants mandataires. WireGuard et les paramètres proxy sont effacés avec eux, et Spotify redémarre si l'une ou l'autre connexion est active. Vos autres réglages restent. Cela ne peut pas être annulé.";
 "settings.mod.keychain.alert.personal" = "Les clés de service, les jetons de connexion et les éventuels profils de connexion des versions précédentes de Spotifix seront supprimés. Les autres réglages seront conservés. Cette action est irréversible.";
 "settings.mod.keychain.alert.title" = "Vider le trousseau ?";
 "settings.mod.keychain.failed.message" = "Le porte-clés ne pouvait pas supprimer toutes les clés, donc certains sont encore enregistrés sur cet iPhone. Utilisez à nouveau Clear Keychain.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Seul le menu Spotifix change de langue. Redémarrez Spotify pour appliquer la modification.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "Taille de la ligne de lyriques";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "La ligne étant chantée, sous la couverture. Appuyez dessus pour ouvrir les paroles.";
+"settings.player.lyric_line.subtitle" = "Le format compact affiche une ligne au-dessus de la barre de progression. Les tailles supérieures placent les paroles sous la pochette. Touchez la ligne pour ouvrir les paroles.";
 "settings.player.lyric_line.title" = "Ligne de lignes";
 "settings.player.lyrics.thumb_a11y" = "Afficher le lecteur";
 "settings.player.lyrics_line.choice.original" = "Original: ANGLAIS";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "export import backup restaurer réinitialiser le rapport de diagnostic de la chaîne clé";
 "settings.search.home.keywords" = "gradient de page d'accueil";
 "settings.search.labs.keywords" = "drapeaux d'expériences expérimentales";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "statistiques histoire des chansons top stries graphiques";
 "settings.search.live_activity.keywords" = "dynamique île verrou écran pomme montre carplay activité carte";
 "settings.search.lock_screen.keywords" = "verrou écran papier peint mobile paroles d'art widget";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "Musique Haptics est désactivé dans iOS";
 
 "settings.visual_mode.aurora" = "Aurore boréale";
-"settings.visual_mode.aurora_note" = "Aurore boréale sur des sommets enneigés et commandes menthe et violettes.";
+"settings.visual_mode.aurora_note" = "Aurore boréale au-dessus d’un village et commandes vert menthe.";
 "settings.visual_mode.bubbles" = "Bulles";
-"settings.visual_mode.bubbles_note" = "Lumière sous-marine, pochettes rondes et barre de progression ondulée.";
+"settings.visual_mode.bubbles_note" = "Une bulle au large de Cabo San Lucas, des pochettes rondes et une barre ondulée.";
+"settings.visual_mode.cinema_note" = "Ouvrez le lecteur pour découvrir %@.";
 "settings.visual_mode.day" = "Aero de jour";
-"settings.visual_mode.day_note" = "Ciel bleu, verre argenté et bouton de lecture vert.";
-"settings.visual_mode.footer" = "Redémarrez Spotify pour appliquer le mode. La disposition reste la même. Choisissez le réglage par défaut dans Arrière-plan pour voir le fond du mode.";
+"settings.visual_mode.day_note" = "Éoliennes, eau limpide et verre argenté au soleil de midi.";
+"settings.visual_mode.footer" = "Balayez pour comparer. À 0 %, les commandes restent visibles sans la photo. Pour voir les photos, choisissez Par défaut dans Arrière-plan. Redémarrez Spotify pour changer de mode.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "Collines vertes, barre des tâches bleue et boutons en relief de Windows XP.";
 "settings.visual_mode.night" = "Aero de nuit";
 "settings.visual_mode.night_city" = "Night City";
-"settings.visual_mode.night_city_note" = "Néons cyberpunk sous la pluie et commandes roses et cyan.";
-"settings.visual_mode.night_note" = "Le même lac sous les étoiles avec du verre bleu profond.";
+"settings.visual_mode.night_city_note" = "Un hologramme au-dessus de Los Angeles. Ouvrez le lecteur pour rejoindre le pont de Blade Runner 2049.";
+"settings.visual_mode.night_note" = "La même rive sous les étoiles, avec du verre bleu nuit.";
 "settings.visual_mode.normal" = "Normal";
 "settings.visual_mode.normal_note" = "Utilisez votre thème et vos arrière-plans habituels.";
 "settings.visual_mode.periapsis" = "Périastre";
-"settings.visual_mode.periapsis_note" = "Le trou noir du thème Interstellar, entouré d’étoiles.";
+"settings.visual_mode.periapsis_note" = "Saturne dans Interstellar avec une échelle de temps précise.";
+"settings.visual_mode.photo_info" = "Touchez le titre d’une image pour voir sa source. Les images de films et de séries sont créditées séparément du code open source.";
+"settings.visual_mode.photos" = "Crédits des fonds d’écran";
 "settings.visual_mode.pixel" = "Ville pixelisée";
-"settings.visual_mode.pixel_note" = "Une ville pixelisée, des commandes dorées et une barre de progression segmentée.";
+"settings.visual_mode.pixel_note" = "Bornes d’arcade, touches dorées et barre de progression segmentée.";
 "settings.visual_mode.rain" = "Pluie numérique";
-"settings.visual_mode.rain_note" = "Code vert et lignes de balayage inspirés de Matrix.";
+"settings.visual_mode.rain_note" = "Le code vert de Matrix avec des touches de terminal.";
 "settings.visual_mode.restart" = "Redémarrez Spotify pour appliquer le nouveau mode.";
+"settings.visual_mode.show_photo" = "Afficher la photo seule";
+"settings.visual_mode.show_player" = "Afficher les commandes";
+"settings.visual_mode.strength" = "Intensité de la photo";
 "settings.visual_mode.sundown" = "Route 66";
-"settings.visual_mode.sundown_note" = "Coucher de soleil dans le désert, verre prune et reflets ambrés.";
+"settings.visual_mode.sundown_note" = "Motel au crépuscule et commandes émaillées rouges et crème.";
 "settings.visual_mode.title" = "Mode";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "Tokyo de nuit, une touche orange de lecteur de cassettes et deux barres de progression.";
 "settings.visual_mode.wallpaper" = "Fond du mode";
 "settings.visual_mode.wallpaper_note" = "Utilisez le fond du mode sélectionné.";
 

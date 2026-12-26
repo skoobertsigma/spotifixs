@@ -9,14 +9,22 @@ static inline NSDictionary *SGRPeriapsisRoles(void) {
 }
 
 static inline void SGRPeriapsisGradient(CAGradientLayer *layer, BOOL bar, BOOL selected, BOOL play) {
-    BOOL lit = play || selected;
+    if (selected) {
+        layer.startPoint = CGPointMake(0.28, 0);
+        layer.endPoint = CGPointMake(0.72, 1);
+        layer.colors = @[(id)SGColorRGB(0xB7CDE3).CGColor, (id)SGColorRGB(0xFFFAEC).CGColor,
+                         (id)SGColorRGB(0xE4BF91).CGColor];
+        layer.borderWidth = 1;
+        layer.borderColor = SGColorRGB(0xFFFAEC).CGColor;
+        return;
+    }
     layer.startPoint = CGPointMake(0.30, 0);
     layer.endPoint = CGPointMake(0.70, 1);
-    layer.colors = @[(id)SGColorRGB(play ? 0x755032 : selected ? 0x59463B : bar ? 0x263544 : 0x394659).CGColor,
-                     (id)SGColorRGB(lit ? 0x322D32 : 0x111B29).CGColor,
-                     (id)SGColorRGB(lit ? 0x263544 : 0x080D18).CGColor];
+    layer.colors = @[(id)SGColorRGB(play ? 0x755032 : bar ? 0x263544 : 0x394659).CGColor,
+                     (id)SGColorRGB(play ? 0x322D32 : 0x111B29).CGColor,
+                     (id)SGColorRGB(play ? 0x263544 : 0x080D18).CGColor];
     layer.borderWidth = 1;
-    layer.borderColor = [SGColorRGB(lit ? 0xEADBC5 : 0xBFCFDF) colorWithAlphaComponent:lit ? 0.90 : 0.46].CGColor;
+    layer.borderColor = [SGColorRGB(play ? 0xEADBC5 : 0xBFCFDF) colorWithAlphaComponent:play ? 0.90 : 0.46].CGColor;
 }
 
 static inline void SGRPeriapsisReflection(CGContextRef ctx) {

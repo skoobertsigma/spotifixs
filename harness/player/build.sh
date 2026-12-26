@@ -100,7 +100,7 @@ subprocess.run(compiler + flags + linked + libraries + ["-o", binary], check=Tru
 PY
 }
 # The chip-record and owner scenarios inspect the driver's floating-unit snapshots.
-compile -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_DRIVER="${SG_DRIVER:-1}" -DSGR_FLUID_FRAME_PROBE -DSG_MEDIA_CLOCK=SGHarnessMediaTime \
+compile -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_DRIVER="${SG_DRIVER:-1}" -DSGR_FLUID_FRAME_PROBE -DSG_TRANSITION_HARNESS=1 -DSG_MEDIA_CLOCK=SGHarnessMediaTime \
     -I"$SRC" -I"$SRC/Redesigned/Player" -I"$SRC/Redesigned/Kit" -I"$SRC/Shared/Player" -I"$SRC/Shared/AutoMix" -I"$OUT/gen" -I"$(dirname "$0")" -isysroot "$SDK" \
     -include "$SRC/Core/SGLocalize.h" -DSG_FIXTURE_REAL_OVERLAY -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Redesigned/NowPlayingBar" -framework ImageIO \
     -Wno-deprecated-declarations \
@@ -112,12 +112,12 @@ compile -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_DRIVE
     "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m \
     "$SRC"/Redesigned/Player/ShareCards.m "$SRC"/Core/SGImageContext.m "$SRC"/Redesigned/Lyrics/LyricCardPicker.m \
     "$SRC"/Settings/SGPlaybackHeader.m "$SRC"/Core/SGBrand.m "$SRC"/Shared/AutoMix/AutoMixMark.m \
-    "$SRC"/Redesigned/Player/PlayerQueue.m "$SRC"/Shared/AutoMix/AutoMixSettings.m "$SRC"/Shared/AutoMix/AutoMixPreview.m \
+    "$SRC"/Redesigned/Player/PlayerQueue.m "$SRC"/Shared/AutoMix/AutoMixSettings.m "$SRC"/Shared/AutoMix/SGAutoMixPairs.m "$SRC"/Shared/AutoMix/AutoMixPreview.m \
     "$SRC"/Shared/AutoMix/SGTransitionActivity.m "$SRC"/Shared/AutoMix/SGTransitionGlow.m "$SRC"/Redesigned/Kit/SGRMotionPolicy.m \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$SRC/Redesigned/Player/PlayerRouteModel.m" -framework CoreBluetooth \
     "$OUT"/gen/*.m "$SRC/Shared/Navigation/TabIcons.m" "$OUT/gen/fields.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/iphonesimulator" -L"$SDK/usr/lib/swift" \
     "$SRC"/Redesigned/Player/PlayerCoverCD.m "$SRC"/Redesigned/Player/PlayerLyricFit.m "$SRC"/Redesigned/Player/PlayerProgress.m "$SRC"/Shared/Lyrics/SGLyricsClockHold.m \
-    "$SRC"/Core/SGVisualMode.m "$SRC"/Redesigned/Kit/SGRModeCover.m \
+    "$SRC"/Core/SGVisualMode.m "$SRC"/Redesigned/Kit/SGRModeCover.m "$SRC"/Redesigned/Kit/SGRModeThumb.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGLocalize.m \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGFileHash.m "$SRC"/Core/SGOptionalWork.m \
     "$SRC"/Shared/Gestures/GestureHold.m \

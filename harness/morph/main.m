@@ -86,6 +86,7 @@ CGRect SGRPlayerOpeningCoverIn(UIView *host) {
     return CGRectMake(57, 130, 276, 276);
 }
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
+CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) { return nil; }
 NSNotificationName const SGCurrentArtworkDidChange = @"morph.artwork";
 UIImage *SGCurrentArtwork(void) { return sg_art; }
 const CGFloat SGRRadiusArtwork = 12;

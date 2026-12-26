@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Levantando…";
 "settings.automix.analysis_failed" = "El análisis de Spotify de estas canciones no llegó. Cierra esto e intenta de nuevo en un momento.";
 "settings.automix.apply" = "Aplicar";
-"settings.automix.artwork.title" = "La portada se mueve con la mezcla";
 "settings.automix.back" = "Volviendo a %@…";
 "settings.automix.bar_earlier" = "Un bar antes";
 "settings.automix.bar_later" = "Un bar más tarde";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Reproduce %@ para escuchar la transición.";
 "settings.automix.playback_log" = "Copiar registro de reproducción";
 "settings.automix.playback_log_hint" = "Pausas, interrupciones y saltos de esta sesión y quién los inició: Spotify, tú o Spotifix.";
-"settings.automix.player.footer" = "En ambos reproductores, la barra se ilumina y muestra el tipo de transición al mezclar canciones. El reproductor rediseñado también indica las transiciones en la cola y anticipa los fundidos cruzados en la barra y la portada.";
 "settings.automix.playing" = "Sonando";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Transición de %ld s, al ritmo";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Guardar transición";
 "settings.automix.saved" = "Guardado";
 "settings.automix.saved_note" = "Guarda una transición para usarla cada vez que suenen esas dos canciones en ese orden, en cualquier lista.";
-"settings.automix.showprogress.title" = "Transiciones en la barra de progreso";
-"settings.automix.showqueue.title" = "Transiciones en la cola";
 "settings.automix.sound" = "Sonido";
 "settings.automix.stopped" = "Detenido. Juega de nuevo cuando estés listo.";
 "settings.automix.tempo" = "Ajustar el tempo";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "Vídeo de escena añadido";
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
 "settings.clover.bar_note" = "Toca un efecto para verlo durante cuatro segundos. Se anima al reproducir música o tocar una pestaña. Reducir movimiento y Reducir transparencia ocultan los efectos.";
+"settings.clover.bundled_hint" = "Se reproduce en bucle sin sonido ni conexión. Desactiva esta opción para usar la animación original.";
+"settings.clover.bundled_video" = "Usar el vídeo incluido";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
 "settings.clover.card_motion" = "Animar tarjetas";
 "settings.clover.card_motion_detail" = "Reproduce un bucle sin sonido en la pantalla de bloqueo. Desactívalo para ver una imagen fija.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Una tira de película con la portada del álbum.";
 "settings.clover.spotlight" = "Foco";
-"settings.clover.still" = "Se muestra una imagen fija hasta que añadas un vídeo de hasta 30 segundos desde Archivos.";
 "settings.clover.tab_aurora_note" = "Los graves alzan un velo de luz tras la escarcha.";
 "settings.clover.tab_bar" = "Barra de pestañas";
 "settings.clover.tab_beat" = "Respuesta al ritmo";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "Fuentes gratuitas";
 "settings.font.more.header" = "Más fuentes";
 "settings.font.row.title" = "Fuente";
-"settings.font.style_count.format" = "%lu estilo%@";
 "settings.font.title" = "Fuente";
 "settings.font.yours.header" = "Tus fuentes";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Portada animada con letras";
 "settings.lockscreen.artwork.note.every_song" = "Usa portada animada cuando está disponible; si no, usa el fondo seleccionado.";
 "settings.lockscreen.artwork.note.lyrics" = "Letras, línea por línea.";
-"settings.lockscreen.artwork.note.moving" = "Canvas o la portada animada de Apple Music.";
+"settings.lockscreen.artwork.note.moving" = "Reproduce un Canvas de Spotify o una portada animada de Apple Music. La portada se queda fija si no hay vídeo o si activas el modo de bajo consumo o Reducir movimiento.";
 "settings.lockscreen.artwork.note.off" = "Deja la portada de Spotify sin cambios.";
 "settings.lockscreen.artwork.row.title" = "Portada a pantalla completa";
 "settings.lockscreen.artwork.subtitle" = "Coloca las letras sobre Canvas o la portada animada.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "Estático";
 "settings.lockscreen.lyrics_style.subtitle" = "Estático dibuja cada línea una vez; Animado mueve suavemente el fondo elegido. Se aplica cuando no hay portada animada.";
 "settings.lockscreen.lyrics_style.title" = "Estilo de letras";
-"settings.lockscreen.needs_ios26.alert.message" = "Este iPhone tiene iOS %@. La pantalla de bloqueo admite portadas animadas de apps a partir de iOS 26, así que Canvas y las portadas animadas de Apple Music podrán mostrarse allí al actualizar el iPhone.";
-"settings.lockscreen.needs_ios26.alert.title" = "Requiere iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Requiere iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "En iOS %@, la portada de la pantalla de bloqueo permanece fija aunque se reproduzca un Canvas en Spotify. Para ver la línea actual en lugar del artista, activa Letras en pantalla de bloqueo y reinicia Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Las portadas animadas requieren iOS 26 o posterior";
+"settings.lockscreen.needs_ios26.status" = "Solo imagen fija";
 "settings.lockscreen.star_switch.subtitle" = "La estrella del widget de la pantalla de bloqueo alterna entre portada animada y letras. Sustituye a los botones de Me gusta y No me gusta de Spotify";
 "settings.lockscreen.star_switch.title" = "Cambiar con la estrella";
 "settings.lockscreen.translations.subtitle" = "Debajo de la línea, cuando la letra incluye una o la traducción automática genera una";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "La prueba de la oferta se acumula por delante de cada liberación";
 "settings.mod.include_betas.title" = "Incluir las betas";
 "settings.mod.keychain.action.clear" = "Vaciar el llavero";
-"settings.mod.keychain.alert.message" = "Esto elimina lo que Spotifix se guarda en el Keychain: letras y claves de traducción, la clave de fanart.tv, el Deezer ARL, y el perfil de WireGuard y las credenciales proxy. Los ajustes WireGuard y proxy se limpian con ellos, y Spotify reinicia si la conexión es activa. Tus otros ajustes se quedan. Esto no puede ser deshecho.";
 "settings.mod.keychain.alert.personal" = "Se eliminarán las claves de servicio, los tokens de inicio de sesión y los perfiles de conexión guardados por versiones anteriores de Spotifix. Se conservarán los demás ajustes. Esta acción no se puede deshacer.";
 "settings.mod.keychain.alert.title" = "¿Vaciar el llavero?";
 "settings.mod.keychain.failed.message" = "El Keychain no podía quitar cada llave, por lo que algunos todavía se guardan en este iPhone. Usa el Keychain claro otra vez.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Solo cambia el menú de Spotifix. Reinicia Spotify para aplicar el cambio.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "Tamaño de línea de letra";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "La línea que suena, debajo de la portada. Tócala para abrir las letras.";
+"settings.player.lyric_line.subtitle" = "El modo compacto muestra una línea sobre la barra de progreso. Los tamaños más grandes muestran la letra debajo de la portada. Toca la línea para abrir la letra.";
 "settings.player.lyric_line.title" = "Línea de letra";
 "settings.player.lyrics.thumb_a11y" = "Mostrar el reproductor";
 "settings.player.lyrics_line.choice.original" = "Original";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "exportación importación copia de seguridad restaurar reiniciar el informe de diagnóstico de llave";
 "settings.search.home.keywords" = "inicio página degradado";
 "settings.search.labs.keywords" = "experimental experimentos flags";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "estadísticas historial canciones principales rachas listas";
 "settings.search.live_activity.keywords" = "dynamic island pantalla bloqueo apple watch carplay tarjeta actividad";
 "settings.search.lock_screen.keywords" = "pantalla bloqueo fondo portada animada letras widget";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "Vibración con la música está desactivada en iOS";
 
 "settings.visual_mode.aurora" = "Aurora";
-"settings.visual_mode.aurora_note" = "Aurora boreal sobre picos helados y controles en menta y violeta.";
+"settings.visual_mode.aurora_note" = "Aurora boreal sobre un pueblo y controles verde menta.";
 "settings.visual_mode.bubbles" = "Burbujas";
-"settings.visual_mode.bubbles_note" = "Luz submarina, portadas redondas y una barra de progreso ondulada.";
+"settings.visual_mode.bubbles_note" = "Una burbuja frente a Cabo San Lucas, portadas redondas y una barra ondulada.";
+"settings.visual_mode.cinema_note" = "Abre el reproductor para ver %@.";
 "settings.visual_mode.day" = "Aero de día";
-"settings.visual_mode.day_note" = "Cielo azul, cristal plateado y un botón de reproducción verde.";
-"settings.visual_mode.footer" = "Reinicia Spotify para aplicar los cambios. Se mantendrá tu diseño. Elige la opción predeterminada en Fondo para ver el fondo del modo.";
+"settings.visual_mode.day_note" = "Aerogeneradores, agua cristalina y cristal plateado al sol del mediodía.";
+"settings.visual_mode.footer" = "Desliza para comparar. Al 0 % conservas los controles sin la foto. Para ver las fotos elige Predeterminado en Fondo. Cambiar de modo requiere reiniciar Spotify.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "Colinas verdes, barra de tareas azul y botones en relieve de Windows XP.";
 "settings.visual_mode.night" = "Aero de noche";
 "settings.visual_mode.night_city" = "Night City";
-"settings.visual_mode.night_city_note" = "Neones de estética cyberpunk reflejados en la lluvia y controles en rosa y cian.";
-"settings.visual_mode.night_note" = "El mismo lago bajo las estrellas, con cristal azul oscuro.";
+"settings.visual_mode.night_city_note" = "Un holograma sobre Los Ángeles. Abre el reproductor para llegar al puente de Blade Runner 2049.";
+"settings.visual_mode.night_note" = "La misma orilla bajo las estrellas, con cristal azul oscuro.";
 "settings.visual_mode.normal" = "Normal";
 "settings.visual_mode.normal_note" = "Usa tu tema y tus fondos habituales.";
 "settings.visual_mode.periapsis" = "Periapsis";
-"settings.visual_mode.periapsis_note" = "El agujero negro del tema de Interstellar, rodeado de estrellas.";
+"settings.visual_mode.periapsis_note" = "Saturno en Interstellar con una escala de tiempo de precisión.";
+"settings.visual_mode.photo_info" = "Toca el título de una imagen para ver su fuente. Los fotogramas de cine y televisión se acreditan por separado del código abierto.";
+"settings.visual_mode.photos" = "Créditos de los fondos";
 "settings.visual_mode.pixel" = "Ciudad píxel";
-"settings.visual_mode.pixel_note" = "Una ciudad pixelada, controles dorados y una barra de progreso segmentada.";
+"settings.visual_mode.pixel_note" = "Máquinas recreativas, teclas doradas y una barra de progreso segmentada.";
 "settings.visual_mode.rain" = "Lluvia digital";
-"settings.visual_mode.rain_note" = "Código verde y líneas de barrido inspirados en Matrix.";
+"settings.visual_mode.rain_note" = "El código verde de Matrix con teclas de terminal.";
 "settings.visual_mode.restart" = "Reinicia Spotify para aplicar el nuevo modo.";
+"settings.visual_mode.show_photo" = "Mostrar solo la foto";
+"settings.visual_mode.show_player" = "Mostrar controles";
+"settings.visual_mode.strength" = "Intensidad de la foto";
 "settings.visual_mode.sundown" = "Ruta 66";
-"settings.visual_mode.sundown_note" = "Atardecer en el desierto con cristal color ciruela y detalles ámbar.";
+"settings.visual_mode.sundown_note" = "Un motel de carretera al anochecer y controles esmaltados en rojo y crema.";
 "settings.visual_mode.title" = "Modo";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "Tokio de noche, una tecla naranja de casete y dos indicadores de progreso.";
 "settings.visual_mode.wallpaper" = "Fondo del modo";
 "settings.visual_mode.wallpaper_note" = "Usa el fondo del modo seleccionado.";
 

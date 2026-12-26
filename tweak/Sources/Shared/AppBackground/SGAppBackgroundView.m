@@ -60,7 +60,7 @@ static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
 @implementation SGAppBackgroundView {
     CALayer *_picture;
     SGAppBackgroundLayer *_region;
-    CGFloat _sampleAspect, _target;
+    CGFloat _sampleAspect, _target, _sceneStrength;
     BOOL _light;
 }
 
@@ -91,7 +91,7 @@ static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
     // Also tame isolated highlights (city windows, water and sky) which
     // the photo sampler deliberately ignores.
     if (scene) {
-        _picture.opacity = MIN(_picture.opacity, SGModeSceneOpacity(UIAccessibilityDarkerSystemColorsEnabled()));
+        _picture.opacity = MIN(_picture.opacity, SGModeSceneOpacity(UIAccessibilityDarkerSystemColorsEnabled())) * _sceneStrength;
     }
     _region.sublayers.firstObject.opacity = _picture.opacity;
 }
@@ -104,6 +104,24 @@ static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
     [self updatePictureOpacity];
     if (_region.superlayer) [self coverBacking:_region.superlayer];
     [CATransaction commit];
+}
+
+// Copy only the displayed wallpaper, never the scrolled rows or header.
+// Keep its sampled contrast, strength and exact page-space crop during a handoff.
+- (CALayer *)sceneIn:(UIView *)container {
+    if (!_picture.contents || _picture.opacity <= 0 || SGBackgroundEffectiveMode() != SGBackgroundScene) return nil;
+    CALayer *scene = [CALayer layer];
+    scene.bounds = (CGRect){CGPointZero, container.bounds.size};
+    scene.backgroundColor = self.layer.backgroundColor;
+    CALayer *photo = [CALayer layer];
+    photo.frame = CGRectOffset([self convertRect:_picture.frame toView:container],
+                               -container.bounds.origin.x, -container.bounds.origin.y);
+    photo.contentsGravity = _picture.contentsGravity;
+    photo.contents = _picture.contents;
+    photo.opacity = _picture.opacity;
+    photo.masksToBounds = YES;
+    [scene addSublayer:photo];
+    return scene;
 }
 
 // The sticky header must obscure scrolled rows, but show the same page-space crop.
@@ -139,7 +157,12 @@ static NSInteger sceneSample(CGImageRef image, CGFloat aspect, BOOL light) {
     if (mode == SGBackgroundSolid) color = SGColorRGB(SGConstrainRGB(SGBackgroundRGB(), light, target));
     else if (mode == SGBackgroundPhoto) image = SGBackgroundPhotoImage();
     else if (mode == SGBackgroundArtwork) image = SGCurrentArtwork();
-    else if (mode == SGBackgroundScene) image = SGModeWallpaper();
+    else if (mode == SGBackgroundScene) {
+        CGFloat strength = SGModePhotoStrength(SGCurrentVisualMode()) / 100.0;
+        if (_sceneStrength != strength) _sampleAspect = 0;
+        _sceneStrength = strength;
+        if (strength > 0) image = SGModeWallpaper();
+    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (image.CGImage) {

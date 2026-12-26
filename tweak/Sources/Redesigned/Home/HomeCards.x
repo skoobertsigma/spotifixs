@@ -161,7 +161,7 @@ static void style(UIView *button) {
         settle(button);
         SGRHomeStyleLargeCard(button);
         CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
-        if (SGCurrentVisualMode() == SGModePixelCity || SGAeroMode()) radius = 2;
+        if (SGCurrentVisualMode()) radius = SGRModeTileRadius(radius);
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         if (SGRHomeShowcase()) recognizeGrid(button);

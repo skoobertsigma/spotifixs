@@ -59,6 +59,7 @@ extension_plist() {
   python3 -B "$ROOT/scripts/extension-plist.py" "$HOST_PLIST" "$1/Info.plist" "$2/Info.plist"
 }
 extension_plist "$ROOT/extension/LiveActivity" "$APPEX"
+cp -R "$ROOT"/extension/LiveActivity/*.lproj "$APPEX/"
 
 # The taps', the shortcuts' and the controls' intents run inside Spotify, so Spotify's metadata has to
 # name them too, under the module the tweak compiles them in (Theos names it after the tweak instance).

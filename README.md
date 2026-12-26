@@ -4,7 +4,7 @@
 
 <p align="center">
   A DJ for your Spotify queue and a transition editor for the space between songs.<br>
-  <strong>iPhone · <a href="spotifix-changelog.md">1.5.1</a></strong>
+  <strong>iPhone · <a href="spotifix-changelog.md">1.5.2</a> (unreleased)</strong>
 </p>
 
 <p align="center">
@@ -104,6 +104,10 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 - In **Appearance**, pick an accent and switch on **Tint backgrounds** for a soft fade on Home,
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
+- In the redesigned layout, choose **Mode → Cinema** to pair the mini player with
+  the tab bar. For example, **The Shining** puts the Overlook elevators above the
+  corridor carpet. The preview shows the mini player before you restart Spotify.
+  Full-screen video effects are a separate choice in **Clover → Player**.
 - In **Appearance → App icon**, tap the collection name to browse 120 designs in 13 groups.
   Choose **Search icons** to find a visible design by name or collection. You can combine
   words in any order, like “ribbon spotifix”. Choose **Default** for the violet
@@ -152,17 +156,20 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 [Time Signal]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Back%20to%20the%20Future.json
 [Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
 
-**Adjust effect** changes the selected scene's settings.
-**Twist Contest** animates the diner still with a 16-count routine timed to
-the music. The dancers step toward each other, dip and trade kicks. Tap a
-dancer for the spotlight or the record for album art. No video is required.
-Reduce Motion keeps the original still.
+**Twist Contest**, **Wildfire**, **Caravan**, **Bullet Time**, **After the Blackout**
+and **Wings of Light** include silent video loops. Choose the scene to play its
+video offline. The player opens only the active scene’s file. Pausing the song
+pauses the loop. Reduce Motion keeps the still.
 
-To replace a supported scene’s animation, select **Choose scene video** below
-the selected scene or in **Adjust effect**. Choose a local MP4 or MOV from
-Files (up to 30 seconds and 100 MB). It loops
-silently while the player is visible and the song is playing. Reduce Motion
-keeps the still. **Adjust effect → Remove scene video** restores the original art.
+In **Adjust selected shader**, turn off **Use included video** to return to the
+original animation, including the beat-timed dance in Twist Contest or the
+interactive sequences in After the Blackout and Wings of Light.
+
+**Choose scene video** lets you use a local MP4 or MOV from Files (up to
+30 seconds and 100 MB). Your own clip takes priority and stays on the device.
+**Remove scene video** removes your copy and restores your choice of the
+included video or the original animation.
+
 A newer bundled revision takes priority over an older copy you imported.
 Workshop updates with the same ID keep their place in the list. Other files
 appear under **Imported**. If rendering fails, tap the affected row to retry.
@@ -362,7 +369,7 @@ skip the blend if the next song hasn’t buffered. It pauses Spotify’s own Aut
 while active and restores your settings when you turn it off.
 
 **Menu language** lives under **Spotifix → Look & navigation → Language**. Choose System, English, Korean, Spanish,
-French, Russian, Vietnamese or Simplified Chinese and restart Spotify. Some screens still contain English text.
+French, Russian, Vietnamese, Simplified Chinese or Italian (Italiano) and restart Spotify. Some screens still contain English text.
 
 ## Compatibility
 
@@ -398,9 +405,8 @@ A mismatch with your signing App ID can stop the Lock Screen player from opening
 <details>
 <summary>Build options and troubleshooting</summary>
 
-- **Pixie** and **WireGuard** are included by default. Uncheck either if you don’t use it or if its
-  compatibility check fails for your IPA. See [Pixie](docs/pixie.md) and [WireGuard](docs/wireguard.md)
-  for details.
+- [Pixie](docs/pixie.md) is included by default. Uncheck it if you don’t use it or if your IPA fails its compatibility check.
+- Source builds use the same player and settings as other Spotifix builds. The legacy WireGuard and proxy module is excluded.
 - Leave **Remove every app extension** unchecked to keep Live Activity and Open in Spotifix.
 - If validation reports an HTML page, check that the URL downloads the IPA without asking you to sign in.
 - For playback problems, open **Spotifix → AutoMix** and copy the AutoMix or playback log.
@@ -416,20 +422,19 @@ Clover also needs stable Rust and Cargo. With [rustup](https://rustup.rs/), run
 `rustup target add aarch64-apple-ios`. The build can install this target automatically
 and downloads the dependencies pinned in [Cargo.lock](vendor/clover-wgsl/Cargo.lock).
 The Actions workflow uses an iOS 26.5 SDK or newer. Put your IPA in `ipa/` and run these commands
-from the repository root for a build without the optional modules.
+from the repository root for a build without Pixie.
 
 ```sh
 brew install make ldid dpkg
 uv tool install --with pillow "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
-make release PIXIE=0 WIREGUARD=0
+make release PIXIE=0
 ```
 
-Sign the resulting `out/Spotifix-<version>.ipa`. To include both optional modules, install the exact
-Go version in [WireGuard/go.mod](WireGuard/go.mod) and run `make release`.
+Sign the resulting `out/Spotifix-<version>.ipa`. To include Pixie, run `make release`.
 
 For a development install, install `zsign` and `libimobiledevice` with Homebrew, copy
 [.signing.env.example](.signing.env.example) to `.signing.env`, fill in your local signing details
-and run `make install PIXIE=0 WIREGUARD=0`. Keep signing files private.
+and run `make install PIXIE=0`. Keep signing files private.
 See [the contributor notes](AGENTS.md) for source checks and test selection.
 
 </details>

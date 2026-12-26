@@ -1,4 +1,5 @@
 #import "Shared/ShaderPort/SGPortRenderer.h"
+#import <AVFoundation/AVFoundation.h>
 #import "metal-failure.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Settings/SGSettingsIndex.h"
@@ -332,14 +333,33 @@ static void checkCombinedPack(NSURL *bundle) {
     HARNESS_CHECK(editions == 3);
     SGShaderPortSetPick(lock, @"builtin:match");
     SGSetEnabled(SGKeyShaderPort, YES);
-    NSUInteger films = 0;
+    NSUInteger films = 0, loops = 0;
     for (SGPortShader *scene in SGShaderPortShadersForSpot(player)) {
         if (!scene.cinemaPoster) continue;
         SGShaderPortSetPick(player, scene.identifier);
         HARNESS_CHECK([SGShaderPortLockPick().cinemaPoster isEqual:scene.cinemaPoster]);
+        if (scene.bundledSceneVideo) {
+            NSURL *clip = SGPortScenePlaybackURL(scene, nil);
+            HARNESS_CHECK(scene.usesSceneVideo && clip.isFileURL && [clip isEqual:scene.bundledSceneVideo]);
+            AVURLAsset *asset = [AVURLAsset URLAssetWithURL:clip options:nil];
+            AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
+            HARNESS_CHECK(asset.playable && track && ![asset tracksWithMediaType:AVMediaTypeAudio].count);
+            HARNESS_CHECK(CMTimeGetSeconds(asset.duration) > 0 && CMTimeGetSeconds(asset.duration) <= 30);
+            HARNESS_CHECK(track.nominalFrameRate > 0 && track.nominalFrameRate <= 30.05);
+            NSURL *custom = [root URLByAppendingPathComponent:@"manual.mov"];
+            HARNESS_CHECK([SGPortScenePlaybackURL(scene, custom) isEqual:custom]);
+            NSString *key = SGPortSceneVideoPreference(scene);
+            SGSetEnabled(key, NO);
+            HARNESS_CHECK(!SGPortScenePlaybackURL(scene, nil));
+            HARNESS_CHECK([SGPortScenePlaybackURL(scene, custom) isEqual:custom]);
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+            SGPrefsChanged();
+            HARNESS_CHECK([SGPortScenePlaybackURL(scene, nil) isEqual:clip]);
+            loops++;
+        } else HARNESS_CHECK(!SGPortScenePlaybackURL(scene, nil));
         films++;
     }
-    HARNESS_CHECK(films == 20);
+    HARNESS_CHECK(films == 20 && loops == 6);
     SGShaderPortSetPick(player, nil);
     SGShaderPortSetPick(lock, nil);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyShaderPort];

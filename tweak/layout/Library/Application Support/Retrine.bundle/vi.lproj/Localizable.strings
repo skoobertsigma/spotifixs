@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Lining up…";
 "settings.automix.analysis_failed" = "Spotify's analysis of these songs didn't come. Close this and try again in a moment.";
 "settings.automix.apply" = "Use this";
-"settings.automix.artwork.title" = "Ảnh bìa chuyển theo bản mix";
 "settings.automix.back" = "Back to %@…";
 "settings.automix.bar_earlier" = "A bar earlier";
 "settings.automix.bar_later" = "A bar later";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Play %@ to hear it.";
 "settings.automix.playback_log" = "Copy playback log";
 "settings.automix.playback_log_hint" = "Each pause, stall and skip this session, and who asked for it: Spotify, you or Spotifix.";
-"settings.automix.player.footer" = "Ở cả hai trình phát, thanh tiến trình phát sáng và hiển thị kiểu chuyển tiếp khi các bài hát hòa vào nhau. Trình phát thiết kế lại còn đánh dấu chuyển tiếp trong hàng chờ và cho xem trước hiệu ứng chuyển mờ trên thanh tiến trình và ảnh bìa.";
 "settings.automix.playing" = "Playing";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Hòa âm %ld giây, đúng nhịp";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Save transition";
 "settings.automix.saved" = "Saved";
 "settings.automix.saved_note" = "Save a transition once and it plays whenever those two songs come up in that order, in any playlist.";
-"settings.automix.showprogress.title" = "Chuyển tiếp trên thanh tiến trình";
-"settings.automix.showqueue.title" = "Chuyển tiếp trong hàng chờ";
 "settings.automix.sound" = "Sound";
 "settings.automix.stopped" = "Stopped. Play it again when you're ready.";
 "settings.automix.tempo" = "Match tempo";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "Đã thêm video cho cảnh";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.bar_note" = "Chạm vào một hiệu ứng để xem trước trong bốn giây. Hiệu ứng chuyển động khi phát nhạc hoặc chạm vào tab. Giảm chuyển động và Giảm độ trong suốt sẽ ẩn hiệu ứng.";
+"settings.clover.bundled_hint" = "Phát lặp lại không có âm thanh ngay cả khi ngoại tuyến. Tắt để dùng hoạt ảnh gốc.";
+"settings.clover.bundled_video" = "Dùng video có sẵn";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
 "settings.clover.card_motion_detail" = "Phát hoạt ảnh lặp lại không tiếng trên Màn hình khóa. Tắt để dùng ảnh tĩnh.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Dải phim từ ảnh bìa album.";
 "settings.clover.spotlight" = "Đèn rọi";
-"settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
 "settings.clover.tab_aurora_note" = "Âm trầm nâng màn sáng phía sau lớp sương giá.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.tab_beat" = "Độ nhạy theo nhịp";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "Phông chữ miễn phí";
 "settings.font.more.header" = "Thêm phông chữ";
 "settings.font.row.title" = "Phông chữ";
-"settings.font.style_count.format" = "%lu kiểu%@";
 "settings.font.title" = "Phông chữ";
 "settings.font.yours.header" = "Phông chữ của bạn";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Ảnh bìa động kèm lời bài hát";
 "settings.lockscreen.artwork.note.every_song" = "Dùng ảnh bìa động khi có; nếu không sẽ dùng nền bạn đã chọn.";
 "settings.lockscreen.artwork.note.lyrics" = "Lời bài hát, hiển thị từng dòng một.";
-"settings.lockscreen.artwork.note.moving" = "Canvas hoặc ảnh bìa động của Apple Music.";
+"settings.lockscreen.artwork.note.moving" = "Phát Canvas của Spotify hoặc ảnh bìa động của Apple Music. Ảnh bìa sẽ đứng yên nếu không có video hoặc nếu bạn bật Chế độ nguồn điện thấp hay Giảm chuyển động.";
 "settings.lockscreen.artwork.note.off" = "Giữ nguyên ảnh bìa của Spotify.";
 "settings.lockscreen.artwork.row.title" = "Ảnh bìa toàn màn hình";
 "settings.lockscreen.artwork.subtitle" = "Đặt lời bài hát lên trên Canvas hoặc ảnh bìa động.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "Tĩnh";
 "settings.lockscreen.lyrics_style.subtitle" = "Tĩnh vẽ mỗi dòng một lần; Chuyển động di chuyển nhẹ nhàng nền đã chọn. Áp dụng khi không có ảnh bìa động.";
 "settings.lockscreen.lyrics_style.title" = "Kiểu lời bài hát";
-"settings.lockscreen.needs_ios26.alert.message" = "iPhone này đang chạy iOS %@. Màn hình khóa nhận ảnh bìa động từ ứng dụng kể từ iOS 26, nên Canvas và ảnh bìa động Apple Music sẽ hiển thị tại đó sau khi bạn cập nhật iPhone.";
-"settings.lockscreen.needs_ios26.alert.title" = "Cần iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Cần iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "Trên iOS %@, màn hình khóa chỉ hiển thị ảnh bìa tĩnh ngay cả khi Spotify đang phát Canvas. Để xem dòng lời bài hát hiện tại thay cho tên nghệ sĩ, hãy bật Lời bài hát màn hình khóa rồi khởi động lại Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Ảnh bìa động yêu cầu iOS 26 trở lên";
+"settings.lockscreen.needs_ios26.status" = "Chỉ ảnh tĩnh";
 "settings.lockscreen.star_switch.subtitle" = "Biểu tượng ngôi sao trên tiện ích màn hình khóa chuyển đổi qua lại giữa ảnh bìa động và lời bài hát. Nó thay thế các nút thích và không thích của Spotify";
 "settings.lockscreen.star_switch.title" = "Chuyển bằng ngôi sao";
 "settings.lockscreen.translations.subtitle" = "Dưới dòng lời bài hát, khi lời có sẵn bản dịch hoặc được dịch tự động";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "Đề xuất các bản thử nghiệm trước mỗi bản phát hành";
 "settings.mod.include_betas.title" = "Bao gồm bản beta";
 "settings.mod.keychain.action.clear" = "Xóa Chuỗi khóa";
-"settings.mod.keychain.alert.message" = "Gỡ bỏ các khóa lời bài hát và dịch thuật, Deezer ARL, hồ sơ WireGuard và thông tin đăng nhập proxy. Cài đặt WireGuard và proxy sẽ bị xóa. Spotify sẽ khởi động lại nếu một trong hai kết nối đang hoạt động.";
 "settings.mod.keychain.alert.personal" = "Thao tác này sẽ xoá các khoá dịch vụ, mã thông báo đăng nhập đã lưu và mọi hồ sơ kết nối từ các bản Spotifix trước. Các cài đặt khác được giữ nguyên. Bạn không thể hoàn tác thao tác này.";
 "settings.mod.keychain.alert.title" = "Xóa Chuỗi khóa?";
 "settings.mod.keychain.failed.message" = "Chuỗi khóa không thể gỡ bỏ mọi khóa, nên một số khóa vẫn còn lưu trên iPhone này. Vui lòng thử lại.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Áp dụng sau khi bạn khởi động lại Spotify.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "Cỡ chữ dòng lời";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "Dòng đang được hát, bên dưới ảnh bìa. Chạm vào đó để mở lời bài hát.";
+"settings.player.lyric_line.subtitle" = "Chế độ Gọn nhẹ hiển thị một dòng lời phía trên thanh tiến trình. Cỡ chữ lớn hơn hiển thị lời bên dưới ảnh bìa. Chạm vào dòng lời để mở toàn bộ lời bài hát.";
 "settings.player.lyric_line.title" = "Dòng lời bài hát";
 "settings.player.lyrics.thumb_a11y" = "Hiện trình phát";
 "settings.player.lyrics_line.choice.original" = "Bản gốc";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "trang chủ dải màu";
 "settings.search.labs.keywords" = "thử nghiệm cờ tính năng";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "thống kê lịch sử bài hát hàng đầu chuỗi ngày bảng xếp hạng";
 "settings.search.live_activity.keywords" = "dynamic island màn hình khóa apple watch carplay thẻ hoạt động";
 "settings.search.lock_screen.keywords" = "màn hình khóa hình nền ảnh bìa động lời bài hát tiện ích";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "Cảm ứng nhạc đang tắt trong iOS";
 
 "settings.visual_mode.aurora" = "Cực quang";
-"settings.visual_mode.aurora_note" = "Cực quang trên đỉnh núi băng với các nút màu xanh bạc hà và tím.";
+"settings.visual_mode.aurora_note" = "Cực quang trên ngôi làng và các nút màu bạc hà.";
 "settings.visual_mode.bubbles" = "Bong bóng";
-"settings.visual_mode.bubbles_note" = "Ánh sáng dưới nước, ảnh bìa tròn và thanh tiến trình lượn sóng.";
+"settings.visual_mode.bubbles_note" = "Bọt khí ngoài khơi Cabo San Lucas, ảnh bìa tròn và thanh tiến trình gợn sóng.";
+"settings.visual_mode.cinema_note" = "Mở trình phát để xem cảnh %@.";
 "settings.visual_mode.day" = "Aero ban ngày";
-"settings.visual_mode.day_note" = "Trời xanh, kính bạc và nút phát màu xanh lá.";
-"settings.visual_mode.footer" = "Khởi động lại Spotify để áp dụng. Bố cục vẫn giữ nguyên. Chọn Mặc định trong phần Nền để xem hình nền của chế độ.";
+"settings.visual_mode.day_note" = "Tua-bin gió, nước trong veo và kính bạc dưới nắng trưa.";
+"settings.visual_mode.footer" = "Vuốt để so sánh. Ở mức 0%, ảnh sẽ ẩn và các nút điều khiển vẫn giữ nguyên. Chọn Mặc định trong Nền để xem ảnh. Hãy khởi động lại Spotify khi đổi chế độ.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "Đồi xanh, thanh tác vụ xanh lam và các nút nổi kiểu Windows XP.";
 "settings.visual_mode.night" = "Aero ban đêm";
 "settings.visual_mode.night_city" = "Night City";
-"settings.visual_mode.night_city_note" = "Ánh đèn neon cyberpunk phản chiếu dưới mưa với các nút màu hồng và xanh lơ.";
-"settings.visual_mode.night_note" = "Mặt hồ dưới trời sao cùng lớp kính xanh thẫm.";
+"settings.visual_mode.night_city_note" = "Ảnh ba chiều phía trên Los Angeles. Mở trình phát để đến cây cầu trong Blade Runner 2049.";
+"settings.visual_mode.night_note" = "Cùng bờ nước dưới trời sao với lớp kính xanh thẫm.";
 "settings.visual_mode.normal" = "Bình thường";
 "settings.visual_mode.normal_note" = "Dùng giao diện và hình nền thường dùng.";
 "settings.visual_mode.periapsis" = "Cận điểm";
-"settings.visual_mode.periapsis_note" = "Hố đen trong chủ đề Interstellar giữa ánh sao.";
+"settings.visual_mode.periapsis_note" = "Sao Thổ trong Interstellar cùng thang thời gian chính xác.";
+"settings.visual_mode.photo_info" = "Chạm vào tên ảnh để xem nguồn. Các cảnh phim điện ảnh và truyền hình được ghi nguồn riêng với mã nguồn mở.";
+"settings.visual_mode.photos" = "Nguồn hình nền";
 "settings.visual_mode.pixel" = "Thành phố pixel";
-"settings.visual_mode.pixel_note" = "Thành phố pixel, nút điều khiển màu vàng và thanh tiến trình chia đoạn.";
+"settings.visual_mode.pixel_note" = "Máy game thùng, phím vàng và thanh tiến trình chia đoạn.";
 "settings.visual_mode.rain" = "Mưa kỹ thuật số";
-"settings.visual_mode.rain_note" = "Mã màu xanh lục và các đường quét lấy cảm hứng từ Ma trận.";
+"settings.visual_mode.rain_note" = "Mã xanh lục của The Matrix và các phím kiểu thiết bị đầu cuối.";
 "settings.visual_mode.restart" = "Khởi động lại Spotify để áp dụng chế độ mới.";
+"settings.visual_mode.show_photo" = "Chỉ hiện ảnh";
+"settings.visual_mode.show_player" = "Hiện nút điều khiển";
+"settings.visual_mode.strength" = "Độ đậm của ảnh";
 "settings.visual_mode.sundown" = "Route 66";
-"settings.visual_mode.sundown_note" = "Hoàng hôn trên sa mạc với kính màu mận và điểm nhấn màu hổ phách.";
+"settings.visual_mode.sundown_note" = "Nhà nghỉ ven đường lúc chạng vạng và các nút tráng men đỏ và kem.";
 "settings.visual_mode.title" = "Chế độ";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "Phố Tokyo về đêm, phím màu cam của máy cassette và hai dải đèn tiến trình.";
 "settings.visual_mode.wallpaper" = "Hình nền của chế độ";
 "settings.visual_mode.wallpaper_note" = "Dùng hình nền của chế độ đã chọn.";
 

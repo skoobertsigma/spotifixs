@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Lining up…";
 "settings.automix.analysis_failed" = "Spotify's analysis of these songs didn't come. Close this and try again in a moment.";
 "settings.automix.apply" = "Use this";
-"settings.automix.artwork.title" = "Artwork moves with the mix";
 "settings.automix.back" = "Back to %@…";
 "settings.automix.bar_earlier" = "A bar earlier";
 "settings.automix.bar_later" = "A bar later";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Play %@ to hear it.";
 "settings.automix.playback_log" = "Copy playback log";
 "settings.automix.playback_log_hint" = "Each pause, stall and skip this session, and who asked for it: Spotify, you or Spotifix.";
-"settings.automix.player.footer" = "In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.";
 "settings.automix.playing" = "Playing";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld s blend, on the beat";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Save transition";
 "settings.automix.saved" = "Saved";
 "settings.automix.saved_note" = "Save a transition once and it plays whenever those two songs come up in that order, in any playlist.";
-"settings.automix.showprogress.title" = "Transitions in the progress bar";
-"settings.automix.showqueue.title" = "Transitions in the queue";
 "settings.automix.sound" = "Sound";
 "settings.automix.stopped" = "Stopped. Play it again when you're ready.";
 "settings.automix.tempo" = "Match tempo";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "Scene video added";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.bar_note" = "Tap an effect to preview it for four seconds. It moves during playback and when you tap a tab. Reduce Motion and Reduce Transparency hide effects.";
+"settings.clover.bundled_hint" = "Loops silently offline. Turn off to use the original animation.";
+"settings.clover.bundled_video" = "Use included video";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
 "settings.clover.card_motion_detail" = "Play a silent loop on the Lock Screen. Turn off for still artwork.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "A film strip drawn from the album cover.";
 "settings.clover.spotlight" = "Spotlight";
-"settings.clover.still" = "This scene uses a still until you add a clip from Files. Choose up to 30 seconds.";
 "settings.clover.tab_aurora_note" = "Bass lifts a curtain of light beyond the frost.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.tab_beat" = "Beat response";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "Free fonts";
 "settings.font.more.header" = "More fonts";
 "settings.font.row.title" = "Font";
-"settings.font.style_count.format" = "%lu style%@";
 "settings.font.title" = "Font";
 "settings.font.yours.header" = "Your fonts";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Moving artwork with lyrics";
 "settings.lockscreen.artwork.note.every_song" = "Uses moving artwork when available; otherwise uses your selected background.";
 "settings.lockscreen.artwork.note.lyrics" = "Lyrics, a line at a time.";
-"settings.lockscreen.artwork.note.moving" = "The Canvas or Apple Music's animated cover.";
+"settings.lockscreen.artwork.note.moving" = "Plays Spotify Canvas or an animated Apple Music cover. The cover stays still without a clip, in Low Power Mode or with Reduce Motion on.";
 "settings.lockscreen.artwork.note.off" = "Leaves Spotify's artwork unchanged.";
 "settings.lockscreen.artwork.row.title" = "Full-screen artwork";
 "settings.lockscreen.artwork.subtitle" = "Puts the lyrics over the Canvas or animated cover.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "Still";
 "settings.lockscreen.lyrics_style.subtitle" = "Still draws each line once; Animated gently moves the selected background. Applies when moving artwork is unavailable.";
 "settings.lockscreen.lyrics_style.title" = "Lyrics style";
-"settings.lockscreen.needs_ios26.alert.message" = "This iPhone has iOS %@. The lock screen takes moving artwork from apps from iOS 26 on, so the Canvas and Apple Music's animated covers can show there once the iPhone is updated.";
-"settings.lockscreen.needs_ios26.alert.title" = "Needs iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Needs iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "On iOS %@, the Lock Screen shows a still cover even when Canvas plays in Spotify. To show the current line instead of the artist, turn on Lock screen lyrics and restart Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Animated artwork requires iOS 26 or later";
+"settings.lockscreen.needs_ios26.status" = "Still only";
 "settings.lockscreen.star_switch.subtitle" = "The lock screen widget's star swaps the moving artwork for the lyrics and back. It takes the place of Spotify's like and dislike buttons";
 "settings.lockscreen.star_switch.title" = "Switch with the star";
 "settings.lockscreen.translations.subtitle" = "Under the line, when the lyrics have one or automatic translation makes one";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "Offer test builds ahead of each release";
 "settings.mod.include_betas.title" = "Include betas";
 "settings.mod.keychain.action.clear" = "Clear Keychain";
-"settings.mod.keychain.alert.message" = "This removes what Spotifix saved in the Keychain: lyrics and translation keys, the fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.";
 "settings.mod.keychain.alert.personal" = "This removes saved service keys, login tokens and any connection profiles from earlier Spotifix builds. Other settings stay. This cannot be undone.";
 "settings.mod.keychain.alert.title" = "Clear Keychain?";
 "settings.mod.keychain.failed.message" = "The Keychain could not remove every key, so some are still saved on this iPhone. Use Clear Keychain again.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Changes the Spotifix menu only. Restart Spotify to apply.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "Lyrics line size";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "The line being sung, under the cover. Tap it to open the lyrics.";
+"settings.player.lyric_line.subtitle" = "Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics.";
 "settings.player.lyric_line.title" = "Lyrics Line";
 "settings.player.lyrics.thumb_a11y" = "Show the player";
 "settings.player.lyrics_line.choice.original" = "Original";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "home page gradient";
 "settings.search.labs.keywords" = "experimental experiments flags";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "statistics history top songs streaks charts";
 "settings.search.live_activity.keywords" = "dynamic island lock screen apple watch carplay card activity";
 "settings.search.lock_screen.keywords" = "lock screen wallpaper moving artwork lyrics widget";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "Music Haptics is off in iOS";
 
 "settings.visual_mode.aurora" = "Aurora";
-"settings.visual_mode.aurora_note" = "Northern lights over icy peaks, with mint and violet controls.";
+"settings.visual_mode.aurora_note" = "Northern lights over a village with mint controls.";
 "settings.visual_mode.bubbles" = "Bubbles";
-"settings.visual_mode.bubbles_note" = "Underwater light, round covers and a wavy progress bar.";
+"settings.visual_mode.bubbles_note" = "An air bubble off Cabo San Lucas with round covers and a wavy progress bar.";
+"settings.visual_mode.cinema_note" = "Open the player to reveal %@.";
 "settings.visual_mode.day" = "Aero Day";
-"settings.visual_mode.day_note" = "Blue skies, silver glass and a green play button.";
-"settings.visual_mode.footer" = "Restart Spotify to apply. Your layout stays the same. Choose Default in Background to see the wallpaper.";
+"settings.visual_mode.day_note" = "Wind turbines, clear water and silver glass in the midday sun.";
+"settings.visual_mode.footer" = "Swipe to compare. At 0% you keep the controls without the photo. Choose Default in Background to see photos. Switching modes requires a restart.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "Green hills, a blue taskbar and raised Windows XP buttons.";
 "settings.visual_mode.night" = "Aero Night";
 "settings.visual_mode.night_city" = "Night City";
-"settings.visual_mode.night_city_note" = "Cyberpunk neon reflected in rain, with pink and cyan controls.";
-"settings.visual_mode.night_note" = "The same lake under the stars, with deep blue glass.";
+"settings.visual_mode.night_city_note" = "A hologram above Los Angeles. Open the player to reach the bridge in Blade Runner 2049.";
+"settings.visual_mode.night_note" = "The same shoreline under the stars, with deep blue glass.";
 "settings.visual_mode.normal" = "Normal";
 "settings.visual_mode.normal_note" = "Use your usual theme and backgrounds.";
 "settings.visual_mode.periapsis" = "Periapsis";
-"settings.visual_mode.periapsis_note" = "The black hole from the Interstellar theme, framed in starlight.";
+"settings.visual_mode.periapsis_note" = "Saturn in Interstellar with a precision time scale.";
+"settings.visual_mode.photo_info" = "Tap an image title to open its source. Film and TV stills are credited separately from the open-source code.";
+"settings.visual_mode.photos" = "Wallpaper credits";
 "settings.visual_mode.pixel" = "Pixel City";
-"settings.visual_mode.pixel_note" = "A pixel skyline, gold controls and a segmented progress bar.";
+"settings.visual_mode.pixel_note" = "Arcade cabinets, gold keys and a segmented progress bar.";
 "settings.visual_mode.rain" = "Digital Rain";
-"settings.visual_mode.rain_note" = "Green code and scan lines inspired by The Matrix.";
+"settings.visual_mode.rain_note" = "The Matrix in green code with terminal keys.";
 "settings.visual_mode.restart" = "Restart Spotify to apply the new mode.";
+"settings.visual_mode.show_photo" = "Show photo only";
+"settings.visual_mode.show_player" = "Show controls";
+"settings.visual_mode.strength" = "Photo strength";
 "settings.visual_mode.sundown" = "Route 66";
-"settings.visual_mode.sundown_note" = "A desert sunset with plum glass and amber highlights.";
+"settings.visual_mode.sundown_note" = "A roadside motel at dusk with red and cream enamel controls.";
 "settings.visual_mode.title" = "Mode";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "A Tokyo street after dark, an orange tape deck key and twin progress meters.";
 "settings.visual_mode.wallpaper" = "Mode wallpaper";
 "settings.visual_mode.wallpaper_note" = "Use the wallpaper from your selected mode.";
 

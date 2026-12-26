@@ -17,7 +17,7 @@ SOURCES = HERE.parent.parent / "tweak" / "Sources"
 MIX = "Redesigned/Player/PlayerMix.x"
 COMMANDS = "Shared/AutoMix/SGTransitionCommands.x"
 QUEUE = "Redesigned/Player/PlayerQueue.m"
-PREVIEW = "Shared/AutoMix/AutoMixPreview.m"
+SETTINGS = "Shared/AutoMix/AutoMixSettings.m"
 
 IGNORE_TARGET = ("confirmsTarget(sg_latest, reportPosition, wall, rate) && ", "")
 
@@ -313,9 +313,9 @@ MUTATIONS = [
        "        to = to && _occurrence != _watchOccurrence && (_phase == MixOwningA || _occurrence == _blendOccurrence);",
        "        to = to && !from;")],
      "artwork second occurrence of the same URI advances the dissolve"),
-    (PREVIEW, "the preview's overlap ignores Blend length",
-     [("length = off ? 0 : _shown.seconds;", "length = off ? 0 : 5;")],
-     "preview crossfade 1 s, changed in Spotify's settings"),
+    (SETTINGS, "a second section slips between tempo and saved transitions",
+     [("SGNotedSection(nil, @[tempo], blend),", "SGNotedSection(nil, @[tempo], blend), SGNotedSection(nil, @[tempo], nil),")],
+     "settings Match tempo leads straight to Your transitions"),
 ]
 
 

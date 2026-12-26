@@ -1,5 +1,5 @@
 // The automix scenario (automix-check.sh): AutoMix's transitions in the redesigned player (Redesigned/Player/PlayerMix.x)
-// and the AutoMix page's preview (Shared/AutoMix/AutoMixPreview.m), against the scenario's own facts and Spotify
+// and the Spotifix AutoMix settings (Shared/AutoMix/AutoMixSettings.m), against the scenario's own facts and Spotify
 // settings (stubs-automix.m) and a player whose clock advances only at a scripted position change.
 //
 //     progress  the bands on the mock of Spotify's slider: known, unknown and inverted windows, none, a seek inside
@@ -10,9 +10,8 @@
 //               each with its own
 //     queue     Playing Next's line over its first row for each kind and its accessibility, its quiet look, a change
 //               of facts that reloads no row, another pair, no facts, the option off, and a row's tap still skipping
-//     preview   the page's card off (with its gray divider), beat-matched (corners rounded) and crossfade at 1, 5 and
-//               12 s, changed outside the page and in Spotify's page while it shows, the rows around it and no
-//               setting written by it
+//     settings  legacy preview flags cannot add rows to the AutoMix page, and the editor's saved pair
+//               is still available across off/on changes
 //     artwork   the stage over the cover: its start, its edgeless cross-dissolve, its end with the window, every stop
 //               and hold-back (the player hidden, faded or off screen, and facts that change under it among them), the
 //               cover never left hidden, and no stage kept once the player is gone
@@ -24,6 +23,8 @@
 #import <dlfcn.h>
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
+#import "Shared/AutoMix/SGAutoMixPairs.h"
+#import "Settings/SGModPage.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Redesigned/Player/Player.h"
@@ -516,95 +517,6 @@ static NSArray<UILabel *> *labelsIn(UIView *root) {
     return found;
 }
 
-static CAShapeLayer *layerNamed(CALayer *root, NSString *name) {
-    if ([root.name isEqualToString:name] && [root isKindOfClass:CAShapeLayer.class]) return (CAShapeLayer *)root;
-    for (CALayer *sub in root.sublayers) {
-        CAShapeLayer *found = layerNamed(sub, name);
-        if (found) return found;
-    }
-    return nil;
-}
-
-static void collectPoint(void *info, const CGPathElement *element) {
-    NSMutableArray<NSValue *> *points = (__bridge NSMutableArray<NSValue *> *)info;
-    if (element->type == kCGPathElementMoveToPoint || element->type == kCGPathElementAddLineToPoint) {
-        [points addObject:[NSValue valueWithCGPoint:element->points[0]]];
-    }
-}
-
-static NSArray<NSValue *> *pointsOf(CAShapeLayer *layer) {
-    NSMutableArray<NSValue *> *points = [NSMutableArray array];
-    if (layer.path) CGPathApply(layer.path, (__bridge void *)points, collectPoint);
-    return points;
-}
-
-// Each element of a path as [kind, end] or, for a curve, ["curve", end, the corner it rounds (its control point)].
-static void collectElement(void *info, const CGPathElement *element) {
-    NSMutableArray<NSArray *> *elements = (__bridge NSMutableArray<NSArray *> *)info;
-    NSValue *(^point)(int) = ^NSValue *(int i) { return [NSValue valueWithCGPoint:element->points[i]]; };
-    switch (element->type) {
-        case kCGPathElementMoveToPoint: [elements addObject:@[@"move", point(0)]]; break;
-        case kCGPathElementAddLineToPoint: [elements addObject:@[@"line", point(0)]]; break;
-        case kCGPathElementAddQuadCurveToPoint: [elements addObject:@[@"curve", point(1), point(0)]]; break;
-        case kCGPathElementAddCurveToPoint: [elements addObject:@[@"curve", point(2), point(1)]]; break;
-        case kCGPathElementCloseSubpath: break;
-    }
-}
-
-static NSArray<NSArray *> *elementsOf(CAShapeLayer *layer) {
-    NSMutableArray<NSArray *> *elements = [NSMutableArray array];
-    if (layer.path) CGPathApply(layer.path, (__bridge void *)elements, collectElement);
-    return elements;
-}
-
-// The incoming curve read from its path, in seconds of the plot (`seconds` turns an x into them). Its corners are
-// where it turns: its start, each rounded corner's own corner, and the end of each straight segment not rounded
-// into the next. From them: where it starts, where it first reaches the top, its steps straight up (each on a beat
-// or not) and its sloped segments. Sharp counts the corners where a straight segment turns square into another.
-typedef struct {
-    double from, to;
-    NSUInteger steps, slopes, sharp;
-    BOOL onBeats;
-} SGRRise;
-
-static BOOL square(CGPoint a, CGPoint b, CGPoint c) {
-    BOOL firstAcross = fabs(b.y - a.y) < 0.01 && fabs(b.x - a.x) >= 0.01, firstUp = fabs(b.x - a.x) < 0.01 && fabs(b.y - a.y) >= 0.01;
-    BOOL thenAcross = fabs(c.y - b.y) < 0.01 && fabs(c.x - b.x) >= 0.01, thenUp = fabs(c.x - b.x) < 0.01 && fabs(c.y - b.y) >= 0.01;
-    return (firstAcross && thenUp) || (firstUp && thenAcross);
-}
-
-static SGRRise riseOf(CAShapeLayer *layer, double (^seconds)(CGFloat)) {
-    NSArray<NSArray *> *elements = elementsOf(layer);
-    NSMutableArray<NSValue *> *corners = [NSMutableArray array];
-    SGRRise rise = {0, -1, 0, 0, 0, YES};
-    for (NSUInteger i = 0; i < elements.count; i++) {
-        NSArray *element = elements[i], *next = i + 1 < elements.count ? elements[i + 1] : nil;
-        if ([element[0] isEqualToString:@"curve"]) [corners addObject:element[2]];
-        else if (![next[0] isEqualToString:@"curve"]) [corners addObject:element[1]];
-        if ([element[0] isEqualToString:@"line"] && [next[0] isEqualToString:@"line"] && i > 0
-            && square([elements[i - 1][1] CGPointValue], [element[1] CGPointValue], [next[1] CGPointValue])) rise.sharp++;
-    }
-    if (!corners.count) return rise;
-    CGFloat top = CGFLOAT_MAX;
-    for (NSValue *corner in corners) top = MIN(top, corner.CGPointValue.y);
-    rise.from = seconds(corners.firstObject.CGPointValue.x);
-    for (NSUInteger i = 0; i < corners.count; i++) {
-        CGPoint corner = corners[i].CGPointValue;
-        if (rise.to < 0 && corner.y <= top + 0.01) rise.to = seconds(corner.x);
-        if (!i) continue;
-        CGPoint before = corners[i - 1].CGPointValue;
-        BOOL across = fabs(corner.y - before.y) < 0.01, up = fabs(corner.x - before.x) < 0.01 && !across;
-        if (up) {
-            rise.steps++;
-            double at = seconds(corner.x);
-            rise.onBeats = rise.onBeats && fabs(at * 2 - round(at * 2)) < 0.01;
-        } else if (!across) {
-            rise.slopes++;
-        }
-    }
-    return rise;
-}
-
 static void imageColorAt(UIImage *image, CGPoint point, CGFloat rgb[3]) {
     CGImageRef pixel = CGImageCreateWithImageInRect(image.CGImage, CGRectMake(point.x, point.y, 1, 1));
     uint8_t px[4] = {0};
@@ -683,7 +595,7 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
     reportInactiveWhenAsked();
     Class sliderClass = NSClassFromString(@"_TtCO17NowPlaying_ECMKit11ProgressBar6Slider");
     countLayoutsAndMoves(sliderClass);
-    NSString *const P = @"progress", *const Q = @"queue", *const D = @"preview", *const A = @"artwork";
+    NSString *const P = @"progress", *const Q = @"queue", *const D = @"settings", *const A = @"artwork";
 
     // The duration unit's slider, as the seek scenario makes it.
     UIView *unit = durationUnit.view;
@@ -999,143 +911,43 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
         [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
     });
 
-    #pragma mark preview
+    #pragma mark settings
 
-    __block UITableViewController *page;
-    __block UIView *preview;
-    UIView *(^findPreview)(void) = ^UIView *{ return viewsOf(page.tableView, @"SGAutoMixPreview").firstObject; };
-    NSString *(^said)(void) = ^NSString *{
-        NSArray<UILabel *> *labels = labelsIn(preview);
-        return [NSString stringWithFormat:@"\"%@\" / \"%@\", read out \"%@\"", labels.firstObject.text, labels.count > 1 ? labels[1].text : nil, preview.accessibilityLabel];
-    };
-    BOOL (^says)(NSString *, NSString *) = ^BOOL(NSString *title, NSString *subtitle) {
-        NSArray<UILabel *> *labels = labelsIn(preview);
-        return labels.count >= 2 && [labels[0].text isEqualToString:title] && [labels[1].text isEqualToString:subtitle]
-            && [preview.accessibilityLabel isEqualToString:[NSString stringWithFormat:@"AutoMix, %@, %@", title, subtitle]];
-    };
-    // The plot's seconds at x, over the 16 s the card spans.
-    double (^seconds)(CGFloat) = ^double(CGFloat x) {
-        return x / layerNamed(preview.layer, @"incoming").superlayer.bounds.size.width * 16;
-    };
-    SGRRise (^rise)(void) = ^SGRRise { return riseOf(layerNamed(preview.layer, @"incoming"), seconds); };
-    NSString *(^riseSaid)(SGRRise) = ^NSString *(SGRRise r) {
-        return [NSString stringWithFormat:@"rises %.2f to %.2f s, %lu steps (on beats %d), %lu slopes, %lu sharp corners", r.from, r.to,
-                (unsigned long)r.steps, r.onBeats, (unsigned long)r.slopes, (unsigned long)r.sharp];
-    };
-    // The divider in the middle: its x in seconds, and whether its line runs the plot's height in a neutral gray.
-    NSString *(^dividerSaid)(void) = ^NSString *{
-        CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
-        NSArray<NSValue *> *points = pointsOf(divider);
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
-        return [NSString stringWithFormat:@"divider %@ in %@", points.count ? [NSString stringWithFormat:@"at %.2f s, %.0f to %.0f pt",
-                seconds(points.firstObject.CGPointValue.x), points.firstObject.CGPointValue.y, points.lastObject.CGPointValue.y] : @"none",
-                CGColorGetNumberOfComponents(divider.strokeColor) == 4 ? [NSString stringWithFormat:@"%.2f %.2f %.2f", rgba[0], rgba[1], rgba[2]] : @"?"];
-    };
-    BOOL (^greyDividerAt8)(void) = ^BOOL {
-        CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
-        NSArray<NSValue *> *points = pointsOf(divider);
-        if (points.count != 2 || CGColorGetNumberOfComponents(divider.strokeColor) != 4) return NO;
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
-        CGFloat high = MAX(rgba[0], MAX(rgba[1], rgba[2])), low = MIN(rgba[0], MIN(rgba[1], rgba[2]));
-        CGPoint a = points[0].CGPointValue, b = points[1].CGPointValue;
-        return fabs(seconds(a.x) - 8) < 0.01 && fabs(seconds(b.x) - 8) < 0.01 && fabs(a.y - b.y) >= divider.superlayer.bounds.size.height - 0.01
-            && high - low < 0.06;
-    };
-    NSArray<NSString *> *(^rowTitles)(NSInteger) = ^NSArray<NSString *> *(NSInteger section) {
-        NSMutableArray<NSString *> *titles = [NSMutableArray array];
-        UITableView *table = page.tableView;
-        for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {
-            UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:section]];
-            [titles addObject:labelsIn(cell).firstObject.text ?: @"?"];
-        }
-        return titles;
-    };
-    __block NSUInteger writes;
+    // Use the complete row model that Settings search sees, including offscreen
+    // and hidden rows. Start with all three preferences from older builds set.
     stepUntil(@"queue sheet dismissed", ^BOOL { return !window.rootViewController.presentedViewController; }, ^{
-        [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
-        UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:SGAutoMixSettingsPage()];
-        navigation.modalPresentationStyle = UIModalPresentationFullScreen;
-        navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        page = (UITableViewController *)navigation.topViewController;
-        [window.rootViewController presentViewController:navigation animated:NO completion:nil];
-    });
-    stepUntil(@"preview card visible", ^BOOL { return findPreview().window != nil; }, ^{
-        preview = findPreview();
-        SGRRise r = rise();
-        check(D, @"off", says(@"Every song plays to its end", @"AutoMix is off") && r.from == 8 && r.to == 8 && r.steps == 0,
-              [NSString stringWithFormat:@"%@, the incoming curve %@", said(), riseSaid(r)]);
-        check(D, @"off: a gray divider in the middle", greyDividerAt8(), dividerSaid());
-        check(D, @"the rows around it, off", [rowTitles(0) isEqualToArray:@[@"AutoMix", @"Style", @"Blend length"]] && rowTitles(1).count == 0,
-              [NSString stringWithFormat:@"%@ then %@", rowTitles(0), rowTitles(1)]);
-        writes = SGRHarnessSettingWrites();
-    });
-    stepOnFrame(^{
-        // The page's own switch, flipped.
-        SGRHarnessSetSpotifySettings((SGTransitionSettings){YES, YES, 5000});
-        UISwitch *toggle = (UISwitch *)viewsOf([page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]], @"UISwitch").firstObject
-            ?: (UISwitch *)viewsOf([page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]], @"SGGlowSwitch").firstObject;
-        toggle.on = YES;
-        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
-        check(D, @"the switch still applies AutoMix", SGFlag(SGKeyAutoMix, NO) && SGRHarnessSettingWrites() == writes + 1,
-              [NSString stringWithFormat:@"stored %d, %lu writes", SGFlag(SGKeyAutoMix, NO), (unsigned long)(SGRHarnessSettingWrites() - writes)]);
-        writes = SGRHarnessSettingWrites();
-    });
-    stepUntil(@"beat-matched preview", ^BOOL { return says(@"Beat-matched mix", @"5 s blend, on the beat"); }, ^{
-        SGRRise r = rise();
-        check(D, @"beat-matched, on the beats", says(@"Beat-matched mix", @"5 s blend, on the beat") && fabs(r.from - 5.5) < 0.01 && fabs(r.to - 10.5) < 0.01
-              && r.onBeats && r.steps == 10 && r.slopes == 0, [NSString stringWithFormat:@"%@, %@", said(), riseSaid(r)]);
-        check(D, @"beat-matched: every corner rounded", r.sharp == 0 && pointsOf(layerNamed(preview.layer, @"divider")).count == 0,
-              [NSString stringWithFormat:@"%@, %@", riseSaid(r), dividerSaid()]);
-        check(D, @"the rows around it, on", [rowTitles(1) isEqualToArray:@[@"Transitions in the progress bar", @"Transitions in the queue", @"Artwork moves with the mix"]],
-              [NSString stringWithFormat:@"%@ then %@", rowTitles(0), rowTitles(1)]);
-    });
-    for (NSNumber *length in @[@1, @12, @5]) {
-        // Away to another page, the settings changed there as Spotify's Playback page would, and back.
-        stepOnFrame(^{
-            [page.navigationController pushViewController:[UIViewController new] animated:NO];
-            SGRHarnessSetSpotifySettings((SGTransitionSettings){NO, YES, length.integerValue * 1000});
-        });
-        stepOnFrame(^{ [page.navigationController popViewControllerAnimated:NO]; });
-        stepUntil(@"crossfade preview after returning", ^BOOL {
-            return says([NSString stringWithFormat:@"%@ s crossfade", length], @"A plain fade, the same length both ways");
-        }, ^{
-            double half = length.doubleValue / 2;
-            SGRRise r = rise();
-            NSArray<NSValue *> *falling = pointsOf(layerNamed(preview.layer, @"outgoing"));
-            double fallFrom = falling.count >= 2 ? seconds(falling[falling.count - 2].CGPointValue.x) : -1, fallTo = seconds(falling.lastObject.CGPointValue.x);
-            NSString *title = [NSString stringWithFormat:@"%ld s crossfade", (long)length.integerValue];
-            check(D, [NSString stringWithFormat:@"crossfade %@ s, changed in Spotify's settings", length],
-                  says(title, @"A plain fade, the same length both ways") && fabs(r.from - (8 - half)) < 0.01 && fabs(r.to - (8 + half)) < 0.01
-                  && r.slopes == 1 && r.steps == 0 && fabs(fallFrom - r.from) < 0.01 && fabs(fallTo - r.to) < 0.01,
-                  [NSString stringWithFormat:@"%@, %@, falls %.2f to %.2f s", said(), riseSaid(r), fallFrom, fallTo]);
-        });
-    }
-    // Spotify's Playback page while the page shows, with facts that do not change (Spotify's AutoMix, times unknown):
-    // the settings' own change reaches the card.
-    stepOnFrame(^{
-        SGRHarnessSetTransition(facts(@"spotify:track:mixA", @"spotify:track:mixB", SGTransitionKindSpotifyAutomix, NO, 0, 0, 0, 0));
-        SGRHarnessSetSpotifySettings((SGTransitionSettings){NO, YES, 9000});
-    });
-    stepUntil(@"blend length notification", ^BOOL { return says(@"9 s crossfade", @"A plain fade, the same length both ways"); }, ^{
-        check(D, @"Blend length changed in Spotify's page while the page shows", says(@"9 s crossfade", @"A plain fade, the same length both ways"), said());
-        SGRHarnessSetSpotifySettings((SGTransitionSettings){YES, YES, 5000});
-    });
-    stepUntil(@"beat-matched settings notification", ^BOOL { return says(@"Beat-matched mix", @"5 s blend, on the beat"); }, ^{
-        check(D, @"changed while the page shows", says(@"Beat-matched mix", @"5 s blend, on the beat"), said());
-        check(D, @"the card writes no setting", SGRHarnessSettingWrites() == writes,
-              [NSString stringWithFormat:@"%lu writes while the card was read again", (unsigned long)(SGRHarnessSettingWrites() - writes)]);
-        // The page's switch off again.
-        UITableViewCell *first = [page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
-        UISwitch *toggle = (UISwitch *)(viewsOf(first, @"UISwitch").firstObject ?: viewsOf(first, @"SGGlowSwitch").firstObject);
-        toggle.on = NO;
-        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
-    });
-    stepUntil(@"preview switched off", ^BOOL { return says(@"Every song plays to its end", @"AutoMix is off"); }, ^{
-        check(D, @"off again from the switch", says(@"Every song plays to its end", @"AutoMix is off") && rowTitles(1).count == 0,
-              [NSString stringWithFormat:@"%@, the player's rows %@", said(), rowTitles(1)]);
-    });
-    stepOnFrame(^{
-        [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
+        for (NSString *key in @[SGKeyAutoMixShowProgress, SGKeyAutoMixShowQueue, SGKeyAutoMixArtwork]) setOption(key, YES);
+        SGSetEnabled(SGKeyAutoMix, NO);
+        SGModPage *page = (SGModPage *)SGAutoMixSettingsPage();
+        NSArray<SGModSection *> *sections = page.sections;
+        NSArray *titles = [sections valueForKeyPath:@"rows.title"];
+        NSString *detail = titles.description;
+        BOOL correct = sections.count == 5 && [titles[0] isEqual:@[@"AutoMix"]] &&
+            [titles[1] isEqual:@[@"Transition length"]] && [titles[2] isEqual:@[@"Match tempo"]] &&
+            [sections[3].title isEqual:@"Your transitions"] && [titles[3] isEqual:@[@"Saved transitions"]];
+        check(D, @"Match tempo leads straight to Your transitions", correct, detail);
+        if (!correct) return;
+
+        SGModRow *toggle = sections[0].rows.firstObject;
+        NSUInteger writes = SGRHarnessSettingWrites();
+        SGSetEnabled(toggle.key, YES);
+        toggle.changed(YES);
+        check(D, @"switch applies AutoMix", SGFlag(SGKeyAutoMix, NO) && SGRHarnessSettingWrites() == writes + 1, detail);
+        SGModPage *enabled = (SGModPage *)SGAutoMixSettingsPage();
+        check(D, @"old preview flags cannot restore player options",
+              [[enabled.sections valueForKeyPath:@"rows.title"] isEqual:titles], detail);
+
+        SGModRow *saved = sections[3].rows.firstObject;
+        NSUInteger count = SGAutoMixPairCount();
+        SGAutoMixPairSave(@"fixture-A", @"fixture-B", (SGAutoMixPair){72, 4, 0, 0, 0});
+        SGAutoMixPair pair;
+        check(D, @"saved transition reaches playback and the settings count",
+              SGAutoMixPairFor(@"fixture-A", @"fixture-B", &pair) && pair.exit == 72 && pair.entry == 4 &&
+              saved.value && saved.value().integerValue == count + 1, detail);
+        SGSetEnabled(toggle.key, NO);
+        toggle.changed(NO);
+        check(D, @"switch preserves saved transitions", SGAutoMixPairStored(@"fixture-A", @"fixture-B", &pair), detail);
+        SGAutoMixPairForget(@"fixture-A", @"fixture-B");
         SGRHarnessSetTransition(nil);
     });
 

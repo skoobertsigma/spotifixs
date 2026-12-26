@@ -3,6 +3,7 @@
 #import "SGAppBackgroundView.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Core/SGTopController.h"
 
 CGColorRef (*SGBackgroundPaint)(CALayer *, CGColorRef);
@@ -185,6 +186,26 @@ SGAppBackgroundView *SGBackgroundForRoot(UIView *root) {
     return [hosts objectForKey:root];
 }
 
+CALayer *SGBackgroundSceneIn(UIView *container) {
+    UIWindow *window = container.window;
+    if (!window || SGBackgroundEffectiveMode() != SGBackgroundScene) return nil;
+    // The previous page can remain mounted behind a horizontal push.
+    SGAppBackgroundView *page = nil;
+    CGFloat largest = 0;
+    for (SGAppBackgroundView *host in hosts.objectEnumerator) {
+        if (host.window != window) continue;
+        BOOL hidden = NO;
+        for (UIView *v = host; v && v != window; v = v.superview)
+            if (v.hidden || v.alpha <= .01) { hidden = YES; break; }
+        if (hidden) continue;
+        CGRect visible = CGRectIntersection(container.bounds, [host convertRect:host.bounds toView:container]);
+        if (CGRectIsEmpty(visible)) continue;
+        CGFloat area = visible.size.width * visible.size.height;
+        if (area > largest) { largest = area; page = host; }
+    }
+    return [page sceneIn:container];
+}
+
 void SGBackgroundRefreshRoot(UIView *root) {
     [[hosts objectForKey:root] refresh:objc_getAssociatedObject(root, SGBackgroundCanvasKey()) ?: SGPageColors];
 }
@@ -297,6 +318,9 @@ static void reconcile(void) {
         }];
         for (NSString *name in @[SGAppBackgroundChanged, SGPageThemeDidChange])
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { reconcile(); }];
+        [center addObserverForName:SGModeStrengthDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (SGBackgroundEffectiveMode() == SGBackgroundScene) refreshAll();
+        }];
         [center addObserverForName:SGCurrentArtworkDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (SGBackgroundEffectiveMode() == SGBackgroundArtwork) refreshAll();
         }];

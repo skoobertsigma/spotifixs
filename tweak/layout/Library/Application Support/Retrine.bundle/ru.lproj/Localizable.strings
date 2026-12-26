@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Подтягиваясь…";
 "settings.automix.analysis_failed" = "Анализ Spotify этих песен не состоялся. Закройте это и попробуйте еще раз через мгновение.";
 "settings.automix.apply" = "Применить";
-"settings.automix.artwork.title" = "Обложка движется вместе с миксом";
 "settings.automix.back" = "Возврат к %@…";
 "settings.automix.bar_earlier" = "Бар раньше";
 "settings.automix.bar_later" = "Позже бар";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Включите %@, чтобы услышать переход.";
 "settings.automix.playback_log" = "Скопировать журнал воспроизведения";
 "settings.automix.playback_log_hint" = "Паузы, задержки и пропуски в этом сеансе и их инициаторы: Spotify, вы или Spotifix.";
-"settings.automix.player.footer" = "В обоих плеерах при смене треков шкала подсвечивается и показывает тип перехода. В обновлённом плеере переходы также отмечены в очереди, а кроссфейд заранее виден на шкале и обложке.";
 "settings.automix.playing" = "Играет";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "Переход %ld с в ритм";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Сохранить переход";
 "settings.automix.saved" = "Сохранено";
 "settings.automix.saved_note" = "Сохранённый переход сработает в любом плейлисте, когда эти два трека прозвучат в том же порядке.";
-"settings.automix.showprogress.title" = "Переходы на шкале прогресса";
-"settings.automix.showqueue.title" = "Переходы в очереди";
 "settings.automix.sound" = "Звук";
 "settings.automix.stopped" = "Остановился. Играйте снова, когда будете готовы.";
 "settings.automix.tempo" = "Синхронизация темпа";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "Видео для сцены добавлено";
 "settings.clover.background" = "Выберите «Выкл.», чтобы вернуть обычный фон.";
 "settings.clover.bar_note" = "Нажмите на эффект для предпросмотра на четыре секунды. Он оживает при воспроизведении и нажатии на вкладку. Уменьшение движения или понижение прозрачности скрывает эффекты.";
+"settings.clover.bundled_hint" = "Ролик повторяется без звука и не требует интернета. Отключите, чтобы вернуть исходную анимацию.";
+"settings.clover.bundled_video" = "Встроенное видео";
 "settings.clover.card" = "Карточка с синхронным текстом";
 "settings.clover.card_motion" = "Анимация карточек";
 "settings.clover.card_motion_detail" = "Беззвучная анимация на экране блокировки. Выключите, чтобы оставить статичное изображение.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Киноплёнка с обложкой альбома.";
 "settings.clover.spotlight" = "Прожектор";
-"settings.clover.still" = "Сцена остаётся неподвижной, пока вы не добавите ролик длиной до 30 секунд из приложения «Файлы».";
 "settings.clover.tab_aurora_note" = "Бас приподнимает завесу света за инеем.";
 "settings.clover.tab_bar" = "Панель вкладок";
 "settings.clover.tab_beat" = "Реакция на ритм";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "Бесплатные шрифты";
 "settings.font.more.header" = "Другие шрифты";
 "settings.font.row.title" = "Шрифт";
-"settings.font.style_count.format" = "%lu начертан.%@";
 "settings.font.title" = "Шрифт";
 "settings.font.yours.header" = "Ваши шрифты";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Живая обложка с текстом";
 "settings.lockscreen.artwork.note.every_song" = "Использует движущуюся обложку, если доступна; иначе — выбранный фон.";
 "settings.lockscreen.artwork.note.lyrics" = "Текст песни, по одной строке за раз.";
-"settings.lockscreen.artwork.note.moving" = "Canvas или анимированная обложка из Apple Music.";
+"settings.lockscreen.artwork.note.moving" = "Показывает Canvas из Spotify или анимированную обложку из Apple Music. Обложка остаётся неподвижной, если видео нет или включён режим энергосбережения либо функция «Уменьшение движения».";
 "settings.lockscreen.artwork.note.off" = "Оставляет обложку Spotify без изменений.";
 "settings.lockscreen.artwork.row.title" = "Полноэкранная обложка";
 "settings.lockscreen.artwork.subtitle" = "Показывает текст песни поверх Canvas или анимированной обложки.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "Статичный";
 "settings.lockscreen.lyrics_style.subtitle" = "«Статичный» рисует каждую строку один раз; «Анимированный» плавно двигает выбранный фон. Действует, когда движущаяся обложка недоступна.";
 "settings.lockscreen.lyrics_style.title" = "Стиль текста";
-"settings.lockscreen.needs_ios26.alert.message" = "На этом iPhone установлена iOS %@. Экран блокировки поддерживает движущиеся обложки от приложений начиная с iOS 26 — после обновления там смогут показываться Canvas и анимированные обложки Apple Music.";
-"settings.lockscreen.needs_ios26.alert.title" = "Требуется iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Нужна iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "В iOS %@ обложка на экране блокировки остаётся неподвижной, даже если в Spotify воспроизводится Canvas. Чтобы видеть текущую строку песни вместо имени исполнителя, включите «Текст на экране блокировки» и перезапустите Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Для анимированных обложек нужна iOS 26 или новее";
+"settings.lockscreen.needs_ios26.status" = "Без анимации";
 "settings.lockscreen.star_switch.subtitle" = "Звёздочка в виджете экрана блокировки переключает между движущейся обложкой и текстом песни. Заменяет кнопки «Нравится» и «Не нравится» в Spotify";
 "settings.lockscreen.star_switch.title" = "Переключать звёздочкой";
 "settings.lockscreen.translations.subtitle" = "Под строкой, если у текста есть перевод или его сделал автоперевод";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "Тест на предложение строится перед каждым выпуском";
 "settings.mod.include_betas.title" = "Включая бета-версии";
 "settings.mod.keychain.action.clear" = "Очистить связку ключей";
-"settings.mod.keychain.alert.message" = "Это удаляет то, что Spotifix сохранил в Keychain: тексты и ключи перевода, ключ fanart.tv, Deezer ARL и профиль WireGuard и прокси-учетные данные. Настройки WireGuard и прокси очищаются вместе с ними, и Spotify перезагружается, если любое соединение является активным. Остальные настройки остаются. Это нельзя отменить.";
 "settings.mod.keychain.alert.personal" = "Будут удалены сохранённые ключи сервисов, токены входа и профили подключения из предыдущих версий Spotifix. Остальные настройки сохранятся. Это действие нельзя отменить.";
 "settings.mod.keychain.alert.title" = "Очистить связку ключей?";
 "settings.mod.keychain.failed.message" = "Keychain не может удалить каждый ключ, поэтому некоторые из них все еще сохраняются на этом iPhone. Используйте Clear Keychain снова.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Меняется только язык меню Spotifix. Перезапустите Spotify, чтобы применить изменения.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "Размер строки текста";
 "settings.player.lyric_line.size_17" = "17 пт";
 "settings.player.lyric_line.size_19" = "19 пт";
-"settings.player.lyric_line.subtitle" = "Текущая строка под обложкой. Нажмите, чтобы открыть текст песни.";
+"settings.player.lyric_line.subtitle" = "В компактном режиме строка видна над полосой прогресса, а при крупном шрифте — под обложкой. Нажмите на строку, чтобы открыть текст песни.";
 "settings.player.lyric_line.title" = "Строка текста";
 "settings.player.lyrics.thumb_a11y" = "Показать плеер";
 "settings.player.lyrics_line.choice.original" = "Оригинал";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "Экспортно-импортное резервное восстановление Reset Keychain";
 "settings.search.home.keywords" = "главная страница градиент";
 "settings.search.labs.keywords" = "экспериментальные эксперименты флаги";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "статистика история лучшие песни серии чарты";
 "settings.search.live_activity.keywords" = "dynamic island экран блокировки apple watch carplay карточка активность";
 "settings.search.lock_screen.keywords" = "экран блокировки обои живая обложка текст виджет";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "Тактильные сигналы музыки выключены в iOS";
 
 "settings.visual_mode.aurora" = "Северное сияние";
-"settings.visual_mode.aurora_note" = "Северное сияние над заснеженными вершинами и мятно-фиолетовые кнопки.";
+"settings.visual_mode.aurora_note" = "Северное сияние над посёлком и мятные кнопки.";
 "settings.visual_mode.bubbles" = "Пузырьки";
-"settings.visual_mode.bubbles_note" = "Подводный свет, круглые обложки и волнистая шкала.";
+"settings.visual_mode.bubbles_note" = "Воздушный пузырь у берегов Кабо-Сан-Лукаса, круглые обложки и волнистая шкала.";
+"settings.visual_mode.cinema_note" = "Откройте плеер, чтобы увидеть сцену «%@».";
 "settings.visual_mode.day" = "Aero днём";
-"settings.visual_mode.day_note" = "Голубое небо, серебристое стекло и зелёная кнопка воспроизведения.";
-"settings.visual_mode.footer" = "Перезапустите Spotify, чтобы применить режим. Расположение элементов сохранится. Чтобы увидеть обои, выберите фон по умолчанию.";
+"settings.visual_mode.day_note" = "Ветряки, чистая вода и серебристое стекло под полуденным солнцем.";
+"settings.visual_mode.footer" = "Смахните, чтобы сравнить. При 0 % элементы управления остаются без фото. Чтобы видеть фото, выберите «По умолчанию» в разделе «Фон». Для смены режима перезапустите Spotify.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "Зелёные холмы, синяя панель задач и объёмные кнопки Windows XP.";
 "settings.visual_mode.night" = "Aero ночью";
 "settings.visual_mode.night_city" = "Найт-Сити";
-"settings.visual_mode.night_city_note" = "Неон в стиле киберпанк отражается в лужах. Кнопки окрашены в розовый и бирюзовый.";
-"settings.visual_mode.night_note" = "То же озеро под звёздами и тёмно-синее стекло.";
+"settings.visual_mode.night_city_note" = "Голограмма над Лос-Анджелесом. Откройте плеер, чтобы попасть на мост из фильма «Бегущий по лезвию 2049».";
+"settings.visual_mode.night_note" = "Тот же берег под звёздами и тёмно-синее стекло.";
 "settings.visual_mode.normal" = "Обычный";
 "settings.visual_mode.normal_note" = "Использовать привычную тему и фон.";
 "settings.visual_mode.periapsis" = "Перицентр";
-"settings.visual_mode.periapsis_note" = "Чёрная дыра из темы «Интерстеллар» в окружении звёзд.";
+"settings.visual_mode.periapsis_note" = "Сатурн из фильма «Интерстеллар» и точная шкала времени.";
+"settings.visual_mode.photo_info" = "Нажмите на название изображения, чтобы открыть источник. Кадры из фильмов и сериалов указаны отдельно от открытого исходного кода.";
+"settings.visual_mode.photos" = "Источники обоев";
 "settings.visual_mode.pixel" = "Пиксельный город";
-"settings.visual_mode.pixel_note" = "Пиксельный город, золотистые кнопки и шкала из сегментов.";
+"settings.visual_mode.pixel_note" = "Игровые автоматы, золотые кнопки и шкала с делениями.";
 "settings.visual_mode.rain" = "Цифровой дождь";
-"settings.visual_mode.rain_note" = "Зелёный код и строки развёртки в стиле «Матрицы».";
+"settings.visual_mode.rain_note" = "Зелёный код из «Матрицы» и клавиши терминала.";
 "settings.visual_mode.restart" = "Перезапустите Spotify, чтобы применить новый режим.";
+"settings.visual_mode.show_photo" = "Показать только фото";
+"settings.visual_mode.show_player" = "Показать элементы управления";
+"settings.visual_mode.strength" = "Интенсивность фото";
 "settings.visual_mode.sundown" = "Трасса 66";
-"settings.visual_mode.sundown_note" = "Закат в пустыне, сливовое стекло и янтарные блики.";
+"settings.visual_mode.sundown_note" = "Придорожный мотель в сумерках и эмалированные кнопки в красных и кремовых тонах.";
 "settings.visual_mode.title" = "Режим";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "Ночной Токио, оранжевая клавиша магнитофона и двойная шкала воспроизведения.";
 "settings.visual_mode.wallpaper" = "Обои режима";
 "settings.visual_mode.wallpaper_note" = "Использовать обои выбранного режима.";
 

@@ -802,7 +802,11 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontFre
         title = _displayedImport[@"family"];
         font = previewFont(self.customFamily, YES, size);
         selected = chosen == SGAppFontCustom;
-        if (self.styleCount) subtitle = [NSString stringWithFormat:SGL(@"settings.font.style_count.format", @"%lu style%@"), (unsigned long)self.styleCount, self.styleCount == 1 ? @"" : @"s"];
+        NSUInteger styles = self.styleCount;
+        if (styles) {
+            subtitle = [NSString stringWithFormat:styles == 1 ? SGL(@"settings.font.library.styles.singular", @"%lu style")
+                                                             : SGL(@"settings.font.library.styles.plural", @"%lu styles"), (unsigned long)styles];
+        }
     } else {
         SGFillCell(cell, SGL(@"settings.font.add_file.title", @"Add a font file"), nil, SGGreen(), nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;

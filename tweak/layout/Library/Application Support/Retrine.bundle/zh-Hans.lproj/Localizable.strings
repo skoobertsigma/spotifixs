@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "Lining up…";
 "settings.automix.analysis_failed" = "Spotify's analysis of these songs didn't come. Close this and try again in a moment.";
 "settings.automix.apply" = "Use this";
-"settings.automix.artwork.title" = "封面随混音变化";
 "settings.automix.back" = "Back to %@…";
 "settings.automix.bar_earlier" = "A bar earlier";
 "settings.automix.bar_later" = "A bar later";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "Play %@ to hear it.";
 "settings.automix.playback_log" = "Copy playback log";
 "settings.automix.playback_log_hint" = "Each pause, stall and skip this session, and who asked for it: Spotify, you or Spotifix.";
-"settings.automix.player.footer" = "两种播放器都会在歌曲衔接时点亮进度条并显示过渡类型。重新设计的播放器还会在队列中标出过渡，并在进度条和封面上预览交叉淡入淡出。";
 "settings.automix.playing" = "Playing";
 "settings.automix.preview.accessibility" = "AutoMix，%@，%@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld 秒混音，与节拍同步";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "Save transition";
 "settings.automix.saved" = "Saved";
 "settings.automix.saved_note" = "Save a transition once and it plays whenever those two songs come up in that order, in any playlist.";
-"settings.automix.showprogress.title" = "在进度条中显示过渡";
-"settings.automix.showqueue.title" = "在播放队列中显示过渡";
 "settings.automix.sound" = "Sound";
 "settings.automix.stopped" = "Stopped. Play it again when you're ready.";
 "settings.automix.tempo" = "Match tempo";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "已添加场景视频";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.bar_note" = "轻点效果可预览四秒。播放音乐或轻点标签页时，效果会动起来。开启“减弱动态效果”或“降低透明度”会隐藏效果。";
+"settings.clover.bundled_hint" = "无需联网即可静音循环播放。关闭后将使用原有动画。";
+"settings.clover.bundled_video" = "使用内置视频";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "卡片动画";
 "settings.clover.card_motion_detail" = "在锁定屏幕上循环播放无声动画。关闭后显示静态图片。";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "用专辑封面制成的胶片。";
 "settings.clover.spotlight" = "聚光灯";
-"settings.clover.still" = "从“文件”添加最长 30 秒的视频前，此场景会显示静态画面。";
 "settings.clover.tab_aurora_note" = "低音掀起霜花背后的光幕。";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.tab_beat" = "节拍响应";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "免费字体";
 "settings.font.more.header" = "更多字体";
 "settings.font.row.title" = "字体";
-"settings.font.style_count.format" = "%lu 种样式%@";
 "settings.font.title" = "字体";
 "settings.font.yours.header" = "你的字体";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "带歌词的动态封面";
 "settings.lockscreen.artwork.note.every_song" = "有动态封面时使用动态封面，否则使用你选择的背景。";
 "settings.lockscreen.artwork.note.lyrics" = "歌词，逐行显示。";
-"settings.lockscreen.artwork.note.moving" = "Canvas 或 Apple Music 的动态封面。";
+"settings.lockscreen.artwork.note.moving" = "播放 Spotify Canvas 或 Apple Music 动态封面。如果没有视频，或已开启低电量模式或“减弱动态效果”，封面将保持静止。";
 "settings.lockscreen.artwork.note.off" = "保持 Spotify 的封面不变。";
 "settings.lockscreen.artwork.row.title" = "全屏封面";
 "settings.lockscreen.artwork.subtitle" = "将歌词显示在 Canvas 或动态封面上。";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "静态";
 "settings.lockscreen.lyrics_style.subtitle" = "“静态”每行只绘制一次；“动态”会轻柔地移动所选背景。没有动态封面时生效。";
 "settings.lockscreen.lyrics_style.title" = "歌词样式";
-"settings.lockscreen.needs_ios26.alert.message" = "此 iPhone 运行 iOS %@。锁屏从 iOS 26 起才支持应用的动态封面，因此升级系统后，Canvas 和 Apple Music 的动态封面即可在锁屏显示。";
-"settings.lockscreen.needs_ios26.alert.title" = "需要 iOS 26";
-"settings.lockscreen.needs_ios26.status" = "需要 iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "在 iOS %@ 上，即使 Spotify 正在播放 Canvas，锁屏也只会显示静态封面。若要将艺人名称替换为当前歌词，请开启“锁屏歌词”并重启 Spotify。";
+"settings.lockscreen.needs_ios26.alert.title" = "动态封面需要 iOS 26 或更高版本";
+"settings.lockscreen.needs_ios26.status" = "仅静态封面";
 "settings.lockscreen.star_switch.subtitle" = "锁屏小组件的星标可将动态封面切换为歌词，再切回。它取代了 Spotify 的喜欢和不喜欢按钮";
 "settings.lockscreen.star_switch.title" = "用星标切换";
 "settings.lockscreen.translations.subtitle" = "歌词本身有译文或自动翻译生成译文时，显示在歌词行下方";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "在每个正式版发布前提供测试构建";
 "settings.mod.include_betas.title" = "包含测试版";
 "settings.mod.keychain.action.clear" = "清除钥匙串";
-"settings.mod.keychain.alert.message" = "将移除歌词和翻译密钥、Deezer ARL，以及 WireGuard 配置和代理凭据。WireGuard 和代理设置会被清除。若任一连接正在使用，Spotify 会重启。";
 "settings.mod.keychain.alert.personal" = "这将删除已保存的服务密钥、登录令牌以及旧版 Spotifix 中的连接配置。其他设置将保留。此操作无法撤销。";
 "settings.mod.keychain.alert.title" = "清除钥匙串？";
 "settings.mod.keychain.failed.message" = "钥匙串未能删除所有密钥，因此部分密钥仍存储在此 iPhone 上。请重试。";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "重启 Spotify 后生效。";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "歌词行大小";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "封面下方显示正在演唱的歌词行。轻点可打开歌词。";
+"settings.player.lyric_line.subtitle" = "紧凑模式在进度条上方显示一行歌词。选择较大字号时，歌词会显示在封面下方。轻点这行歌词即可打开完整歌词。";
 "settings.player.lyric_line.title" = "歌词行";
 "settings.player.lyrics.thumb_a11y" = "显示播放器";
 "settings.player.lyrics_line.choice.original" = "原文";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "首页 页面 渐变 home page gradient";
 "settings.search.labs.keywords" = "实验性 实验 功能开关";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "统计 历史 热门歌曲 连续记录 图表";
 "settings.search.live_activity.keywords" = "灵动岛 锁屏 Apple Watch CarPlay 卡片 活动";
 "settings.search.lock_screen.keywords" = "锁屏 壁纸 动态封面 歌词 小组件 lock screen wallpaper moving artwork lyrics widget";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "iOS 中音乐触感已关闭";
 
 "settings.visual_mode.aurora" = "极光";
-"settings.visual_mode.aurora_note" = "冰峰上空的极光，搭配薄荷绿和紫色控件。";
+"settings.visual_mode.aurora_note" = "村庄上空的极光与薄荷绿控件。";
 "settings.visual_mode.bubbles" = "气泡";
-"settings.visual_mode.bubbles_note" = "水下光影、圆形封面和波浪形进度条。";
+"settings.visual_mode.bubbles_note" = "卡波圣卢卡斯近海的气泡、圆形封面和波浪进度条。";
+"settings.visual_mode.cinema_note" = "打开播放器，进入「%@」场景。";
 "settings.visual_mode.day" = "Aero 白昼";
-"settings.visual_mode.day_note" = "蓝天、银色玻璃和绿色播放按钮。";
-"settings.visual_mode.footer" = "重启 Spotify 后生效。布局保持不变。在“背景”中选择“默认”即可查看模式壁纸。";
+"settings.visual_mode.day_note" = "午后阳光下的风机、清澈水面和银色玻璃。";
+"settings.visual_mode.footer" = "左右轻扫以比较。调至 0% 可隐藏照片并保留控件。要显示照片，请在“背景”中选择“默认”。切换模式后需重启 Spotify。";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "绿色山丘、蓝色任务栏与立体的 Windows XP 按钮。";
 "settings.visual_mode.night" = "Aero 夜晚";
 "settings.visual_mode.night_city" = "夜之城";
-"settings.visual_mode.night_city_note" = "雨中倒映着赛博朋克风格的霓虹灯，搭配粉色和青色控件。";
-"settings.visual_mode.night_note" = "星光下的湖面，搭配深蓝色玻璃。";
+"settings.visual_mode.night_city_note" = "洛杉矶上空的全息投影。打开播放器即可来到《银翼杀手 2049》中的桥上。";
+"settings.visual_mode.night_note" = "同一片湖岸，配以星空和深蓝色玻璃。";
 "settings.visual_mode.normal" = "普通";
 "settings.visual_mode.normal_note" = "使用平时的主题和背景。";
 "settings.visual_mode.periapsis" = "近拱点";
-"settings.visual_mode.periapsis_note" = "《星际穿越》主题中的黑洞，四周星光环绕。";
+"settings.visual_mode.periapsis_note" = "《星际穿越》中的土星，配有精密时间刻度。";
+"settings.visual_mode.photo_info" = "轻点图片标题即可查看来源。影视画面与开源代码的来源分别列出。";
+"settings.visual_mode.photos" = "壁纸来源";
 "settings.visual_mode.pixel" = "像素之城";
-"settings.visual_mode.pixel_note" = "像素城市天际线、金色控件和分段进度条。";
+"settings.visual_mode.pixel_note" = "街机厅、金色按键和分段式进度条。";
 "settings.visual_mode.rain" = "数字雨";
-"settings.visual_mode.rain_note" = "灵感来自《黑客帝国》的绿色代码与扫描线。";
+"settings.visual_mode.rain_note" = "《黑客帝国》的绿色代码和终端按键。";
 "settings.visual_mode.restart" = "重启 Spotify 以应用新模式。";
+"settings.visual_mode.show_photo" = "仅显示照片";
+"settings.visual_mode.show_player" = "显示控件";
+"settings.visual_mode.strength" = "照片强度";
 "settings.visual_mode.sundown" = "66 号公路";
-"settings.visual_mode.sundown_note" = "沙漠日落，搭配深紫色玻璃和琥珀色高光。";
+"settings.visual_mode.sundown_note" = "暮色中的公路旅馆，搭配红色和奶油色搪瓷按键。";
 "settings.visual_mode.title" = "模式";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "东京夜街、橙色卡座按键和双排进度指示灯。";
 "settings.visual_mode.wallpaper" = "模式壁纸";
 "settings.visual_mode.wallpaper_note" = "使用所选模式的壁纸。";
 

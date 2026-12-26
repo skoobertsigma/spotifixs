@@ -5,6 +5,26 @@ shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <versi
 `### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
 row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
+## 1.5.2 (unreleased)
+
+### Features
+
+* Spotifix is becoming Elision. You’ll see the new name over the next few updates. Your settings and backups stay the same.
+* Choose Italiano in Language or let Spotifix follow your iPhone’s language.
+* In the redesigned player, choose Compact to show one lyric line above the progress bar, even with animated artwork. Tap the line to open lyrics.
+* Cinema modes pair each mini player with its tab bar. Six scenes include offline video loops, and you can still choose your own clip.
+
+### Fixes
+
+* On iOS versions before 26, the Lock Screen settings explain why artwork stays still.
+* AutoMix now goes straight from Match tempo to Your transitions in every build. Saved transitions and DJ’s Show on player switch still work as before.
+* The in-app WireGuard and proxy module is no longer included. If you used it, its routing rules no longer apply after this update.
+
+### Performance
+
+* Playback skips the old transition previews and their background work, even if you enabled them in an earlier version.
+* Effects that follow your phone’s tilt stop reading motion sensors as soon as you turn on Reduce Motion.
+
 ## 1.5.1 (2026-12-24)
 
 ### Performance

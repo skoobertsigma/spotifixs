@@ -49,6 +49,7 @@ BOOL SGRPlayerCoverHidden(void) { return NO; }
 SGRArtworkField *SGRPlayerField(void) { return nil; }
 void SGRPlayerFieldMorphChanged(id morph, BOOL active) {}
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
+CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) { return nil; }
 UIImage *SGCurrentArtwork(void) { return [UIImage systemImageNamed:@"square.fill"]; }
 NSNotificationName const SGCurrentArtworkDidChange = @"fixture.picture";
 

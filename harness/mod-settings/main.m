@@ -32,6 +32,7 @@
 #import "Shared/Gestures/Gestures.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
+#import "Core/SGVisualMode.h"
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Kit/SGRLayout.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
@@ -272,6 +273,67 @@ static void checkOptimizedMode(SGModRow *power) {
     power.changed(SGEnabled(power.key));
 }
 
+static void findViews(UIView *root, Class kind, NSMutableArray *found);
+
+// Simulate choosing two different strengths and backing out of the page.
+// A swipe or a thumbnail tap is only a preview, including after a restart was deferred.
+static void checkModeDraft(SGModRow *row, void (^check)(BOOL, NSString *)) {
+    if (!row.page) { check(NO, @"missing mode picker"); return; }
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id oldChoice = [defaults objectForKey:SGKeyVisualMode];
+    id oldStrengths = [defaults objectForKey:SGKeyModeStrengths];
+    UIViewController *picker = row.page();
+    NSMutableArray *controls = [NSMutableArray array];
+    findViews(picker.view, UIControl.class, controls);
+    NSMutableDictionary *chips = [NSMutableDictionary dictionary];
+    UISlider *strength = nil;
+    UISegmentedControl *collection = nil, *frame = nil;
+    for (UIControl *control in controls) {
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.collection"]) collection = (id)control;
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.cinema.frame"]) frame = (id)control;
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.mode.strength"]) strength = (UISlider *)control;
+        else if ([control.accessibilityIdentifier hasPrefix:@"spotifix.mode."]) chips[@(control.tag)] = control;
+    }
+    check(chips.count == SGModeCount && strength && picker.navigationItem.rightBarButtonItem, @"all modes, slider and Save");
+    [chips[@(SGModeNightCity)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    strength.value = 36;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeLunaXP)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    strength.value = 0;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeNightCity)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(strength.value == 36, @"each mode keeps its draft strength");
+    check(collection && frame, @"Cinema collection and player preview");
+    collection.selectedSegmentIndex = 1;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    NSInteger count = 0;
+    for (UIButton *chip in chips.allValues) {
+        if (chip.hidden) continue;
+        check(SGModeCinema(chip.tag) != NULL, @"only films in Cinema");
+        ++count;
+    }
+    check(count == 20, @"all twenty Cinema scenes are available");
+    [chips[@(SGModeArrakis)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    frame.selectedSegmentIndex = 1;
+    [frame sendActionsForControlEvents:UIControlEventValueChanged];
+    strength.value = 51;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    collection.selectedSegmentIndex = 0;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    check(strength.value == 36 && frame.selectedSegmentIndex == 0, @"return to the original draft");
+    collection.selectedSegmentIndex = 1;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    check(strength.value == 51, @"the film draft survived the collection switch");
+    collection.selectedSegmentIndex = 0;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeNormal)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(strength.superview.hidden, @"Normal has no mode wallpaper");
+    picker = nil;
+    check([([defaults objectForKey:SGKeyVisualMode] ?: NSNull.null) isEqual:oldChoice ?: NSNull.null] &&
+          [([defaults objectForKey:SGKeyModeStrengths] ?: NSNull.null) isEqual:oldStrengths ?: NSNull.null],
+          @"backing out of a preview does not write preferences");
+}
+
 // A real search over the page Mod Settings makes: the places its rows are stored as are the rows' own names (their
 // searchIdentifier, else their key), never their titles, so a place survives a language switch and a look switch.
 static NSUInteger searchPlacesChecks(void) {
@@ -324,7 +386,8 @@ static NSUInteger searchPlacesChecks(void) {
     }
     check([namedSections isEqual:headings], @"six categories in navigation order");
     checkLayoutSettings(layout);
-    check(visual.choice && visual.choiceNotes.count == 5 && visual.visible, @"five visual modes with descriptions");
+    check(visual.choice && visual.visible, @"the visual mode picker is searchable");
+    checkModeDraft(visual, check);
     checkOptimizedMode(power);
     // Search the visible language, but keep the stored place independent of it. Reindex the same open
     // page after a look switch, as live search does when settings change.

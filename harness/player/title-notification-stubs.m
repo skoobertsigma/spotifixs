@@ -74,6 +74,10 @@ NSNotificationName const SGTitleTranslationSettingsDidChangeNotification = @"har
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artworkDidChange";
 
 BOOL SGRedesignedUI(void) { return YES; }
+UIColor *SGColorRGB(NSInteger rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0
+                            blue:(rgb & 255) / 255.0 alpha:1];
+}
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 void SGPresentDark(UIViewController *controller) {}
 void SGPrefsChanged(void) {}
@@ -148,6 +152,9 @@ UIView *SGRPlayerBackdropPreview(void) {
 void SGRPlayerBackdropLaidOut(SGRArtworkField *field) { HARNESS_FAIL(@"landscape replaced portrait backdrop"); }
 
 @implementation SGRArtworkField
+// The fixture applies artwork immediately, with no pending read or entrance fade.
+- (void)retireArtwork {}
+- (void)sgr_revealImmediately { [self showPage]; }
 - (void)clearArtwork { self.layer.contents = nil; }
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated { if (image) self.layer.contents = (__bridge id)image.CGImage; }
 - (void)setProvisionalColor:(UIColor *)color {}
@@ -157,4 +164,5 @@ void SGRPlayerBackdropLaidOut(SGRArtworkField *field) { HARNESS_FAIL(@"landscape
 @implementation SGRKaraokeView
 - (instancetype)initWithSampleLines:(NSArray *)lines length:(NSInteger)length { return [self initWithFrame:CGRectZero]; }
 - (void)syncSiblings {}
+- (void)refreshGlass {}
 @end

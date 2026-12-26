@@ -48,6 +48,16 @@
 }
 @end
 
+NSString *SGPortSceneVideoPreference(SGPortShader *shader) {
+    return [@"spotifyglass.shaderport.sceneVideo." stringByAppendingString:shader.identifier];
+}
+
+NSURL *SGPortScenePlaybackURL(SGPortShader *shader, NSURL *custom) {
+    if (custom) return custom;
+    if (!shader.bundledSceneVideo || !SGFlag(SGPortSceneVideoPreference(shader), YES)) return nil;
+    return shader.bundledSceneVideo;
+}
+
 static NSArray<SGPortShader *> *sg_library;
 static NSUInteger sg_generation;
 static NSMutableArray<dispatch_block_t> *sg_waiters;
@@ -528,6 +538,12 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder,
             else if ([bundleFolder isEqual:currentFolder]) shader.collection = @"Workshop";
         }
         if (shader.lockStyle && !bundleFolder) shader.collection = nil;
+        // Discover only the sibling asset shipped with this exact scene. Imports
+        // can shadow a film's catalog entry, but never select a file to auto-play.
+        if (cinema && shader.usesSceneVideo) {
+            NSURL *loop = [item.URLByDeletingPathExtension URLByAppendingPathComponent:@"Scene.mp4" isDirectory:NO];
+            if ([loop checkResourceIsReachableAndReturnError:nil]) shader.bundledSceneVideo = loop;
+        }
         shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
         byID[key] = shader;
     }

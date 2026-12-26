@@ -68,9 +68,9 @@ Without `redesign` the root shows the field at once and keeps it through the loo
 flips and a push and pop. It logs `search pull PASS` or fails at the first check. It writes `search-hidden.png`,
 `search-pulled.png` and `search-editing.png` into the app's Documents.
 
-`needs` pushes the Lock screen page's artwork section as iOS 18 to 25 get it (the real
-`AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs the
-alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming the iOS version.
+`needs` shows the Lock screen page's artwork section for systems before iOS 26 using
+`SGLockScreenArtworkNeedsRow`. The row shows “Still only” and the iOS 26 requirement.
+`tap=<section>.<row>` logs the alert with the installed iOS version and the single-line lyrics option.
 
 2026-10-06, iPhone 17 Pro on iOS 27.0: the warning row leads; then Redesigned UI (glowing, with its ⓘ), Appearance
 and Tab bar; Player, Lyrics, Albums and Artists (Home & Library in the native look); Sing, Spatial voice, Audio

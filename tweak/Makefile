@@ -49,11 +49,8 @@ TWEAK_NAME := spotifyglass
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.x' -o -name '*.swift' | sort)
 spotifyglass_FILES := $(filter-out Sources/Shared/Flags/SGFlagList.m,$(spotifyglass_FILES))
 spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/SGSwiftBridge.h
-WIREGUARD ?= 0
-SG_PERSONAL ?= 0
-ifeq ($(SG_PERSONAL),1)
-override WIREGUARD := 0
-endif
+# Spotifix ships one settings surface. Only the isolated transport tests link the tunnel.
+override WIREGUARD := $(if $(filter 1,$(SG_WIREGUARD_HARNESS)),1,0)
 ifneq ($(WIREGUARD),1)
 spotifyglass_FILES := $(filter-out Sources/Shared/WireGuard/%,$(spotifyglass_FILES))
 endif
@@ -61,7 +58,12 @@ spotifyglass_CFLAGS := -fobjc-arc -ISources -DSG_VERSION=\"$(SG_VERSION)\" -DSG_
 # The phone driver (Diagnostics/Driver.m) goes only into builds that carry FLEX: scripts/pipeline.sh sets
 # SG_DRIVER=1 for those, and every other build (make release, the release workflow's .deb) leaves it out.
 SG_DRIVER ?= 0
-spotifyglass_CFLAGS += -DSG_DRIVER=$(SG_DRIVER) -DSG_PERSONAL=$(SG_PERSONAL)
+spotifyglass_CFLAGS += -DSG_DRIVER=$(SG_DRIVER)
+# The driver can inspect old transition data. Normal builds need only the
+# AutoMix engine and editor, not the Spotify preview monitor or command hooks.
+ifneq ($(SG_DRIVER),1)
+spotifyglass_FILES := $(filter-out Sources/Shared/AutoMix/SGTransitionActivity.m Sources/Shared/AutoMix/SGTransitionCommands.x Sources/Shared/AutoMix/SGTransitionFacts.m,$(spotifyglass_FILES))
+endif
 spotifyglass_FRAMEWORKS := UIKit AuthenticationServices CoreBluetooth QuartzCore UniformTypeIdentifiers PhotosUI MediaPlayer CoreImage AudioToolbox AVFoundation AVKit CoreMedia CoreVideo CoreHaptics Accelerate CoreMotion CoreML CoreText OSLog Metal ReplayKit ImageIO WebKit
 # zlib unpacks KuGou's KRC lyrics (Shared/LyricsSources/KuGou.m).
 spotifyglass_LIBRARIES := z sqlite3

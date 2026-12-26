@@ -8,11 +8,10 @@
 # newer one is built. Only spotifyglass.dylib and Retrine.bundle change: the extension, the App Group shim, a
 # plist or an icon needs the full pipeline (make install).
 set -euo pipefail
-export WIREGUARD="${WIREGUARD-1}"
+export WIREGUARD=0
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="$ROOT/out/quick"
-TRANSPORT_STAMP="$ROOT/out/quick.transport-scan-ok"
 IPA="$(ls -t "$ROOT"/out/*.ipa 2>/dev/null | grep -v -- '-signed\.ipa$' | head -1 || true)"
 REF="$IPA"
 # With the IPA moved away, the app already unpacked from it still serves.
@@ -32,7 +31,7 @@ fi
 
 if [ ! -f "$CACHE/.from" ] || [ "$IPA" -nt "$CACHE/.from" ] || [ "$(cat "$CACHE/.from")" != "$IPA" ]; then
   echo "==> unpacking $IPA"
-  rm -rf "$CACHE" "$TRANSPORT_STAMP"
+  rm -rf "$CACHE"
   mkdir -p "$CACHE"
   unzip -q "$IPA" -d "$CACHE"
   # The App Store's DRM records, which a decrypted app does not need, and which make the phone refuse the
@@ -52,23 +51,11 @@ if [ "$cached_pixie" != "${PIXIE:-1}" ]; then
   exit 1
 fi
 
-if [ "$WIREGUARD" = 1 ]; then
-  TRANSPORT_SIG=""
-  if [ -f "$APP/Spotify" ] && [ -f "$APP/Frameworks/SpotifyShared.framework/SpotifyShared" ] && [ -f "$APP/Info.plist" ]; then
-    if _t_sha="$(shasum -a 256 \
-          "$APP/Spotify" \
-          "$APP/Frameworks/SpotifyShared.framework/SpotifyShared" \
-          "$ROOT/scripts/spotify-transport-scan.py" \
-          "$ROOT/scripts/macho_inspect.py" \
-          "$APP/Info.plist" 2>/dev/null)"; then
-      TRANSPORT_SIG="$_t_sha"
-    fi
-  fi
-  if [ -z "$TRANSPORT_SIG" ] || [ ! -f "$TRANSPORT_STAMP" ] || [ "$(cat "$TRANSPORT_STAMP" 2>/dev/null)" != "$TRANSPORT_SIG" ]; then
-    rm -f "$TRANSPORT_STAMP"
-    python3 -B "$ROOT/scripts/spotify-transport-scan.py" "$APP" --wireguard-compatible
-    [ -n "$TRANSPORT_SIG" ] && printf '%s\n' "$TRANSPORT_SIG" > "$TRANSPORT_STAMP"
-  fi
+# A quick install reuses Info.plist. Do not carry a previous build's
+# tunnel target or library into a Spotifix package.
+if [ -f "$APP/Frameworks/libsgwg.dylib" ] || LC_ALL=C grep -aq 'RetrineWireGuardTarget' "$APP/Info.plist"; then
+  echo "the cached app includes the old tunnel; run make install once" >&2
+  exit 1
 fi
 
 # A build with FLEX carries the phone driver (tweak/Makefile, SG_DRIVER). tweak/Makefile's
@@ -87,12 +74,6 @@ install_name_tool -change /Library/Frameworks/CydiaSubstrate.framework/CydiaSubs
   @rpath/CydiaSubstrate.framework/CydiaSubstrate "$DYLIB" 2>/dev/null
 
 bash "$ROOT/scripts/sync-bundle.sh" "$APP/Retrine.bundle"
-NOTICE="$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
-if [ "$WIREGUARD" = 1 ]; then
-  cp "$ROOT/WireGuard/THIRD_PARTY_LICENSES.txt" "$NOTICE"
-  cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
-else
-  rm -f "$APP/Frameworks/libsgwg.dylib"
-fi
+rm -f "$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
 
 exec "$ROOT/scripts/install.sh" "$APP"

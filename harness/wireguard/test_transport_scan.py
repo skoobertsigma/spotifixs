@@ -33,7 +33,7 @@ def built_app(app, recorded):
 
 
 class TransportPreflightTests(unittest.TestCase):
-    def test_quick_rejects_cached_app_without_recorded_target_before_build(self):
+    def test_quick_rejects_old_tunnel_before_build(self):
         with tempfile.TemporaryDirectory(prefix="sgwg-quick-") as directory:
             root = Path(directory)
             for name in ("scripts", "extension", "plist", "icons", "tweak/Sources", "out/quick/Payload/Spotify.app"):
@@ -42,7 +42,7 @@ class TransportPreflightTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, root / name)
             app = root / "out/quick/Payload/Spotify.app"
             (app / "Retrine.bundle").mkdir()
-            built_app(app, None)
+            built_app(app, {"version": "9.9.9"})
             (root / "out/quick/.from").write_text(str(root / "out/moved.ipa"))
             quick = lambda: subprocess.run(["bash", str(root / "scripts/quick.sh")],
                                            env=dict(os.environ, WIREGUARD="1", PIXIE="0"), capture_output=True, text=True)
@@ -53,7 +53,7 @@ class TransportPreflightTests(unittest.TestCase):
             (app / "Retrine.bundle/flags.plist").write_bytes(b"")
             result = quick()
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("recorded WireGuard target is missing", result.stderr)
+            self.assertIn("cached app includes the old tunnel", result.stderr)
             self.assertNotIn("building tweak", result.stdout)
 
     def test_built_app_target_must_name_its_images(self):

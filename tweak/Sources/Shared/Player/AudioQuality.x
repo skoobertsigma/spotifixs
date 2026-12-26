@@ -831,12 +831,14 @@ static SGAudioQualityWatcher *sg_watcher;
     ensureQualityActivityObserver();
     sg_watcher = [SGAudioQualityWatcher new];
     SGAddPlayerStateObserver(sg_watcher);
+#if SG_TRANSITION_HARNESS
     [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixActivityDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
         SGTransitionPhase phase = SGAutoMixCurrentActivity().phase;
         SGAudioQualitySetTransitionStatus(phase == SGTransitionMixing ? SGAudioQualityTransitionStatusMixing :
             phase == SGTransitionCrossfading ? SGAudioQualityTransitionStatusCrossfading : SGAudioQualityTransitionStatusNone);
     }];
+#endif
     // Posted on main (PlayerState.x); another device taking the song over takes the badge away.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerPlaybackLocationDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) { update(SGPlayerState()); }];

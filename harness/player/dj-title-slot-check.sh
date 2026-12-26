@@ -17,7 +17,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -I"$SRC" -I"$SRC/Redesigned/Player" -I"$HERE" -Wall -Wno-unused-parameter -Wno-deprecated-declarations \
     "$OUT/PlayerTitle.m" "$OUT/DJPlayer.m" "$HERE/dj-title-slot-check.m" \
     "$SRC/Redesigned/Kit/SGRGlyph.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
-    "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" "$HERE/../no-restart.m" \
+    "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGVisualMode.m" "$HERE/../no-restart.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Symbols \
     -o "$APP/Check"
 cat > "$APP/Info.plist" <<'PLIST'

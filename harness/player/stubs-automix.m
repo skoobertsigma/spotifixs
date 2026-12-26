@@ -62,12 +62,9 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
     return YES;
 }
 void SGAutoMixApply(BOOL on) { sg_settingWrites++; }
-SGAutoMixStyle SGAutoMixCurrentStyle(void) {
-    if (SGFlag(SGKeyAutoMix, NO)) return sg_settings.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
-    return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched);
-}
-void SGAutoMixSetStyle(SGAutoMixStyle style) { sg_settingWrites++; }
-void SGAutoMixSetSeconds(NSInteger seconds) { sg_settingWrites++; }
+void SGAutoMixEngineSettingsChanged(void) { sg_settingWrites++; }
+NSString *SGAutoMixLog(void) { return @""; }
+BOOL SGMixDJPlansTransitions(void) { return NO; }
 BOOL SGAutoMixAccountAllows(void) { return YES; }
 
 NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInteger limit) {

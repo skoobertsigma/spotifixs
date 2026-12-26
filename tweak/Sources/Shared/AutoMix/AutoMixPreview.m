@@ -12,6 +12,8 @@
 
 NSNotificationName const SGAutoMixPlayerOptionsDidChangeNotification = @"SGAutoMixPlayerOptionsDidChangeNotification";
 
+// Spotifix's AutoMix page uses the engine controls and saved transitions.
+#if SG_TRANSITION_HARNESS
 static const double kSpanSeconds = 16, kBeatSeconds = 0.5;
 static const NSInteger kBeatsPerBar = 4;
 static const CGFloat kCardCorner = 16, kCardPadding = 16, kTextGap = 2, kPlotGap = 12, kPlotHeight = 64;
@@ -244,3 +246,4 @@ static UIBezierPath *pathThrough(NSArray<NSValue *> *points, CGFloat radius) {
 }
 
 @end
+#endif

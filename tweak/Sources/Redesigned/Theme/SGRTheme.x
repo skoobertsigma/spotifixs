@@ -3,6 +3,7 @@
 #import "Redesigned/Kit/SGRAurora.h"
 #import "Redesigned/Kit/SGRSundown.h"
 #import "Redesigned/Kit/SGRNightCity.h"
+#import "Redesigned/Kit/SGRTokyoStereo.h"
 #import "Redesigned/Kit/SGRPeriapsis.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
@@ -39,6 +40,11 @@ typedef UIColor *(^SGRInkRole)(SGRThemePalette *);
 // as saved themes. Never select, edit or duplicate the listener's preset.
 static NSDictionary *modePreset(void) {
     if (!SGCurrentVisualMode()) return nil;
+    if (SGModeFilmStyle(SGCurrentVisualMode())) {
+        const SGCinemaStyle *film = SGModeCinema(SGCurrentVisualMode());
+        return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x090A10, @"glass":@(film->glass),
+                 @"card":@(film->glass), @"accent":@(film->accent), @"primary":@0xFFFDF9, @"secondary":@0xDEDEE4}};
+    }
     NSDictionary *lake = @{@"canvas":@0x061C36, @"card":@0x123659, @"glass":@0x123451,
                            @"primary":@0xF6FBFF, @"secondary":@0xBBDDF5, @"accent":@0x75DAFF};
     switch (SGCurrentVisualMode()) {
@@ -46,18 +52,26 @@ static NSDictionary *modePreset(void) {
             return @{@"base":SGRThemeLight, @"roles":@{@"canvas":@0xD4EBFF, @"card":@0xF1FAFF, @"glass":@0xD4E9FC,
                      @"primary":@0x092541, @"secondary":@0x25465F, @"accent":@0x005B90},
                      @"pages":@{@"player":lake}};
+        case SGModeLunaXP:
+            return @{@"base":SGRThemeLight, @"roles":@{@"canvas":@0xEDF3FF, @"card":@0xFFFEFA, @"glass":@0xD7E4FC,
+                     @"primary":@0x071E43, @"secondary":@0x283E64, @"accent":@0x0646AF},
+                     @"pages":@{@"player":@{@"canvas":@0x081730, @"card":@0x122E66, @"glass":@0x11449B,
+                     @"primary":@0xFFFFFF, @"secondary":@0xD6E8FF, @"accent":@0x94E657}}};
         case SGModeAeroNight:
             return @{@"base":SGRThemeDark, @"roles":lake};
         case SGModePixelCity:
-            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x0E1220, @"card":@0x1D2943,
-                     @"glass":@0x192039, @"primary":@0xFFFDF6, @"secondary":@0xCFD8E8, @"accent":@0xFFD048}};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x17132E, @"card":@0x2D214C,
+                     @"glass":@0x281C42, @"primary":@0xFFFDF6, @"secondary":@0xCFD8E8, @"accent":@0xFFD048}};
         case SGModeBubbles:
-            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x00141F, @"card":@0x12303C,
-                     @"glass":@0x10303E, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x071327, @"card":@0x112F4E,
+                     @"glass":@0x102A4A, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
         case SGModeAurora:
             return @{@"base":SGRThemeDark, @"roles":SGRAuroraRoles()};
         case SGModeSundown:
             return @{@"base":SGRThemeDark, @"roles":SGRSundownRoles()};
+        case SGModeTokyoStereo:
+            return @{@"base":SGRThemeDark, @"roles":SGRTokyoStereoRoles(),
+                     @"pages":@{@"player":@{@"secondary":@0x99F3D7}}};
         case SGModeNightCity:
             return @{@"base":SGRThemeDark, @"roles":SGRNightCityRoles()};
         case SGModePeriapsis:
@@ -750,7 +764,8 @@ static void headerCoverageChanged(UIView *page) {
 
 static UIColor *transportInk(NSString *identifier) {
     SGRThemePalette *player = SGRThemeForPage(@"player");
-    return SGCurrentVisualMode() == SGModePixelCity && [identifier isEqual:SGRPlayerPlayID] ? player.canvas : player.primary;
+    BOOL darkKey = SGCurrentVisualMode() == SGModePixelCity || SGCurrentVisualMode() == SGModeTokyoStereo;
+    return darkKey && [identifier isEqual:SGRPlayerPlayID] ? player.canvas : player.primary;
 }
 
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {

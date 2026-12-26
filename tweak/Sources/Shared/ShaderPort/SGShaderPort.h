@@ -54,6 +54,7 @@ void SGShaderPortChanged(void);
 @interface SGPortShader : NSObject
 @property (nonatomic, copy) NSString *collection, *film;
 @property (nonatomic, copy) NSURL *cinemaPoster;
+@property (nonatomic, copy) NSURL *bundledSceneVideo;   // Read-only asset supplied by the Cinema collection.
 @property (nonatomic, copy) NSString *webLayoutPreference;
 @property (nonatomic, readonly) BOOL usesSceneVideo;
 @property (nonatomic) BOOL bundledLyricVisualiser, cinemaCard, canRetry;
@@ -95,7 +96,10 @@ void SGShaderPortChanged(void);
 extern NSNotificationName const SGShaderPortRenderFailedNotification;
 NSString *SGShaderPortCollectionTitle(NSString *folder);
 BOOL SGPortUsesWebLayout(SGPortShader *pick);
+// Keep file ownership separate from playback. Only the user's copy can be removed.
 NSURL *SGPortSceneVideoURL(SGPortShader *shader);
+NSString *SGPortSceneVideoPreference(SGPortShader *shader);
+NSURL *SGPortScenePlaybackURL(SGPortShader *shader, NSURL *custom);
 void SGPortChooseSceneVideo(SGPortShader *shader);
 void SGPortRemoveSceneVideo(SGPortShader *shader);
 extern NSNotificationName const SGPortSceneVideoChanged;

@@ -1,0 +1,5 @@
+{
+  "open": { "message": "Apri in Spotifix" },
+  "dismiss": { "message": "Ignora per questo elemento" },
+  "description": { "message": "Consenti l’accesso al sito per provare ad aprire una volta in Spotifix i link diretti ai contenuti di Spotify. Se resti in Safari, tocca Apri in Spotifix." }
+}

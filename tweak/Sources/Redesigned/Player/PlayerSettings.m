@@ -1371,7 +1371,8 @@ NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
 }
 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
-    NSArray *lineSizes = @[SGL(@"settings.player.lyric_line.size_19", @"19 pt"), SGL(@"settings.player.lyric_line.size_17", @"17 pt")];
+    NSArray *lineSizes = @[SGL(@"settings.lyricslook.choice.compact", @"Compact"),
+                           SGL(@"settings.player.lyric_line.size_19", @"19 pt"), SGL(@"settings.player.lyric_line.size_17", @"17 pt")];
     SGRPlayerPreview *preview = [[SGRPlayerPreview alloc] initWithFrame:CGRectMake(0, 0, 320, kPreviewCompactHeight)];
     __block __weak SGRPlayerPage *weakPlayerPage;
     UISegmentedControl *backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
@@ -1455,7 +1456,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                 SGL(@"settings.player.landscape.subtitle", @"Turn your iPhone while the player is open, even with the lyrics closed."),
                                                 SGRKeyPlayerLandscape), @"playerLandscape");
     SGModRow *size = SGMenuRow(SGL(@"settings.player.lyric_line.size", @"Lyrics line size"), lineSizes,
-        ^NSString *{ return lineSizes[SGRPlayerLineSmall() ? 1 : 0]; }, ^(NSInteger i) { SGRSetPlayerLineSmall(i == 1); });
+        ^NSString *{ return lineSizes[SGRPlayerLineCompact() ? 0 : SGRPlayerLineSmall() ? 2 : 1]; },
+        ^(NSInteger i) {
+            if (i == 0) SGRSetPlayerLineCompact();
+            else SGRSetPlayerLineSmall(i == 2);
+        });
     size.waitsOn = SGRKeyPlayerLyricLine;
 
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
@@ -1464,7 +1469,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
                                       SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover),
                                       SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
-                                                  SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),
+                                                  SGL(@"settings.player.lyric_line.subtitle", @"Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics."),
                                                   SGRKeyPlayerLyricLine), @"playerLyricLine"),
                                       size, coverCD, SGSimplifyTitlesRow(),
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),

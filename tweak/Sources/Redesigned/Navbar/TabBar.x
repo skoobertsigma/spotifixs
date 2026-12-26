@@ -767,6 +767,10 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 
 @end
 
+static BOOL usesLegacyPlatter(void) {
+    return SGBelowiOS26() || SGCurrentVisualMode() != SGModeNormal;
+}
+
 // The system bar's own view in Spotify's bar. UIKit measures the system bar and lays it out by the safe
 // area of the view it stands in, and the room made under Spotify's bar is not the phone's: on a phone
 // with a home button it went under the platter as well, squeezing it to 49 pt. So this view hands the
@@ -822,7 +826,7 @@ static void coverBarFade(UIView *stockBar, BOOL covered);
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    return (SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) && hit == self ? nil : hit;
+    return hit == self && usesLegacyPlatter() ? nil : hit;
 }
 - (UIEdgeInsets)safeAreaInsets {
     UIEdgeInsets insets = [super safeAreaInsets];
@@ -1047,7 +1051,7 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
     // Reuse the draggable platter for modes with a shaped selection and custom ink.
-    if (SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) {
+    if (usesLegacyPlatter()) {
         bar.legacy = [SGRLegacyPlatterView new];
         [bar addSubview:bar.legacy];
     }
@@ -2061,9 +2065,8 @@ static void appendShaderTabs(SGPortBarLayout *layout, UIView *canvas, SGRSystemT
     if (CGRectIsEmpty(rect)) return;
     NSInteger island = layout->islandCount++;
     layout->islands[island] = rect;
-    if (bar.legacy && SGCurrentVisualMode() == SGModePixelCity) layout->islandRadii[island] = 2;
-    else if (bar.legacy && SGAeroMode()) layout->islandRadii[island] = 18;
-    else layout->islandRadii[island] = pane.layer.cornerRadius;
+    layout->islandRadii[island] = bar.legacy && SGCurrentVisualMode()
+        ? SGRModeSurfaceRadius(SGRModeTabs, MIN(rect.size.width, rect.size.height)) : pane.layer.cornerRadius;
     NSArray<UIView *> *buttons = shaderButtons(bar);
     CGFloat width = rect.size.width;
     BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;

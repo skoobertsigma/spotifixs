@@ -8,6 +8,7 @@
 #import <os/lock.h>
 #import "Core/SGPowerMode.h"
 #import "Core/SGVisualMode.h"
+#import "App/ModePicker.h"
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -268,32 +269,37 @@ static UIViewController *modSettingsPage(void) {
                        SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
                        SGL(@"settings.visual_mode.rain", @"Digital Rain"),
                        SGL(@"settings.visual_mode.aurora", @"Aurora"),
-                       SGL(@"settings.visual_mode.sundown", @"Route 66")];
-    SGModRow *visual = SGChoiceRow(SGL(@"settings.visual_mode.title", @"Mode"), nil, SGKeyVisualMode, looks, SGModeNormal);
-    visual.visible = layout.visible;
-    visual.choiceThumbnail = ^UIImage *(NSUInteger index) {
-        NSString *name = SGModeWallpaperName((SGVisualMode)index);
-        if (!name) return [UIImage systemImageNamed:@"circle.lefthalf.filled"];
-        NSString *path = [SGResourceBundle().resourcePath stringByAppendingPathComponent:name];
-        UIImage *art = path ? [UIImage imageWithContentsOfFile:path] : nil;
-        return [art imageByPreparingThumbnailOfSize:CGSizeMake(120, 186)];
-    };
-    visual.choiceNotes = @[
+                       SGL(@"settings.visual_mode.sundown", @"Route 66"),
+                       SGL(@"settings.visual_mode.luna", @"Luna XP"),
+                       SGL(@"settings.visual_mode.tokyo_stereo", @"Tokyo Stereo")];
+    NSArray<NSString *> *notes = @[
         SGL(@"settings.visual_mode.normal_note", @"Use your usual theme and backgrounds."),
-        SGL(@"settings.visual_mode.day_note", @"Blue skies, silver glass and a green play button."),
-        SGL(@"settings.visual_mode.night_note", @"The same lake under the stars, with deep blue glass."),
-        SGL(@"settings.visual_mode.pixel_note", @"A pixel skyline, gold controls and a segmented progress bar."),
-        SGL(@"settings.visual_mode.bubbles_note", @"Underwater light, round covers and a wavy progress bar."),
-        SGL(@"settings.visual_mode.night_city_note", @"Cyberpunk neon reflected in rain, with pink and cyan controls."),
-        SGL(@"settings.visual_mode.periapsis_note", @"The black hole from the Interstellar theme, framed in starlight."),
-        SGL(@"settings.visual_mode.rain_note", @"Green code and scan lines inspired by The Matrix."),
-        SGL(@"settings.visual_mode.aurora_note", @"Northern lights over icy peaks, with mint and violet controls."),
-        SGL(@"settings.visual_mode.sundown_note", @"A desert sunset with plum glass and amber highlights.")
+        SGL(@"settings.visual_mode.day_note", @"Wind turbines, clear water and silver glass in the midday sun."),
+        SGL(@"settings.visual_mode.night_note", @"The same shoreline under the stars, with deep blue glass."),
+        SGL(@"settings.visual_mode.pixel_note", @"Arcade cabinets, gold keys and a segmented progress bar."),
+        SGL(@"settings.visual_mode.bubbles_note", @"An air bubble off Cabo San Lucas with round covers and a wavy progress bar."),
+        SGL(@"settings.visual_mode.night_city_note", @"A hologram above Los Angeles. Open the player to reach the bridge in Blade Runner 2049."),
+        SGL(@"settings.visual_mode.periapsis_note", @"Saturn in Interstellar with a precision time scale."),
+        SGL(@"settings.visual_mode.rain_note", @"The Matrix in green code with terminal keys."),
+        SGL(@"settings.visual_mode.aurora_note", @"Northern lights over a village with mint controls."),
+        SGL(@"settings.visual_mode.sundown_note", @"A roadside motel at dusk with red and cream enamel controls."),
+        SGL(@"settings.visual_mode.luna_note", @"Green hills, a blue taskbar and raised Windows XP buttons."),
+        SGL(@"settings.visual_mode.tokyo_stereo_note", @"A Tokyo street after dark, an orange tape deck key and twin progress meters.")
     ];
-    visual.choiceFooter = SGL(@"settings.visual_mode.footer", @"Restart Spotify to apply. Your layout stays the same. Choose Default in Background to see the wallpaper.");
-    visual.chosen = ^(NSInteger index) {
-        if (index != SGCurrentVisualMode()) SGOfferRestart(SGL(@"settings.visual_mode.restart", @"Restart Spotify to apply the new mode."));
-    };
+    // The three original cinema modes retain their public names and IDs.
+    NSMutableArray *titles = [looks mutableCopy], *details = [notes mutableCopy];
+    NSMutableArray *searchTerms = [looks mutableCopy];
+    for (SGVisualMode mode = SGModeNightCity; mode < SGModeCount; ++mode) {
+        const SGCinemaStyle *film = SGModeCinema(mode);
+        if (!film) continue;
+        [searchTerms addObjectsFromArray:@[film->film, film->scene]];
+        if (!SGModeFilmStyle(mode)) continue;
+        [titles addObject:film->film];
+        [details addObject:[NSString stringWithFormat:SGL(@"settings.visual_mode.cinema_note", @"Open the player to reveal %@."), film->scene]];
+    }
+    SGModRow *visual = SGChoiceRow(SGL(@"settings.visual_mode.title", @"Mode"), nil, SGKeyVisualMode, titles, SGModeNormal);
+    visual.visible = layout.visible;
+    visual.page = ^UIViewController *{ return SGModePicker(titles, details); };
     SGWithTile(visual, @"sun.horizon.fill", UIColor.systemCyanColor);
 
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
@@ -304,7 +310,8 @@ static UIViewController *modSettingsPage(void) {
           SGL(@"settings.mod.language.french", @"Français"),
           SGL(@"settings.mod.language.russian", @"Русский"),
           SGL(@"settings.mod.language.vietnamese", @"Tiếng Việt"),
-          SGL(@"settings.mod.language.chinese", @"简体中文")], 0);
+          SGL(@"settings.mod.language.chinese", @"简体中文"),
+          SGL(@"settings.mod.language.italian", @"Italiano")], 0);
     language.choiceFooter = SGL(@"settings.mod.language.footer", @"Changes the Spotifix menu only. Restart Spotify to apply.");
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
 
@@ -330,7 +337,7 @@ static UIViewController *modSettingsPage(void) {
         SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
-        foundBy(visual, SGKeyVisualMode, [[looks componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Frutiger Aero Cyberpunk 2077 Interstellar The Matrix"]),
+        foundBy(visual, SGKeyVisualMode, [[searchTerms componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Windows XP Bliss Frutiger Aero Cinema Chroma"]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
@@ -338,7 +345,7 @@ static UIViewController *modSettingsPage(void) {
         clover,
 #endif
         foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
-        foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык")),
+        foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
                 @"tabbar",
                 SGBelowiOS26() && SGRedesignedUIStored() ?

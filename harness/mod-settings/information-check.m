@@ -64,9 +64,32 @@ static void checkInformationAlerts(void) {
 
     expectedPresenter = SGTopController();
     HARNESS_CHECK(expectedPresenter != nil);
-    SGLockScreenArtworkNeedsRow().action();
-    checkAlert(@"Needs iOS 26", [NSString stringWithFormat:
-        @"This iPhone has iOS %@. The lock screen takes moving artwork from apps from iOS 26 on, so the Canvas and Apple Music's animated covers can show there once the iPhone is updated.",
+    SGModRow *artwork;
+    if (@available(iOS 26.0, *)) {
+        SGModRow *picker = SGLockScreenMotionRows().firstObject;
+        HARNESS_CHECK(picker.choice && picker.page && picker.choiceNotes.count > SGLockArtworkMotion);
+        HARNESS_CHECK([picker.choiceNotes[SGLockArtworkMotion] containsString:@"stays still without a clip"]);
+        // Also exercise the older system's row on a current simulator.
+        artwork = SGLockScreenArtworkNeedsRow();
+    } else {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id saved = [defaults objectForKey:SGKeyLockScreenArtwork];
+        SGSetInt(SGKeyLockScreenArtwork, SGLockArtworkMotion);
+        NSArray *rows = SGLockScreenMotionRows();
+        HARNESS_CHECK(rows.count == 1 && SGLockScreenArtwork() == SGLockArtworkOff);
+        HARNESS_CHECK(SGInt(SGKeyLockScreenArtwork, SGLockArtworkOff) == SGLockArtworkMotion);
+        artwork = rows.firstObject;
+        if (saved) [defaults setObject:saved forKey:SGKeyLockScreenArtwork];
+        else [defaults removeObjectForKey:SGKeyLockScreenArtwork];
+        SGPrefsChanged();
+    }
+    HARNESS_CHECK(artwork.action && !artwork.page && !artwork.key && !artwork.readSwitch);
+    HARNESS_CHECK(artwork.value && [artwork.value() isEqualToString:@"Still only"]);
+    HARNESS_CHECK([artwork.subtitle isEqualToString:@"Animated artwork requires iOS 26 or later"]);
+    artwork.action();
+    checkAlert(artwork.subtitle, [NSString stringWithFormat:
+        @"On iOS %@, the Lock Screen shows a still cover even when Canvas plays in Spotify. "
+        @"To show the current line instead of the artist, turn on Lock screen lyrics and restart Spotify.",
         UIDevice.currentDevice.systemVersion]);
 
     Method supports = class_getInstanceMethod(UIApplication.class, @selector(supportsAlternateIcons));

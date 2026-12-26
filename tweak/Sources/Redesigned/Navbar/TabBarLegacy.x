@@ -75,12 +75,6 @@
 @implementation SGRRollInk
 @end
 
-@interface SGRModeTabSurface : UIView
-@end
-@implementation SGRModeTabSurface
-+ (Class)layerClass { return CAGradientLayer.class; }
-@end
-
 @implementation SGRLegacyPlatterView {
     __weak UITabBar *_bar;
     UIView *_white, *_accent;
@@ -99,7 +93,6 @@
     if (SGCurrentVisualMode()) {
         _surface = [SGRModeTabSurface new];
         _surface.userInteractionEnabled = NO;
-        SGRModeGradient((CAGradientLayer *)_surface.layer, SGRModeBar);
         [self addSubview:_surface];
     }
     _lens = [SGRLegacyLens new];
@@ -210,7 +203,8 @@
         UIButton *button = (id)_white.subviews[i];
         [button layoutIfNeeded];
         SGRRollInk *ink = [self copyInk:button];
-        if (_bar.selectedItem == _bar.items[i] && (_surface || SGHidden(SGRKeyNavbarLensAccent)))
+        // During the roll the moving selection is hidden. Keep dark ticket ink off the bare scenery.
+        if (!_surface.layer.contents && _bar.selectedItem == _bar.items[i] && (_surface || SGHidden(SGRKeyNavbarLensAccent)))
             ink.glyph.tintColor = ink.name.textColor = _bar.tintColor;
         [_ink setObject:ink forKey:sources[i]];
     }
@@ -269,7 +263,7 @@
     }
     UIView *clip = [[UIView alloc] initWithFrame:target];
     clip.backgroundColor = UIColor.blackColor;
-    clip.layer.cornerRadius = previous.size.height/2;
+    clip.layer.cornerRadius = _surface ? _surface.layer.cornerRadius : previous.size.height/2;
     _roll.maskView = clip;
     CAKeyframeAnimation *clipSlide = [slide copy];
     clipSlide.values = @[@(CGRectGetMidX(previous)),@(CGRectGetMidX(previous)+(shrinking ? shift : -shift)),@(CGRectGetMidX(target))];
@@ -308,7 +302,7 @@
     if (!CGRectEqualToRect(self.frame,frame)) self.frame = frame;
     if (_surface) {
         _surface.frame = self.bounds;
-        _surface.layer.cornerRadius = SGCurrentVisualMode() == SGModePixelCity ? 2 : SGAeroMode() ? 18 : self.bounds.size.height/2;
+        _surface.layer.cornerRadius = SGRModeSurfaceRadius(SGRModeTabs, MIN(width, self.bounds.size.height));
     } else {
         static char key;
         UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
@@ -340,8 +334,8 @@
                 config.imagePlacement = NSDirectionalRectEdgeTop;
                 config.baseForegroundColor = color;
                 if (item.title.length) {
-                    UIFont *font = SGCurrentVisualMode() == SGModePixelCity ? [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold] :
-                                   [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+                    UIFont *font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+                    font = SGRModeLabelFont(font, UIFontWeightSemibold);
                     config.attributedTitle = [[NSAttributedString alloc] initWithString:item.title attributes:@{NSFontAttributeName:font}];
                 }
                 config.contentInsets = NSDirectionalEdgeInsetsZero;

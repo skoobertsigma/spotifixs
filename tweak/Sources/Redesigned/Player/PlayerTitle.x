@@ -35,6 +35,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -249,6 +250,8 @@ static UIFont *shownFont(BOOL title, UIFont *given) {
     if (SGRFocus() && !lyrics && !title) style = UIFontTextStyleSubheadline;
     UIFontWeight weight = title ? (SGRFocus() && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
     UIFont *system = SGCategoryCappedFont(style, weight, UIContentSizeCategoryExtraExtraExtraLarge);
+    if (SGCurrentVisualMode() == SGModeTokyoStereo && SGInt(SGKeyAppFont, -1) == -1)
+        return SGRModeLabelFontFor(SGModeTokyoStereo, system, weight);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{

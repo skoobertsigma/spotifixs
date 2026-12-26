@@ -228,6 +228,8 @@ class CompatibilityTests(unittest.TestCase):
     def test_non_git_checkout_with_matching_shaders_needs_source_only_for_unknown_profile(self):
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "source_required")
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False), "ready")
+        with self.assertRaisesRegex(ValueError, "standard settings"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, True)
 
     def test_old_kit_needs_source_only_when_checking_different_inputs(self):
         del self.manifest["clover_shaders_sha256"]

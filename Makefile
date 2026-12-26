@@ -7,7 +7,7 @@ IPA ?= $(firstword $(wildcard ipa/Spotify-9.2.6.ipa) $(wildcard ipa/*.ipa))
 # take --flex; make would read that as an option of its own.)
 FLEX ?= 0
 FLEX_ARG := $(if $(filter 0,$(FLEX)),--no-flex,)
-WIREGUARD ?= 1
+override WIREGUARD := 0
 export WIREGUARD
 CLOVER ?= 1
 export CLOVER

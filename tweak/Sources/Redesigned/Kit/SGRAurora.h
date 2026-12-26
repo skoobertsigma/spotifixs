@@ -3,25 +3,16 @@
 #import "Settings/SGModPage.h"
 
 static inline NSDictionary *SGRAuroraRoles(void) {
-    return @{@"canvas":@0x080F28, @"card":@0x172747, @"glass":@0x111F40,
+    return @{@"canvas":@0x0B171B, @"card":@0x192D2E, @"glass":@0x152726,
              @"primary":@0xF4FCFF, @"secondary":@0xC2D6F4, @"accent":@0x79F1D2};
 }
 
 static inline void SGRAuroraGradient(CAGradientLayer *layer, BOOL bar, BOOL selected, BOOL play) {
-    NSInteger left, middle, right;
-    if (bar) {
-        left = 0x20204B; middle = 0x0E2240; right = 0x103A45;
-    } else if (selected) {
-        left = 0x4B408C; middle = 0x255380; right = 0x10645D;
-    } else if (play) {
-        left = 0x126558; middle = 0x145E78; right = 0x524594;
-    } else {
-        left = 0x25355E; middle = 0x182849; right = 0x332C60;
-    }
-    layer.startPoint = CGPointMake(0, 0.25);
-    layer.endPoint = CGPointMake(1, 0.75);
-    layer.colors = @[(id)SGColorRGB(left).CGColor, (id)SGColorRGB(middle).CGColor, (id)SGColorRGB(right).CGColor];
-    layer.borderColor = [SGColorRGB(0xA0FFEA) colorWithAlphaComponent:play || selected ? 0.78 : 0.36].CGColor;
+    // Softly frosted media keys, lit by the green sweep in the photograph.
+    NSInteger top = selected ? 0xD7FFF2 : play ? 0x166456 : bar ? 0x203738 : 0x344345;
+    NSInteger bottom = selected ? 0x86EEC7 : play ? 0x123D37 : 0x0C191E;
+    layer.colors = @[(id)SGColorRGB(top).CGColor, (id)SGColorRGB(bottom).CGColor];
+    layer.borderColor = [SGColorRGB(0xB1FFE1) colorWithAlphaComponent:play || selected ? 0.74 : 0.32].CGColor;
     layer.borderWidth = 1;
 }
 

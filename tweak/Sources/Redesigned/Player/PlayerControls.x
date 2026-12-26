@@ -24,6 +24,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "PlayerTheme.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Kit/SGRModeRail.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Shared/Haptics/Haptics.h"
@@ -401,8 +402,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
     SGRPlayerPlaceGlyph(glyph, button, 0);
     SGRModeControl(button, SGRModePlay, 64);
-    if (SGCurrentVisualMode() == SGModePixelCity && SGRThemeStyle)
-        SGRThemeStyle(glyph, SGRThemeForPage(@"player").canvas, nil);
+    if ((SGCurrentVisualMode() == SGModePixelCity || SGCurrentVisualMode() == SGModeTokyoStereo) && SGRThemeStyle)
+        SGRThemeStyle(glyph, SGRModePlayInk(SGCurrentVisualMode()), nil);
     SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : round(1.6 * points), SGRPressScale);
     sg_playView = play;
     sg_playButton = button;
@@ -843,7 +844,11 @@ CGFloat SGRPlayerBarDragHeight(CGFloat height) {
 
 static char kBarKey, kHeldKey, kMinimumStatesKey, kMaximumStatesKey, kDurationHostKey, kMountedRailKey;
 static char kLayoutKey;
+#if SG_TRANSITION_HARNESS
 static BOOL sg_mixProgress;
+#else
+static const BOOL sg_mixProgress = NO;
+#endif
 static NSUInteger sg_mixRevision = 1;
 @interface SGRSliderLayout : NSObject {
 @public
@@ -1203,31 +1208,9 @@ static SGRRailSplit restingShare(UISlider *slider, SGRBarRail *rail) {
 // The same two layers and pixel-coalesced split still drive progress, including
 // RTL. Rebuild the silhouette only after a resize. Dragging uses the usual rail.
 static void shapeRestingRail(SGRBarRail *rail, CGSize size) {
-    BOOL wave = SGCurrentVisualMode() == SGModeBubbles;
-    if (!wave && SGCurrentVisualMode() != SGModePixelCity) return;
     if (size.width < 4 || size.height < 1) return;
     if (rail.layer.mask && CGSizeEqualToSize(rail.layer.mask.bounds.size, size)) return;
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    mask.frame = (CGRect){CGPointZero, size};
-    UIBezierPath *path = [UIBezierPath bezierPath];
-    NSInteger count = MAX(1, lround(size.width / (wave ? 23 : 14)));
-    CGFloat step = size.width / count, mid = size.height/2;
-    if (wave) {
-        mask.lineWidth = 4;
-        mask.strokeColor = UIColor.blackColor.CGColor;
-        mask.fillColor = nil;
-        [path moveToPoint:CGPointMake(0, mid)];
-        for (NSInteger i = 0; i < count; ++i) {
-            CGFloat y = mid + (i % 2 ? 1 : -1) * (mid - 2) * 4/3;
-            [path addCurveToPoint:CGPointMake((i+1)*step, mid)
-                     controlPoint1:CGPointMake((i+0.36)*step, y) controlPoint2:CGPointMake((i+0.64)*step, y)];
-        }
-    } else {
-        for (NSInteger i = 0; i < count; ++i)
-            [path appendPath:[UIBezierPath bezierPathWithRect:CGRectMake(i*step + 1, 0, step - 2, size.height)]];
-    }
-    mask.path = path.CGPath;
-    rail.layer.mask = mask;
+    rail.layer.mask = SGRModeRailMask(SGCurrentVisualMode(), size);
 }
 
 static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
@@ -1235,10 +1218,8 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     if (rail.modelOffset) retireTailAfterSeek(slider, rail);
     if (rail.modelUpdate == SGRApplyingModel) return;
     CGRect track = [slider trackRectForBounds:slider.bounds];
-    BOOL wave = SGCurrentVisualMode() == SGModeBubbles;
-    BOOL pixelated = SGCurrentVisualMode() == SGModePixelCity;
-    if ((wave || pixelated) && track.size.width >= 4 && track.size.height > 0) {
-        CGFloat height = wave ? 14 : 10;
+    CGFloat height = SGRModeRailHeight(SGCurrentVisualMode());
+    if (height && track.size.width >= 4 && track.size.height > 0) {
         track.origin.y = CGRectGetMidY(track) - height/2;
         track.size.height = height;
     }
@@ -1259,9 +1240,10 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     rail.frame = track;
-    rail.layer.cornerRadius = wave || pixelated ? 0 : track.size.height / 2;
-    if (wave || pixelated) shapeRestingRail(rail, track.size);
+    rail.layer.cornerRadius = height ? 0 : track.size.height / 2;
+    if (height) shapeRestingRail(rail, track.size);
     [rail split:share reversed:rtl size:track.size];
+    if (SGCurrentVisualMode() == SGModeTokyoStereo) SGRTokyoStereoPlaceCue(rail.fill, rtl);
     [CATransaction commit];
 }
 
@@ -1801,6 +1783,7 @@ static BOOL miniBarSlider(UIView *slider) {
     // At rest neither track color nor a disabled band depends on the value
     // or bounds. UIKit and the tracker still get every layout, including resizes.
     if (layout->idleRevision == sg_mixRevision) return;
+#if SG_TRANSITION_HARNESS
     // Register once even when off. When enabled the band's owner also reads its
     // private transition generation, which can change without the slider moving.
     if (sg_mixProgress || layout->mixRevision != sg_mixRevision) {
@@ -1808,6 +1791,7 @@ static BOOL miniBarSlider(UIView *slider) {
             SGRPlayerMixSliderLaidOut(slider, objc_getAssociatedObject(slider, &kBarKey) != nil);
         layout->mixRevision = sg_mixRevision;
     }
+#endif
     SGRHeldBar *bar = objc_getAssociatedObject(slider, &kHeldKey);
     if (rest && !bar && sg_mixProgress && mountedRail(slider, rest))
         SGTransitionGlowPlace(slider, rest, SGRThemeEnabled() ? SGRPlayerBarFill(YES) : [UIColor colorWithCGColor:rest.fill.backgroundColor]);
@@ -2041,7 +2025,7 @@ static Class sg_episodeSlider, sg_episodeAudio;
     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_mixRevision++;
     }];
-#if !SG_PERSONAL
+#if SG_TRANSITION_HARNESS
     sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
     [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);

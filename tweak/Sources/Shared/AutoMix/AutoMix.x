@@ -32,7 +32,9 @@ static NSString *describe(SGTransitionSettings s) {
 
 #pragma mark - the switch
 
+#if SG_DRIVER
 static void startProbe(void);
+#endif
 
 void SGAutoMixApply(BOOL on) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -52,7 +54,9 @@ void SGAutoMixApply(BOOL on) {
         SGTransitionSettings off = {NO, NO, now.milliseconds};
         SGTransitionSettingsWrite(off);
         SGLog(@"automix: Spotify set to %@, the engine blends", describe(off));
+#if SG_DRIVER
         startProbe();
+#endif
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
         SGTransitionSettingsWrite(before);
@@ -67,9 +71,6 @@ void SGAutoMixApply(BOOL on) {
 void SGAutoMixReconcile(void) {
     BOOL on = SGFlag(SGKeyAutoMix, NO);
     if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved].count == 3)) SGAutoMixApply(on);
-#if !SG_PERSONAL
-    SGAutoMixRefreshTransition();
-#endif
 }
 
 // The redesigned queue page's mix toggle asks this (Redesigned/Player/PlayerQueue.m). The engine runs on this iPhone with
@@ -82,6 +83,9 @@ NSString *SGAutoMixSummary(void) {
     return SGFlag(SGKeyAutoMix, NO) ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
 }
 
+// The metadata probe is for the phone driver. Copy AutoMix log reads the
+// engine's own log and needs no extra observer on every playback report.
+#if SG_DRIVER
 #pragma mark - the probe
 
 static NSString *automixKeys(id track) {
@@ -169,37 +173,6 @@ static void startProbe(void) {
 #pragma mark - driver
 
 NSNotificationName const SGTransitionSettingsDidChangeNotification = @"SGTransitionSettingsDidChangeNotification";
-
-// Read after the setter batch: the facts, then whoever shows the settings.
-static void settingsChanged(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-#if !SG_PERSONAL
-        SGAutoMixRefreshTransition();
-#endif
-        [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
-    });
-}
-
-// Observe Spotify's own Playback page as well as the mod's writes. None of the facts machinery writes preferences,
-// changes the queue, or drives playback.
-%group SGTransitionPreferenceHooks
-%hook _TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation
-- (void)setAudioAutomix:(BOOL)on {
-    %orig;
-    settingsChanged();
-}
-- (void)setAudioCrossfade:(BOOL)on {
-    %orig;
-    settingsChanged();
-}
-- (void)setAudioCrossfadeTime:(NSInteger)milliseconds {
-    %orig;
-    settingsChanged();
-}
-%end
-%end
-
-#if SG_DRIVER
 #import "Diagnostics/Diagnostics.h"
 // automix: Spotify's three settings; --automix, --crossfade and --ms write Spotify's.
 NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
@@ -255,17 +228,10 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGWGMethodMatches(class_getInstanceMethod(cls, @selector(setAudioAutomix:)), "v", @[@(@encode(BOOL))]) &&
         SGWGMethodMatches(class_getInstanceMethod(cls, @selector(setAudioCrossfade:)), "v", @[@(@encode(BOOL))]) &&
         SGWGMethodMatches(class_getInstanceMethod(cls, @selector(setAudioCrossfadeTime:)), "v", @[@(@encode(NSInteger))]);
-    if (sg_transitionAPI) {
-        %init(SGTransitionPreferenceHooks);
-    } else {
+    if (!sg_transitionAPI) {
         SGLog(@"automix: transition preference API unavailable; Spotify's Automix and Crossfade cannot be turned off for the engine");
     }
+#if SG_DRIVER
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
-#if !SG_PERSONAL
-    // These previews follow Spotify's Automix and Crossfade, which our engine turns off.
-    dispatch_async(dispatch_get_main_queue(), ^{
-        SGAutoMixStartTransitionObserver();
-        SGAutoMixStartActivity();
-    });
 #endif
 }

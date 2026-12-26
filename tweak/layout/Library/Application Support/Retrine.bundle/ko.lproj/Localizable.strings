@@ -1024,7 +1024,6 @@
 "settings.automix.aligning" = "맞추는 중…";
 "settings.automix.analysis_failed" = "Spotify에서 곡 분석 정보를 받지 못했습니다. 닫고 잠시 후 다시 시도하세요.";
 "settings.automix.apply" = "적용";
-"settings.automix.artwork.title" = "믹스에 맞춰 아트워크가 움직임";
 "settings.automix.back" = "%@ 곡으로 돌아가는 중…";
 "settings.automix.bar_earlier" = "한 마디 앞당기기";
 "settings.automix.bar_later" = "한 마디 늦추기";
@@ -1057,7 +1056,6 @@
 "settings.automix.play_first" = "전환을 들으려면 %@ 곡을 재생하세요.";
 "settings.automix.playback_log" = "재생 로그 복사";
 "settings.automix.playback_log_hint" = "이번 세션의 일시 정지, 끊김, 건너뛰기와 요청 주체(Spotify, 사용자 또는 Spotifix)를 기록합니다.";
-"settings.automix.player.footer" = "두 플레이어 모두 곡이 이어질 때 진행 막대가 빛나고 전환 방식이 표시됩니다. 재설계 플레이어에서는 대기열에 전환을 표시하고 진행 막대와 커버에서 크로스페이드를 미리 볼 수도 있습니다.";
 "settings.automix.playing" = "재생 중";
 "settings.automix.preview.accessibility" = "AutoMix, %@, %@";
 "settings.automix.preview.beatmatched.subtitle" = "%ld초 블렌드, 비트에 맞춤";
@@ -1073,8 +1071,6 @@
 "settings.automix.save" = "전환 저장";
 "settings.automix.saved" = "저장됨";
 "settings.automix.saved_note" = "한 번 저장한 전환은 어느 플레이리스트에서든 두 곡이 같은 순서로 재생될 때마다 적용돼요.";
-"settings.automix.showprogress.title" = "진행 막대에 전환 표시";
-"settings.automix.showqueue.title" = "대기열에 전환 표시";
 "settings.automix.sound" = "사운드";
 "settings.automix.stopped" = "중지되었습니다. 준비되면 다시 재생하세요.";
 "settings.automix.tempo" = "템포 맞추기";
@@ -1109,6 +1105,8 @@
 "settings.clover.attached" = "장면 동영상 추가됨";
 "settings.clover.background" = "기존 배경을 사용하려면 끄기를 선택하세요.";
 "settings.clover.bar_note" = "효과를 탭하면 4초 동안 미리 볼 수 있습니다. 음악을 재생하거나 탭을 누르면 효과가 움직입니다. 동작 줄이기 또는 투명도 줄이기를 켜면 효과가 숨겨집니다.";
+"settings.clover.bundled_hint" = "오프라인에서도 소리 없이 반복 재생됩니다. 원래 애니메이션을 사용하려면 끄세요.";
+"settings.clover.bundled_video" = "기본 제공 동영상 사용";
 "settings.clover.card" = "동기화된 가사 카드";
 "settings.clover.card_motion" = "카드 애니메이션";
 "settings.clover.card_motion_detail" = "잠금 화면에서 무음 애니메이션을 반복 재생합니다. 끄면 정지 이미지가 표시됩니다.";
@@ -1144,7 +1142,6 @@
 "settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "앨범 커버로 만든 필름 스트립입니다.";
 "settings.clover.spotlight" = "스포트라이트";
-"settings.clover.still" = "파일 앱에서 최대 30초의 동영상을 추가할 때까지 정지 이미지가 표시됩니다.";
 "settings.clover.tab_aurora_note" = "저음이 울리면 성에 너머로 빛의 장막이 올라가요.";
 "settings.clover.tab_bar" = "탭 막대";
 "settings.clover.tab_beat" = "비트 반응";
@@ -1457,7 +1454,6 @@
 "settings.font.library.title" = "무료 서체";
 "settings.font.more.header" = "서체 더 보기";
 "settings.font.row.title" = "서체";
-"settings.font.style_count.format" = "%lu개 스타일%@";
 "settings.font.title" = "서체";
 "settings.font.yours.header" = "내 서체";
 
@@ -2047,7 +2043,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "가사와 함께 움직이는 아트워크";
 "settings.lockscreen.artwork.note.every_song" = "움직이는 아트워크가 있으면 사용하고, 없으면 선택한 배경을 사용합니다.";
 "settings.lockscreen.artwork.note.lyrics" = "가사를 한 줄씩 표시합니다.";
-"settings.lockscreen.artwork.note.moving" = "Canvas 또는 Apple Music의 움직이는 커버를 표시합니다.";
+"settings.lockscreen.artwork.note.moving" = "Spotify Canvas 또는 Apple Music의 움직이는 커버를 재생합니다. 영상이 없거나 저전력 모드 또는 동작 줄이기가 켜져 있으면 정지 이미지가 표시됩니다.";
 "settings.lockscreen.artwork.note.off" = "Spotify의 아트워크를 그대로 둡니다.";
 "settings.lockscreen.artwork.row.title" = "전체 화면 아트워크";
 "settings.lockscreen.artwork.subtitle" = "Canvas 또는 움직이는 커버 위에 가사를 표시합니다.";
@@ -2073,9 +2069,9 @@
 "settings.lockscreen.lyrics_style.choice.still" = "정지";
 "settings.lockscreen.lyrics_style.subtitle" = "'정지'는 각 줄을 한 번만 그립니다. '움직임'은 선택한 배경을 부드럽게 움직입니다. 움직이는 아트워크를 사용할 수 없을 때 적용됩니다.";
 "settings.lockscreen.lyrics_style.title" = "가사 스타일";
-"settings.lockscreen.needs_ios26.alert.message" = "이 iPhone의 소프트웨어 버전은 iOS %@입니다. 잠금 화면은 iOS 26부터 앱의 움직이는 아트워크를 지원하므로, iPhone을 업데이트하면 Canvas 및 Apple Music의 움직이는 커버를 표시할 수 있습니다.";
-"settings.lockscreen.needs_ios26.alert.title" = "iOS 26 필요";
-"settings.lockscreen.needs_ios26.status" = "iOS 26 필요";
+"settings.lockscreen.needs_ios26.alert.message" = "iOS %@에서는 Spotify에서 Canvas가 재생되어도 잠금 화면에는 정지 이미지만 표시됩니다. 아티스트 이름 대신 현재 가사를 한 줄씩 보려면 잠금 화면 가사를 켜고 Spotify를 다시 시작하세요.";
+"settings.lockscreen.needs_ios26.alert.title" = "움직이는 커버를 사용하려면 iOS 26 이상이 필요합니다";
+"settings.lockscreen.needs_ios26.status" = "정지 이미지만";
 "settings.lockscreen.star_switch.subtitle" = "잠금 화면 위젯의 별로 움직이는 아트워크와 가사를 서로 전환합니다. Spotify의 좋아요 및 싫어요 버튼을 대체합니다";
 "settings.lockscreen.star_switch.title" = "별로 전환";
 "settings.lockscreen.translations.subtitle" = "가사에 번역이 있거나 자동 번역이 만들면 줄 아래에 표시";
@@ -2748,7 +2744,6 @@
 "settings.mod.include_betas.subtitle" = "정식 릴리스 전에 테스트 빌드 제공";
 "settings.mod.include_betas.title" = "베타 포함";
 "settings.mod.keychain.action.clear" = "키체인 비우기";
-"settings.mod.keychain.alert.message" = "가사 및 번역 키, fanart.tv 키, Deezer ARL, WireGuard 프로필과 프록시 자격 증명을 삭제합니다. WireGuard와 프록시 설정도 지워지며, 둘 중 하나가 사용 중이면 Spotify를 재시작합니다.";
 "settings.mod.keychain.alert.personal" = "저장된 서비스 키와 로그인 토큰, 이전 버전의 Spotifix에서 저장한 연결 프로필을 삭제합니다. 다른 설정은 유지됩니다. 이 작업은 취소할 수 없습니다.";
 "settings.mod.keychain.alert.title" = "키체인을 비울까요?";
 "settings.mod.keychain.failed.message" = "키체인에서 일부 키를 삭제하지 못해 아직 이 iPhone에 저장되어 있습니다. 다시 시도해 주세요.";
@@ -2758,6 +2753,7 @@
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Spotifix 메뉴 언어만 변경합니다. 적용하려면 Spotify를 다시 시작하세요.";
 "settings.mod.language.french" = "Français";
+"settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.russian" = "Русский";
 "settings.mod.language.spanish" = "Español";
@@ -3874,7 +3870,7 @@
 "settings.player.lyric_line.size" = "가사 줄 크기";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "커버 아래에 지금 부르는 가사를 보여 줍니다. 탭하면 가사가 열립니다.";
+"settings.player.lyric_line.subtitle" = "‘조밀하게’를 선택하면 진행 막대 위에 가사 한 줄이 표시됩니다. 더 큰 크기를 선택하면 커버 아래에 표시됩니다. 가사를 탭하면 전체 가사가 열립니다.";
 "settings.player.lyric_line.title" = "가사 한 줄";
 "settings.player.lyrics.thumb_a11y" = "플레이어 표시";
 "settings.player.lyrics_line.choice.original" = "원문";
@@ -4138,7 +4134,7 @@
 "settings.search.backup.keywords" = "내보내기 가져오기 백업 복원 초기화 키체인 진단 보고서";
 "settings.search.home.keywords" = "홈 페이지 그라데이션 그라디언트";
 "settings.search.labs.keywords" = "실험실 실험 플래그 labs flags";
-"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
+"settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";
 "settings.search.listening_stats.keywords" = "통계 감상 기록 최다 재생 순위 연속 재생 차트";
 "settings.search.live_activity.keywords" = "다이내믹 아일랜드 잠금 화면 애플워치 카플레이 카드 액티비티 dynamic island lock screen apple watch carplay";
 "settings.search.lock_screen.keywords" = "잠금 화면 배경화면 움직이는 아트워크 가사 위젯 wallpaper widget";
@@ -4788,28 +4784,38 @@
 "settings.vibrations.system_off.title" = "iOS에서 음악 햅틱이 꺼져 있습니다";
 
 "settings.visual_mode.aurora" = "오로라";
-"settings.visual_mode.aurora_note" = "눈 덮인 봉우리 위의 오로라와 민트색과 보라색의 컨트롤.";
+"settings.visual_mode.aurora_note" = "마을 위의 오로라와 민트색 컨트롤.";
 "settings.visual_mode.bubbles" = "물방울";
-"settings.visual_mode.bubbles_note" = "물속의 빛과 둥근 커버, 물결 모양 진행 막대를 사용합니다.";
+"settings.visual_mode.bubbles_note" = "카보산루카스 앞바다의 공기 방울, 둥근 커버와 물결 모양 진행 막대.";
+"settings.visual_mode.cinema_note" = "플레이어를 열어 %@ 장면을 보세요.";
 "settings.visual_mode.day" = "에어로 낮";
-"settings.visual_mode.day_note" = "푸른 하늘과 은빛 유리, 초록색 재생 버튼을 사용합니다.";
-"settings.visual_mode.footer" = "Spotify를 다시 시작하면 적용됩니다. 레이아웃은 그대로 유지됩니다. 모드 배경을 보려면 배경에서 기본값을 선택하세요.";
+"settings.visual_mode.day_note" = "한낮의 햇살 아래 풍력 발전기와 맑은 물, 은빛 유리.";
+"settings.visual_mode.footer" = "옆으로 쓸어 넘겨 비교하세요. 0%에서는 사진 없이 컨트롤만 유지됩니다. 사진을 보려면 배경에서 기본값을 선택하세요. 모드를 변경하려면 Spotify를 다시 시작하세요.";
+"settings.visual_mode.luna" = "Luna XP";
+"settings.visual_mode.luna_note" = "초록 언덕, 파란 작업 표시줄과 입체적인 Windows XP 버튼.";
 "settings.visual_mode.night" = "에어로 밤";
 "settings.visual_mode.night_city" = "나이트 시티";
-"settings.visual_mode.night_city_note" = "빗물에 비치는 사이버펑크 네온과 분홍색과 청록색의 컨트롤.";
-"settings.visual_mode.night_note" = "별빛 아래 호수와 짙은 파란색 유리를 사용합니다.";
+"settings.visual_mode.night_city_note" = "로스앤젤레스 상공에 떠 있는 홀로그램. 플레이어를 열면 블레이드 러너 2049의 다리로 이어집니다.";
+"settings.visual_mode.night_note" = "별빛 아래 같은 물가와 짙은 파란색 유리.";
 "settings.visual_mode.normal" = "기본";
 "settings.visual_mode.normal_note" = "평소에 쓰던 테마와 배경을 사용합니다.";
 "settings.visual_mode.periapsis" = "근점";
-"settings.visual_mode.periapsis_note" = "별빛에 둘러싸인 인터스텔라 테마의 블랙홀.";
+"settings.visual_mode.periapsis_note" = "인터스텔라의 토성과 정밀한 시간 눈금.";
+"settings.visual_mode.photo_info" = "제목을 탭하면 이미지 출처가 열립니다. 영화와 TV 장면의 출처는 오픈 소스 코드와 별도로 표시됩니다.";
+"settings.visual_mode.photos" = "배경화면 출처";
 "settings.visual_mode.pixel" = "픽셀 도시";
-"settings.visual_mode.pixel_note" = "픽셀 도시와 황금색 버튼, 칸으로 나뉜 진행 막대를 사용합니다.";
+"settings.visual_mode.pixel_note" = "오락실 게임기, 금색 버튼과 칸으로 나뉜 진행 막대.";
 "settings.visual_mode.rain" = "디지털 레인";
-"settings.visual_mode.rain_note" = "매트릭스에서 영감을 받은 녹색 코드와 주사선.";
+"settings.visual_mode.rain_note" = "매트릭스의 초록색 코드와 터미널 키.";
 "settings.visual_mode.restart" = "새 모드를 적용하려면 Spotify를 다시 시작하세요.";
+"settings.visual_mode.show_photo" = "사진만 보기";
+"settings.visual_mode.show_player" = "컨트롤 보기";
+"settings.visual_mode.strength" = "사진 강도";
 "settings.visual_mode.sundown" = "66번 국도";
-"settings.visual_mode.sundown_note" = "사막의 노을과 자두색 유리, 호박색 포인트.";
+"settings.visual_mode.sundown_note" = "해 질 무렵의 도로변 모텔과 빨강 및 크림색 에나멜 버튼.";
 "settings.visual_mode.title" = "모드";
+"settings.visual_mode.tokyo_stereo" = "Tokyo Stereo";
+"settings.visual_mode.tokyo_stereo_note" = "도쿄의 밤거리, 카세트 데크의 주황색 버튼과 두 줄의 진행 표시등.";
 "settings.visual_mode.wallpaper" = "모드 배경";
 "settings.visual_mode.wallpaper_note" = "선택한 모드의 배경을 사용합니다.";
 

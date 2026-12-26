@@ -6,6 +6,49 @@
 #import "Core/SGGlass.h"
 #import <objc/message.h>
 
+// Modes are fixed at launch. Load only this film, and fall back as a pair if a
+// partial install is missing either image. Neither scrolling nor dragging does I/O.
+static UIImage *tabArt(BOOL selected) {
+    static UIImage *strip, *key;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        SGVisualMode mode = SGCurrentVisualMode();
+        if (!SGModeCinema(mode)) return;
+        NSBundle *bundle = SGResourceBundle();
+        UIImage *back = SGRCinemaTabImage(bundle, mode, NO);
+        UIImage *front = SGRCinemaTabImage(bundle, mode, YES);
+        if (back.CGImage && front.CGImage) {
+            strip = back;
+            key = front;
+        }
+    });
+    return selected ? key : strip;
+}
+
+static void finishTab(CALayer *layer, BOOL selected) {
+    UIImage *image = tabArt(selected);
+    if (!image) {
+        SGRModeGradient((CAGradientLayer *)layer, selected ? SGRModeSelection : SGRModeTabs);
+        return;
+    }
+    // Crop the landscape as the bar rolls down to one tab. Keep both edges
+    // of the key visible even for narrower custom tab arrangements.
+    layer.contentsGravity = selected ? kCAGravityResize : kCAGravityResizeAspectFill;
+    layer.contentsScale = 3;
+    layer.contents = (__bridge id)image.CGImage;
+    layer.masksToBounds = YES;
+    layer.borderWidth = .5;
+    layer.borderColor = [UIColor colorWithWhite:1 alpha:selected ? .38 : .21].CGColor;
+}
+
+@implementation SGRModeTabSurface
++ (Class)layerClass { return tabArt(NO) ? CALayer.class : CAGradientLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) finishTab(self.layer, NO);
+    return self;
+}
+@end
+
 static id inkCutout(CGRect bounds, CGRect hole) {
     CGMutablePathRef path = CGPathCreateMutable();
     CGPathAddRect(path,NULL,bounds);
@@ -76,13 +119,13 @@ static id inkMesh(CGSize size, CGRect lens) {
     CAShapeLayer *_cutout;
     BOOL _meshFailed, _warped;
 }
-+ (Class)layerClass { return CAGradientLayer.class; }
++ (Class)layerClass { return tabArt(YES) ? CALayer.class : CAGradientLayer.class; }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    if (SGCurrentVisualMode()) SGRModeGradient((CAGradientLayer *)self.layer, SGRModeSelection);
+    if (SGCurrentVisualMode()) finishTab(self.layer, YES);
     else self.backgroundColor = [UIColor colorWithWhite:1 alpha:.16];
     _accentMask = [CALayer layer];
     _accentMask.backgroundColor = UIColor.blackColor.CGColor;
@@ -156,9 +199,9 @@ static id inkMesh(CGSize size, CGRect lens) {
             } @catch (NSException *exception) { _meshFailed = YES; [self clearHeldInk]; _normalInk.layer.mask = _cutout; }
         }
     } else [self clearHeldInk];
-    self.layer.cornerRadius = _accentMask.cornerRadius = SGRTabRoundedRadius(rect.size.width,rect.size.height,rect.size.height/2);
-    if (SGCurrentVisualMode() == SGModePixelCity) self.layer.cornerRadius = _accentMask.cornerRadius = 1;
-    if (SGAeroMode()) self.layer.cornerRadius = _accentMask.cornerRadius = MIN(15, rect.size.height/2);
+    CGFloat radius = SGCurrentVisualMode() ? SGRModeSurfaceRadius(SGRModeSelection, MIN(rect.size.width, rect.size.height))
+                                           : SGRTabRoundedRadius(rect.size.width, rect.size.height, rect.size.height/2);
+    self.layer.cornerRadius = _accentMask.cornerRadius = radius;
     if (_pane) {
         _pane.frame = self.bounds;
         SGShapeGlass(_pane,self.layer.cornerRadius,YES);

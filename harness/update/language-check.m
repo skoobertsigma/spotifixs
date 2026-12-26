@@ -17,8 +17,8 @@ int main(int argc, const char *argv[]) {
         if (![choice isEqualToString:@"absent"]) defaults[SGKeyLanguage] = @([choice integerValue]);
         [NSUserDefaults.standardUserDefaults setVolatileDomain:defaults forName:NSArgumentDomain];
         NSString *language = @(argv[2]);
-        NSString *expected = @{@"en": @"Cancel", @"ko": @"취소", @"es": @"Cancelar",
-                               @"vi": @"Hủy", @"ru": @"Отмена", @"zh-Hans": @"取消"}[language];
+        NSString *expected = @{@"en": @"Cancel", @"ko": @"취소", @"es": @"Cancelar", @"fr": @"Annuler",
+                               @"vi": @"Hủy", @"ru": @"Отмена", @"zh-Hans": @"取消", @"it": @"Annulla"}[language];
         HARNESS_CHECK([SGLanguage() isEqualToString:language]);
         HARNESS_CHECK([SGL(@"common.cancel", @"Cancel") isEqualToString:expected]);
         // A preference change waits for the next process, rather than mixing languages mid-launch.
@@ -27,6 +27,11 @@ int main(int argc, const char *argv[]) {
         HARNESS_CHECK([SGL(@"common.cancel", @"Cancel") isEqualToString:expected]);
         HARNESS_CHECK([SGL(@"harness.missing", @"English fallback") isEqualToString:@"English fallback"]);
 
+        if ([language isEqualToString:@"it"]) {
+            HARNESS_CHECK([SGL(@"settings.mod.language.title", @"Language") isEqualToString:@"Lingua"]);
+            NSString *usage = [NSString stringWithFormat:SGL(@"settings.mod.storage.logos.usage", @"Artists: %lu · %@"), 2UL, @"1 MB"];
+            HARNESS_CHECK([usage isEqualToString:@"Artisti: 2 · 1 MB"]);
+        }
         if ([SGLanguage() isEqualToString:@"ko"]) {
             // Format validation is keyed by both (key, english) and caches both pass and fail.
             NSString *usageKey = @"settings.mod.storage.logos.usage";

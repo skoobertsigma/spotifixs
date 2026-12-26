@@ -38,7 +38,7 @@ typedef struct {
 // NO until Spotify has read its user's settings, a few seconds into the launch (SGSpotifyPreferences).
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings);
 BOOL SGTransitionSettingsWrite(SGTransitionSettings settings);
-// Main thread, object nil: one of the three settings was set, by either page or by Spotify itself.
+// Used by the legacy transition fixtures when Spotify's playback preferences change.
 FOUNDATION_EXPORT NSNotificationName const SGTransitionSettingsDidChangeNotification;
 
 // The switch's work: saves Spotify's settings and turns its Automix and Crossfade off, or puts them back.

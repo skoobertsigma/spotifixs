@@ -67,7 +67,7 @@ jobs:
           python3 -B harness/wireguard/check-build-mode.py disabled
       - name: Compile source-built WireGuard tweak
         run: |
-          gmake -C tweak stage WIREGUARD=1
+          gmake -C tweak stage SG_WIREGUARD_HARNESS=1
           python3 -B harness/wireguard/check-build-mode.py enabled
       - name: Return to default without cleaning
         run: |

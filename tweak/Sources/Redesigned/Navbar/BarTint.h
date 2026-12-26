@@ -75,9 +75,14 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
         film.userInteractionEnabled = NO;
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         film.layer.cornerCurve = kCACornerCurveContinuous;
-        if (SGCurrentVisualMode()) {
+        if (!platter && SGModeCinema(SGCurrentVisualMode()))
+            film.image = SGRCinemaMiniImage(SGResourceBundle(), SGCurrentVisualMode(), NO);
+        if (film.image) {
+            film.layer.borderColor = [UIColor colorWithWhite:1 alpha:.21].CGColor;
+            film.layer.borderWidth = .5;
+        } else if (SGCurrentVisualMode()) {
             CAGradientLayer *finish = [CAGradientLayer layer];
-            SGRModeGradient(finish, SGRModeBar);
+            SGRModeGradient(finish, platter ? SGRModeTabs : SGRModeBar);
             finish.cornerCurve = kCACornerCurveContinuous;
             [film.layer addSublayer:finish];
             objc_setAssociatedObject(film, SGRBarFilmKey(), finish, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -92,6 +97,7 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
     film.layer.cornerRadius = radius;
     if (SGCurrentVisualMode()) {
         CAGradientLayer *finish = objc_getAssociatedObject(film, SGRBarFilmKey());
+        if (!finish) return;
         if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius) {
             [CATransaction begin];
             [CATransaction setDisableActions:YES];
@@ -108,8 +114,10 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
 }
 
 static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
-    UIView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
-    if (film) SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
+    UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
+    if (!film) return;
+    BOOL platter = SGModeCinema(SGCurrentVisualMode()) && !film.image;
+    SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, platter);
 }
 
 static inline UIColor *SGRBarFilmColor(UIColor *color) {
@@ -124,10 +132,12 @@ static inline UIColor *SGRBarFilmColor(UIColor *color) {
     return [UIColor colorWithRed:r*shade green:g*shade blue:b*shade alpha:solid ? 1 : SGRThemeGlassOpacity];
 }
 
-// Both platters stay dark. Even over white the film tops out at sRGB .3472;
-// .86 or brighter keeps selected glyphs above 4.5:1, regardless of the accent.
+// The moving ink and play glyph share a film's key color.
 static inline UIColor *SGRBarSelectedInk(void) {
-    if (SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) return SGColorRGB(0x071B30);
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (SGModeCinema(mode)) return SGRModeMiniInk(mode);
+    if (mode == SGModeLunaXP) return UIColor.whiteColor;
+    if (mode) return SGColorRGB(0x071B30);
     if (!SGRThemeEnabled()) return SGRAccent();
     CGFloat r, g, b;
     [SGRAccent() getRed:&r green:&g blue:&b alpha:NULL];
@@ -136,6 +146,8 @@ static inline UIColor *SGRBarSelectedInk(void) {
 }
 
 static inline UIColor *SGRBarTextInk(BOOL secondary) {
+    if (secondary && SGModeCinema(SGCurrentVisualMode())) return SGColorRGB(0xE0E4EA);
+    if (SGCurrentVisualMode() == SGModeTokyoStereo) return SGColorRGB(secondary ? 0xC1D1CD : 0x93FFDC);
     if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
     if (!SGRThemeEnabled()) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;

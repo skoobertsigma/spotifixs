@@ -32,6 +32,7 @@
 @property (nonatomic, readonly) NSString *UID;
 @end
 
+#if SG_TRANSITION_HARNESS
 static BOOL sg_progressOn, sg_queueOn, sg_artworkOn;
 static atomic_bool sg_mixEnabled;
 static void artworkCommand(uint64_t epoch, uint64_t serial);
@@ -48,12 +49,13 @@ static void readOptions(void) {
 BOOL SGRMixShowsQueue(void) {
     return sg_queueOn;
 }
-
+#endif
 NSString *SGRPlayerTrackUID(SPTPlayerTrack *track) {
     id value = [track respondsToSelector:@selector(UID)] ? track.UID : nil;
     return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
 }
 
+#if SG_TRANSITION_HARNESS
 static BOOL compatibleUID(NSString *a, NSString *b) {
     return !a.length || !b.length || [a isEqual:b];
 }
@@ -216,12 +218,16 @@ static char kBandsKey;
 static SGRMixBands *bandsOf(UISlider *slider) {
     return objc_getAssociatedObject(slider, &kBandsKey);
 }
-
+#endif
 void SGRPlayerInsertRestingRail(UISlider *slider, UIView *rail) {
     // SponsorBlock mounts above the episode bar, or at index zero without one.
     Class marks = NSClassFromString(@"SGSponsorBlockMarks"), episode = NSClassFromString(@"_TtCO17NowPlaying_ECMKit11ProgressBar9AudioView");
     for (UIView *view in slider.subviews.reverseObjectEnumerator) {
-        if ([view isKindOfClass:SGRMixBand.class] || [view isKindOfClass:marks] || [view isKindOfClass:episode]) {
+        if ([view isKindOfClass:marks] || [view isKindOfClass:episode]
+#if SG_TRANSITION_HARNESS
+            || [view isKindOfClass:SGRMixBand.class]
+#endif
+        ) {
             [slider insertSubview:rail aboveSubview:view];
             return;
         }
@@ -229,6 +235,7 @@ void SGRPlayerInsertRestingRail(UISlider *slider, UIView *rail) {
     [slider insertSubview:rail atIndex:0];
 }
 
+#if SG_TRANSITION_HARNESS
 // Hidden itself or under a hidden view, as Spotify keeps the sliders not shown (alpha is not asked: a faded player
 // comes back by its alpha without laying its slider out again).
 static BOOL hiddenUp(UIView *view) {
@@ -362,7 +369,7 @@ void SGRPlayerMixSliderLaidOut(UISlider *slider, BOOL fullPlayer) {
 }
 
 @end
-
+#endif
 #pragma mark - a track's cover
 
 NSArray<NSURL *> *SGRPlayerNativeCoverURLs(SPTPlayerTrack *track) {
@@ -439,6 +446,13 @@ NSProgress *SGRLoadTrackCover(NSURL *url, void (^done)(UIImage *image)) {
     return progress;
 }
 
+#if !SG_TRANSITION_HARNESS
+// Cover delivery and layout still run. Spotify's crossfade stage has no
+// ownership of the cover in a Spotifix build, even with legacy preferences.
+void SGRPlayerMixCoverLaidOut(void) {}
+void SGRPlayerMixStageLostCover(void) {}
+void SGRPlayerMixMorphChanged(BOOL hidden) {}
+#else
 #pragma mark - the stage
 
 // The next song must be playing this long after the outgoing window ended, or the stage gives up.
@@ -1083,10 +1097,6 @@ static void artworkCommand(uint64_t epoch, uint64_t serial) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-#if SG_PERSONAL
-    // Keep the shared cover loader and rail layout, but never start the Spotify transition previews.
-    return;
-#endif
     readOptions();
     sg_sliders = [NSHashTable weakObjectsHashTable];
     sg_mixStage = [SGRMixStage new];
@@ -1115,3 +1125,4 @@ static void artworkCommand(uint64_t epoch, uint64_t serial) {
     [center addObserverForName:SGAutoMixPlayerOptionsDidChangeNotification object:nil queue:nil usingBlock:optionsChanged];
     [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:optionsChanged];
 }
+#endif

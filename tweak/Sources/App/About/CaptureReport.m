@@ -11,7 +11,7 @@ static NSString *captureSummary(BOOL recording) {
     NSString *spotify = SGSpotifyVersion();
     if (![spotify isKindOfClass:NSString.class] ||
         [spotify rangeOfString:@"^[0-9]+(\\.[0-9]+)*\\z" options:NSRegularExpressionSearch].location == NSNotFound) spotify = @"—";
-    NSString *text = [NSString stringWithFormat:@"Retrine %s\nSpotify %@\niOS %@\n%@\n%@\n%@", SG_VERSION,
+    NSString *text = [NSString stringWithFormat:@"Spotifix %s\nSpotify %@\niOS %@\n%@\n%@\n%@", SG_VERSION,
         spotify, UIDevice.currentDevice.systemVersion, model, SGRedesignedUI() ? @"redesign" : @"native",
         recording ? SGL(@"settings.mod.capture.recording", @"Screen recording") : SGL(@"settings.mod.capture.screenshot", @"Screenshot")];
     return SGRedactDiagnostics(text, NSUserDefaults.standardUserDefaults.dictionaryRepresentation);

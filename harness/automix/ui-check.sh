@@ -8,7 +8,7 @@ APP="$OUT/Check.app"
 mkdir -p "$APP/Contents/MacOS"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/Player/AudioQuality.x" > "$OUT/quality.inc"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
-xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SDK" \
+xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -DSG_TRANSITION_HARNESS=1 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -Wno-deprecated-declarations \
     -I"$OUT" -I"$SRC" -I"$SRC/Shared/Player" "$HERE/ui-check.m" \
     "$SRC/Shared/Player/AudioQualityRules.m" "$SRC/Core/SGViewTree.m" \
