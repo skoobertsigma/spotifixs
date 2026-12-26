@@ -11,6 +11,7 @@ static NSMapTable<UIView *, SGAppBackgroundView *> *hosts;
 static NSMapTable<UIView *, id> *fills;
 static NSHashTable<UIView *> *decorations;
 static BOOL updating;
+static BOOL solid;
 static char drawerBackgroundKey;
 
 @interface SGBackgroundSizing : NSObject
@@ -63,6 +64,9 @@ static BOOL excluded(UIView *view) {
         [identifier isEqual:@"SearchToolBar.Header"] || [identifier hasPrefix:@"NPV"]) return YES;
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return NO;
+    // Keep the playlist's cover and its own color field. Stop at the page
+    // boundary before installing a picture, clearing rows or hiding the field.
+    if (!solid && SGBackgroundPlaylistOwner(owner)) return YES;
     if ([owner isKindOfClass:objc_lookUpClass("SGPage")] || [owner isKindOfClass:UIAlertController.class] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")]) return YES;
     Class cls = owner.class;
@@ -123,7 +127,7 @@ static CGColorRef repaint(CALayer *layer, CGColorRef color) {
     if (updating) return color;
     UIView *view = (id)layer.delegate;
     if (![view isKindOfClass:UIView.class] || view.layer != layer) return color;
-    if (candidate(view, color) && participating(view) && readyToClear(view)) {
+    if (hosts.count && candidate(view, color) && participating(view) && readyToClear(view)) {
         [fills setObject:(__bridge id)color forKey:view];
         return NULL;
     }
@@ -256,7 +260,7 @@ static void moved(UIView *view) {
             }
             if (allowed) scan(view, NO);
             else if (participating(view.superview)) scan(view, YES);
-        } else if ((decoration(view) || candidate(view, view.layer.backgroundColor)) && participating(view.superview)) bind(view);
+        } else if (hosts.count && (decoration(view) || candidate(view, view.layer.backgroundColor)) && participating(view.superview)) bind(view);
     }
     updating = NO;
 }
@@ -289,6 +293,13 @@ static void reconcile(void) {
         if (SGBackgroundPaint) stop();
         return;
     }
+    // Only a switch to or from an explicit solid color changes which pages
+    // participate. A playlist can stay mounted while settings are open.
+    BOOL wasSolid = solid;
+    solid = mode == SGBackgroundSolid;
+    if (SGBackgroundPaint && solid != wasSolid && SGFirstView(SGAppWindow(), ^BOOL(UIView *view) {
+        return SGBackgroundPlaylistOwner(view.nextResponder);
+    })) stop();
     if (SGBackgroundPaint) { refreshAll(); return; }
     if (!hosts) {
         hosts = [NSMapTable weakToStrongObjectsMapTable];

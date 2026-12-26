@@ -6,6 +6,7 @@
 #import "Shared/AppBackground/SGAppBackgroundSettings.h"
 #import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Shared/AppBackground/SGAppBackgroundView.h"
+#import "Shared/AppBackground/SGAppBackground.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -2495,6 +2496,41 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
 @implementation HarnessSideDrawerListCollectionView
 @end
 
+@interface _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController : UIViewController @end
+@implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController @end
+@interface _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController : UIViewController @end
+@implementation _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController @end
+
+static void checkPlaylistBackgrounds(UIWindow *window, UIImage *image) {
+    for (UIViewController *controller in @[[_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController new],
+                                           [_TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController new]]) {
+        UIView *playlist = controller.view;
+        playlist.frame = window.bounds;
+        UIImageView *cover = [[UIImageView alloc] initWithImage:image];
+        [playlist addSubview:cover];
+        [window addSubview:playlist];
+        HARNESS_CHECK([SGBrowsingPage(playlist) isEqual:@"detail"] && !SGBackgroundForRoot(playlist));
+
+        // A late child can't start a second picture underneath the cover.
+        UIView *detail = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:playlist.bounds];
+        [playlist addSubview:detail];
+        HARNESS_CHECK(!SGBackgroundForRoot(detail));
+        SGBackgroundSelect(SGBackgroundSolid);
+        HARNESS_CHECK(SGBackgroundForRoot(playlist) && !SGBackgroundForRoot(detail));
+        SGBackgroundSelect(SGBackgroundArtwork);
+        HARNESS_CHECK(!SGBackgroundForRoot(playlist) && !SGBackgroundForRoot(detail));
+        SGBackgroundSelect(SGBackgroundDefault);
+        HARNESS_CHECK(!SGBackgroundForRoot(playlist) && cover.image == image && !cover.hidden);
+        [playlist removeFromSuperview];
+
+        // The same template is eligible again when reused outside the playlist.
+        [window addSubview:detail];
+        HARNESS_CHECK(SGBackgroundForRoot(detail));
+        [detail removeFromSuperview];
+    }
+    puts("theme: playlists retain their cover without a second picture, including live background changes");
+}
+
 static void checkModeLaunch(UIWindow *window) {
     NSInteger mode = modeLaunch();
     HARNESS_CHECK(SGCurrentVisualMode() == mode && SGRThemeEnabled());
@@ -2769,6 +2805,7 @@ static void checkModeLaunch(UIWindow *window) {
     HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundSolid);
     SGBackgroundSelect(SGBackgroundDefault);
     HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundScene);
+    checkPlaylistBackgrounds(window, wallpaper);
     puts("theme: visual mode launch and reuse passed");
 }
 
