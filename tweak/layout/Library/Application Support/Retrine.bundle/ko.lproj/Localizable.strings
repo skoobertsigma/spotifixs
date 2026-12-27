@@ -276,6 +276,126 @@
 
 "liked.visible" = "화면에 보이는 곡 선택";
 
+"marks.add" = "투명 PNG 또는 SVG 추가";
+
+"marks.approve" = "아트워크 승인";
+
+"marks.audio" = "프리미엄 키는 선택 사항입니다. 기본적으로 개발용 API를 사용합니다.";
+
+"marks.auto" = "자동 선택으로 재설정";
+
+"marks.available" = "사용 가능한 아트워크";
+
+"marks.background" = "자동 백그라운드 처리";
+
+"marks.checking" = "아트워크 찾는 중…";
+
+"marks.clear" = "아트워크 캐시 지우기";
+
+"marks.color" = "선호하는 아트워크 색상";
+
+"marks.community" = "커뮤니티 아트워크 사용";
+
+"marks.contrast" = "대비 자동 조절";
+
+"marks.credit" = "출처 또는 제작자(선택 사항)";
+
+"marks.down" = "아래로 이동";
+
+"marks.empty" = "확인된 아트워크가 없습니다";
+
+"marks.enable" = "아티스트 로고 사용";
+
+"marks.extract" = "검토한 서명";
+
+"marks.failed" = "선택 사항을 저장하지 못했습니다. 아티스트 페이지를 다시 열고 남은 저장 공간을 확인하세요.";
+
+"marks.fanart" = "개인 API 키입니다. 일부 빌드에는 프로젝트 키도 포함되어 있습니다.";
+
+"marks.help" = "아티스트 이름이나 로고를 길게 눌러 아트워크를 선택하세요. 백그라운드 처리를 켜면 둘러보는 동안 오래된 검색 결과를 새로 고칩니다. TheAudioDB 아트워크는 원래 색상으로 표시됩니다.";
+
+"marks.inspect" = "승인하기 전에 모든 획을 확인하세요. 잉크가 묻은 다른 지점을 탭하거나 허용 범위를 조절해 다듬을 수 있습니다.";
+
+"marks.invalid" = "지원하지 않는 이미지이거나 이미지가 비어 있습니다. 투명 PNG, 정적 SVG 또는 서명이 선명한 사진을 사용하세요.";
+
+"marks.keep" = "선택 사항과 제출한 아트워크는 유지됩니다.";
+
+"marks.key_error" = "인증 정보를 확인한 후 키체인에 다시 저장해 보세요.";
+
+"marks.larger" = "크게";
+
+"marks.local" = "커뮤니티 아트워크 · 이 기기에만 저장";
+
+"marks.name" = "아티스트 이름";
+
+"marks.no_ink" = "선명한 획을 찾을 수 없습니다. 선택 영역을 좁히거나 다른 지점을 탭하세요.";
+
+"marks.no_signature" = "확인된 서명이 없습니다. 아티스트 아트워크 설정을 확인하거나 사용 허가를 받은 파일을 가져오세요.";
+
+"marks.order" = "제공처 우선순위";
+
+"marks.original" = "원래 색상으로 표시";
+
+"marks.partial" = "일부 제공처에 연결할 수 없습니다. 나중에 아티스트 페이지를 다시 열거나 새로 고침을 탭하세요.";
+
+"marks.pending" = "검토 대기 중";
+
+"marks.personal" = "사용자 지정 로고";
+
+"marks.photo" = "사용 허가를 받은 사진에서 서명 추출";
+
+"marks.privacy" = "아트워크를 찾을 때 MusicBrainz, Wikidata 및 아트워크 제공처에 공개된 아티스트 ID, 이름 및 관련 발매작 정보를 보냅니다. 개인 키는 키체인에 보관합니다. 이 기기에서 제출한 아트워크는 업로드되지 않습니다.";
+
+"marks.providers" = "제공처";
+
+"marks.refresh" = "아트워크 새로 고침";
+
+"marks.report" = "신고 및 숨기기";
+
+"marks.reported" = "신고됨 · 숨김";
+
+"marks.review" = "서명 검토";
+
+"marks.rights" = "사용 허가를 받은 파일만 사용하세요. 제출한 아트워크와 추천 및 신고 내역은 이 기기에만 저장됩니다. 서명이 있는 사진은 기기에서 처리한 후 삭제합니다.";
+
+"marks.sample" = "드래그해 서명 영역을 선택한 다음 잉크 부분을 탭하세요. 슬라이더를 조절해 잡티를 제거하세요. 획이 사진과 일치할 때만 승인하세요.";
+
+"marks.signature" = "위키미디어 서명";
+
+"marks.signatures" = "아티스트 서명 사용";
+
+"marks.size" = "전체 로고 크기";
+
+"marks.smaller" = "작게";
+
+"marks.source" = "출처 열기";
+
+"marks.storage" = "아트워크 캐시";
+
+"marks.text" = "아티스트 이름으로 복원";
+
+"marks.title" = "아티스트 아트워크";
+
+"marks.token" = "사용 권한이 있는 Apple Music 개발자 토큰";
+
+"marks.tolerance" = "잉크 색상 허용 범위";
+
+"marks.tune" = "아트워크를 탭해 선택하거나 크기, 위치, 색상을 조절하고 출처를 확인하세요.";
+
+"marks.unvote" = "추천 취소";
+
+"marks.up" = "위로 이동";
+
+"marks.use" = "이 아트워크 사용";
+
+"marks.use_signature" = "아티스트 서명 사용";
+
+"marks.vote" = "추천";
+
+"marks.voted" = "추천함";
+
+"marks.white" = "항상 흰색으로 표시";
+
 "menu.album" = "앨범 메뉴";
 
 "menu.album_discover_hint" = "앨범에서 ⋯ 메뉴를 열면 여기에 Spotify 옵션이 개별 항목으로 표시돼요.";
@@ -685,14 +805,7 @@
 "settings.artist.artist_facts.title" = "아티스트 관련 정보";
 "settings.artist.cut_out_play.footer" = "재생 기호 모양으로 버튼을 뚫어 뒤 배경이 비칩니다.";
 "settings.artist.cut_out_play.title" = "뚫린 재생 버튼";
-"settings.artist.fanart.error" = "키체인에서 키를 업데이트할 수 없습니다. 다시 시도하세요.";
 "settings.artist.fanart.get" = "개인 키 받기";
-"settings.artist.fanart.lookup" = "아티스트의 공개 Spotify 링크, MusicBrainz 및 fanart.tv를 이용해 누락된 로고를 찾습니다.";
-"settings.artist.fanart.message" = "개인 키를 추가하면 MusicBrainz에서 아티스트의 Spotify 링크를 확인하고 fanart.tv에서 로고를 찾습니다. 끄려면 키를 삭제하세요.";
-"settings.artist.fanart.optional" = "선택 사항";
-"settings.artist.fanart.placeholder" = "개인 API 키";
-"settings.artist.fanart.project_message" = "Spotifix에는 프로젝트 키가 포함되어 있습니다. 여기에 개인 키를 추가할 수 있습니다. 개인 키를 삭제하면 프로젝트 키를 다시 사용합니다.";
-"settings.artist.fanart.subtitle" = "직접 지정한 로고나 Apple Music 로고가 없으면 로고를 찾습니다.";
 "settings.artist.fanart.title" = "fanart.tv 로고";
 "settings.artist.follow_heart.title" = "팔로우 버튼을 하트로 표시";
 "settings.artist.header.header" = "헤더";
@@ -754,7 +867,6 @@
 "settings.artist.logo.unavailable" = "사용자 지정 로고 저장 공간을 사용할 수 없습니다.";
 "settings.artist.logo.white" = "흰색";
 "settings.artist.logo.write_error" = "저장된 로고 설정을 변경하지 못했습니다. 저장 공간을 확인한 후 다시 시도하세요.";
-"settings.artist.logos.subtitle" = "아티스트의 이름이나 로고를 길게 눌러 원하는 로고를 선택하세요.";
 "settings.artist.logos.title" = "Apple Music 로고 사용";
 "settings.artist.more_in_nav.title" = "내비게이션 막대의 추가 옵션";
 "settings.artist.motion.title" = "움직이는 아티스트 아트워크";

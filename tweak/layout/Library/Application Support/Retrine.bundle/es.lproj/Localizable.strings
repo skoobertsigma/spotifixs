@@ -276,6 +276,126 @@
 
 "liked.visible" = "Seleccionar canciones visibles";
 
+"marks.add" = "Añadir un PNG o SVG transparente";
+
+"marks.approve" = "Aprobar imagen";
+
+"marks.audio" = "La clave prémium es opcional. Por defecto se usa la API de desarrollo.";
+
+"marks.auto" = "Restablecer la selección automática";
+
+"marks.available" = "Imágenes disponibles";
+
+"marks.background" = "Procesamiento automático en segundo plano";
+
+"marks.checking" = "Buscando imágenes…";
+
+"marks.clear" = "Vaciar la caché de imágenes";
+
+"marks.color" = "Color preferido de las imágenes";
+
+"marks.community" = "Activar las imágenes de la comunidad";
+
+"marks.contrast" = "Contraste automático";
+
+"marks.credit" = "Fuente o autoría (opcional)";
+
+"marks.down" = "Bajar";
+
+"marks.empty" = "No se han encontrado imágenes verificadas";
+
+"marks.enable" = "Activar los logotipos de los artistas";
+
+"marks.extract" = "Autógrafo revisado";
+
+"marks.failed" = "No se ha podido guardar tu elección. Vuelve a abrir la página del artista y comprueba el espacio disponible.";
+
+"marks.fanart" = "Clave de API personal. Algunas versiones también incluyen una clave de proyecto.";
+
+"marks.help" = "Mantén pulsado el nombre o el logotipo de un artista para elegir una imagen. El procesamiento en segundo plano actualiza los resultados antiguos mientras navegas. Las imágenes de TheAudioDB conservan sus colores originales.";
+
+"marks.inspect" = "Comprueba cada trazo antes de aprobar el autógrafo. Para afinar el resultado, toca otro punto del trazo o ajusta la tolerancia.";
+
+"marks.invalid" = "La imagen está vacía o su formato no es compatible. Usa un PNG transparente, un SVG estático o una foto nítida con la firma.";
+
+"marks.keep" = "Se conservarán tus elecciones y aportaciones.";
+
+"marks.key_error" = "Comprueba la credencial y vuelve a intentar guardarla en el llavero.";
+
+"marks.larger" = "Ampliar";
+
+"marks.local" = "Imágenes de la comunidad · En este dispositivo";
+
+"marks.name" = "Nombre del artista";
+
+"marks.no_ink" = "No se distinguen los trazos. Reduce la selección o toca otro punto de la firma.";
+
+"marks.no_signature" = "No hay firmas verificadas. Revisa los ajustes de Imágenes de artistas o importa un archivo que tengas permiso para usar.";
+
+"marks.order" = "Prioridad de las fuentes";
+
+"marks.original" = "Mostrar los colores originales";
+
+"marks.partial" = "Algunas fuentes no están disponibles. Vuelve a abrir la página del artista más tarde o toca Actualizar imágenes.";
+
+"marks.pending" = "Pendiente de revisión";
+
+"marks.personal" = "Logotipo personalizado";
+
+"marks.photo" = "Extraer la firma de una foto autorizada";
+
+"marks.privacy" = "Las búsquedas en MusicBrainz, Wikidata y los proveedores de imágenes usan los identificadores públicos de los artistas, sus nombres y sus lanzamientos. Tus claves personales permanecen en el llavero. Tus aportaciones nunca se suben a Internet.";
+
+"marks.providers" = "Fuentes";
+
+"marks.refresh" = "Actualizar imágenes";
+
+"marks.report" = "Denunciar y ocultar";
+
+"marks.reported" = "Denunciada · Oculta";
+
+"marks.review" = "Revisar autógrafo";
+
+"marks.rights" = "Usa solo archivos para los que tengas permiso. Tus aportaciones, votos y denuncias se quedan en este dispositivo. Las fotos firmadas se procesan en el dispositivo y después se descartan.";
+
+"marks.sample" = "Arrastra el dedo para delimitar la firma y luego toca un trazo de tinta. Ajusta el regulador para eliminar el ruido. Aprueba el resultado solo si los trazos coinciden con los de la foto.";
+
+"marks.signature" = "Firma de Wikimedia";
+
+"marks.signatures" = "Activar las firmas de los artistas";
+
+"marks.size" = "Tamaño general de los logotipos";
+
+"marks.smaller" = "Reducir";
+
+"marks.source" = "Ver fuente";
+
+"marks.storage" = "Caché de imágenes";
+
+"marks.text" = "Restaurar el nombre del artista";
+
+"marks.title" = "Imágenes de artistas";
+
+"marks.token" = "Token de desarrollador autorizado de Apple Music";
+
+"marks.tolerance" = "Tolerancia al color de la tinta";
+
+"marks.tune" = "Toca una imagen para seleccionarla, ajustar su tamaño, posición o color y consultar su fuente.";
+
+"marks.unvote" = "Retirar mi voto";
+
+"marks.up" = "Subir";
+
+"marks.use" = "Usar esta imagen";
+
+"marks.use_signature" = "Usar la firma del artista";
+
+"marks.vote" = "Votar a favor";
+
+"marks.voted" = "Voto registrado";
+
+"marks.white" = "Mostrar siempre las imágenes en blanco";
+
 "menu.album" = "Menú del álbum";
 
 "menu.album_discover_hint" = "Abre el menú ⋯ en un álbum para mostrar aquí sus opciones de Spotify.";
@@ -685,14 +805,7 @@
 "settings.artist.artist_facts.title" = "Datos del artista";
 "settings.artist.cut_out_play.footer" = "El triángulo queda recortado en el botón.";
 "settings.artist.cut_out_play.title" = "Reproducir recortado";
-"settings.artist.fanart.error" = "No se pudo actualizar la clave en el llavero. Inténtalo de nuevo.";
 "settings.artist.fanart.get" = "Obtener una clave personal";
-"settings.artist.fanart.lookup" = "Busca los logotipos que faltan con el enlace público del artista en Spotify, MusicBrainz y fanart.tv.";
-"settings.artist.fanart.message" = "Añade tu clave personal para consultar el enlace de Spotify del artista en MusicBrainz y buscar su logotipo en fanart.tv. Elimina la clave para desactivar esta opción.";
-"settings.artist.fanart.optional" = "Opcional";
-"settings.artist.fanart.placeholder" = "Clave de API personal";
-"settings.artist.fanart.project_message" = "Spotifix incluye una clave de proyecto. Puedes añadir tu clave personal aquí. Elimínala para volver a usar la del proyecto.";
-"settings.artist.fanart.subtitle" = "Busca un logotipo si no hay uno personalizado o de Apple Music.";
 "settings.artist.fanart.title" = "Logotipos de fanart.tv";
 "settings.artist.follow_heart.title" = "Corazón en el botón Seguir";
 "settings.artist.header.header" = "Encabezado";
@@ -754,7 +867,6 @@
 "settings.artist.logo.unavailable" = "El almacenamiento de logotipos personalizados no está disponible.";
 "settings.artist.logo.white" = "Blanco";
 "settings.artist.logo.write_error" = "No se pudo actualizar el logotipo guardado. Comprueba tu almacenamiento e inténtalo de nuevo.";
-"settings.artist.logos.subtitle" = "Mantén pulsado el nombre o el logotipo de un artista para elegir uno propio.";
 "settings.artist.logos.title" = "Usar logotipos de Apple Music";
 "settings.artist.more_in_nav.title" = "Más opciones en la barra de navegación";
 "settings.artist.motion.title" = "Portada animada del artista";

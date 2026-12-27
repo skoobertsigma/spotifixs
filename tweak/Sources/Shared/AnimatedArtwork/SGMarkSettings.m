@@ -1,0 +1,109 @@
+#import "SGMarks.h"
+#import "SGFanart.h"
+#import "Core/SGCore.h"
+#import "Settings/SGModPage.h"
+#import "Settings/SGPage.h"
+#import "Settings/SGPageStyle.h"
+
+static NSString *orderTitle(void) { return SGL(@"marks.order", @"Provider priority"); }
+
+@interface SGMarkOrderPage : SGPage
+@end
+@implementation SGMarkOrderPage {
+    NSMutableArray *_providers;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = orderTitle();
+    _providers = SGMarkOrder().mutableCopy;
+    self.tableView.editing = YES;
+}
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return _providers.count; }
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
+    UITableViewCell *cell = SGDequeueCell(table,@"provider");
+    SGFillCell(cell,SGMarkLabel(_providers[index.row]),nil,nil,nil);
+    cell.showsReorderControl = YES;
+    return cell;
+}
+- (UITableViewCellEditingStyle)tableView:(UITableView *)table editingStyleForRowAtIndexPath:(NSIndexPath *)path {
+    return UITableViewCellEditingStyleNone;
+}
+- (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *key = _providers[from.row];
+    [_providers removeObjectAtIndex:from.row];
+    [_providers insertObject:key atIndex:to.row];
+    [NSUserDefaults.standardUserDefaults setObject:_providers forKey:SGMarkPriority];
+    SGMarkNotify(nil);
+}
+@end
+
+static SGModRow *toggle(NSString *title, NSString *key) {
+    SGModRow *row = SGSwitchRow(title,nil,key);
+    row.changed = ^(BOOL on){ SGMarkNotify(nil); };
+    return row;
+}
+static SGModRow *secret(NSString *provider, BOOL (*has)(void), BOOL (*save)(NSString *)) {
+    NSString *name = SGMarkLabel(provider);
+    NSString *description = [provider isEqual:@"apple"] ? SGL(@"marks.token", @"Authorised Apple Music developer token") :
+        [provider isEqual:@"audio"] ? SGL(@"marks.audio", @"Optional premium key. Uses the development API by default.") :
+        SGL(@"marks.fanart", @"Personal API key. Some builds also include a project key.");
+    return SGStatActionRow(name,description,^NSString *{
+        return has() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
+    }, ^{
+        UIViewController *owner = SGTopController();
+        UIAlertController *prompt = [UIAlertController alertControllerWithTitle:name message:description preferredStyle:UIAlertControllerStyleAlert];
+        [prompt addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.secureTextEntry = YES; field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+        }];
+        void (^store)(NSString *) = ^(NSString *value) {
+            if (save(value)) SGMarkRefresh(nil,NO);
+            else SGPresentInformation(owner,name,SGL(@"marks.key_error", @"Check the credential and try saving it to Keychain again."));
+        };
+        __weak UIAlertController *weak = prompt;
+        [prompt addAction:[UIAlertAction actionWithTitle:SGL(@"common.save", @"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            store([weak.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]);
+        }]];
+        if (has()) [prompt addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove")
+            style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { store(nil); }]];
+        if ([provider isEqual:@"fanart"]) [prompt addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.fanart.get", @"Get a personal key")
+            style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { SGOpenURL(@"https://fanart.tv/get-an-api-key/"); }]];
+        [prompt addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(prompt);
+        [owner presentViewController:prompt animated:YES completion:nil];
+    });
+}
+SGModRow *SGMarkSettingsRow(void) {
+    NSString *title = SGL(@"marks.title", @"Artist Artwork");
+    return SGPageRow(title, ^UIViewController *{
+        NSArray *colors = @[SGL(@"marks.contrast", @"Automatic contrast"), SGL(@"settings.artist.logo.original", @"Original"),
+            SGL(@"settings.artist.logo.white", @"White")];
+        SGModRow *color = SGMenuRow(SGL(@"marks.color", @"Preferred artwork colour"), colors,
+            ^NSString *{ return colors[MAX(0,MIN(2,SGInt(SGMarkColor,0)))]; },
+            ^(NSInteger i){ SGSetInt(SGMarkColor,i); SGMarkNotify(nil); });
+        SGModRow *size = SGSliderRow(SGL(@"marks.size", @"Global logo size"),nil,50,140,5,
+            ^double{ return SGInt(SGMarkSize,100); }, ^(double v){ SGSetInt(SGMarkSize,lround(v)); SGMarkNotify(nil); },
+            ^NSString *(double v){ return [NSString stringWithFormat:@"%.0f%%",v]; });
+        NSArray *sections = @[
+            SGNotedSection(title,@[
+                toggle(SGL(@"marks.enable", @"Enable artist logos"), SGMarkLogos),
+                toggle(SGL(@"marks.signatures", @"Enable artist signatures"), SGMarkSignatures),
+                toggle(SGL(@"marks.community", @"Enable community artwork"), SGMarkCommunity),
+                toggle(SGL(@"marks.background", @"Automatic background processing"), SGMarkBackground),
+                color, size, SGPageRow(orderTitle(), ^UIViewController *{ return [[SGMarkOrderPage alloc] initWithStyle:UITableViewStyleInsetGrouped]; })
+            ], SGL(@"marks.help", @"Touch and hold an artist’s name or logo to choose artwork. Background processing refreshes older matches while you browse. TheAudioDB artwork keeps its original colours.")),
+            SGNotedSection(SGL(@"marks.providers", @"Sources"),@[
+                toggle(SGL(@"settings.artist.fanart.title", @"Fanart.tv logos"), SGKeyFanartLogos),
+                toggle(SGL(@"settings.artist.logos.title", @"Use Apple Music logos"), SGMarkAppleEnabled),
+                secret(@"fanart",SGFanartHasPersonalKey,SGFanartSaveKey),
+                secret(@"apple",SGMarkHasAppleToken,SGMarkSaveAppleToken),
+                secret(@"audio",SGMarkHasAudioKey,SGMarkSaveAudioKey)
+            ], SGL(@"marks.privacy", @"Lookups use public artist IDs, names and linked releases with MusicBrainz, Wikidata and artwork providers. Personal keys stay in Keychain. Local submissions are never uploaded.")),
+            SGSection(SGL(@"marks.storage", @"Artwork cache"),@[
+                SGActionRow(SGL(@"marks.refresh", @"Refresh artwork"),nil,^{ SGMarkRefresh(nil,NO); }),
+                SGActionRow(SGL(@"marks.clear", @"Clear artwork cache"),SGL(@"marks.keep", @"Keeps your selections and submissions."),^{ SGMarkRefresh(nil,YES); })
+            ])
+        ];
+        return [[SGModPage alloc] initWithTitle:title intro:nil sections:sections footer:nil];
+    });
+}

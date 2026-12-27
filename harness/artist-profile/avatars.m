@@ -331,3 +331,6 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     [card removeFromSuperview];
     puts("PASS avatar loader: list, sheet, search, card, reuse, removal and live rebind");
 }
+
+// This fixture only checks the header components outside the artwork picker.
+void SGNativeArtistMark(UIView *header, UIView *title) {}

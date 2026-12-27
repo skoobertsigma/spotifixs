@@ -156,6 +156,15 @@ static LogoLayout logoLayout(CGSize master, CGRect ink, SGArtistLogoAdjustments 
     CGFloat w = master.width * crop.size.width, h = master.height * crop.size.height;
     CGFloat cap = floor(text * kLogoWidthShare);
     if (w <= 0 || h <= 0 || cap <= 0) return (LogoLayout){};
+    if (a.fitTitle) {
+        // The bottom of the existing title line is the baseline. Grow up
+        // into the hero, never down into the listeners or controls.
+        CGFloat maxHeight = MIN(96, MAX(62, text * .27));
+        CGFloat fit = MIN(cap / w, maxHeight / h) * MIN(1, .80 * a.scale);
+        CGSize slot = CGSizeMake(ceil(w * fit), ceil(h * fit));
+        CGRect bounds = (CGRect){CGPointZero,slot};
+        return (LogoLayout){slot, bounds, bounds};
+    }
     CGFloat fit = MIN(cap / w, kLogoMaxHeight / h) * a.scale;
     CGSize slot = CGSizeMake(MIN(cap, ceil(w * fit)), MIN(kLogoMaxHeight, ceil(h * fit + 2 * fabs(a.offsetY))));
     CGRect pixels = CGRectMake((slot.width - w * fit) / 2 - crop.origin.x * master.width * fit,
@@ -514,13 +523,25 @@ static UIView *fullBleedBehind(UIView *info) {
 - (void)sgr_styleLogo:(SGRThemePalette *)palette {
     if (!_titleImage) return;
     BOOL original = _adjustments.tint == SGArtistLogoTintOriginal;
-    BOOL adapt = original && palette.style == UIUserInterfaceStyleLight;
+    BOOL adapt = original && !_adjustments.fitTitle && palette.style == UIUserInterfaceStyleLight;
+    CGFloat r=0,g=0,b=0;
+    [_artistNameColor getRed:&r green:&g blue:&b alpha:NULL];
+    CGFloat brightness = .2126*r + .7152*g + .0722*b;
+    BOOL automatic = _adjustments.tint == SGArtistLogoTintAutomatic;
+    BOOL onLight = _artistNameColor ? brightness > .63 : palette.style == UIUserInterfaceStyleLight;
+    BOOL shadow = _adjustments.fitTitle && !original && (automatic ? brightness > .35 && brightness < .64 : onLight);
+    _logo.clipsToBounds = !_adjustments.fitTitle;
+    _logoPixels.layer.shadowColor = UIColor.blackColor.CGColor;
+    _logoPixels.layer.shadowRadius = 2;
+    _logoPixels.layer.shadowOffset = CGSizeMake(0,1);
+    _logoPixels.layer.shadowOpacity = shadow ? .30 : 0;
     if (adapt && !_whiteCutout) _whiteCutout = @(whiteCutout(_titleImage));
     BOOL darkInk = adapt && _whiteCutout.boolValue;
     UIImageRenderingMode mode = original && !darkInk
         ? UIImageRenderingModeAlwaysOriginal : UIImageRenderingModeAlwaysTemplate;
     UIColor *ink = _adjustments.tint == SGArtistLogoTintAccent ? (palette.accent ?: SGRAccent())
                                                              : (darkInk ? palette.primary : UIColor.whiteColor);
+    if (automatic && onLight) ink = [UIColor colorWithWhite:.06 alpha:1];
     if (SGRThemeStyle && self.window) SGRThemeStyle(_logoPixels, mode == UIImageRenderingModeAlwaysTemplate ? ink : nil, nil);
     if (![_logoPixels.tintColor isEqual:ink]) _logoPixels.tintColor = ink;
     if (_logoPixels.image.renderingMode != mode || _logoPixels.image.CGImage != _titleImage.CGImage)
@@ -782,11 +803,18 @@ static UIView *fullBleedBehind(UIView *info) {
         hold.delegate = self;
         hold.cancelsTouchesInView = NO;
         [_titleTarget addGestureRecognizer:hold];
+        UITapGestureRecognizer *click = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_logoClick:)];
+        click.buttonMaskRequired = UIEventButtonMaskSecondary;
+        [_titleTarget addGestureRecognizer:click];
         [self addSubview:_titleTarget];
     }
     _titleTarget.hidden = !choose;
     [self sgr_logoActions];
     [self setNeedsLayout];
+}
+
+- (void)sgr_logoClick:(UITapGestureRecognizer *)click {
+    if (_chooseLogo) _chooseLogo();
 }
 
 - (void)sgr_logoHold:(UILongPressGestureRecognizer *)hold {
@@ -829,7 +857,7 @@ static UIView *fullBleedBehind(UIView *info) {
         [self setNeedsLayout];
     }
     if (_titleImage == image && (!image || (CGRectEqualToRect(rect, _ink) && a.trim == _adjustments.trim &&
-        a.scale == _adjustments.scale && a.offsetY == _adjustments.offsetY && a.tint == _adjustments.tint))) return;
+        a.scale == _adjustments.scale && a.offsetY == _adjustments.offsetY && a.tint == _adjustments.tint && a.fitTitle == _adjustments.fitTitle))) return;
     if (!_logo) {
         _logo = [UIView new];
         _logo.clipsToBounds = YES;
@@ -877,7 +905,7 @@ static UIView *fullBleedBehind(UIView *info) {
         if (!self->_titleImage) self->_logoPixels.image = nil;
         self->_logo.hidden = YES;
     };
-    if (!self.window || !UIView.areAnimationsEnabled || !animated) {
+    if (!self.window || !UIView.areAnimationsEnabled || !animated || UIAccessibilityIsReduceMotionEnabled()) {
         fade();
         faded(YES);
         return;
@@ -888,7 +916,7 @@ static UIView *fullBleedBehind(UIView *info) {
 
 // The space under a line: a picture needs more room under it than a line of text does.
 - (CGFloat)sgr_gapAfter:(UILabel *)label text:(CGFloat)text {
-    if (label == _title && [self sgr_logoAt:text]) return 8;
+    if (label == _title && !_adjustments.fitTitle && [self sgr_logoAt:text]) return 8;
     if (_bylineDot && !_besideFonts) return 6;
     return label == _creator ? 4 : 2;
 }
@@ -908,7 +936,7 @@ static UIView *fullBleedBehind(UIView *info) {
     for (UILabel *label in @[_title, _creator, _length, _about]) {
         CGSize size = CGSizeZero;
         if (label.hidden) {
-        } else if (label == _title && [self sgr_logoAt:text]) {
+        } else if (label == _title && !_adjustments.fitTitle && [self sgr_logoAt:text]) {
             size = logoLayout(_titleImage.size, _ink, _adjustments, text).slot;
         } else {
             CGFloat across = label == _creator && lead ? MAX(0, text - lead - kPictureGap) : text;
@@ -1201,6 +1229,7 @@ static UIView *fullBleedBehind(UIView *info) {
     if (_artistNameColor == color || [_artistNameColor isEqual:color]) return;
     _artistNameColor = color;
     [_title useArtistField:color];
+    if (_titleImage) [self sgr_styleLogo:SGRThemeForPage(@"detail")];
 }
 
 - (void)setLargeTitle:(BOOL)largeTitle {
@@ -1490,6 +1519,11 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
             CGFloat x = _beside ? (rtl ? inset + text - size.width : inset) : round((width - size.width) / 2);
             _logo.frame = CGRectMake(x, y, size.width, height);
             LogoLayout logo = logoLayout(_titleImage.size, _ink, _adjustments, text);
+            if (_adjustments.fitTitle) {
+                CGFloat top = y + height - logo.slot.height - 4 + MIN(4, _adjustments.offsetY);
+                CGFloat left = _beside ? (rtl ? inset + text - logo.slot.width : inset) : round((width-logo.slot.width)/2);
+                _logo.frame = CGRectMake(left,top,logo.slot.width,logo.slot.height);
+            }
             _logoPixels.frame = logo.pixels;
             _logo.accessibilityLabel = _title.text;
             visible = [_logo convertRect:logo.visible toView:self];

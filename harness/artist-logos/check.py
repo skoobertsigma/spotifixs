@@ -46,7 +46,7 @@ def main(tmp, mutation):
             "notification-only": ("|| !current() || edit.superseded)", "|| !current())", "bulk-retired queued menu opened", "menu-order"),
             "tap-choice": ("if (!me || choice != me->_choice || !current()", "if (!me || !current()", "pre-commit tap opened a post-commit menu", "menu-order"),
             "unavailable": ("if (!edit) { [me storeUnavailable]; return; }", "", "unavailable store requested Apple", "binding"),
-            "transient": ("if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart))", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
+            "transient": ("if (definitive || bound->_source != LogoAutomatic)", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
         }
         store_mutants = {
             "race": ("_epoch != bulkEpoch || ", "", "stale import resurrected"),

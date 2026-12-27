@@ -276,6 +276,126 @@
 
 "liked.visible" = "Select Visible Songs";
 
+"marks.add" = "Add transparent PNG or SVG";
+
+"marks.approve" = "Approve artwork";
+
+"marks.audio" = "Optional premium key. Uses the development API by default.";
+
+"marks.auto" = "Reset to automatic selection";
+
+"marks.available" = "Available artwork";
+
+"marks.background" = "Automatic background processing";
+
+"marks.checking" = "Finding artwork…";
+
+"marks.clear" = "Clear artwork cache";
+
+"marks.color" = "Preferred artwork colour";
+
+"marks.community" = "Enable community artwork";
+
+"marks.contrast" = "Automatic contrast";
+
+"marks.credit" = "Source or credit (optional)";
+
+"marks.down" = "Move down";
+
+"marks.empty" = "No verified artwork found";
+
+"marks.enable" = "Enable artist logos";
+
+"marks.extract" = "Reviewed autograph";
+
+"marks.failed" = "Couldn’t save this choice. Reopen the artist and check available storage.";
+
+"marks.fanart" = "Personal API key. Some builds also include a project key.";
+
+"marks.help" = "Touch and hold an artist’s name or logo to choose artwork. Background processing refreshes older matches while you browse. TheAudioDB artwork keeps its original colours.";
+
+"marks.inspect" = "Check every stroke before approving. Tap another ink pixel or adjust the tolerance to refine.";
+
+"marks.invalid" = "Unsupported or empty image. Use a transparent PNG, a static SVG, or a clear signed photo.";
+
+"marks.keep" = "Keeps your selections and submissions.";
+
+"marks.key_error" = "Check the credential and try saving it to Keychain again.";
+
+"marks.larger" = "Larger";
+
+"marks.local" = "Community artwork · On this device";
+
+"marks.name" = "Artist name";
+
+"marks.no_ink" = "No clear strokes. Narrow the selection or sample another point.";
+
+"marks.no_signature" = "No verified signature available. Check Artist Artwork settings or import an authorised file.";
+
+"marks.order" = "Provider priority";
+
+"marks.original" = "Show original colours";
+
+"marks.partial" = "Some providers were unavailable. Pull up the artist later or tap Refresh.";
+
+"marks.pending" = "Awaiting review";
+
+"marks.personal" = "Custom logo";
+
+"marks.photo" = "Extract from an authorised photograph";
+
+"marks.privacy" = "Lookups use public artist IDs, names and linked releases with MusicBrainz, Wikidata and artwork providers. Personal keys stay in Keychain. Local submissions are never uploaded.";
+
+"marks.providers" = "Sources";
+
+"marks.refresh" = "Refresh artwork";
+
+"marks.report" = "Report and hide";
+
+"marks.reported" = "Reported · Hidden";
+
+"marks.review" = "Review autograph";
+
+"marks.rights" = "Use only files you have permission to use. Contributions, votes and reports stay on this device. Signed photos are processed locally and discarded.";
+
+"marks.sample" = "Drag around the signature, then tap the ink. Adjust the slider to remove noise. Approve only if the strokes match the photograph.";
+
+"marks.signature" = "Wikimedia signature";
+
+"marks.signatures" = "Enable artist signatures";
+
+"marks.size" = "Global logo size";
+
+"marks.smaller" = "Smaller";
+
+"marks.source" = "Open source";
+
+"marks.storage" = "Artwork cache";
+
+"marks.text" = "Restore artist name";
+
+"marks.title" = "Artist Artwork";
+
+"marks.token" = "Authorised Apple Music developer token";
+
+"marks.tolerance" = "Ink colour tolerance";
+
+"marks.tune" = "Tap artwork to select it, change its size, position or colour, and see its source.";
+
+"marks.unvote" = "Remove upvote";
+
+"marks.up" = "Move up";
+
+"marks.use" = "Use this artwork";
+
+"marks.use_signature" = "Use artist signature";
+
+"marks.vote" = "Upvote";
+
+"marks.voted" = "Upvoted";
+
+"marks.white" = "Force white artwork";
+
 "menu.album" = "Album menu";
 
 "menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";
@@ -685,14 +805,7 @@
 "settings.artist.artist_facts.title" = "Artist facts";
 "settings.artist.cut_out_play.footer" = "The triangle is cut out of the button.";
 "settings.artist.cut_out_play.title" = "Cut-out Play";
-"settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
 "settings.artist.fanart.get" = "Get a personal key";
-"settings.artist.fanart.lookup" = "Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv.";
-"settings.artist.fanart.message" = "Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.";
-"settings.artist.fanart.optional" = "Optional";
-"settings.artist.fanart.placeholder" = "Personal API key";
-"settings.artist.fanart.project_message" = "Spotifix includes a project key. You can add your own personal key here. Remove it to go back to the project key.";
-"settings.artist.fanart.subtitle" = "Find a logo when there’s no custom or Apple Music logo.";
 "settings.artist.fanart.title" = "Fanart.tv logos";
 "settings.artist.follow_heart.title" = "Heart icon for Follow";
 "settings.artist.header.header" = "Header";
@@ -754,7 +867,6 @@
 "settings.artist.logo.unavailable" = "Custom logo storage is unavailable.";
 "settings.artist.logo.white" = "White";
 "settings.artist.logo.write_error" = "Couldn’t update the saved logo choice. Check your storage and try again.";
-"settings.artist.logos.subtitle" = "Touch and hold an artist’s name or logo to choose your own.";
 "settings.artist.logos.title" = "Use Apple Music logos";
 "settings.artist.more_in_nav.title" = "More options in the navigation bar";
 "settings.artist.motion.title" = "Animated artist artwork";
@@ -1268,6 +1380,7 @@
 "settings.echo6.solo" = "Solo %@";
 "settings.echo6.storage" = "Couldn’t save all six tracks. Check free space and try again.";
 "settings.echo6.title" = "Offline stems";
+
 "settings.echostage.angle" = "Angle";
 "settings.echostage.auto" = "Let Echo choose";
 "settings.echostage.band_mode" = "Bands";
@@ -2720,8 +2833,8 @@
 "settings.mixdj.vibe_hint" = "Follow your playlist, follow the song or choose a mix.";
 "settings.mixdj.voice" = "Voice";
 "settings.mixdj.voice_hint" = "Each vibe gets its own DJ with a name to suit it.";
-
 "settings.mixdj.voice_note" = "Music dips while Echo speaks. Volume changes apply to the next line. At zero, the music stays up. Early announcements use the iPhone voice. Other new lines can use ElevenLabs credits.";
+
 "settings.mod.about.header.version" = "Version %@";
 "settings.mod.about.title" = "About";
 "settings.mod.backup.action.import_and_restart" = "Import and restart";

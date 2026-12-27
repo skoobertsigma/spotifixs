@@ -362,9 +362,15 @@ static void applyProfile(UIView *header) {
     applyPhotoFade(header);
 }
 
+static void layoutMark(UIView *header) {
+    UIView *title = header.window && artistPageOf(header) ? SGFindIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey) : nil;
+    SGNativeArtistMark(header, title);
+}
+
 static void layoutArtistHeader(UIView *header) {
     applyHeader(header);
     closeUpTitle(header);
+    layoutMark(header);
     applyProfile(header);
 }
 
@@ -372,10 +378,12 @@ static void layoutArtistHeader(UIView *header) {
 - (void)didMoveToWindow {
     %orig;
     applyProfile((UIView *)self);
+    layoutMark((UIView *)self);
 }
 - (void)didMoveToSuperview {
     %orig;
     applyProfile((UIView *)self);
+    layoutMark((UIView *)self);
 }
 - (void)layoutSubviews {
     %orig;

@@ -87,54 +87,21 @@ static void fanart(void) {
     HARNESS_AWAIT(complete);
     HARNESS_CHECK(!requests);
     SGFanartSaveKey(NSUUID.UUID.UUIDString);
-    appleOn = YES; lookups = [NSMutableArray array];
-    LogoDisplay *display = [LogoDisplay new];
-    SGRArtistLogoBinding *binding = [[SGRArtistLogoBinding alloc] initWithInfo:(id)display
-        current:^BOOL(NSString *uri, NSString *name){ return YES; }
-        choose:^(NSString *uri, NSString *name, SGArtistLogoEdit *edit, BOOL (^current)(void)){}];
-    [binding bindURI:a name:@"Echo"];
-    HARNESS_AWAIT(lookups.count == 1);
-    UIImage *apple = [UIImage imageWithContentsOfFile:file(@"blue.png").path];
-    ((LogoAnswer)lookups.lastObject)(apple, YES);
-    HARNESS_CHECK(display.image == apple && !requests);
-    [binding detach]; [binding bindURI:a name:@"Echo"];
-    HARNESS_AWAIT(lookups.count == 2);
-    ((LogoAnswer)lookups.lastObject)(nil, YES);
     __block UIImage *mirror;
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
-    HARNESS_AWAIT(mirror && display.image == mirror);
+    HARNESS_AWAIT(mirror);
     HARNESS_CHECK(requests == 3 && CGImageGetWidth(mirror.CGImage) == 4 && CGImageGetHeight(mirror.CGImage) == 1);
-    // No previous Apple image on this page. A temporary Apple error
-    // should still reach the cached fanart without another request.
-    [binding bindURI:a name:@"Echo Live"];
-    HARNESS_AWAIT(lookups.count == 3);
-    HARNESS_CHECK(!display.image);
-    ((LogoAnswer)lookups.lastObject)(nil, NO);
-    HARNESS_AWAIT(display.image == mirror);
+    SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive && image == mirror); });
     HARNESS_CHECK(requests == 3);
     complete = NO;
     SGFanartLogo(b, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image && definitive); complete = YES; });
     HARNESS_AWAIT(complete);
     HARNESS_CHECK(requests == 4);
     SGFanartSaveKey(nil);
-    HARNESS_CHECK(!display.image);
     complete = NO;
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image); complete = YES; });
     HARNESS_AWAIT(complete);
     HARNESS_CHECK(requests == 4);
-    // Same name, distinct IDs. Wide logos replace text, compact marks
-    // accompany it. Apple, if available, replaces either one.
-    [binding bindURI:@"spotify:artist:0000000000000000000003" name:@"Echo"];
-    HARNESS_AWAIT(display.image && !display.mark);
-    LogoAnswer old = lookups.lastObject;
-    [binding bindURI:@"spotify:artist:0000000000000000000004" name:@"Echo"];
-    HARNESS_AWAIT(display.mark && !display.image);
-    old(apple, YES);
-    HARNESS_CHECK(display.mark && !display.image);
-    ((LogoAnswer)lookups.lastObject)(apple, YES);
-    HARNESS_CHECK(!display.mark && display.image == apple);
-    [binding retire];
-
     project = NSUUID.UUID.UUIDString;
     SGFanartSaveKey(nil);
     mirror = nil;

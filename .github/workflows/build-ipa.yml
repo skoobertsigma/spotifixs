@@ -186,6 +186,10 @@ jobs:
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
         run: sh harness/lyrics-sources/state-build.sh --word-sync
 
+      - name: Check artist artwork providers and offline selections
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        run: sh harness/artist-marks/check.sh
+
       - name: Check stereo stem rendering
         run: |
           export OUT="$RUNNER_TEMP/stem-render"

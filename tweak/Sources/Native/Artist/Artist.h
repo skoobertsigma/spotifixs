@@ -25,3 +25,5 @@
 #define SGHideArtistDiscoveredOn @"spotifyglass.hide.artistDiscoveredOn"
 
 UIViewController *SGArtistSettingsPage(void);   // opened from the Home & Library page
+
+void SGNativeArtistMark(UIView *header, UIView *title);

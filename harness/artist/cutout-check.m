@@ -731,3 +731,5 @@ int main(int argc, char **argv) {
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(CutOutApp.class));
     }
 }
+
+SGModRow *SGMarkSettingsRow(void) { return SGPageRow(@"Artist Artwork", ^UIViewController *{ return nil; }); }

@@ -549,7 +549,7 @@ static void runChecks(void) {
     runPage(@"artist", ^UIViewController *{ return SGRArtistSettingsPage(); },
             @"Artist logos and Animated artist artwork, Release countdown, Artist pick, and About",
             ^{
-                SGSetEnabled(SGRKeyArtistLogo, NO);
+                SGSetEnabled(@"spotifyglass.artistMarks.logos", NO);
                 SGSetEnabled(SGRKeyArtistMotion, NO);
                 SGSetEnabled(SGRKeyArtistApplePhoto, YES);
                 SGSetEnabled(SGRKeyArtistHideVideos, NO);
@@ -620,3 +620,5 @@ int main(int argc, char **argv) {
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(HarnessApp.class));
     }
 }
+
+SGModRow *SGMarkSettingsRow(void) { return SGPageRow(@"Artist Artwork", ^UIViewController *{ return nil; }); }

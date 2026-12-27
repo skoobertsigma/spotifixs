@@ -2,6 +2,7 @@
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
 #import "Shared/AnimatedArtwork/SGFanart.h"
+#import "Shared/AnimatedArtwork/SGMarks.h"
 #import "Redesigned/Artist/ArtistLogoBinding.h"
 #import <ImageIO/ImageIO.h>
 #import <sys/stat.h>
@@ -217,7 +218,7 @@ void fixtureBindingRead(SGArtistLogoEdit *edit, void (^done)(UIImage *, NSError 
     return [self beginForArtist:uri error:error];
 }
 @end
-BOOL SGEnabled(NSString *key) { return appleOn; }
+BOOL SGEnabled(NSString *key) { return [key isEqual:SGMarkLogos] || appleOn; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 typedef void (^LogoAnswer)(UIImage *, BOOL);
 void SGMotionArtistLogoLookup(NSString *name, CGFloat pixels, LogoAnswer done) { [lookups addObject:[done copy]]; }
@@ -237,10 +238,19 @@ NSBundle *SGResourceBundle(void) {
 - (void)showTitleMark:(UIImage *)mark { self.image = nil; self.mark = mark; }
 - (void)showTitleImage:(UIImage *)image { self.mark = nil; self.image = image; self.completions++; }
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a {
-    self.mark = nil; self.image = image; self.draft = a;
+    self.mark = nil; self.image = image; self.draft = a; self.completions++;
 }
 @end
 
+dispatch_queue_t SGMarkQueue(void) { return dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0); }
+NSDictionary *SGMarkChoice(NSString *uri, NSString *revision) { return nil; }
+SGArtistLogoAdjustments SGMarkStyle(NSDictionary *row) { return (SGArtistLogoAdjustments){YES,1,0,SGArtistLogoTintWhite}; }
+void SGMarkPresent(NSString *uri, NSString *name, NSDictionary *pin, void (^done)(NSDictionary *,BOOL)) {
+    if (!appleOn) { done(nil, YES); return; }
+    SGMotionArtistLogoLookup(name, 640, ^(UIImage *image, BOOL definitive) {
+        done(image ? @{@"image":image} : nil, definitive);
+    });
+}
 #import "fanart-check.h"
 
 static void bindings(void) {

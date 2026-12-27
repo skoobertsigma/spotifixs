@@ -3,13 +3,14 @@
 FOUNDATION_EXPORT NSNotificationName const SGArtistLogosDidChangeNotification; // object: artist URI, nil for Remove All
 
 typedef NS_ENUM(NSInteger, SGArtistLogoTint) {
-    SGArtistLogoTintOriginal, SGArtistLogoTintWhite, SGArtistLogoTintAccent
+    SGArtistLogoTintOriginal, SGArtistLogoTintWhite, SGArtistLogoTintAccent, SGArtistLogoTintAutomatic
 };
 typedef struct {
     BOOL trim;
     CGFloat scale, offsetY;
     SGArtistLogoTint tint;
     BOOL removeBackground;
+    BOOL fitTitle; // Display-only. Keep the text line metrics for automatic marks.
 } SGArtistLogoAdjustments;
 
 // A snapshot and edit token. A nil token with an error is NOT Automatic.

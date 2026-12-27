@@ -1,6 +1,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "ArtistLogoBinding.h"
+#import "Shared/AnimatedArtwork/SGMarks.h"
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -174,6 +175,7 @@ static const CGFloat minimumStageHeight = 104;
         if (self.logoRevision) [self button:editTitle() symbol:@"slider.horizontal.3" action:@selector(editSaved)];
     } else {
     [self page:chooseTitle()];
+    [self button:SGL(@"marks.title", @"Artist Artwork") symbol:@"photo.on.rectangle.angled" action:@selector(gallery)];
     if (_edit.revisionID) [self button:editTitle() symbol:@"slider.horizontal.3" action:@selector(editSaved)];
     }
     [self button:SGL(@"settings.artist.logo.photos", @"Choose from Photos") symbol:@"photo" action:@selector(photos)];
@@ -182,9 +184,7 @@ static const CGFloat minimumStageHeight = 104;
         if (self.logoRevision) [self button:automaticTitle() symbol:@"arrow.uturn.backward" action:@selector(automatic)];
         return;
     }
-    BOOL automatic = _edit && !_edit.revisionID;
-    UIButton *button = [self button:automaticTitle() symbol:automatic ? @"checkmark" : @"arrow.uturn.backward" action:@selector(automatic)];
-    if (automatic) button.accessibilityTraits |= UIAccessibilityTraitSelected;
+    [self button:automaticTitle() symbol:@"arrow.uturn.backward" action:@selector(automatic)];
 }
 - (void)failure:(NSError *)error reason:(NSString *)reason {
     if ([error.domain isEqual:NSCocoaErrorDomain] && error.code == NSUserCancelledError)
@@ -210,6 +210,9 @@ static const CGFloat minimumStageHeight = 104;
     if (_edit) return YES;
     [self failure:nil reason:SGL(@"settings.artist.logo.unavailable", @"Custom logo storage is unavailable.")]; return NO;
 }
+- (void)gallery {
+    if ([self canEdit]) SGMarkShowGallery(self, _edit, self.artist);
+}
 - (void)automatic {
     if (![self canEdit]) return;
     if (self.albumURI) {
@@ -218,8 +221,16 @@ static const CGFloat minimumStageHeight = 104;
         else [self failure:error reason:writeProblem()];
         return;
     }
-    if (!_edit.revisionID) { [self close]; return; }
-    [self write:^BOOL(NSError **error) { return [self.edit remove:error]; }];
+    [self setSubmitting:YES];
+    dispatch_async(SGMarkQueue(), ^{
+        NSError *error = nil;
+        BOOL ok = !self.edit.superseded && SGMarkPin(self.edit.artistURI,nil,nil) &&
+            (!self.edit.revisionID || [self.edit remove:&error]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ok) { SGMarkNotify(self.edit.artistURI); [self close]; }
+            else { [self setSubmitting:NO]; [self failure:error reason:writeProblem()]; }
+        });
+    });
 }
 - (void)loading {
     [self discard];

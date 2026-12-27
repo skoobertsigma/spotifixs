@@ -1,4 +1,5 @@
 #import "SGFanart.h"
+#import "SGFanartMetadata.h"
 #import "SGArtistLogoMedia.h"
 #import "AnimatedArtwork.h"
 #import "Core/SGPrefs.h"
@@ -7,47 +8,9 @@
 #define SG_VERSION "dev"
 #endif
 
-// MusicBrainz links Spotify URLs directly to artist IDs. A name search can
-// confuse namesakes, and some Spotify profiles have multiple current links.
-static NSString *artistID(NSDictionary *response, NSString *resource) {
-    if (![response[@"resource"] isEqual:resource] || ![response[@"relations"] isKindOfClass:NSArray.class]) return nil;
-    NSString *match = nil;
-    for (NSDictionary *rel in response[@"relations"]) {
-        if (![rel isKindOfClass:NSDictionary.class] || ![rel[@"target-type"] isEqual:@"artist"] ||
-            [rel[@"ended"] isEqual:@YES] || ![rel[@"artist"] isKindOfClass:NSDictionary.class]) continue;
-        NSString *value = rel[@"artist"][@"id"];
-        if (![value isKindOfClass:NSString.class]) continue;
-        NSString *mbid = [[NSUUID alloc] initWithUUIDString:value].UUIDString.lowercaseString;
-        if (!mbid || (match && ![match isEqual:mbid])) return nil;
-        match = mbid;
-    }
-    return match;
-}
-
-// Prefer the highest rated HD ClearLogo, then the standard transparent logo.
 static NSURL *logoURL(NSDictionary *response, NSString *mbid, NSURL *excluding) {
-    NSString *returned = response[@"mbid_id"];
-    if (returned && (![returned isKindOfClass:NSString.class] || ![returned.lowercaseString isEqual:mbid])) return nil;
-    for (NSString *kind in @[@"hdmusiclogo", @"musiclogo"]) {
-        if (![response[kind] isKindOfClass:NSArray.class]) continue;
-        NSURL *best = nil;
-        NSInteger score = -1;
-        for (NSDictionary *row in response[kind]) {
-            if (![row isKindOfClass:NSDictionary.class] || ![row[@"url"] isKindOfClass:NSString.class]) continue;
-            NSURL *url = [NSURL URLWithString:row[@"url"]];
-            if (![url.scheme.lowercaseString isEqual:@"https"] || ![url.host.lowercaseString isEqual:@"assets.fanart.tv"] ||
-                url.user || url.password || url.port || url.query || url.fragment) continue;
-            // Older artist logos sit directly under /fanart/ on the same CDN.
-            NSString *path = url.path;
-            BOOL legacy = [path.stringByDeletingLastPathComponent isEqual:@"/fanart"];
-            if ((!legacy && ![path hasPrefix:@"/fanart/music/"]) || ![path.pathExtension.lowercaseString isEqual:@"png"] ||
-                [path.pathComponents containsObject:@".."]) continue;
-            if ([url isEqual:excluding]) continue;
-            id likes = row[@"likes"];
-            NSInteger votes = [likes respondsToSelector:@selector(integerValue)] ? [likes integerValue] : 0;
-            if (!best || votes > score) { best = url; score = votes; }
-        }
-        if (best) return best;
+    for (NSDictionary *entry in SGCatalogLogos(response, mbid)) {
+        if (![entry[@"url"] isEqual:excluding]) return entry[@"url"];
     }
     return nil;
 }
@@ -173,7 +136,7 @@ typedef void (^LogoReply)(UIImage *, BOOL);
                          [NSURLQueryItem queryItemWithName:@"inc" value:@"artist-rels"],
                          [NSURLQueryItem queryItemWithName:@"fmt" value:@"json"]];
     [self fetch:parts.URL key:nil image:NO done:^(NSDictionary *links, NSInteger status) {
-        NSString *mbid = artistID(links, resource);
+        NSString *mbid = SGCatalogMBID(SGCatalogLink(links, resource)[@"id"]);
         if (!mbid) { done(nil, links != nil || status == 404); return; }
         [self loadArtist:mbid key:key done:done];
     }];

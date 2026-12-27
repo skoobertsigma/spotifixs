@@ -276,6 +276,126 @@
 
 "liked.visible" = "Chọn bài hát đang hiển thị";
 
+"marks.add" = "Thêm tệp PNG hoặc SVG có nền trong suốt";
+
+"marks.approve" = "Duyệt hình ảnh";
+
+"marks.audio" = "Khóa Premium không bắt buộc. Mặc định dùng API dành cho nhà phát triển.";
+
+"marks.auto" = "Đặt lại về chế độ chọn tự động";
+
+"marks.available" = "Hình ảnh có sẵn";
+
+"marks.background" = "Tự động xử lý trong nền";
+
+"marks.checking" = "Đang tìm hình ảnh…";
+
+"marks.clear" = "Xóa bộ nhớ đệm hình ảnh";
+
+"marks.color" = "Màu hình ảnh ưa thích";
+
+"marks.community" = "Bật hình ảnh từ cộng đồng";
+
+"marks.contrast" = "Tự động điều chỉnh độ tương phản";
+
+"marks.credit" = "Nguồn hoặc tác giả (không bắt buộc)";
+
+"marks.down" = "Di chuyển xuống";
+
+"marks.empty" = "Không tìm thấy hình ảnh đã xác minh";
+
+"marks.enable" = "Bật logo nghệ sĩ";
+
+"marks.extract" = "Chữ ký đã duyệt";
+
+"marks.failed" = "Không thể lưu lựa chọn này. Hãy mở lại trang nghệ sĩ và kiểm tra dung lượng trống.";
+
+"marks.fanart" = "Khóa API cá nhân. Một số bản dựng cũng có khóa dự án.";
+
+"marks.help" = "Chạm và giữ tên hoặc logo nghệ sĩ để chọn hình ảnh. Chế độ xử lý trong nền cập nhật các kết quả cũ khi bạn duyệt. Hình ảnh từ TheAudioDB giữ nguyên màu gốc.";
+
+"marks.inspect" = "Kiểm tra từng nét trước khi duyệt. Chạm vào điểm khác trên nét mực hoặc điều chỉnh mức dung sai để tinh chỉnh.";
+
+"marks.invalid" = "Ảnh trống hoặc không được hỗ trợ. Hãy dùng PNG có nền trong suốt, SVG tĩnh hoặc ảnh chụp rõ chữ ký.";
+
+"marks.keep" = "Giữ lại lựa chọn và hình ảnh bạn đã đóng góp.";
+
+"marks.key_error" = "Kiểm tra thông tin xác thực rồi thử lưu lại vào Chuỗi khóa.";
+
+"marks.larger" = "Phóng to";
+
+"marks.local" = "Hình ảnh từ cộng đồng · Trên thiết bị này";
+
+"marks.name" = "Tên nghệ sĩ";
+
+"marks.no_ink" = "Không thấy nét mực rõ ràng. Hãy thu hẹp vùng chọn hoặc lấy mẫu ở điểm khác.";
+
+"marks.no_signature" = "Chưa có chữ ký đã xác minh. Kiểm tra cài đặt trong mục Hình ảnh nghệ sĩ hoặc nhập tệp bạn được phép sử dụng.";
+
+"marks.order" = "Thứ tự ưu tiên nguồn";
+
+"marks.original" = "Hiển thị màu gốc";
+
+"marks.partial" = "Một số nguồn tạm thời không khả dụng. Hãy mở lại trang nghệ sĩ sau hoặc chạm vào Cập nhật hình ảnh.";
+
+"marks.pending" = "Đang chờ duyệt";
+
+"marks.personal" = "Logo tùy chỉnh";
+
+"marks.photo" = "Tách chữ ký từ ảnh bạn được phép sử dụng";
+
+"marks.privacy" = "Khi tìm kiếm, ứng dụng dùng ID công khai, tên nghệ sĩ và các bản phát hành liên quan trên MusicBrainz, Wikidata và các nguồn hình ảnh. Khóa cá nhân được lưu trong Chuỗi khóa. Hình ảnh đóng góp trên thiết bị không bao giờ được tải lên.";
+
+"marks.providers" = "Nguồn";
+
+"marks.refresh" = "Cập nhật hình ảnh";
+
+"marks.report" = "Báo cáo và ẩn";
+
+"marks.reported" = "Đã báo cáo · Đã ẩn";
+
+"marks.review" = "Kiểm tra chữ ký";
+
+"marks.rights" = "Chỉ dùng tệp bạn được phép sử dụng. Hình ảnh đóng góp, lượt bình chọn và báo cáo chỉ được lưu trên thiết bị này. Ảnh có chữ ký được xử lý trên thiết bị rồi xóa.";
+
+"marks.sample" = "Kéo để khoanh vùng chữ ký rồi chạm vào nét mực. Kéo thanh trượt để loại bỏ nhiễu. Chỉ duyệt nếu các nét khớp với ảnh chụp.";
+
+"marks.signature" = "Chữ ký từ Wikimedia";
+
+"marks.signatures" = "Bật chữ ký nghệ sĩ";
+
+"marks.size" = "Kích thước chung cho logo";
+
+"marks.smaller" = "Thu nhỏ";
+
+"marks.source" = "Mở nguồn";
+
+"marks.storage" = "Bộ nhớ đệm hình ảnh";
+
+"marks.text" = "Khôi phục tên nghệ sĩ";
+
+"marks.title" = "Hình ảnh nghệ sĩ";
+
+"marks.token" = "Mã thông báo dành cho nhà phát triển Apple Music đã được cấp quyền";
+
+"marks.tolerance" = "Dung sai màu mực";
+
+"marks.tune" = "Chạm vào hình ảnh để chọn, điều chỉnh kích thước, vị trí hoặc màu sắc và xem nguồn.";
+
+"marks.unvote" = "Hủy bình chọn";
+
+"marks.up" = "Di chuyển lên";
+
+"marks.use" = "Dùng hình ảnh này";
+
+"marks.use_signature" = "Dùng chữ ký nghệ sĩ";
+
+"marks.vote" = "Bình chọn";
+
+"marks.voted" = "Đã bình chọn";
+
+"marks.white" = "Luôn hiển thị màu trắng";
+
 "menu.album" = "Menu album";
 
 "menu.album_discover_hint" = "Mở menu ⋯ trên một album để liệt kê các tùy chọn Spotify tại đây.";
@@ -685,14 +805,7 @@
 "settings.artist.artist_facts.title" = "Thông tin thú vị về nghệ sĩ";
 "settings.artist.cut_out_play.footer" = "Hình tam giác được khoét rỗng trong nút.";
 "settings.artist.cut_out_play.title" = "Nút Phát khoét rỗng";
-"settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
 "settings.artist.fanart.get" = "Get a personal key";
-"settings.artist.fanart.lookup" = "Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv.";
-"settings.artist.fanart.message" = "Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.";
-"settings.artist.fanart.optional" = "Optional";
-"settings.artist.fanart.placeholder" = "Personal API key";
-"settings.artist.fanart.project_message" = "Spotifix includes a project key. You can add your own personal key here. Remove it to go back to the project key.";
-"settings.artist.fanart.subtitle" = "Find a logo when there’s no custom or Apple Music logo.";
 "settings.artist.fanart.title" = "Fanart.tv logos";
 "settings.artist.follow_heart.title" = "Biểu tượng trái tim cho nút Theo dõi";
 "settings.artist.header.header" = "Phần đầu";
@@ -754,7 +867,6 @@
 "settings.artist.logo.unavailable" = "Bộ nhớ lưu logo tùy chỉnh không khả dụng.";
 "settings.artist.logo.white" = "Trắng";
 "settings.artist.logo.write_error" = "Không thể cập nhật lựa chọn logo đã lưu. Kiểm tra bộ nhớ và thử lại.";
-"settings.artist.logos.subtitle" = "Chạm và giữ tên hoặc logo nghệ sĩ để chọn logo của riêng bạn.";
 "settings.artist.logos.title" = "Dùng logo Apple Music";
 "settings.artist.more_in_nav.title" = "Tùy chọn khác trên thanh điều hướng";
 "settings.artist.motion.title" = "Ảnh nghệ sĩ động";

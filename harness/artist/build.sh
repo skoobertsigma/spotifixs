@@ -59,6 +59,9 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$HEADER_INFO" "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Redesigned/Kit/SGRStretchHero.m \
     "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Kit/SGRHeaderClip.m -I"$SRC/Redesigned/Kit" \
     "$SRC"/Redesigned/Artist/ArtistArtwork.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \
+    "$SRC"/Shared/AnimatedArtwork/SGMarks.m "$SRC"/Shared/AnimatedArtwork/SGMarkHTTP.m "$SRC"/Shared/AnimatedArtwork/SGMarkApple.m \
+    "$SRC"/Shared/AnimatedArtwork/SGMarkCatalog.m "$SRC"/Shared/AnimatedArtwork/SGMarkWiki.m "$SRC"/Shared/AnimatedArtwork/SGMarkMedia.m \
+    "$SRC"/Shared/AnimatedArtwork/SGMarkGallery.m "$SRC"/Shared/AnimatedArtwork/SGMarkSVG.m -framework WebKit \
     "$SRC"/Shared/AnimatedArtwork/SGFanart.m "$SRC"/Shared/AnimatedArtwork/SGFanartKey.m -framework Security \
     "$SRC"/Redesigned/Artist/ArtistLogoBinding.m "$(dirname "$0")/logo-editor-fixture.m" \
     "$SRC"/Shared/AnimatedArtwork/SGArtistLogos.m "$SRC"/Shared/AnimatedArtwork/SGArtistLogoMedia.m \

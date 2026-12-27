@@ -556,3 +556,6 @@ void CheckNativeUI(UIWindow *window, void (^done)(void)) {
     checkAppearance();
     checkTabPass(done);
 }
+
+// This fixture only checks the header components outside the artwork picker.
+void SGNativeArtistMark(UIView *header, UIView *title) {}
