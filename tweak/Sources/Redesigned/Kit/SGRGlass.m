@@ -213,7 +213,7 @@ static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRG
     if (film == SGRGlassFilmPlayback) {
         // Match the picker. An opaque button needs neither a live blur nor
         // an effect view that can reset its content corners during layout.
-        solidPlayback = SGRIncreaseContrast() || SGRReduceTransparency() ||
+        solidPlayback = UIAccessibilityDarkerSystemColorsEnabled() || SGRReduceTransparency() ||
             control.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
         if (!solidPlayback && theme.style != UIUserInterfaceStyleLight) theme = nil;
         film = SGRGlassFilmNone;
