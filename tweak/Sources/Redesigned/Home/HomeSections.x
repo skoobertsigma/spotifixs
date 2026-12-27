@@ -396,7 +396,11 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     }
     if (geometry && stateForList(list) == self && epoch == _receipt && layout == list.collectionViewLayout) {
         if (settled(self)) [layout invalidateLayout];
-        else { _dirty = YES; [self requestDrain]; }
+        else {
+            if (shelfListIdle(list)) _shelfRestY = restY;
+            _dirty = YES;
+            [self requestDrain];
+        }
     }
     // UIKit can keep the old first cell anchored as it moves below the grid,
     // scrolling the new pin out of view. Finish this refit before restoring the
@@ -406,7 +410,10 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         if (shelfListIdle(list) && stateForList(list) == self && epoch == _receipt &&
             layout == list.collectionViewLayout && settled(self)) {
             CGFloat y = MAX(restY.doubleValue, -list.adjustedContentInset.top);
-            if (fabs(list.contentOffset.y - y) > 0.5) list.contentOffset = CGPointMake(list.contentOffset.x, y);
+            if (fabs(list.contentOffset.y - y) > 0.5) {
+                list.contentOffset = CGPointMake(list.contentOffset.x, y);
+                [list layoutIfNeeded];
+            }
         }
     }
     if (notify && SGBelowiOS26()) SGRHomeContentChanged(list);
@@ -434,7 +441,7 @@ void SGRHomeRefreshShelves(UICollectionView *list) {
     SGRHomeSectionsState *current = stateForList(list);
     if (!current) [list.collectionViewLayout invalidateLayout];
     CGFloat y = list.contentOffset.y;
-    current.shelfRestY = current && settled(current) && shelfListIdle(list) &&
+    current.shelfRestY = current && shelfListIdle(list) &&
         y >= -list.adjustedContentInset.top - 0.5 && y <= 0.5 ? @(y) : nil;
     for (SGRHomeSectionsState *state in sg_homeStates.allObjects) {
         if (stateForList(state.list) != state) continue;
@@ -832,8 +839,11 @@ void SGRHomeMeasureAgain(UIView *view) {
         UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
             if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
-                state.shelfHeights[@(section)] = @(result.size.height);
-                if (!state.shelfEstimate && !SGRHomeTopPicksHeight(state.layout, state.receipt, section)) {
+                // An enlarged row has its own measurement. Never let it seed
+                // the height of ordinary offscreen shelves when the pin moves.
+                CGFloat large = SGRHomeTopPicksHeight(state.layout, state.receipt, section);
+                if (!large || result.size.height < large) state.shelfHeights[@(section)] = @(result.size.height);
+                if (!state.shelfEstimate && !large) {
                     state.dirty = YES;
                     [state requestDrain];
                 }

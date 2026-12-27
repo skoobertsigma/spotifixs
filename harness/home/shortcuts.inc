@@ -350,14 +350,22 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         expectTop(2, @"pinning in the long feed");
         // A prefetched cell can still have a heading after UIKit scrolls past it.
         // Both shelves must actually be on screen after the old card shrinks.
-        waitFor(@"pin keeps the new Top Picks visible at the original offset", ^BOOL{
+        if (!waitUntil(^BOOL{
             [list layoutIfNeeded];
             NSArray *visible = list.indexPathsForVisibleItems;
             return CGPointEqualToPoint(list.contentOffset, beforePin) &&
                 [layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 84 &&
                 list.contentSize.height == 24 * 84 &&
                 [visible containsObject:slot(1)] && [visible containsObject:slot(2)];
-        });
+        })) {
+            HARNESS_FAIL(@"long-feed pin offset %@ -> %@, inset %.1f, content %.1f, grid %@, First %@, Today %@, last %@, visible %@",
+                NSStringFromCGPoint(beforePin), NSStringFromCGPoint(list.contentOffset), list.adjustedContentInset.top,
+                list.contentSize.height, NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(0)].frame),
+                NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(1)].frame),
+                NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(2)].frame),
+                NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(23)].frame),
+                [[list.indexPathsForVisibleItems valueForKey:@"section"] componentsJoinedByString:@","]);
+        }
         [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
         waitFor(@"offscreen first shelf", ^BOOL{
             [list layoutIfNeeded];

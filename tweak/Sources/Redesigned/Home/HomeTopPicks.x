@@ -793,24 +793,26 @@ void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
     if (identity.length) [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
     SGPrefsChanged();
+    // Record the viewport before topLost asks UIKit for the visible cells.
+    // That query can finish a pending layout with the new selection.
+    SGRHomeRefreshShelves(list);
     sg_pinRevision++;
     sg_feed = nil;
     topLost(list);
     topFromFeed(list, NO);
-    SGRHomeRefreshShelves(list);
 }
 
 void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden) {
     if (!list.window || !SGRHomeCanEditShelves(list) || !identity.length || SGRHomeShelfHidden(identity) == hidden) return;
     SGRHomeNoteShelf(identity);
     SGSetEnabled(SGRHomeShelfHideKey(identity), hidden);
+    SGRHomeRefreshShelves(list);
     if (SGEnabled(SGRKeyHomeTopPicks)) {
         sg_pinRevision++;
         sg_feed = nil;
         topLost(list);
         topFromFeed(list, NO);
     }
-    SGRHomeRefreshShelves(list);
 }
 
 static UIMenu *pinMenu(UICollectionView *list) {
