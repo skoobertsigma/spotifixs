@@ -2725,7 +2725,7 @@
 "settings.mod.about.header.version" = "버전 %@";
 "settings.mod.about.title" = "정보";
 "settings.mod.backup.action.import_and_restart" = "가져오기 및 다시 시작";
-"settings.mod.backup.import_confirm.alert.message" = "현재 설정이 버전 %@에서 내보낸 파일의 설정으로 대체됩니다. 파일에 없는 설정은 기본값으로 복원되지만, 오디오 프리셋은 예외입니다. 파일의 프리셋이 추가되고 이름이 같으면 교체되며, 기존 프리셋은 그대로 남습니다. Spotify가 다시 시작됩니다.";
+"settings.mod.backup.import_confirm.alert.message" = "현재 설정을 버전 %@에서 내보낸 파일의 설정으로 바꿉니다. 파일에 없는 설정은 기본값으로 돌아갑니다. 파일에 있는 오디오 프리셋은 기존 목록에 추가되며 이름이 같은 프리셋만 대체됩니다. Spotify가 다시 시작됩니다. 이 작업은 되돌릴 수 없습니다.";
 "settings.mod.backup.import_confirm.alert.title" = "설정을 가져오겠습니까?";
 "settings.mod.backup.invalid_file.alert.message" = "설정 내보내기로 생성된 파일을 선택하세요.";
 "settings.mod.backup.invalid_file.alert.title" = "설정 파일이 아님";

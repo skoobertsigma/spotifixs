@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRSurface.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 
 @interface SGREpisodeSheet : UIViewController <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, SGPlayerStateObserver>
@@ -234,12 +235,10 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
 // The transcript has no continuously moving UI. Aim at the next cue using the effective playback
 // rate (including Speed and pitch), while the speed menu continues to show the native rate.
 - (NSTimeInterval)delayFor:(SPTPlayerState *)state position:(double)position {
-    if (!_next || !isfinite(position) || state.isPaused || !state.isPlaying ||
-        ([state respondsToSelector:@selector(isLoading)] && state.isLoading) ||
-        ([state respondsToSelector:@selector(isBuffering)] && state.isBuffering)) return 0;
-    double rate = state.playbackSpeed;
-    if (!isfinite(rate) || rate <= 0) rate = 1;
-    return MAX(.05, (_next.seconds - position) / rate);
+    if (!_next || !isfinite(position)) return 0;
+    // A stalled clock can sit just before a cue. The first advancing report re-arms it.
+    double rate = SGPlayerClockRate(state);
+    return rate > 0 ? MAX(.05, (_next.seconds - position) / rate) : 0;
 }
 
 - (void)sync {

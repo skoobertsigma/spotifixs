@@ -84,6 +84,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     UIButton *eye = [picker valueForKey:@"eye"];
     NSOperationQueue *photos = [picker valueForKey:@"images"];
     photos.suspended = YES;
+    // Give the picker a trait environment without letting a window resize
+    // its root controller to the screen during the split-width checks.
+    __attribute__((objc_precise_lifetime)) UIWindow *host = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 568)];
+    [host addSubview:picker.view];
     picker.view.frame = CGRectMake(0, 0, 320, 568);
     void (^layout)(void) = ^{
         [picker.view layoutIfNeeded];
@@ -179,17 +183,40 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         check(cover.image == snapshot && thumb.image == snapshot && keys.hidden && !playlist.hidden &&
               CGRectEqualToRect(playlist.frame, panel.bounds), @"playlist keeps the comparison artwork");
         check(previewPlayReadable(playlist, playKey, 4.5), @"playlist Play stays readable across every gradient stop");
-        if (mode == SGModeTokyoStereo) {
-            if (@available(iOS 17.0, *)) {
-                NSArray *original = [[playlist valueForKey:@"plate"] colors];
-                playlist.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
-                [playlist setNeedsLayout];
+        if (@available(iOS 17.0, *)) {
+            // Trait propagation and layout are separate UIKit passes. Let the
+            // sample invalidate itself as it would for a live settings change.
+            [playlist updateTraitsIfNeeded];
+            [playlist layoutIfNeeded];
+            NSArray *original = [[playlist valueForKey:@"plate"] colors];
+            UIAccessibilityContrast baseline = playlist.traitCollection.accessibilityContrast;
+            playlist.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
+            [playlist updateTraitsIfNeeded];
+            [playlist layoutIfNeeded];
+            NSArray *increased = [[playlist valueForKey:@"plate"] colors];
+            check(playlist.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh &&
+                  previewPlayReadable(playlist, playKey, 7),
+                  [NSString stringWithFormat:@"higher contrast applies to the current playlist, mode %ld, trait %ld",
+                   (long)mode, (long)playlist.traitCollection.accessibilityContrast]);
+            [playlist.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
+            [playlist updateTraitsIfNeeded];
+            [playlist layoutIfNeeded];
+            check(playlist.traitCollection.accessibilityContrast == baseline &&
+                  [original isEqual:[[playlist valueForKey:@"plate"] colors]], @"contrast restores the original Play colors");
+            if (mode == SGModeTokyoStereo) {
+                show(1);
+                sample.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
+                [sample updateTraitsIfNeeded];
+                show(2);
                 [playlist layoutIfNeeded];
-                check(previewPlayReadable(playlist, playKey, 7), @"higher contrast applies to the current playlist");
-                [playlist.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
-                [playlist setNeedsLayout];
+                check(!playlist.hidden && previewPlayReadable(playlist, playKey, 7) &&
+                      [increased isEqual:[[playlist valueForKey:@"plate"] colors]],
+                      @"playlist revealed after a contrast change matches its visible high-contrast colors");
+                [sample.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
+                [sample updateTraitsIfNeeded];
                 [playlist layoutIfNeeded];
-                check([original isEqual:[[playlist valueForKey:@"plate"] colors]], @"contrast restores the original Play colors");
+                check([original isEqual:[[playlist valueForKey:@"plate"] colors]],
+                      @"restoring inherited contrast leaves no high-contrast colors behind");
             }
         }
         check(CGRectContainsRect(playlist.bounds, actions.frame) && CGRectContainsRect(playlist.bounds, row.frame) &&
@@ -259,6 +286,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     check(![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           ![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&
           heading.textAlignment == NSTextAlignmentCenter, @"Normal clears all themed playlist decoration");
+    [picker.view removeFromSuperview];
     photos.suspended = NO;
 }
 

@@ -5,6 +5,7 @@
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "LocalLyrics.h"
 
@@ -303,7 +304,12 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
         return;
     }
     if (!_timed || !_labels.count) return;
-    NSInteger ms = (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
+    NSInteger position = SGPlayerClockPositionMs(state);
+    if (position < 0) {
+        [self stopTimer];
+        return;
+    }
+    NSInteger ms = position - SGKaraokeDelayMs();
     // A backing vocal can hold the lead over several starts. Wake only at a real handoff.
     if (ms < _intervalStartMs || ms >= _nextMs) {
         SGKaraokeLeadInterval lead = SGKaraokePublishedInterval(_lines, ms);
@@ -312,8 +318,8 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
         if (lead.index != _current) [self light:lead.index];
     }
     [self centerCurrent];
-    double rate = state.playbackSpeed;
-    if (state.isPaused || !state.isPlaying || state.isLoading || _nextMs == NSIntegerMax || !(rate > 0)) {
+    double rate = SGPlayerClockRate(state);
+    if (!rate || _nextMs == NSIntegerMax) {
         [self stopTimer];
         return;
     }

@@ -1608,26 +1608,26 @@
 "settings.home.hide.shortcuts.title" = "Lưới lối tắt";
 "settings.home.keep_title.subtitle" = "Tiêu đề, ảnh đại diện và thẻ lọc luôn ở phía trên khi cuộn Trang chủ bên dưới";
 "settings.home.keep_title.title" = "Giữ tiêu đề khi cuộn";
-"settings.home.layout.choose_first" = "Choose first shelf";
-"settings.home.layout.classic" = "Classic";
-"settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
-"settings.home.layout.customize" = "Customize Home";
-"settings.home.layout.focus" = "Focus";
-"settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
-"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
-"settings.home.layout.gallery" = "Gallery";
-"settings.home.layout.gallery_note" = "Large covers, matching captions and a compact tab bar.";
-"settings.home.layout.hide" = "Hide shelf";
-"settings.home.layout.one_first" = "One shelf stays first. The rest keep their order.";
-"settings.home.layout.pin" = "Keep at the top";
-"settings.home.layout.replace" = "Replaces %@ at the top";
-"settings.home.layout.restore" = "Restore shelf";
-"settings.home.layout.restore_hint" = "Restore it from the sliders beside your profile.";
-"settings.home.layout.shelf_menu" = "Options for %@";
-"settings.home.layout.showcase" = "Showcase";
-"settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
+"settings.home.layout.choose_first" = "Chọn mục hiển thị đầu tiên";
+"settings.home.layout.classic" = "Cổ điển";
+"settings.home.layout.classic_note" = "Thẻ vuông trong Lựa chọn hàng đầu và hai cột lối tắt.";
+"settings.home.layout.customize" = "Tùy chỉnh Trang chủ";
+"settings.home.layout.focus" = "Tập trung";
+"settings.home.layout.focus_note" = "Nút hiệu ứng kính, bộ lọc nhanh và các mục có thể ghim hoặc ẩn.";
+"settings.home.layout.footer" = "Khởi động lại Spotify để áp dụng. Bật Giao diện Trang chủ và Lựa chọn hàng đầu để dùng đầy đủ tính năng của Trang chủ. Trong bố cục Tập trung hoặc Bộ sưu tập, chạm vào ⋯ để ghim một mục lên đầu hoặc ẩn mục đó. Để hiện lại các mục đã ẩn, chạm vào biểu tượng thanh trượt bên cạnh ảnh đại diện.";
+"settings.home.layout.gallery" = "Bộ sưu tập";
+"settings.home.layout.gallery_note" = "Ảnh bìa lớn, chú thích cùng tông và thanh tab gọn hơn.";
+"settings.home.layout.hide" = "Ẩn mục";
+"settings.home.layout.one_first" = "Chỉ một mục được ghim lên đầu. Các mục khác giữ nguyên thứ tự.";
+"settings.home.layout.pin" = "Ghim lên đầu";
+"settings.home.layout.replace" = "Thay thế %@ ở vị trí đầu tiên";
+"settings.home.layout.restore" = "Hiện lại mục đã ẩn";
+"settings.home.layout.restore_hint" = "Chạm vào biểu tượng thanh trượt bên cạnh ảnh đại diện để hiện lại mục này.";
+"settings.home.layout.shelf_menu" = "Tùy chọn cho %@";
+"settings.home.layout.showcase" = "Trưng bày";
+"settings.home.layout.showcase_note" = "Bìa đĩa khổ ngang và bốn lối tắt mỗi hàng.";
 "settings.home.layout.title" = "Bố cục ứng dụng";
-"settings.home.layout.unpin" = "Use Spotify’s order";
+"settings.home.layout.unpin" = "Dùng thứ tự của Spotify";
 "settings.home.library.denser_rows.title" = "Hàng dày hơn";
 "settings.home.library.header" = "Thư viện";
 "settings.home.library.library_pro.title" = "Library Pro";
@@ -1873,7 +1873,7 @@
 "settings.labs.widget.header" = "Tiện ích màn hình chính";
 
 "settings.layout.later" = "Bạn có thể thay đổi sau trong Spotifix → Giao diện & điều hướng → Bố cục ứng dụng.";
-"settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
+"settings.layout.reopen" = "Khi Spotify đóng, hãy mở lại ứng dụng để dùng bố cục này.";
 
 "settings.library.compact.note" = "Thư mục vẫn giữ các thẻ lọc. Bất cứ khi nào menu không điều khiển được Spotify, các thẻ lọc sẽ giữ nguyên.";
 "settings.library.compact.subtitle" = "Ẩn các thẻ lọc dưới tiêu đề. Một menu bên cạnh dùng để sắp xếp, chuyển đổi giữa danh sách và lưới, và xóa bộ lọc thông qua điều khiển gốc của Spotify.";
@@ -2531,9 +2531,9 @@
 "settings.lyricstools.sync.value.format" = "%@ ms";
 "settings.lyricstools.translation.kept" = "Những dòng không dịch được sẽ giữ nguyên bản dịch trước đó.";
 
-"settings.main.about.title" = "About";
+"settings.main.about.title" = "Giới thiệu";
 "settings.main.advanced.header" = "Nâng cao & thông tin";
-"settings.main.advanced.summary" = "Labs, flags, backups and version";
+"settings.main.advanced.summary" = "Phòng thí nghiệm, cờ tính năng, bản sao lưu và phiên bản";
 "settings.main.airpods_gestures.title" = "Cử chỉ AirPods";
 "settings.main.albums.title" = "Album";
 "settings.main.all_flags.title" = "Tất cả cờ";
@@ -2543,7 +2543,7 @@
 "settings.main.audio.summary" = "Effects, karaoke, local files and stats";
 "settings.main.audio_effects.title" = "Hiệu ứng âm thanh";
 "settings.main.automix.title" = "AutoMix";
-"settings.main.backup.title" = "Backup & reset";
+"settings.main.backup.title" = "Sao lưu & đặt lại";
 "settings.main.discord.subtitle" = "Tham gia cộng đồng Spotifix";
 "settings.main.discord.title" = "Discord";
 "settings.main.dj.title" = "DJ";
@@ -2555,7 +2555,7 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Màn hình khóa";
 "settings.main.look.header" = "Giao diện & điều hướng";
-"settings.main.look.summary" = "Appearance, layout, tabs and language";
+"settings.main.look.summary" = "Giao diện, bố cục, các tab và ngôn ngữ";
 "settings.main.lyrics.title" = "Lời bài hát";
 "settings.main.optimized.detail" = "Giảm hiệu ứng hình ảnh khi thiết bị nóng lên hoặc chuyển sang Chế độ nguồn điện thấp. Nhạc và lời bài hát đồng bộ vẫn tiếp tục phát.";
 "settings.main.optimized.title" = "Optimized mode";
@@ -2722,14 +2722,14 @@
 "settings.mixdj.voice_hint" = "Each vibe gets its own DJ with a name to suit it.";
 
 "settings.mixdj.voice_note" = "Nhạc nhỏ lại khi Echo nói. Thay đổi âm lượng áp dụng từ câu tiếp theo. Ở mức 0, nhạc không bị giảm. Lời giới thiệu trước khi chuyển bài dùng giọng iPhone. Các câu mới khác có thể tốn tín dụng ElevenLabs.";
-"settings.mod.about.header.version" = "Version %@";
-"settings.mod.about.title" = "About";
+"settings.mod.about.header.version" = "Phiên bản %@";
+"settings.mod.about.title" = "Giới thiệu";
 "settings.mod.backup.action.import_and_restart" = "Nhập và khởi động lại";
-"settings.mod.backup.import_confirm.alert.message" = "Cài đặt của bạn sẽ được thay bằng tệp xuất từ phiên bản %@. Những mục không có trong tệp sẽ về mặc định, ngoại trừ cấu hình âm thanh: các cấu hình trong tệp được thêm vào và ghi đè nếu trùng tên, còn cấu hình của bạn vẫn được giữ. Spotify sẽ khởi động lại.";
+"settings.mod.backup.import_confirm.alert.message" = "Cài đặt trong tệp xuất từ phiên bản %@ sẽ thay thế cài đặt hiện tại. Các mục không có trong tệp sẽ trở về mặc định. Các cấu hình âm thanh trong tệp sẽ được thêm vào và chỉ thay thế những cấu hình trùng tên. Spotify sẽ khởi động lại. Bạn không thể hoàn tác thay đổi này.";
 "settings.mod.backup.import_confirm.alert.title" = "Nhập cài đặt?";
 "settings.mod.backup.invalid_file.alert.message" = "Hãy chọn tệp được tạo bởi tính năng Xuất cài đặt.";
 "settings.mod.backup.invalid_file.alert.title" = "Không phải tệp cài đặt";
-"settings.mod.backup.title" = "Backup & reset";
+"settings.mod.backup.title" = "Sao lưu & đặt lại";
 "settings.mod.capture.copy" = "Sao chép tóm tắt";
 "settings.mod.capture.issue" = "Mở vấn đề trên GitHub";
 "settings.mod.capture.preview" = "Xem trước báo cáo lỗi";
@@ -4123,7 +4123,7 @@
 "settings.root.status.dj_off" = "The DJ is off.";
 "settings.root.status.dj_on" = "The DJ is on.";
 
-"settings.search.about.keywords" = "about version licenses storage";
+"settings.search.about.keywords" = "giới thiệu phiên bản giấy phép lưu trữ about version licenses storage";
 "settings.search.accept" = "Hoàn tất cụm từ tìm kiếm";
 "settings.search.airpods.keywords" = "cử chỉ đầu gật lắc tai nghe airpods";
 "settings.search.albums.keywords" = "album ảnh bìa ghi chú ghi công";
@@ -4134,7 +4134,7 @@
 "settings.search.artists.keywords" = "nghệ sĩ tiêu đề ảnh tiểu sử";
 "settings.search.audio_effects.keywords" = "bộ chỉnh âm eq âm trầm âm cao crossfeed tiếng vang máy nén giới hạn";
 "settings.search.automix.keywords" = "automix chuyển bài mượt không khoảng nghỉ chuyển tiếp hòa âm";
-"settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
+"settings.search.backup.keywords" = "xuất nhập cài đặt sao lưu khôi phục đặt lại chuỗi khóa chẩn đoán báo cáo export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "trang chủ dải màu";
 "settings.search.labs.keywords" = "thử nghiệm cờ tính năng";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

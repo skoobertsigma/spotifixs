@@ -2724,9 +2724,9 @@
 "settings.mixdj.voice_note" = "La música baja cuando habla Echo. El volumen se aplica a la siguiente frase. A cero, la música no baja. Los avisos anticipados usan la voz del iPhone. Otras frases nuevas pueden consumir créditos de ElevenLabs.";
 "settings.mod.about.header.version" = "Versión %@";
 "settings.mod.about.title" = "Acerca de";
-"settings.mod.backup.action.import_and_restart" = "Importación y reiniciamiento";
-"settings.mod.backup.import_confirm.alert.message" = "Esto reemplaza la configuración con el archivo, exportado desde la versión %@. Cualquier cosa que el archivo no tenga se remonta a su defecto. Los presets de audio son la excepción: el archivo se añade, reemplazando cualquier nombre y el suyo se queda. Spotify restarts. Esto no puede ser deshecho.";
-"settings.mod.backup.import_confirm.alert.title" = "¿Configuración de importación?";
+"settings.mod.backup.action.import_and_restart" = "Importar y reiniciar";
+"settings.mod.backup.import_confirm.alert.message" = "Los ajustes del archivo exportado desde la versión %@ sustituirán a los actuales. Los ajustes que no estén en el archivo volverán a sus valores predeterminados. Los preajustes de audio del archivo se añadirán a los tuyos y solo sustituirán a los que tengan el mismo nombre. Spotify se reiniciará. Esta acción no se puede deshacer.";
+"settings.mod.backup.import_confirm.alert.title" = "¿Importar ajustes?";
 "settings.mod.backup.invalid_file.alert.message" = "Elija un archivo hecho por la configuración Exportar.";
 "settings.mod.backup.invalid_file.alert.title" = "No es un archivo de configuración";
 "settings.mod.backup.title" = "Copia de seguridad y restablecimiento";

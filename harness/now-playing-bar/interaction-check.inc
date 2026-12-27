@@ -669,10 +669,16 @@ static void checkSwipes(void) {
     art.layer.cornerRadius = 18;
     [sg_swipe followPager:pager artwork:art];
     HARNESS_CHECK(CGRectEqualToRect(sg_swipe.preview.frame, art.frame) && sg_swipe.preview.layer.cornerRadius == 18);
+    // A revised delivery can beat the original preview request.
+    second.metadata = @{@"image_url": @"updated"};
+    playingCover = picture(UIColor.blueColor, @"updated");
+    [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    held(@"updated");
     deliver(@"Next", picture(UIColor.redColor, @"A"));
-    held(@"B");
+    held(@"updated");
     native.image = playingCover;
     released();
+    second.metadata = @{@"image_url": @"B", @"album_uri": @"spotify:album:custom"};
     playingCover = nil;
     coverOwner = nil;
     art.frame = full;
@@ -685,7 +691,12 @@ static void checkSwipes(void) {
     commit();
     native.image = picture(UIColor.greenColor, @"B");
     play(start);
+    coverOwner = start.URI;
+    playingCover = original;
+    [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
     held(@"B");
+    playingCover = nil;
+    coverOwner = nil;
     play(second);
     released();
     second.URI = secondURI;
@@ -902,8 +913,20 @@ static void checkSwipes(void) {
     fixtureTime += .2;
     HARNESS_AWAIT([sg_swipe valueForKey:@"handoffTimer"] != nil);
     timer = [sg_swipe valueForKey:@"handoffTimer"];
-    // Same track, revised metadata. A native image may change without notice.
+    // The bridge can deliver a revision before the native view catches up.
     second.metadata = @{@"image_url":@"revised"};
+    coverOwner = second.URI;
+    playingCover = picture(UIColor.blueColor, @"revised");
+    [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    held(@"revised");
+    HARNESS_CHECK(timer.valid && ![sg_swipe valueForKey:@"link"]);
+    coverOwner = start.URI;
+    playingCover = original;
+    [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    held(@"revised");
+    playingCover = nil;
+    coverOwner = nil;
+    // A native image may change without notice.
     native.image = picture(UIColor.greenColor, @"revised");
     HARNESS_AWAIT(!sg_swipe.preview);
     HARNESS_CHECK(!timer.valid && !art.layer.mask && !pager.layer.mask);
@@ -927,9 +950,18 @@ static void checkSwipes(void) {
     native.image = nil;
     [sg_optionsWatcher playerStateDidReport:sg_state];
     held(@"B");
-    native.image = picture(UIColor.greenColor, @"B");
+    second.metadata = @{@"image_url": @"after-timeout"};
+    coverOwner = second.URI;
+    playingCover = picture(UIColor.blueColor, @"after-timeout");
+    [center postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    held(@"after-timeout");
+    HARNESS_CHECK(![sg_swipe valueForKey:@"handoffTimer"] && ![sg_swipe valueForKey:@"link"]);
+    native.image = playingCover;
     [sg_optionsWatcher playerStateDidReport:sg_state];
     released();
+    playingCover = nil;
+    coverOwner = nil;
+    second.metadata = @{@"image_url": @"B", @"album_uri": @"spotify:album:custom"};
     beginCommit(NO);
     play(second);
     deliver(@"Next", nil);

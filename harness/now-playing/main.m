@@ -89,6 +89,7 @@ BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 
 BOOL harnessPlaying;
 BOOL harnessBuffering;
+BOOL harnessLoading;
 BOOL harnessRepeatContext, harnessRepeatTrack;
 NSArray *harnessFutureTracks;
 double harnessRate = 1;
@@ -119,6 +120,7 @@ static SPTPlayerOptions *harnessOptions;
 - (BOOL)isPaused { return !harnessPlaying; }
 - (BOOL)isPlaying { return harnessPlaying; }
 - (BOOL)isBuffering { return harnessBuffering; }
+- (BOOL)isLoading { return harnessLoading; }
 - (SPTPlayerOptions *)options { return harnessOptions ?: (harnessOptions = [SPTPlayerOptions new]); }
 - (double)position { return SGKaraokePositionMs() / 1000.; }
 - (double)positionAsOfTimestamp { return self.position; }
@@ -188,11 +190,11 @@ id SGPlayerInstance(void) { discoveryReads++; return sg_player; }
 NSTimeInterval harnessSkipUptime;
 static NSArray<SGKaraokeLine *> *sg_lines;
 static void (^sg_afterTickSnapshot)(void);
-static NSUInteger sg_lyricReads;
+NSUInteger harnessLyricReads;
 
 id SGKaraokePlayer(void) {
     if (NSThread.isMainThread) {
-        sg_lyricReads++;
+        harnessLyricReads++;
         void (^gate)(void) = sg_afterTickSnapshot;
         sg_afterTickSnapshot = nil;
         if (gate) gate();
@@ -373,6 +375,15 @@ static void expectCommands(NSArray *expected, NSString *label) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
 @end
+
+void harnessReportWithFirstObserver(SPTPlayerState *snapshot, dispatch_block_t callback) {
+    __attribute__((objc_precise_lifetime)) InlineReport *first = [InlineReport new];
+    first.next = callback;
+    harnessFirstReportObserver = first;
+    harnessReportState(sg_player, snapshot);
+    harnessFirstReportObserver = nil;
+    check(!first.next, @"the player published to the first observer");
+}
 
 static void songBlockOccurrence(void) {
     NSString *a = @"spotify:track:A", *b = @"spotify:track:B";
@@ -768,9 +779,9 @@ static void pausedTrackDuringTick(void) {
           && interleavedNotices == 1,
           @"interleaved genuine setter emits one coalesced notice without rewinding elapsed time or losing native art");
     [NSNotificationCenter.defaultCenter removeObserver:noticeToken];
-    NSUInteger reads = sg_lyricReads;
+    NSUInteger reads = harnessLyricReads;
     drainMain();
-    check(!HarnessRowArmed() && sg_lyricReads == reads, @"paused B leaves no timer polling the lyric player");
+    check(!HarnessRowArmed() && harnessLyricReads == reads, @"paused B leaves no timer polling the lyric player");
     sg_lines = saved;
 }
 

@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 
 // Read on whatever thread Spotify sets the info from, written on the main one.
@@ -23,6 +24,7 @@ static _Thread_local NSUInteger sg_suppressInfoChange;
 // A newer player clock wins over the last MediaPlayer setter. Read its live position
 // only on an actual resend, not on every report when nobody needs metadata.
 static atomic_bool sg_playerClockNewer;
+static uint64_t sg_observedPublication; // main thread, like report delivery and resends
 static atomic_bool sg_hideExplicit;
 static NSArray<NSString *> *sg_animatedKeys;
 static char sg_artworkOwnerKey;
@@ -55,7 +57,10 @@ void SGNowPlayingSuppressInfoChange(void (^work)(void)) {
 @end
 @implementation SGExtrasClockObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
-- (void)playerStateDidReport:(SPTPlayerState *)state { atomic_store(&sg_playerClockNewer, true); }
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    sg_observedPublication = SGPlayerPublicationSerial();
+    atomic_store(&sg_playerClockNewer, true);
+}
 @end
 
 static void infoChanged(void) {
@@ -97,11 +102,14 @@ void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
             info[MPNowPlayingInfoPropertyPlaybackRate] = @(sg_rate);
         }
     }
-    if (atomic_load(&sg_playerClockNewer) && info[MPNowPlayingInfoPropertyElapsedPlaybackTime]) {
+    // Another observer may resend the new line before our own report callback runs.
+    if (info[MPNowPlayingInfoPropertyElapsedPlaybackTime] &&
+        (atomic_load(&sg_playerClockNewer) || sg_observedPublication != SGPlayerPublicationSerial())) {
         SPTPlayerState *state = SGPlayerState();
         if ([state.track.trackTitle isEqual:info[MPMediaItemPropertyTitle]]) {
             BOOL paused = state.isPaused;
-            double rate = paused ? 0 : state.playbackSpeed;
+            // A cover arriving mid-buffer must not restart the row's stopped clock.
+            double rate = SGPlayerClockRate(state);
             // position already runs forward at the effective speed, including the mod's.
             double seconds = paused ? state.positionAsOfTimestamp : state.position;
             if (isfinite(rate) && rate >= 0 && isfinite(seconds) && seconds >= 0) {

@@ -61,6 +61,7 @@ static void advanceBoundary(double seconds) {
 
 static BOOL paused = YES, loading;
 static double testSpeed = 1;
+static NSNumber *testBuffering; // nil simulates Spotify versions without the selector
 static BOOL loadFailed;
 static NSString *retriedTrack;
 BOOL SGLyricsLoadFailed(NSString *track) { return loadFailed; }
@@ -80,6 +81,7 @@ static BOOL rulePresent, ruleTranslation, rulePronunciation;
 - (id)URI { return SGTestTrackURI(); }
 @end
 @implementation SPTPlayerState
+@dynamic isBuffering;
 - (SPTPlayerTrack *)track { return [SPTPlayerTrack new]; }
 - (BOOL)isPlaying { return !paused && !loading; }
 - (BOOL)isPaused { return paused; }
@@ -87,11 +89,16 @@ static BOOL rulePresent, ruleTranslation, rulePronunciation;
 - (double)duration { return 180; }
 - (double)playbackSpeed { return testSpeed; }
 @end
+@interface TestBufferingState : SPTPlayerState
+@end
+@implementation TestBufferingState
+- (BOOL)isBuffering { return testBuffering.boolValue; }
+@end
 @interface TestPlayer : NSObject
 @property (nonatomic) NSUInteger pauses, resumes;
 @end
 @implementation TestPlayer
-- (SPTPlayerState *)state { return [SPTPlayerState new]; }
+- (SPTPlayerState *)state { return SGPlayerState(); }
 - (id)pause:(id)options { _pauses++; paused = YES; return nil; }
 - (id)resume:(id)options { _resumes++; paused = NO; return nil; }
 @end
@@ -99,7 +106,7 @@ static TestPlayer *player;
 static NSInteger position = 1500;
 static NSString *credit = @"Spicy Lyrics · Maker · Uploader https://example.org/credit";
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
-SPTPlayerState *SGPlayerState(void) { return [SPTPlayerState new]; }
+SPTPlayerState *SGPlayerState(void) { return testBuffering ? [TestBufferingState new] : [SPTPlayerState new]; }
 void SGAddPlayerStateObserver(id observer) {}
 NSString *SGKaraokePlayingTrack(void) {
     return [SGTestTrackURI() hasPrefix:@"spotify:track:"] ? [SGTestTrackURI() substringFromIndex:14] : SGTestTrackURI();
@@ -278,6 +285,104 @@ static void prepareLifecycle(void) {
     // Report supported without constructing or starting a real system PiP controller.
     Method supported = class_getClassMethod(AVPictureInPictureController.class, @selector(isPictureInPictureSupported));
     method_setImplementation(supported, imp_implementationWithBlock(^BOOL(id object) { return YES; }));
+}
+
+static void reportAndDrain(TestEngine *engine) {
+    [engine playerStateDidReport:SGPlayerState()];
+    SGTestAssert(SGTestPump(^BOOL { return !engine.refreshPending; }), @"PiP playback report drained");
+}
+
+static void testStalledClock(TestEngine *engine) {
+    controlledPiPClock = YES;
+    position = 8999; // one millisecond before Later
+    [engine refresh];
+    NSTimer *previous = engine.timer;
+    SGTestAssert(previous.valid && ![SGPlayerState() respondsToSelector:@selector(isBuffering)] &&
+        fabs(nextFire - wallSeconds - .001) < 1e-9, @"a running player without isBuffering arms the next cue");
+    testSpeed = 0;
+    reportAndDrain(engine);
+    SGTestAssert(CMTimebaseGetRate(engine.clock) == 0 && !previous.valid && !engine.timer &&
+        ![engine pictureInPictureControllerIsPlaybackPaused:engine.pip] && [engine.shown[0] isEqual:@"Original"],
+        @"zero playback speed freezes PiP at the current lyric while Pause stays available");
+
+    NSUInteger fires = boundaryFires, arms = boundaryArms, sets = timebaseTimeSets, rates = timebaseRateSets, reads = selections;
+    for (NSNumber *speed in @[@0, @-1, @(NAN), @(INFINITY), @(-INFINITY)]) {
+        testSpeed = speed.doubleValue;
+        advanceBoundary(1);
+        reportAndDrain(engine);
+    }
+    SGTestAssert(boundaryFires == fires && boundaryArms == arms && timebaseTimeSets == sets &&
+        timebaseRateSets == rates && selections == reads && !engine.timer,
+        @"unchanged stalls and invalid rates leave the timebase, lyric and timer untouched");
+    position = 9000;
+    reportAndDrain(engine);
+    SGTestAssert([engine.shown[0] isEqual:@"Later"] && CMTimebaseGetRate(engine.clock) == 0 && !engine.timer,
+        @"a new position at an invalid rate still selects the correct lyric");
+    position = 8999;
+    reportAndDrain(engine);
+    SGTestAssert([engine.shown[0] isEqual:@"Original"] && !engine.timer, @"a stopped clock can scrub back across a cue");
+    testSpeed = 1;
+    reportAndDrain(engine);
+    SGTestAssert(CMTimebaseGetRate(engine.clock) == 1 && engine.timer.valid && boundaryArms == arms + 1 &&
+        fabs(nextFire - wallSeconds - .001) < 1e-9, @"a playback report alone restores the remaining millisecond");
+
+    testBuffering = @YES;
+    reportAndDrain(engine);
+    SGTestAssert(CMTimebaseGetRate(engine.clock) == 0 && !engine.timer &&
+        ![engine pictureInPictureControllerIsPlaybackPaused:engine.pip], @"buffering stops a positive-rate clock");
+    paused = YES;
+    reportAndDrain(engine);
+    SGTestAssert([engine pictureInPictureControllerIsPlaybackPaused:engine.pip], @"a real pause during buffering reaches PiP");
+    paused = NO;
+    reportAndDrain(engine);
+    SGTestAssert(![engine pictureInPictureControllerIsPlaybackPaused:engine.pip] && !engine.timer,
+        @"resuming during buffering updates the control while the clock waits");
+    testBuffering = @NO;
+    reportAndDrain(engine);
+    SGTestAssert(CMTimebaseGetRate(engine.clock) == 1 && engine.timer.valid && boundaryArms == arms + 2,
+        @"clearing only the buffering flag resumes the PiP clock and deadline");
+
+    testSpeed = 2;
+    reportAndDrain(engine);
+    __block NSUInteger completions = 0;
+    __block double acknowledgedRate = -1;
+    CMTimebaseRef clock = engine.clock;
+    void (^acknowledge)(void) = ^{
+        completions++;
+        acknowledgedRate = CMTimebaseGetRate(clock);
+    };
+    [engine pictureInPictureController:engine.pip skipByInterval:CMTimeMake(-2, 1) completionHandler:acknowledge];
+    advanceBoundary(.001);
+    SGTestAssert(boundaryFires == fires && !engine.timer, @"a skip immediately retires the old cue's timer");
+    testSpeed = 0;
+    reportAndDrain(engine);
+    SGTestAssert(!completions && CMTimebaseGetRate(clock) == 2 && !engine.timer,
+        @"a loading seek retains the preceding 2x clock without a lyric timer");
+    [engine pictureInPictureController:engine.pip skipByInterval:CMTimeMake(-3, 1) completionHandler:acknowledge];
+    reportAndDrain(engine);
+    SGTestAssert(completions == 1 && requestedSeek == 3999 && CMTimebaseGetRate(clock) == 2 && !engine.timer,
+        @"a replacement skip keeps the pre-seek rate across transient loading reports");
+    position = requestedSeek;
+    loading = NO;
+    reportAndDrain(engine);
+    SGTestAssert(completions == 2 && acknowledgedRate == 0 && !engine.timer &&
+        ![engine pictureInPictureControllerIsPlaybackPaused:engine.pip] && !player.pauses && !player.resumes,
+        @"a seek landing in a stall acknowledges the stopped clock without touching playback");
+    testSpeed = .5;
+    reportAndDrain(engine);
+    SGTestAssert(completions == 2 && CMTimebaseGetRate(clock) == .5 && engine.timer.valid &&
+        fabs(nextFire - wallSeconds - 10.002) < 1e-9, @"the first running report after landing scales the next cue to 0.5x");
+    HarnessStartClock();
+    [engine pictureInPictureController:engine.pip skipByInterval:CMTimeMake(2, 1) completionHandler:acknowledge];
+    loading = NO;
+    testBuffering = @YES;
+    HarnessAdvanceClock(2 * NSEC_PER_SEC);
+    HarnessStopClock();
+    SGTestAssert(completions == 3 && acknowledgedRate == 0 && !engine.timer,
+        @"a timeout during buffering reports the current rate to AVKit before the next refresh");
+    testSpeed = 1;
+    testBuffering = nil;
+    controlledPiPClock = NO;
 }
 
 void SGTestLifecycle(void) {
@@ -521,6 +626,7 @@ void SGTestLifecycle(void) {
     advanceBoundary(5);
     SGTestAssert(boundaryFires == 2 && SGTestPump(^BOOL { return [engine.shown[0] isEqual:@"Later"]; }),
         @"playing seek landing arms the next lyric without a further report");
+    testStalledClock(engine);
     method_setImplementation(timerFactory,makeTimer);
     boundaryTimer = nil;
     paused = YES; position = 1500; testLines = @[line];

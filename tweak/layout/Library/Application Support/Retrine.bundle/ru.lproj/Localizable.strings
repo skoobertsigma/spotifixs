@@ -2724,9 +2724,9 @@
 "settings.mixdj.voice_note" = "Когда Echo говорит, музыка становится тише. Громкость меняется со следующей фразы. При нуле музыка не приглушается. Анонсы до перехода озвучивает iPhone. Другие новые фразы могут расходовать кредиты ElevenLabs.";
 "settings.mod.about.header.version" = "Версия %@";
 "settings.mod.about.title" = "О приложении";
-"settings.mod.backup.action.import_and_restart" = "Импорт и перезапуск";
-"settings.mod.backup.import_confirm.alert.message" = "Это заменяет ваши настройки на файлы, экспортированные из версии %@. Все, чего нет в файле, возвращается к его по умолчанию. Аудио-предустановки являются исключением: файл добавляется, заменяя одно и то же имя, и ваше пребывание. Spotify перезапускается. Это нельзя отменить.";
-"settings.mod.backup.import_confirm.alert.title" = "Настройки импорта?";
+"settings.mod.backup.action.import_and_restart" = "Импортировать и перезапустить";
+"settings.mod.backup.import_confirm.alert.message" = "Настройки из файла, экспортированного в версии %@, заменят текущие. Для настроек, которых нет в файле, будут восстановлены значения по умолчанию. Аудиопресеты из файла добавятся к вашим и заменят только пресеты с теми же названиями. Spotify перезапустится. Отменить импорт нельзя.";
+"settings.mod.backup.import_confirm.alert.title" = "Импортировать настройки?";
 "settings.mod.backup.invalid_file.alert.message" = "Выберите файл, созданный с помощью настроек экспорта.";
 "settings.mod.backup.invalid_file.alert.title" = "Не файл настроек";
 "settings.mod.backup.title" = "Резервная копия и сброс";

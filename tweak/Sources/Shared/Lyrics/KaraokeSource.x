@@ -19,6 +19,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Headers/SPTPlayer.h"
@@ -1378,9 +1379,7 @@ NSString *SGKaraokePlayingTrack(void) {
 }
 
 NSInteger SGKaraokePositionMs(void) {
-    SPTPlayerState *state = playerState();
-    if (!state) return -1;
-    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000);
+    return SGPlayerClockPositionMs(playerState());
 }
 
 NSInteger SGKaraokeDelayMs(void) {

@@ -9,6 +9,38 @@ static id sg_countedDict(id self, SEL _cmd) {
     return ((id (*)(id, SEL))sg_origDict)(self, _cmd);
 }
 
+static void checkSettingsRoutes(NSString *language) {
+    NSString *about = SGL(@"settings.main.about.title", @"About");
+    NSString *backup = SGL(@"settings.main.backup.title", @"Backup & reset");
+    HARNESS_CHECK([about isEqual:SGL(@"settings.mod.about.title", @"About")]);
+    HARNESS_CHECK([backup isEqual:SGL(@"settings.mod.backup.title", @"Backup & reset")]);
+    NSString *version = @"1.6.0";
+    NSString *header = [NSString stringWithFormat:SGL(@"settings.mod.about.header.version", @"Version %@"), version];
+    NSString *notes = [NSString stringWithFormat:SGL(@"settings.whatsnew.version", @"Version %s"), version.UTF8String];
+    HARNESS_CHECK([header isEqual:notes] && [header containsString:version]);
+    NSString *later = SGL(@"settings.layout.later", @"You can change this later in Spotifix → Look & navigation → App layout.");
+    HARNESS_CHECK([later containsString:SGL(@"settings.main.look.header", @"Look & navigation")]);
+    HARNESS_CHECK([later containsString:SGL(@"settings.home.layout.title", @"App layout")]);
+    BOOL vi = [language isEqual:@"vi"];
+    if (vi || [language isEqual:@"zh-Hans"]) {
+        HARNESS_CHECK([about isEqual:vi ? @"Giới thiệu" : @"关于"]);
+        HARNESS_CHECK([backup isEqual:vi ? @"Sao lưu & đặt lại" : @"备份与重置"]);
+        NSString *info = SGL(@"settings.search.about.keywords", @"about version licenses storage");
+        NSString *restore = SGL(@"settings.search.backup.keywords", @"export import backup restore reset keychain diagnostics report");
+        HARNESS_CHECK([info containsString:vi ? @"phiên bản" : @"版本"] && [info containsString:@"version"]);
+        HARNESS_CHECK([restore containsString:vi ? @"khôi phục" : @"恢复"] && [restore containsString:@"restore"]);
+        // A Chinese caption is a single search word. Spaces within the caption prevent a match.
+        if (!vi) {
+            HARNESS_CHECK([restore containsString:SGL(@"settings.mod.import_settings.title", @"Import settings")]);
+            HARNESS_CHECK([restore containsString:SGL(@"settings.mod.export_settings.title", @"Export settings")]);
+        }
+    }
+    if ([language isEqual:@"fr"]) {
+        HARNESS_CHECK([SGL(@"settings.player.lyric_line.title", @"Lyrics Line") containsString:@"paroles"]);
+        HARNESS_CHECK([SGL(@"settings.player.lyric_line.size", @"Lyrics line size") containsString:@"paroles"]);
+    }
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         HARNESS_CHECK(argc == 4);
@@ -21,6 +53,7 @@ int main(int argc, const char *argv[]) {
                                @"vi": @"Hủy", @"ru": @"Отмена", @"zh-Hans": @"取消", @"it": @"Annulla"}[language];
         HARNESS_CHECK([SGLanguage() isEqualToString:language]);
         HARNESS_CHECK([SGL(@"common.cancel", @"Cancel") isEqualToString:expected]);
+        checkSettingsRoutes(language);
         // A preference change waits for the next process, rather than mixing languages mid-launch.
         defaults[SGKeyLanguage] = @1;
         [NSUserDefaults.standardUserDefaults setVolatileDomain:defaults forName:NSArgumentDomain];

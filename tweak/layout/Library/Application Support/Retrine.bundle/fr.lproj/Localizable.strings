@@ -1645,7 +1645,7 @@
 "settings.home.playlists.row.title" = "Playlists";
 "settings.home.podcasts.subtitle" = "Les puces Podcasts et Audiobooks dans le menu filtre Home";
 "settings.home.podcasts.title" = "Podcasts et livres audio";
-"settings.home.preview.a11y" = "Aperçu de la maison";
+"settings.home.preview.a11y" = "Aperçu de l’accueil";
 "settings.home.previews.subtitle" = "Les cartes qui jouent comme des rouleaux Home";
 "settings.home.previews.title" = "Prévisualisations de vidéos et de playlists";
 "settings.home.pull_to_refresh.title" = "Tirer pour rafraîchir";
@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "Labo";
 "settings.labs.widget.header" = "Widget d'écran d'accueil";
 
-"settings.layout.later" = "Tu peux changer ce réglage dans Spotifix → Apparence et navigation → Disposition de l’app.";
+"settings.layout.later" = "Vous pourrez modifier ce choix dans Spotifix → Apparence et navigation → Disposition de l’app.";
 "settings.layout.reopen" = "Rouvre Spotify après sa fermeture pour utiliser cette disposition.";
 
 "settings.library.compact.note" = "Les dossiers gardent leurs jetons. Chaque fois que le menu ne peut pas atteindre les commandes de Spotify, les jetons restent.";
@@ -2725,8 +2725,8 @@
 "settings.mod.about.header.version" = "Version %@";
 "settings.mod.about.title" = "À propos";
 "settings.mod.backup.action.import_and_restart" = "Importer et redémarrer";
-"settings.mod.backup.import_confirm.alert.message" = "Cela remplace vos paramètres par ceux du fichier, exporté depuis la version %@. Tout ce que le fichier n'a pas remonte à son défaut. Les préréglages audio sont l'exception : les fichiers sont ajoutés, remplaçant n'importe lequel du même nom, et le vôtre reste. Spotify recommence. Cela ne peut pas être annulé.";
-"settings.mod.backup.import_confirm.alert.title" = "Importer les paramètres ?";
+"settings.mod.backup.import_confirm.alert.message" = "Les réglages du fichier exporté depuis la version %@ remplaceront vos réglages actuels. Les réglages absents du fichier reprendront leur valeur par défaut. Les préréglages audio du fichier s’ajouteront aux vôtres et remplaceront uniquement ceux qui portent le même nom. Spotify redémarrera. Cette opération est irréversible.";
+"settings.mod.backup.import_confirm.alert.title" = "Importer les réglages ?";
 "settings.mod.backup.invalid_file.alert.message" = "Choisissez un fichier créé par les paramètres Exporter.";
 "settings.mod.backup.invalid_file.alert.title" = "Pas un fichier de paramètres";
 "settings.mod.backup.title" = "Sauvegarde et réinitialisation";
@@ -3867,11 +3867,11 @@
 "settings.player.lit_device.title" = "Couleur du bouton de l'appareil";
 "settings.player.lockscreen.title" = "Écran verrouillé";
 "settings.player.lyric_line.hint" = "Ouvre les paroles.";
-"settings.player.lyric_line.size" = "Taille de la ligne de lyriques";
+"settings.player.lyric_line.size" = "Taille de la ligne de paroles";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
 "settings.player.lyric_line.subtitle" = "Le format compact affiche une ligne au-dessus de la barre de progression. Les tailles supérieures placent les paroles sous la pochette. Touchez la ligne pour ouvrir les paroles.";
-"settings.player.lyric_line.title" = "Ligne de lignes";
+"settings.player.lyric_line.title" = "Ligne de paroles";
 "settings.player.lyrics.thumb_a11y" = "Afficher le lecteur";
 "settings.player.lyrics_line.choice.original" = "Original: ANGLAIS";
 "settings.player.lyrics_line.choice.translation" = "Traduction";
@@ -4123,7 +4123,7 @@
 "settings.root.status.dj_off" = "DJ désactivé.";
 "settings.root.status.dj_on" = "DJ activé.";
 
-"settings.search.about.keywords" = "sur le stockage des licences de version";
+"settings.search.about.keywords" = "à propos version licences stockage";
 "settings.search.accept" = "Complete search";
 "settings.search.airpods.keywords" = "gestuelles de tête hochent les casques agités";
 "settings.search.albums.keywords" = "crédits de notes de couverture d'album";
@@ -4134,7 +4134,7 @@
 "settings.search.artists.keywords" = "en-tête de l'artiste photo bio";
 "settings.search.audio_effects.keywords" = "limiteur de compresseur de réverbération de l'égaliseur eq basse treble";
 "settings.search.automix.keywords" = "mélange de transition sans écart entre deux bandes automix";
-"settings.search.backup.keywords" = "export import backup restaurer réinitialiser le rapport de diagnostic de la chaîne clé";
+"settings.search.backup.keywords" = "exporter importer sauvegarde restaurer réinitialiser trousseau diagnostics rapport backup";
 "settings.search.home.keywords" = "gradient de page d'accueil";
 "settings.search.labs.keywords" = "drapeaux d'expériences expérimentales";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

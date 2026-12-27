@@ -9,6 +9,7 @@
 #import "Redesigned/Player/PlayerLyricFit.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/ShaderPort/SGPortTrace.h"
 #import "../harness-fail.h"
 
@@ -128,6 +129,126 @@ static NSTimeInterval waitAtWidth(NSArray<SGKaraokeLine *> *lines, NSInteger pos
 static NSTimeInterval waitFor(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger delay, double rate) {
     return waitAtWidth(lines, position, delay, rate, kWidth, NO);
 }
+
+// Older players do not answer the optional transport selectors.
+@interface LineReport : NSObject
+@property (nonatomic) BOOL isPlaying, isPaused;
+@property (nonatomic) double playbackSpeed, position, positionAsOfTimestamp;
+@end
+@implementation LineReport
+@end
+@interface BufferingReport : LineReport
+@property (nonatomic) BOOL isLoading, isBuffering;
+@end
+@implementation BufferingReport
+@end
+
+static LineReport *report;
+static SPTPlayerState *SGPlayerState(void) { return (id)report; }
+NSInteger SGKaraokeDelayMs(void) { return 0; }
+
+// Keep the production timer and observer methods. A tick only needs to pick
+// the visible compact line here, so changes can be checked without a window.
+@interface SGRLyricLineView : NSObject
+- (void)tick;
+- (void)checkReports:(NSArray<SGKaraokeLine *> *)lines;
+@end
+@implementation SGRLyricLineView {
+    NSTimer *_timer;
+    BOOL _running, _fits, _timed, _armed;
+    double _armedMs, _armedRate;
+    NSInteger _armedUntilMs, _armedDelayMs;
+    CFTimeInterval _armedAt;
+    NSArray<SGKaraokeLine *> *_lines;
+    NSInteger _index, _ticks;
+}
+- (BOOL)obscuredByPlayer { return NO; }
+#include "line-clock.inc"
+
+- (void)tick {
+    ++_ticks;
+    NSInteger position = SGPlayerClockPositionMs(SGPlayerState());
+    NSInteger boundary;
+    _index = SGRLyricLineAt(_lines, position, YES, &boundary);
+    [self armTimerForBoundary:boundary position:position delay:0 at:CACurrentMediaTime()];
+}
+
+- (void)checkReports:(NSArray<SGKaraokeLine *> *)lines {
+    _lines = lines;
+    _running = _fits = _timed = YES;
+    report = [LineReport new];
+    report.isPlaying = YES;
+    report.position = .995;  // Five milliseconds before the compact line clears.
+    report.playbackSpeed = 1;
+    [self tick];
+    HARNESS_CHECK(_timer.valid && _armedUntilMs == 1000 && _index == 0);
+    HARNESS_CHECK(SGPlayerClockPositionMs(nil) == -1);
+    for (NSNumber *bad in @[@(-1), @(NAN), @(INFINITY), @(-INFINITY), @(1e100)]) {
+        NSTimer *prior = _timer;
+        report.position = bad.doubleValue;
+        HARNESS_CHECK(SGPlayerClockPositionMs(SGPlayerState()) == -1);
+        [self playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(!prior.valid && !_timer && !_armed && _index == 0);
+        report.position = .995;
+        [self playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(_timer.valid && _armedMs == 995 && _armedUntilMs == 1000);
+    }
+    for (NSNumber *speed in @[@0, @(-1), @(NAN), @(INFINITY), @(-INFINITY)]) {
+        NSTimer *prior = _timer;
+        report.playbackSpeed = speed.doubleValue;
+        [self playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(!prior.valid && !_timer && _armed && _armedRate == 0 && _index == 0);
+        NSInteger ticks = _ticks;
+        [self playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(_ticks == ticks);
+        report.playbackSpeed = .5;
+        [self playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(_timer.valid && _armedRate == .5 && _index == 0);
+    }
+
+    BufferingReport *state = [BufferingReport new];
+    state.isPlaying = YES;
+    state.position = report.position;
+    state.playbackSpeed = 2;
+    report = state;
+    state.isLoading = YES;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 0);
+    state.isLoading = NO;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(_timer.valid && _armedRate == 2);
+
+    // A change in buffering alone only sends a report. Even a small seek
+    // should move the saved position without starting the timer.
+    state.isBuffering = YES;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 0);
+    state.position = .996;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _armedMs == 996 && _index == 0);
+    state.position = 1;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == NSNotFound);
+    state.position = 1.5;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 1);
+    state.position = .995;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 0);
+    state.isBuffering = NO;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(_timer.valid && _armedRate == 2 && _armedUntilMs == 1000);
+    state.isPaused = YES;
+    state.positionAsOfTimestamp = 1.5;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 1);
+    _running = NO;
+    state.isPaused = NO;
+    [self playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!_timer && _index == 1);
+    report = nil;
+}
+@end
 
 // Measure the actual two answers needed at a lyric handoff. Check every
 // result first, then time alternating passes. Never gate on runner speed.
@@ -337,6 +458,7 @@ int main(void) {
         SGKaraokeLine *first = makeLine(@[ @"one" ], 0, 1000, NO, NO);
         SGKaraokeLine *second = makeLine(@[ @"two" ], 1300, 2000, NO, NO);
         NSArray<SGKaraokeLine *> *lines = @[ first, second ];
+        [[SGRLyricLineView new] checkReports:lines];
         HARNESS_CHECK(fabs(waitFor(lines, 1000, 0, 1) - 0.3) < 0.001);
         HARNESS_CHECK(fabs(waitFor(lines, 1000, 0, 2) - 0.15) < 0.001);
         HARNESS_CHECK(fabs(waitFor(lines, 1100, 0, 0.5) - 0.4) < 0.001);

@@ -40,6 +40,8 @@ static BOOL reduced;
 @end
 
 void checkBackdropSampling(UIView *source);
+CFTimeInterval startPausedInkBlend(NSTimeInterval duration, dispatch_block_t change);
+void resumePausedInkBlend(void);
 
 static void checkScrubGeometry(void) {
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 80)];
@@ -257,7 +259,7 @@ static void runSolve(void) {
 @interface InkSource : UIView
 @property (nonatomic) NSUInteger snapshots;
 @property (nonatomic) CGSize snapshotSize;
-@property (nonatomic) CFTimeInterval lastSnapshot;
+@property (nonatomic, copy) void (^snapshotTaken)(CFTimeInterval time, BOOL settled);
 @property (nonatomic, copy) UIColor *(^frameColor)(BOOL updates);
 @property (nonatomic) BOOL waitingForDraw;
 @property (nonatomic) BOOL lastUpdates;
@@ -266,7 +268,6 @@ static void runSolve(void) {
 - (BOOL)drawViewHierarchyInRect:(CGRect)rect afterScreenUpdates:(BOOL)updates {
     self.snapshotSize = rect.size;
     self.snapshots++;
-    self.lastSnapshot = CACurrentMediaTime();
     if (self.frameColor) {
         self.lastUpdates = updates;
         UIColor *color = self.frameColor(updates);
@@ -275,7 +276,10 @@ static void runSolve(void) {
         if (self.waitingForDraw) CFRunLoopStop(CFRunLoopGetMain());
         return color != nil;
     }
-    return [super drawViewHierarchyInRect:rect afterScreenUpdates:updates];
+    CFTimeInterval time = CACurrentMediaTime();
+    BOOL drawn = [super drawViewHierarchyInRect:rect afterScreenUpdates:updates];
+    if (drawn && self.snapshotTaken) self.snapshotTaken(time, updates);
+    return drawn;
 }
 @end
 static InkSource *sg_source;
@@ -313,7 +317,12 @@ static void pausedColors(void) {
     field.motionHeld = YES;
     field.flows = YES;
     [sg_source addSubview:field];
-    field.backdropChanged = ^(NSTimeInterval duration) { SGRBackdropInkFollow(duration); };
+    __block NSUInteger pendingFades = 0;
+    field.backdropChanged = ^(NSTimeInterval duration) {
+        if (duration > 0) pendingFades++;
+        else if (pendingFades) pendingFades--;
+        SGRBackdropInkFollow(duration);
+    };
     artColor = UIColor.blueColor;
     int previous = sg_reports;
     [field setArtwork:[UIImage new] identity:@"blue" animated:NO];
@@ -322,22 +331,30 @@ static void pausedColors(void) {
         CGFloat blue[3];
         check(SGRBackdropColorBehind(field, blue) && blue[2] > blue[0], @"paused Colors starts on the blue cover");
         artColor = UIColor.blackColor;
-        CFTimeInterval start = CACurrentMediaTime();
-        [field setArtwork:[UIImage new] identity:@"black" animated:YES];
-        after(0.8, ^{
-            check(sg_source.lastSnapshot - start > 0.35, @"ink still samples while the paused discs blend");
+        CFTimeInterval start = startPausedInkBlend(1.2, ^{
+            [field setArtwork:[UIImage new] identity:@"black" animated:YES];
         });
-        after(1.5, ^{
-            CGFloat rgb[3];
-            check(!field.artworkMoving && sg_source.lastSnapshot - start >= 1.2 &&
-                  SGRBackdropColorBehind(field, rgb) && MAX(rgb[0], MAX(rgb[1], rgb[2])) < 0.02,
-                  @"paused Colors follows the full 1.2 s artwork blend and samples its black destination");
-            NSUInteger settled = sg_source.snapshots;
-            after(0.8, ^{
-                check(settled == sg_source.snapshots, @"paused Colors takes no snapshots after the blend settles");
-                finish();
+        __block BOOL sampled = NO;
+        sg_source.snapshotTaken = ^(CFTimeInterval time, BOOL settled) {
+            if (!sampled && time - start > 0.35) {
+                check(!settled && !field.artworkMoving, @"ink still samples while the paused discs blend");
+                sampled = YES;
+                resumePausedInkBlend();
+            }
+            if (!sampled || !settled || pendingFades || time - start < 1.2) return;
+            sg_source.snapshotTaken = nil;
+            // publishInk runs after drawViewHierarchyInRect returns.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                CGFloat rgb[3];
+                check(!field.artworkMoving && SGRBackdropColorBehind(field, rgb) && MAX(rgb[0], MAX(rgb[1], rgb[2])) < 0.02,
+                      @"paused Colors follows the full 1.2 s artwork blend and samples its black destination");
+                NSUInteger snapshots = sg_source.snapshots;
+                after(0.8, ^{
+                    check(snapshots == sg_source.snapshots, @"paused Colors takes no snapshots after the blend settles");
+                    finish();
+                });
             });
-        });
+        };
     });
 }
 

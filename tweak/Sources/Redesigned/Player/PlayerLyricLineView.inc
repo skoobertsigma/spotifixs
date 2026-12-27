@@ -1,3 +1,5 @@
+#import "Shared/Player/SGPlayerClock.h"
+
 static const CGFloat kCompactDisclosure = 16;
 
 @interface SGRLyricLineView : UIView
@@ -29,7 +31,7 @@ static const CGFloat kCompactDisclosure = 16;
     UIImageView *_chevron;
     NSTimer *_timer;   // one-shot, armed again after every update
     NSUInteger _tickGeneration;
-    BOOL _running;     // in a foreground-active window: the timer runs
+    BOOL _running;     // the line can respond to reports, even without a timer
     BOOL _covered, _underQueue, _refreshAfterQueue, _pendingRestyle, _pendingLayout;
     UIView *_covers;
     NSArray<SGKaraokeLine *> *_source, *_ordered;
@@ -443,7 +445,8 @@ static const CGFloat kCompactDisclosure = 16;
     _timer = nil;
     _armedMs = position;
     _armedDelayMs = delay;
-    _armedRate = [self rate];
+    // Keep the position through a stall. A report alone can resume at this same millisecond.
+    _armedRate = SGPlayerClockRate(SGPlayerState());
     _armedAt = now;
     _armed = position >= 0;
     _armedUntilMs = boundary == NSIntegerMax ? NSIntegerMax : boundary + delay;
@@ -453,14 +456,6 @@ static const CGFloat kCompactDisclosure = 16;
     __weak SGRLyricLineView *weakSelf = self;
     _timer = [NSTimer timerWithTimeInterval:wait repeats:NO block:^(NSTimer *timer) { [weakSelf tick]; }];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
-}
-
-// The rate the song's time runs at: 0 while the player is paused or has not said, so nothing is aimed at.
-- (double)rate {
-    SPTPlayerState *state = SGPlayerState();
-    if (!state.isPlaying || state.isPaused) return 0;
-    double rate = state.playbackSpeed;
-    return rate > 0 ? rate : 1;
 }
 
 // A report from the player: a seek re-aims the timer, and so does a speed change. A paused report carries the exact
@@ -481,16 +476,21 @@ static const CGFloat kCompactDisclosure = 16;
 
 - (void)rearmForState:(SPTPlayerState *)state {
     if (!_running || !_fits || !_timed || [self obscuredByPlayer]) return;
+    NSInteger position = SGPlayerClockPositionMs(state);
+    if (position < 0) {
+        [_timer invalidate];
+        _timer = nil;
+        _armed = NO;
+        return;
+    }
     if (!_armed || _armedDelayMs != SGKaraokeDelayMs()) {
         [self tick];
         return;
     }
-    // Whole milliseconds, as SGKaraokePositionMs counts the position the timer was armed at.
-    double position = (state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000;
     // Even a short seek can cross a line break. A long one-shot wait would otherwise
     // keep the wrong words on screen until the next boundary.
-    if ((NSInteger)position < (NSInteger)_armedMs || (NSInteger)position >= _armedUntilMs ||
-        SGRLyricRearmNeeded((NSInteger)_armedMs, _armedRate, (NSInteger)position, [self rate],
+    if (position < (NSInteger)_armedMs || position >= _armedUntilMs ||
+        SGRLyricRearmNeeded((NSInteger)_armedMs, _armedRate, position, SGPlayerClockRate(state),
                             CACurrentMediaTime() - _armedAt)) {
         [self tick];
     }

@@ -1640,6 +1640,35 @@ static UIImage *logoImage(UIColor *secondInk) {
     return [UIImage imageWithData:UIImagePNGRepresentation(image)];
 }
 
+// Catalyst can resolve a system symbol against the host view's display
+// scale. Compare its rendered shape under one explicit configuration.
+static NSData *artistSymbolPixels(UIImage *symbol) {
+    if (!symbol.isSymbolImage) return nil;
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:32
+        weight:UIImageSymbolWeightRegular scale:UIImageSymbolScaleMedium];
+    UIImage *image = [[symbol imageByApplyingSymbolConfiguration:config] imageWithTintColor:UIColor.whiteColor
+        renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+    format.scale = 2;
+    format.opaque = NO;
+    format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(40, 40) format:format];
+    return [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) {
+        [image drawInRect:CGRectMake(2, 2, 36, 36)];
+    }];
+}
+
+static void checkFollowGlyph(SGRMirrorButton *button, UIImageView *glyph, BOOL following) {
+    NSString *name = following ? @"star.fill" : @"star";
+    HARNESS_CHECK(!button.hidden && !glyph.hidden && glyph.superview == button);
+    HARNESS_CHECK(((button.accessibilityTraits & UIAccessibilityTraitSelected) != 0) == following);
+    NSData *expected = artistSymbolPixels([UIImage systemImageNamed:name]);
+    NSData *opposite = artistSymbolPixels([UIImage systemImageNamed:following ? @"star" : @"star.fill"]);
+    HARNESS_CHECK(expected.length && opposite.length && ![expected isEqualToData:opposite]);
+    if (![artistSymbolPixels(glyph.image) isEqualToData:expected])
+        HARNESS_FAIL(@"expected %@ on artist Follow, got %@ on %@", name, glyph.image, button);
+}
+
 static void checkArtistControls(UIWindow *window) {
     SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 340)];
     info.traitOverrides.displayScale = 2;
@@ -1657,16 +1686,18 @@ static void checkArtistControls(UIWindow *window) {
     [art addSubview:info];
     [window addSubview:art];
     [info layoutIfNeeded];
-    UIImageView *about = nil, *follow = nil;
-    for (UIView *button in info.subviews) {
-        if (![button isKindOfClass:SGRMirrorButton.class]) continue;
-        for (UIView *glyph in button.subviews) {
-            if (![glyph isKindOfClass:UIImageView.class] || glyph.hidden) continue;
-            if ([button.accessibilityLabel isEqual:@"About"]) about = (id)glyph;
-            else follow = (id)glyph;
-        }
+    SGRMirrorButton *followButton = nil, *aboutButton = nil;
+    for (UIView *view in info.subviews) {
+        if (![view isKindOfClass:SGRMirrorButton.class]) continue;
+        SGRMirrorButton *button = (id)view;
+        if (button.source == source) followButton = button;
+        else if ([button.accessibilityLabel isEqual:@"About"]) aboutButton = button;
     }
-    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star.fill"]]);
+    HARNESS_CHECK(followButton && aboutButton && followButton != aboutButton);
+    UIImageView *follow = [followButton valueForKey:@"glyph"];
+    UIImageView *about = [aboutButton valueForKey:@"glyph"];
+    HARNESS_CHECK(about && !about.hidden && about.superview == aboutButton);
+    checkFollowGlyph(followButton, follow, YES);
     HARNESS_CHECK(rgb(follow.tintColor) == rgb(SGRAccent()) && [about.tintColor isEqual:SGRSecondary()]);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id saved = [defaults objectForKey:SGRKeyAccent];
@@ -1713,12 +1744,13 @@ static void checkArtistControls(UIWindow *window) {
     HARNESS_CHECK(rgb(follow.tintColor) == 0x405060 && [about.tintColor isEqual:SGRSecondary()]);
     following = NO;
     [info trailingStateChanged];
-    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star"]]);
+    checkFollowGlyph(followButton, follow, NO);
     HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()]);
     HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x203040));
     HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()] && [about.tintColor isEqual:SGRSecondary()]);
     following = YES;
     [info trailingStateChanged];
+    checkFollowGlyph(followButton, follow, YES);
     HARNESS_CHECK(rgb(follow.tintColor) == 0x203040);
     HARNESS_CHECK(SGRThemeDelete(key));
     HARNESS_CHECK(rgb(rank.textColor) == 0xFFFFFF && runColor(song.attributedText, 0) == 0xFFFFFF);

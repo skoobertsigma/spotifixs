@@ -31,9 +31,14 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri ab
 @property id URI;
 @property double position, duration, playbackSpeed;
 @property BOOL isPlaying, isPaused, isLoading, isBuffering;
+@property BOOL lacksBufferingFlag;
 @end
 @implementation TestSnapshot
 - (id)track { return self; }
+- (BOOL)respondsToSelector:(SEL)selector {
+    if (_lacksBufferingFlag && selector == @selector(isBuffering)) return NO;
+    return [super respondsToSelector:selector];
+}
 @end
 @interface SPTPlayerOptionOverrides ()
 @property NSNumber *playbackSpeed;
@@ -339,6 +344,54 @@ static NSTimer *sheetClock(UIViewController *sheet) {
     return [sheet valueForKey:@"clock"];
 }
 
+static void checkStalledClock(UIViewController *sheet, UITableView *list) {
+    id<SGPlayerStateObserver> observer = (id)sheet;
+    UIButton *speed = speedButton(sheet);
+    for (int legacy = 0; legacy < 2; ++legacy) {
+        // Hide the flag on older players. Its backing value must never block their resume.
+        snapshot.lacksBufferingFlag = legacy;
+        snapshot.isBuffering = legacy;
+        snapshot.position = 14.49;
+        [observer playerStateDidReport:SGPlayerState()];
+        NSTimer *nearCue = sheetClock(sheet);
+        HARNESS_CHECK(nearCue.valid && (cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected));
+        snapshot.playbackSpeed = 0;
+        // Either the report or the already scheduled deadline can observe the stall first.
+        if (legacy) [nearCue fire];
+        else [observer playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(!nearCue.valid && !sheetClock(sheet));
+        for (int i = 0; i < 20; ++i) [observer playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(!sheetClock(sheet) && [speed.currentTitle isEqual:@"1×"]);
+        snapshot.position = 14.5;
+        [observer playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+        snapshot.playbackSpeed = 1;
+        [observer playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(sheetClock(sheet).valid && fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 6.8) < .25);
+    }
+    snapshot.lacksBufferingFlag = snapshot.isBuffering = NO;
+    snapshot.isLoading = YES;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.isLoading = NO;
+    snapshot.isPlaying = NO;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.isPlaying = YES;
+    for (NSNumber *rate in @[@(-1), @(NAN), @(INFINITY), @(-INFINITY)]) {
+        snapshot.playbackSpeed = rate.doubleValue;
+        publish();
+        HARNESS_CHECK(!sheetClock(sheet) && speed.enabled && [speed.currentTitle isEqual:@"1×"]);
+    }
+    snapshot.playbackSpeed = 1;
+    snapshot.position = NAN;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.position = 14.5;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(sheetClock(sheet).valid && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+}
+
 static void checkClock(UIViewController *sheet, UITableView *list) {
     [sheet viewDidAppear:NO];
     NSTimer *first = sheetClock(sheet);
@@ -388,6 +441,7 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
     snapshot.isBuffering = NO;
     [observer playerStateDidReport:SGPlayerState()];
     HARNESS_CHECK(sheetClock(sheet).valid);
+    checkStalledClock(sheet, list);
     snapshot.playbackSpeed = 2;
     publish();
     HARNESS_CHECK(fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 3.4) < .25);
@@ -549,6 +603,9 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK([speed.currentTitle isEqual:@"1.75×"] && speed.enabled && !player.requested);
     snapshot.position = 0;
     publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.playbackSpeed = 1;
+    publish();
     NSTimer *playing = sheetClock(sheet);
     HARNESS_CHECK(playing.valid);
     snapshot.URI = music;
@@ -568,6 +625,7 @@ static void checkSheet(PodcastPage *owner) {
         HARNESS_CHECK(!SGRPodcastPresent(owner.view));
     }
     snapshot.URI = episode;
+    snapshot.playbackSpeed = 0;
     missing = YES;
     HARNESS_CHECK(SGRPodcastPresent(owner.view));
     UIButton *paused = speedButton(owner.sheet.topViewController);
@@ -577,6 +635,7 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK([player.requested isEqual:@0.75]);
     UITableView *empty = kind(owner.sheet.topViewController.view, UITableView.class);
     HARNESS_CHECK([((UILabel *)empty.backgroundView).text isEqual:@"No transcript is available for this episode."]);
+    snapshot.playbackSpeed = 1;
     checkClockRelease(owner.view, sheet.class);
 }
 

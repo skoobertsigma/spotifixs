@@ -13,7 +13,7 @@ static void setAutomaticTranslation(BOOL enabled) {
     drainMain();
 }
 
-extern BOOL harnessPlaying;
+extern BOOL harnessPlaying, harnessBuffering, harnessLoading;
 extern BOOL harnessLockReducedMotion;
 extern double harnessRate;
 extern int64_t cardDeadline;
@@ -111,6 +111,32 @@ static void checkLockedLyrics(void) {
     HARNESS_AWAIT(artwork() && artwork() != title);
     id first = artwork();
     HARNESS_CHECK(cardTimer && cardDeadline > 0 && preview(first));
+    double priorRate = harnessRate;
+    position = 9990;
+    for (NSNumber *rate in @[@0, @(-1), @(INFINITY), @(NAN)]) {
+        harnessRate = rate.doubleValue;
+        reportOnly();
+        HARNESS_CHECK(!cardTimer || dispatch_source_testcancel(cardTimer));
+        HARNESS_CHECK(artwork() == first && !SGShaderPortNeedsLockLyrics());
+    }
+    harnessRate = priorRate;
+    reportOnly();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) && SGShaderPortNeedsLockLyrics());
+    harnessBuffering = YES;
+    reportOnly();
+    HARNESS_CHECK(!cardTimer || dispatch_source_testcancel(cardTimer));
+    HARNESS_CHECK(artwork() == first && !SGShaderPortNeedsLockLyrics());
+    harnessBuffering = NO;
+    harnessLoading = YES;
+    reportOnly();
+    HARNESS_CHECK(!cardTimer || dispatch_source_testcancel(cardTimer));
+    HARNESS_CHECK(artwork() == first && !SGShaderPortNeedsLockLyrics());
+    harnessLoading = NO;
+    reportOnly();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) && SGShaderPortNeedsLockLyrics());
+    position = 0;
+    reportOnly();
+    HARNESS_CHECK(artwork() == first && cardDeadline > NSEC_PER_SEC);
     position = 10000;
     reportOnly();
     HARNESS_CHECK(artwork() && artwork() != first && preview(artwork()));

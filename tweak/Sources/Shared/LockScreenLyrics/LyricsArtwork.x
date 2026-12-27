@@ -28,6 +28,7 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
@@ -612,7 +613,7 @@ static void clearDeferredOrShown(BOOL trackChange, BOOL unconditional, NSString 
 
 static void clear(void) { clearDeferredOrShown(NO, YES, nil); }
 
-static void recordArtArmed(SPTPlayerState *state, NSString *trackID, NSArray<SGKaraokeLine *> *lines,
+static void recordArtArmed(SPTPlayerState *state, double speed, NSString *trackID, NSArray<SGKaraokeLine *> *lines,
                            BOOL timed, NSInteger positionMs, NSInteger delayMs, CFAbsoluteTime sampledAt) {
     sg_armedValid = YES;
     sg_armedTrack = trackID;
@@ -620,8 +621,7 @@ static void recordArtArmed(SPTPlayerState *state, NSString *trackID, NSArray<SGK
     sg_armedLines = lines;
     sg_armedTimed = timed;
     sg_armedPaused = !state.isPlaying || state.isPaused;
-    double speed = state.playbackSpeed;
-    sg_armedSpeed = (isfinite(speed) && speed > 0) ? speed : 1;
+    sg_armedSpeed = speed;
     sg_armedPositionMs = positionMs;
     sg_armedDelayMs = delayMs;
     sg_armedAt = sampledAt;
@@ -752,10 +752,8 @@ static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL
 // negative for not until something else changes. Past a line's sung
 // end by SGKaraokeBreakMs, with the next line at least that far off, the line rests: it is let go and only the
 // next one shows, dimmed (as the artist row does in LockScreenLyrics.x).
-static NSTimeInterval update(void) {
+static NSTimeInterval update(SPTPlayerState *state, double speed) {
     if (@available(iOS 26.0, *)) {
-        if (sg_settingsPending || !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) return -1;
-        SPTPlayerState *state = SGPlayerState();
         NSString *trackID = SGKaraokePlayingTrack();
         if (!trackID || !state) {
             NSString *uri = SGURIString(state.track.URI);
@@ -794,7 +792,7 @@ static NSTimeInterval update(void) {
             }
             NSString *uri = SGURIString(state.track.URI);
             clearDeferredOrShown(sg_shownURI && ![uri isEqualToString:sg_shownURI], NO, state.track.trackTitle);
-            recordArtArmed(state, trackID, lines, NO, -1, SGKaraokeDelayMs(), CFAbsoluteTimeGetCurrent());
+            recordArtArmed(state, speed, trackID, lines, NO, -1, SGKaraokeDelayMs(), CFAbsoluteTimeGetCurrent());
             SGLockMotionShowPlain(YES);
             if (sg_widgetCoverChanged && SGLockScreenArtwork() == SGLockArtworkMotionLyrics) {
                 sg_widgetCoverChanged = NO;
@@ -804,8 +802,11 @@ static NSTimeInterval update(void) {
         }
         CFAbsoluteTime sampledAt = CFAbsoluteTimeGetCurrent();
         NSInteger rawPosition = SGKaraokePositionMs();
-        if (rawPosition < 0) return -1;
         NSInteger delayMs = SGKaraokeDelayMs();
+        if (rawPosition < 0) {
+            recordArtArmed(state, speed, trackID, lines, YES, rawPosition, delayMs, sampledAt);
+            return -1;
+        }
         NSInteger position = rawPosition - delayMs;
         NSInteger ms;
         NSInteger index = SGKaraokePublishedLead(lines, position, &ms);
@@ -913,7 +914,7 @@ static NSTimeInterval update(void) {
         }
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@%@%@-%@-%@-%@-%@", trackID, (long)index, resting ? @"r" : @"",
                                subtitleTag, reading, sg_lyricsKey, coverToken, backgroundID, look];
-        recordArtArmed(state, trackID, lines, YES, rawPosition, delayMs, sampledAt);
+        recordArtArmed(state, speed, trackID, lines, YES, rawPosition, delayMs, sampledAt);
         if ([artworkID isEqualToString:sg_shownID] && !sg_widgetCoverChanged) {
             @synchronized (sg_lock) {
                 if (!sg_rebuildAhead || !(sg_askedAt || sg_previewAskedAt)) return wait;
@@ -945,11 +946,24 @@ static void stopTicking(void) {
     sg_timer = nil;
 }
 
-// Main thread, as everything the timer touches is. Offers the artwork for now and, while sg_running, arms the
-// timer for the next look; else stops it.
-static void tick(void) {
-    NSTimeInterval wait = update();
-    if (!sg_running || wait < 0) {
+// Timer, metadata and player callbacks all use the same clock sample for the
+// offer, speculative work and next deadline. A stall still permits a seek.
+static void updatePlayback(SPTPlayerState *state, double speed) {
+    if (sg_settingsPending || !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
+        stopTicking();
+        return;
+    }
+    BOOL running = speed > 0;
+    BOOL resumed = running && !sg_running;
+    if (running != sg_running) {
+        @synchronized (sg_lock) {
+            if (!running && sg_aheadCostly) clearAheadLocked(YES);
+            sg_running = running;
+        }
+    }
+    NSTimeInterval wait = update(state, speed);
+    if (resumed) scheduleAhead();
+    if (!running || wait < 0) {
         stopTicking();
         return;
     }
@@ -965,20 +979,14 @@ static void tick(void) {
         });
         dispatch_resume(sg_timer);
     }
-    double speed = SGPlayerState().playbackSpeed;
-    NSTimeInterval seconds = wait / (speed > 0 ? speed : 1);
+    NSTimeInterval seconds = wait / speed;
     sg_due = CFAbsoluteTimeGetCurrent() + seconds;
     dispatch_source_set_timer(sg_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, 10 * NSEC_PER_MSEC);
 }
 
-static void updatePlayback(BOOL running) {
-    BOOL resumed = running && !sg_running;
-    @synchronized (sg_lock) {
-        if (!running && sg_running && sg_aheadCostly) clearAheadLocked(YES);
-        sg_running = running;
-    }
-    tick();
-    if (resumed) scheduleAhead();
+static void tick(void) {
+    SPTPlayerState *state = SGPlayerState();
+    updatePlayback(state, SGPlayerClockRate(state));
 }
 
 @interface SGLyricsArtwork : NSObject <SGPlayerStateObserver>
@@ -989,7 +997,7 @@ static void updatePlayback(BOOL running) {
 // each time, so a change on the Lock screen page applies at once.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     BOOL on = SGLockArtworkShowsLyrics(SGLockScreenArtwork());
-    if (on) updatePlayback(state.isPlaying && !state.isPaused);
+    if (on) updatePlayback(state, SGPlayerClockRate(state));
     else {
         @synchronized (sg_lock) { sg_running = NO; }
         stopTicking();
@@ -1000,6 +1008,7 @@ static void updatePlayback(BOOL running) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (!SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || sg_settingsPending) return;
     BOOL paused = !state.isPlaying || state.isPaused;
+    double speed = SGPlayerClockRate(state);
     NSString *trackID = SGKaraokePlayingTrack();
     NSString *uri = SGURIString(state.track.URI);
     NSArray<SGKaraokeLine *> *lines = trackID ? SGKaraokeLinesForTrack(trackID) : nil;
@@ -1007,18 +1016,17 @@ static void updatePlayback(BOOL running) {
     SGShownTrack *shown = SGShownTrackNow();
     NSURL *url = shown.current && [shown.uri isEqual:uri] ? SGAlbumCoverStillURL(shown.albumURI) ?: shown.artworkURL : nil;
     BOOL coverChanged = (url || sg_coverURL) && ![url isEqual:sg_coverURL];
-    if (sg_armedValid && !sg_widgetCoverChanged && !coverChanged && paused == sg_armedPaused &&
+    if (sg_armedValid && !sg_widgetCoverChanged && !coverChanged && paused == sg_armedPaused && speed == sg_armedSpeed &&
         lines == sg_armedLines && delayMs == sg_armedDelayMs &&
         (trackID == sg_armedTrack || [trackID isEqualToString:sg_armedTrack]) &&
         (uri == sg_armedURI || [uri isEqualToString:sg_armedURI])) {
         if (!sg_armedTimed) return;
         NSInteger position = SGKaraokePositionMs();
-        if (paused) {
+        if (speed == 0) {
             if (position == sg_armedPositionMs) return;
         } else {
-            double speed = (isfinite(state.playbackSpeed) && state.playbackSpeed > 0) ? state.playbackSpeed : 1;
             CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-            if (speed == sg_armedSpeed && !(sg_timer && now >= sg_due)) {
+            if (!(sg_timer && now >= sg_due)) {
                 if (position < 0 && sg_armedPositionMs < 0) return;
                 if (position >= 0 && sg_armedPositionMs >= 0) {
                     double expected = sg_armedPositionMs + MAX(0, now - sg_armedAt) * 1000.0 * sg_armedSpeed;
@@ -1027,7 +1035,7 @@ static void updatePlayback(BOOL running) {
             }
         }
     }
-    updatePlayback(!paused);
+    updatePlayback(state, speed);
 }
 @end
 

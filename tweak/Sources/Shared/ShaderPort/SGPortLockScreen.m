@@ -5,6 +5,7 @@
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "SGShaderPort.h"
@@ -26,6 +27,7 @@ static SGPortNativeCard *nativeCards;
 static SGPortCinemaCard *cinemaCard;
 static UIImage *webImage;
 static SGPortCueClock cueClock;
+static double lastCardRate;
 static NSInteger cueDelay;
 static NSUInteger timeline;
 static NSString *cardNamespace;
@@ -67,8 +69,7 @@ BOOL SGShaderPortNeedsLockLyrics(void) {
             canAnimate(SGPlayerState()) && SGFlag(SGKeyShaderPortCardTrace, NO);
     if (!nativeCards || nativeCards.coverOnly || SGCloverPaused() ||
         selected != SGShaderPortLockPick()) return NO;
-    SPTPlayerState *state = SGPlayerState();
-    return state.isPlaying && !state.isPaused;
+    return SGPlayerClockRate(SGPlayerState()) > 0;
 }
 
 static void stopCue(void) {
@@ -332,8 +333,8 @@ static void offerNativeCard(SPTPlayerTrack *track, NSString *song, NSArray<SGKar
     if ([published isEqual:identifier]) nativeKey = key;
 }
 
-static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
-    BOOL playing = state.isPlaying && !state.isPaused;
+static void updateCard(SPTPlayerState *state, double rate) API_AVAILABLE(ios(26.0)) {
+    BOOL playing = rate > 0;
     BOOL foreground = !resigned && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     UIImage *cover = coverFor(state.track);
     BOOL dim = SGFlag(SGKeyLockScreenDimArtwork, NO);
@@ -373,19 +374,13 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
     SGKaraokeLine *next = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
     SGPortCue timing = SGPortCueAt(position, line != nil, line ? SGKaraokeSungEnd(line) : 0, next != nil, next.start, SGKaraokeBreakMs);
     if (playing && timing.delayMs > 0)
-        wakeAfter(MAX(.05, (timing.delayMs + 5.) / (1000. * (state.playbackSpeed > 0 ? state.playbackSpeed : 1))));
+        wakeAfter(MAX(.05, (timing.delayMs + 5.) / (1000. * rate)));
     else stopCue();
     offerNativeCard(state.track, track, lines, index, timing.resting);
 }
 
-static double cueRate(SPTPlayerState *state) {
-    if (!state.isPlaying || state.isPaused) return 0;
-    double speed = state.playbackSpeed;
-    return isfinite(speed) && speed > 0 ? speed : 1;
-}
-
 static BOOL canAnimate(SPTPlayerState *state) {
-    return cueRate(state) > 0 && SGEnabled(SGKeyShaderPortCardMotion) &&
+    return SGPlayerClockRate(state) > 0 && SGEnabled(SGKeyShaderPortCardMotion) &&
            !UIAccessibilityIsReduceMotionEnabled() &&
            NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateNominal;
 }
@@ -420,7 +415,7 @@ static SGPortTrace *traceForState(SPTPlayerState *state, BOOL enabled) API_AVAIL
     }
 
     NSInteger position = SGKaraokePositionMs(), delay = SGKaraokeDelayMs();
-    double now = CACurrentMediaTime(), rate = cueRate(state);
+    double now = CACurrentMediaTime(), rate = SGPlayerClockRate(state);
     if (!cueClock.sampledAt || rate != cueClock.rate || delay != cueDelay ||
         SGPortCueMoved(cueClock, now, position)) {
         // A seek within this very line needs a different movie, even when
@@ -509,6 +504,7 @@ static void update(void) {
         if (!published) clearOffer();
         return;
     }
+    lastCardRate = pick.lockStyle ? SGPlayerClockRate(state) : 0;
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) {
         if (waitingForMovie || nativeCards || cinemaCard || webImage || published || SGShaderPortLockOverride()) {
             resetTrack(pick, uri);
@@ -520,7 +516,7 @@ static void update(void) {
         return;
     }
     if (cinema) updateCinemaCard(state);
-    else if (pick.lockStyle) updateCard(state);
+    else if (pick.lockStyle) updateCard(state, lastCardRate);
     else {
         stopCue();
         if (!state.isPlaying || state.isPaused) {
@@ -547,13 +543,16 @@ API_AVAILABLE(ios(26.0))
     NSString *uri = SGURIString(state.track.URI);
     NSTimeInterval now = CACurrentMediaTime();
     NSTimeInterval position = state.position;
-    BOOL playing = state.isPlaying && !state.isPaused;
-    NSTimeInterval expected = _position + (playing ? (now - _reported) * state.playbackSpeed : 0);
-    BOOL seek = [uri isEqual:_track] && (playing ? fabs(position - expected) > .05 : position != _position);
+    // Buffering can change on a position report without a play/pause event.
+    // Retire the previous deadline immediately, then rearm on a moving clock.
+    double rate = SGPlayerClockRate(state);
+    BOOL rateChanged = [uri isEqual:trackURI] && rate != lastCardRate;
+    NSTimeInterval expected = _position + (now - _reported) * rate;
+    BOOL seek = [uri isEqual:_track] && (rate ? fabs(position - expected) > .05 : position != _position);
     _track = uri;
     _position = position;
     _reported = now;
-    if (seek) update();
+    if (seek || rateChanged) update();
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (selected || SGShaderPortOn()) {

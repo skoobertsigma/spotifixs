@@ -13,6 +13,7 @@
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Headers/SPTPlayer.h"
@@ -470,7 +471,8 @@ static void lookNow(void) {
     NSString *title = state.track.trackTitle;
     BOOL paused = state.isPaused;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    SGRowClock clock = {paused ? state.positionAsOfTimestamp : state.position, paused ? 0 : state.playbackSpeed, now};
+    // Buffering stops the deadline, but only a manual pause uses the timestamp anchor.
+    SGRowClock clock = {paused ? state.positionAsOfTimestamp : state.position, SGPlayerClockRate(state), now};
     NSString *track = SGKaraokePlayingTrack();
     NSArray *lines = track ? SGKaraokeLinesForTrack(track) : nil;
     NSInteger delayMs = SGKaraokeDelayMs();
@@ -481,12 +483,12 @@ static void lookNow(void) {
             BOOL sameSnapshot = sg_rowArmed && sg_armedInfoRevision == sg_infoRevision && sg_armedLines == lines &&
                 (sg_armedTrack == track || [sg_armedTrack isEqualToString:track]) && sg_armedDelayMs == delayMs;
             if (sameSnapshot) {
-                if (paused && sg_clock.rate == 0 && sg_clock.seconds == clock.seconds) return;
+                if (clock.rate == 0 && sg_clock.rate == 0 && sg_clock.seconds == clock.seconds) return;
                 NSInteger reportedPosition = (NSInteger)(clock.seconds * 1000) - delayMs;
                 BOOL inInterval = reportedPosition >= sg_armedStartMs && reportedPosition < sg_armedEndMs;
                 BOOL deadlineValid = sg_armedEndMs == NSIntegerMax ? !sg_timer
                     : (sg_timer != nil && !dispatch_source_testcancel(sg_timer) && now < sg_due);
-                if (!paused && clock.rate > 0 && sg_clock.rate == clock.rate &&
+                if (clock.rate > 0 && sg_clock.rate == clock.rate &&
                     inInterval && deadlineValid &&
                     fabs(clock.seconds - elapsedAt(sg_clock, now)) <= kRowClockDriftSeconds + kRowClockDriftEpsilonSeconds) return;
             }

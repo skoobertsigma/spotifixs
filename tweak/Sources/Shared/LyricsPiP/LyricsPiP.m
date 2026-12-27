@@ -14,6 +14,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import <AVKit/AVKit.h>
@@ -29,6 +30,11 @@ static const double kPiPClockDriftSeconds = 0.05;
 static const double kPiPClockDriftEpsilonSeconds = 1e-9; // absorbs IEEE-754 rounding at 50 ms
 static BOOL sg_enabled;
 static void *kPossibleContext = &kPossibleContext;
+
+// A stalled song still offers Pause in PiP. Only the media clock and its deadlines stop.
+static BOOL playingForControls(SPTPlayerState *state, double rate) {
+    return rate > 0 || (state.isPlaying && !state.isPaused && !state.isLoading);
+}
 
 @interface SGLyricsPiPBackground (Session)
 - (void)refreshForTrack:(NSString *)track size:(CGSize)size background:(SGLyricsBackgroundStyle)style identity:(NSArray *)identity;
@@ -429,15 +435,15 @@ static NSArray *stylePreferences(void) {
     if (lines != _sourceLines) return NO;
     if (!lines.count && SGLyricsLoadFailed(track) != _armedLoadFailed) return NO;
     if (![_armedMetadata isEqualToArray:[self metadataSnapshotForTrack:artworkTrack]]) return NO;
-    BOOL playing = state && state.isPlaying && !state.isPaused && !state.isLoading;
+    double speed = SGPlayerClockRate(state);
+    BOOL playing = playingForControls(state, speed);
     double duration = isfinite(state.duration) && state.duration > 0 ? state.duration : 0;
-    double speed = isfinite(state.playbackSpeed) && state.playbackSpeed > 0 ? state.playbackSpeed : 1;
     if (playing != _playing || duration != _duration || speed != _speed) return NO;
     NSInteger delayMs = SGKaraokeDelayMs();
     if (delayMs != _armedDelayMs) return NO;
     NSInteger positionMs = SGKaraokePositionMs();
     double position = MAX(0, positionMs) / 1000.0;
-    if (!playing) return position == _position;
+    if (speed == 0) return position == _position;
     double clock = CMTimeGetSeconds(CMTimebaseGetTime(_timebase));
     if (!isfinite(clock) || fabs(clock - position) > kPiPClockDriftSeconds + kPiPClockDriftEpsilonSeconds) return NO;
     NSInteger lyricsMs = positionMs - delayMs;
@@ -523,15 +529,15 @@ static NSArray *stylePreferences(void) {
     BOOL seekArrived = _seekCompletion && !state.isLoading && fabs(position - _seekTarget / 1000.0) <= .75;
     // Spotify reports loading/not-playing while an asynchronous seek is in flight. That is not
     // a user pause. Keep the pre-seek clock rate until a report lands or a real play/pause arrives.
-    BOOL seeking = _seekCompletion != nil;
-    if (seeking && !seekArrived) position = _position;
+    BOOL seeking = _seekCompletion && !seekArrived;
+    if (seeking) position = _position;
     double clock = CMTimeGetSeconds(CMTimebaseGetTime(_timebase));
     // Position-only reports include scrubs. A discontinuity retires the previous track/seek's image.
     BOOL jumped = !isfinite(clock) || fabs(clock - position) > 0.25;
     if (changedTrack || jumped) [self resetFrames];
-    BOOL playing = seeking ? _seekWasPlaying : state && state.isPlaying && !state.isPaused && !state.isLoading;
+    double speed = seeking ? _speed : SGPlayerClockRate(state);
+    BOOL playing = seeking ? _seekWasPlaying : playingForControls(state, speed);
     double duration = isfinite(state.duration) && state.duration > 0 ? state.duration : 0;
-    double speed = isfinite(state.playbackSpeed) && state.playbackSpeed > 0 ? state.playbackSpeed : 1;
     BOOL playbackChanged = changedTrack || jumped || playing != _playing || duration != _duration || speed != _speed;
     _track = [track copy];
     _artworkTrack = [artworkTrack copy];
@@ -607,7 +613,7 @@ static NSArray *stylePreferences(void) {
     _armedDelayMs = delayMs;
     _armedStartMs = startBoundary;
     _armedBoundaryMs = boundary;
-    if (_active && _playing && !_seekCompletion && boundary != NSIntegerMax) {
+    if (_active && _playing && _speed > 0 && !_seekCompletion && boundary != NSIntegerMax) {
         __weak SGLyricsPiPEngine *weakSelf = self;
         _timer = [NSTimer timerWithTimeInterval:(boundary - lyricsMs) / (1000.0 * _speed) repeats:NO
             block:^(NSTimer *timer) { [weakSelf scheduleRefresh]; }];
@@ -821,6 +827,7 @@ static NSArray *stylePreferences(void) {
     if (controller == _pip && !_stopping && _timebase && isfinite(delta) && isfinite(duration) && duration > 0) {
         BOOL sameSeekTrack = _seekCompletion && track.length && [_seekTrack isEqual:track];
         double origin = sameSeekTrack ? _seekTarget / 1000.0 : SGKaraokePositionMs() / 1000.0;
+        double seekSpeed = sameSeekTrack ? _speed : SGPlayerClockRate(state);
         [self completeSeek];
         double target = MIN(duration, MAX(0, origin + delta));
         NSInteger targetMs = (NSInteger)llround(target * 1000);
@@ -828,7 +835,10 @@ static NSArray *stylePreferences(void) {
         _seekTrack = track;
         _seekTarget = targetMs;
         _seekWasPlaying = !state.isPaused;
+        _speed = seekSpeed;
         NSUInteger token = ++_seekToken;
+        [_timer invalidate];
+        _timer = nil;
         [self resetFrames];
         SGKaraokeSeek(targetMs);
         // Completion is an acknowledgement, not "request sent". The next settled Spotify
@@ -860,7 +870,8 @@ static NSArray *stylePreferences(void) {
         // player clock/rate, never the optimistic target or a stale loading state.
         SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
         _position = MAX(0, SGKaraokePositionMs()) / 1000.0;
-        _playing = state && state.isPlaying && !state.isPaused && !state.isLoading;
+        _speed = SGPlayerClockRate(state);
+        _playing = playingForControls(state, _speed);
         if (_timebase) {
             CMTimebaseSetTime(_timebase, CMTimeMakeWithSeconds(_position, 1000));
             CMTimebaseSetRate(_timebase, _playing ? _speed : 0);

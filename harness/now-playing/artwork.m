@@ -554,6 +554,7 @@ void checkLyricsMotionDemand(UIView *field, dispatch_block_t removeBackdrop) {
     NSLog(@"Overlay: current/ahead 0/0 while covered, +1/+1 on sleeve restoration and +1/+1 on backdrop release");
 }
 
+static void playerDeadlines(void);
 static void checkLockMotionCoverage(void) {
     extern BOOL harnessPlaying;
     extern NSArray *harnessFutureTracks;
@@ -593,6 +594,7 @@ static void checkLockMotionCoverage(void) {
     harnessPlaying = NO;
     choose(SGLockArtworkOff);
     NSLog(@"Lock shader: suppressed current, ahead and crop; restored current and next on demand");
+    playerDeadlines(); // The Clover run also exercises the standard presenters with the shader off.
 }
 #import "../shader-port/lock.inc"
 #endif
@@ -729,6 +731,78 @@ static void failedLookup(void) {
     harnessPlaying = NO;
     choose(SGLockArtworkOff);
 }
+// The player still says "playing" one millisecond before the next lyric.
+// A stopped media clock has no wall-time deadline, even after a cover resend.
+static void stalledDeadlines(void) {
+    extern BOOL harnessBuffering, harnessLoading;
+    extern NSUInteger harnessRowArms, harnessArtArms, harnessLyricReads;
+    extern void harnessReportWithFirstObserver(SPTPlayerState *, dispatch_block_t);
+    BOOL rows = getenv("LSL") != NULL;
+    for (int stall = 0; stall < 3; stall++) {
+        harnessRate = stall == 0 ? 0 : 2;
+        harnessBuffering = stall == 1;
+        harnessLoading = stall == 2;
+        position = 23999;
+        reportOnly();
+        check((!harnessArmedArt || dispatch_source_testcancel(harnessArmedArt)) && (!rows || !HarnessRowArmed()),
+              @"a zero rate, buffering or loading cancels both deadlines before a cue");
+        SGNowPlayingResend(nil, nil);
+        id first = artwork();
+        check(first && [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0] &&
+              [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@23.999] &&
+              (!rows || (!HarnessRowArmed() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"first"])),
+              @"a late metadata resend keeps the stopped player position and row");
+        NSUInteger reads = harnessLyricReads, row = harnessRowArms, art = harnessArtArms, sets = harnessSets();
+        for (int i = 0; i < 40; i++) {
+            harnessExtrasNow += 0.25;
+            reportOnly();
+        }
+        check(harnessLyricReads == reads && harnessRowArms == row && harnessArtArms == art &&
+              harnessSets() == sets && artwork() == first,
+              @"ten stalled seconds do not re-read the row, replace the artwork or re-arm a clock");
+        position = 24001;
+        reportOnly();
+        check(artwork() && artwork() != first && (!harnessArmedArt || dispatch_source_testcancel(harnessArmedArt)) &&
+              (!rows || (!HarnessRowArmed() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"second"])),
+              @"a stalled seek across the cue still updates both presenters without starting a timer");
+        if (harnessBuffering) {
+            MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+            center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Other", MPMediaItemPropertyArtist:@"Artist",
+                MPNowPlayingInfoPropertyElapsedPlaybackTime:@8, MPNowPlayingInfoPropertyPlaybackRate:@2};
+            reportOnly();
+            harnessExtrasNow += 1;
+            SGNowPlayingResend(nil, nil);
+            check([harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@10] &&
+                  [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@2] &&
+                  [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"Artist"],
+                  @"a stale player report cannot replace another title's MediaPlayer clock or artist");
+            center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Song", MPMediaItemPropertyArtist:@"Artist",
+                MPNowPlayingInfoPropertyElapsedPlaybackTime:@6};
+            harnessExtrasNow += 1;
+            SGNowPlayingResend(nil, nil);
+            check([harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@7] &&
+                  [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@1] && (!rows || HarnessRowArmed()),
+                  @"a genuine newer setter with no rate advances at 1x until a matching player report");
+        }
+        position = 5000;
+        harnessReportWithFirstObserver(state, ^{
+            SGNowPlayingResend(nil, nil);
+            check([harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@5] &&
+                  [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0],
+                  @"a cover resend from the first observer already sees the new stopped player clock");
+        });
+        check(!rows || (!HarnessRowArmed() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"first"]),
+              @"a new matching report can seek back while the media clock is stopped");
+        harnessBuffering = harnessLoading = NO;
+        harnessRate = 2;
+        reportOnly();
+        check(harnessArmedArt && !dispatch_source_testcancel(harnessArmedArt) &&
+              harnessArtDelay == (int64_t)(7.5005 * NSEC_PER_SEC) &&
+              (!rows || (HarnessRowArmed() && harnessRowDelay == (int64_t)(9.5005 * NSEC_PER_SEC))),
+              @"resuming at the same position re-arms both deadlines at 2x");
+    }
+}
+
 static void playerDeadlines(void) {
     harnessPlaying = YES;
     // Artwork also wakes at the current line's sung end and 4 s before the next.
@@ -801,6 +875,7 @@ static void playerDeadlines(void) {
     reportOnly();
     check(harnessArmedArt && !dispatch_source_testcancel(harnessArmedArt) && (!getenv("LSL") || HarnessRowArmed()),
           @"resume re-arms both row and artwork timers");
+    stalledDeadlines();
     if (getenv("LSL")) {
         // B2/B5: <=50 ms jitter (including exact +/-50 ms) inside the displayed interval stays quiet,
         // while >50 ms drift, any boundary crossing, or an expired deadline updates immediately.

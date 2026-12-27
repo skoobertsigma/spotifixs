@@ -31,13 +31,13 @@ __attribute__((objc_runtime_name("_TtC20NowPlaying_ModesImpl18FooterElementsUnit
 
 @interface SGFakeState : NSObject
 @property (nonatomic, strong) SGFakeTrack *track;
-@property (nonatomic) BOOL isPaused;
+@property (nonatomic) BOOL isPaused, isBuffering;
+@property (nonatomic) double playbackSpeed;
 @property (nonatomic) double positionAsOfTimestamp;
 @end
 @implementation SGFakeState
 - (BOOL)isPlaying { return !self.isPaused; }
 - (BOOL)isLoading { return NO; }
-- (double)playbackSpeed { return 4; }
 - (double)position {
     return self.positionAsOfTimestamp;
 }
@@ -274,6 +274,7 @@ static void footerCheck(UIViewController *footer) {
     track.trackTitle = @"A Song of Our Own";
     track.artistName = @"Retrine";
     sg_state = [SGFakeState new];
+    sg_state.playbackSpeed = 4;
     sg_state.track = track;
 
     NSURL *folder = [SGDataRoot(NSDocumentDirectory) URLByAppendingPathComponent:@"Lyrics" isDirectory:YES];
@@ -344,6 +345,22 @@ static void footerCheck(UIViewController *footer) {
             }
             check([lit.text hasPrefix:@"Line 7 "], [NSString stringWithFormat:@"line 7 lit (%@)", lit.text]);
             shot(@"playing");
+            sg_state.isBuffering = YES;
+            report();
+            HARNESS_CHECK(![page valueForKey:@"timer"] && lines[6].alpha == 1);
+            sg_state.isBuffering = NO;
+            for (NSNumber *rate in @[@0, @(-1), @(NAN), @(INFINITY)]) {
+                sg_state.playbackSpeed = rate.doubleValue;
+                report();
+                HARNESS_CHECK(![page valueForKey:@"timer"] && lines[6].alpha == 1);
+            }
+            sg_state.playbackSpeed = 4;
+            sg_state.positionAsOfTimestamp = NAN;
+            report();
+            HARNESS_CHECK(![page valueForKey:@"timer"] && lines[6].alpha == 1);
+            sg_state.positionAsOfTimestamp = 12;
+            report();
+            HARNESS_CHECK([[page valueForKey:@"timer"] isValid]);
             sg_state.isPaused = YES;
             sg_state.positionAsOfTimestamp = 17;
             report();

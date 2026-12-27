@@ -217,7 +217,8 @@ jobs:
             "Player title notification" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
             "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC" \
-            "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" || failed=1
+            "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" \
+            "Now playing bar text" "Update offline" || failed=1
           OUT="$RUNNER_TEMP/lock-screen-check" sh harness/now-playing/build.sh --clover || failed=1
           exit "$failed"
 

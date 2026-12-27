@@ -1608,26 +1608,26 @@
 "settings.home.hide.shortcuts.title" = "快捷方式网格";
 "settings.home.keep_title.subtitle" = "首页向下滚动时，标题、头像和胶囊保持在顶部";
 "settings.home.keep_title.title" = "滚动时保留标题";
-"settings.home.layout.choose_first" = "Choose first shelf";
-"settings.home.layout.classic" = "Classic";
-"settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
-"settings.home.layout.customize" = "Customize Home";
-"settings.home.layout.focus" = "Focus";
-"settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
-"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
-"settings.home.layout.gallery" = "Gallery";
-"settings.home.layout.gallery_note" = "Large covers, matching captions and a compact tab bar.";
-"settings.home.layout.hide" = "Hide shelf";
-"settings.home.layout.one_first" = "One shelf stays first. The rest keep their order.";
-"settings.home.layout.pin" = "Keep at the top";
-"settings.home.layout.replace" = "Replaces %@ at the top";
-"settings.home.layout.restore" = "Restore shelf";
-"settings.home.layout.restore_hint" = "Restore it from the sliders beside your profile.";
-"settings.home.layout.shelf_menu" = "Options for %@";
-"settings.home.layout.showcase" = "Showcase";
-"settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
+"settings.home.layout.choose_first" = "选择置顶栏目";
+"settings.home.layout.classic" = "经典";
+"settings.home.layout.classic_note" = "“为你精选”采用方形卡片，快捷方式分两列显示。";
+"settings.home.layout.customize" = "自定义首页";
+"settings.home.layout.focus" = "专注";
+"settings.home.layout.focus_note" = "玻璃质感的控件、快捷筛选和可置顶或隐藏的栏目。";
+"settings.home.layout.footer" = "重启 Spotify 后生效。开启“首页外观”和“为你精选”即可使用所有首页功能。在“专注”或“画廊”布局中，轻点 ⋯ 即可置顶一个栏目或隐藏栏目。轻点头像旁的滑块按钮可恢复已隐藏的栏目。";
+"settings.home.layout.gallery" = "画廊";
+"settings.home.layout.gallery_note" = "大幅封面、配套说明文字和紧凑的标签栏。";
+"settings.home.layout.hide" = "隐藏栏目";
+"settings.home.layout.one_first" = "只能置顶一个栏目，其他栏目的顺序保持不变。";
+"settings.home.layout.pin" = "置顶";
+"settings.home.layout.replace" = "替换当前置顶的“%@”";
+"settings.home.layout.restore" = "恢复已隐藏的栏目";
+"settings.home.layout.restore_hint" = "轻点头像旁的滑块按钮，即可恢复此栏目。";
+"settings.home.layout.shelf_menu" = "“%@”的选项";
+"settings.home.layout.showcase" = "展示";
+"settings.home.layout.showcase_note" = "采用横向唱片封面，每行显示四个快捷方式。";
 "settings.home.layout.title" = "应用布局";
-"settings.home.layout.unpin" = "Use Spotify’s order";
+"settings.home.layout.unpin" = "使用 Spotify 的排序";
 "settings.home.library.denser_rows.title" = "更紧凑的行";
 "settings.home.library.header" = "音乐库";
 "settings.home.library.library_pro.title" = "音乐库 Pro";
@@ -1873,7 +1873,7 @@
 "settings.labs.widget.header" = "主屏幕小组件";
 
 "settings.layout.later" = "稍后可在 Spotifix → 外观与导航 → 应用布局中更改。";
-"settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
+"settings.layout.reopen" = "Spotify 关闭后，重新打开应用即可使用此布局。";
 
 "settings.library.compact.note" = "文件夹保留其筛选标签。只要菜单无法访问 Spotify 的控件，这些标签就会保留。";
 "settings.library.compact.subtitle" = "隐藏标题下方的筛选标签。旁边的菜单可通过 Spotify 自带控件排序、切换列表与网格视图、清除筛选。";
@@ -2531,9 +2531,9 @@
 "settings.lyricstools.sync.value.format" = "%@ 毫秒";
 "settings.lyricstools.translation.kept" = "无法翻译的歌词行会保留之前的译文。";
 
-"settings.main.about.title" = "About";
+"settings.main.about.title" = "关于";
 "settings.main.advanced.header" = "高级与关于";
-"settings.main.advanced.summary" = "Labs, flags, backups and version";
+"settings.main.advanced.summary" = "实验室、功能标志、备份和版本信息";
 "settings.main.airpods_gestures.title" = "AirPods 手势";
 "settings.main.albums.title" = "专辑";
 "settings.main.all_flags.title" = "所有功能标志";
@@ -2543,7 +2543,7 @@
 "settings.main.audio.summary" = "Effects, karaoke, local files and stats";
 "settings.main.audio_effects.title" = "音效";
 "settings.main.automix.title" = "AutoMix";
-"settings.main.backup.title" = "Backup & reset";
+"settings.main.backup.title" = "备份与重置";
 "settings.main.discord.subtitle" = "加入 Spotifix 社区";
 "settings.main.discord.title" = "Discord";
 "settings.main.dj.title" = "DJ";
@@ -2555,7 +2555,7 @@
 "settings.main.live_activity.title" = "实时活动";
 "settings.main.lock_screen.title" = "锁屏";
 "settings.main.look.header" = "外观与导航";
-"settings.main.look.summary" = "Appearance, layout, tabs and language";
+"settings.main.look.summary" = "外观、布局、标签页和语言";
 "settings.main.lyrics.title" = "歌词";
 "settings.main.optimized.detail" = "当设备发热或进入低电量模式时，减少视觉效果。音乐播放和歌词同步不受影响。";
 "settings.main.optimized.title" = "Optimized mode";
@@ -2722,14 +2722,14 @@
 "settings.mixdj.voice_hint" = "Each vibe gets its own DJ with a name to suit it.";
 
 "settings.mixdj.voice_note" = "Echo 说话时音乐会减弱。音量调整从下一句生效。音量为零时音乐不会减弱。提前报幕使用 iPhone 语音，其他新台词可能会消耗 ElevenLabs 额度。";
-"settings.mod.about.header.version" = "Version %@";
-"settings.mod.about.title" = "About";
+"settings.mod.about.header.version" = "版本 %@";
+"settings.mod.about.title" = "关于";
 "settings.mod.backup.action.import_and_restart" = "导入并重启";
-"settings.mod.backup.import_confirm.alert.message" = "你的设置将被文件中的设置替换，该文件由版本 %@ 导出。文件中没有的项将恢复默认，但音频预设除外：文件中的预设会被添加，同名预设会被替换，你原有的其他预设会保留。Spotify 会重启。";
+"settings.mod.backup.import_confirm.alert.message" = "当前设置将替换为从版本 %@ 导出的文件中的设置。文件中没有的设置将恢复默认值。文件中的音频预设会添加到现有预设中，仅替换同名预设。Spotify 将重新启动。此操作无法撤销。";
 "settings.mod.backup.import_confirm.alert.title" = "导入设置？";
 "settings.mod.backup.invalid_file.alert.message" = "请选择由“导出设置”生成的文件。";
 "settings.mod.backup.invalid_file.alert.title" = "不是设置文件";
-"settings.mod.backup.title" = "Backup & reset";
+"settings.mod.backup.title" = "备份与重置";
 "settings.mod.capture.copy" = "复制摘要";
 "settings.mod.capture.issue" = "在 GitHub 上创建议题";
 "settings.mod.capture.preview" = "问题报告预览";
@@ -4123,7 +4123,7 @@
 "settings.root.status.dj_off" = "The DJ is off.";
 "settings.root.status.dj_on" = "The DJ is on.";
 
-"settings.search.about.keywords" = "about version licenses storage";
+"settings.search.about.keywords" = "关于 版本信息 许可证 存储空间 about version licenses storage";
 "settings.search.accept" = "补全搜索词";
 "settings.search.airpods.keywords" = "头部手势 点头 摇头 耳机 AirPods";
 "settings.search.albums.keywords" = "专辑 封面 注释 制作人员";
@@ -4134,7 +4134,7 @@
 "settings.search.artists.keywords" = "艺人 页头 照片 简介";
 "settings.search.audio_effects.keywords" = "均衡器 eq 低音 高音 交叉馈送 混响 压缩器 限制器";
 "settings.search.automix.keywords" = "自动混音 交叉淡入淡出 无缝过渡 混合";
-"settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
+"settings.search.backup.keywords" = "导出设置 导入设置 备份 恢复设置 还原设置 重置所有设置 钥匙串 诊断 报告 export import backup restore reset keychain diagnostics report";
 "settings.search.home.keywords" = "首页 页面 渐变 home page gradient";
 "settings.search.labs.keywords" = "实验性 实验 功能开关";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

@@ -102,6 +102,12 @@
     [self setNeedsLayout];
 }
 
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    // A window's contrast can propagate after the picker's system notification.
+    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height;

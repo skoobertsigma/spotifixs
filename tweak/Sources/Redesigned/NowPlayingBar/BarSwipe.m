@@ -72,7 +72,7 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
 }
 
 - (void)artworkChanged:(NSNotification *)note {
-    if (_handoffDeadline) [self refreshArtwork];
+    if (_handoffDeadline) [self reconcile:SGPlayerState().track artworkChanged:YES];
 }
 
 - (UIView *)preview { return _clip; }
@@ -148,7 +148,7 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
 - (void)trackChanged:(SPTPlayerTrack *)track visible:(BOOL)visible {
     NSString *identity = queueID(track);
     if (_expected) {
-        if (visible) [self reconcile:track];
+        if (visible) [self reconcile:track artworkChanged:NO];
         else {
             _playing = identity;
             [self reset];
@@ -216,10 +216,10 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
 }
 
 - (void)refreshArtwork {
-    if (_expected) [self reconcile:SGPlayerState().track];
+    if (_expected) [self reconcile:SGPlayerState().track artworkChanged:NO];
 }
 
-- (void)reconcile:(SPTPlayerTrack *)track {
+- (void)reconcile:(SPTPlayerTrack *)track artworkChanged:(BOOL)changed {
     if (!_artwork.window || !_pager.window || (_clip && !_clip.window)) {
         [self reset];
         return;
@@ -272,11 +272,15 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
     BOOL unique = singleNativeCover(_artwork, &host);
     SGRBarCoverOwnership ownership = !unique ? SGRBarCoverMismatch :
         host ? [self ownershipOf:host forTrack:track] : SGRBarCoverUntagged;
-    if (_pending && ownership != SGRBarCoverOwned && [identity isEqual:queueID(_destination)]) {
+    // Once the preview is painted it can still mask a revised cover, even
+    // after the timer stops. Only a fresh bridge delivery can replace it.
+    UIImageView *preview = _pending;
+    if (!preview && changed && [_outgoing isKindOfClass:UIImageView.class]) preview = (UIImageView *)_outgoing;
+    if (preview && ownership != SGRBarCoverOwned && [identity isEqual:queueID(_destination)]) {
         UIImage *current = SGRCurrentTrackArtwork(NULL);
-        if (current) {
-            _pending.image = current;
-            [self showPendingCover];
+        if (current && preview.image != current) {
+            preview.image = current;
+            if (_pending) [self showPendingCover];
         }
     }
     if (ownership == SGRBarCoverOwned || (expired && _pending)) [self reset];
