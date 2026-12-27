@@ -4,7 +4,7 @@
 
 <p align="center">
   A DJ for your Spotify queue and a transition editor for the space between songs.<br>
-  <strong>iPhone · <a href="spotifix-changelog.md">1.5.2</a> (unreleased)</strong>
+  <strong>iPhone · <a href="spotifix-changelog.md">1.5.2</a></strong>
 </p>
 
 <p align="center">
@@ -105,8 +105,9 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
 - In the redesigned layout, choose **Mode → Cinema** to pair the mini player with
-  the tab bar. For example, **The Shining** puts the Overlook elevators above the
-  corridor carpet. The preview shows the mini player before you restart Spotify.
+  the tab bar. Preview their lighting together before you restart Spotify.
+  Adjust **Photo strength** for each mode. At 0% the controls keep their styling
+  and the wallpaper disappears. Playlists keep their own cover and track thumbnails.
   Full-screen video effects are a separate choice in **Clover → Player**.
 - In **Appearance → App icon**, tap the collection name to browse 120 designs in 13 groups.
   Choose **Search icons** to find a visible design by name or collection. You can combine
@@ -159,7 +160,9 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 **Twist Contest**, **Wildfire**, **Caravan**, **Bullet Time**, **After the Blackout**
 and **Wings of Light** include silent video loops. Choose the scene to play its
 video offline. The player opens only the active scene’s file. Pausing the song
-pauses the loop. Reduce Motion keeps the still.
+pauses the loop. Reduce Motion keeps the still. In **Wildfire**, choose
+**Adjust selected shader → Fire → Close-up** for a tighter shot. Tap the scene
+to pull back to the bonfire.
 
 In **Adjust selected shader**, turn off **Use included video** to return to the
 original animation, including the beat-timed dance in Twist Contest or the
