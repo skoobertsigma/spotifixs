@@ -45,6 +45,7 @@ static _Thread_local BOOL sg_enlarging;
 static NSUInteger sg_pinRevision;
 @interface SGRHomeShelfPositions : NSObject
 @property (nonatomic) NSUInteger revision;
+@property (nonatomic) BOOL restoreFirst;
 @property (nonatomic) NSInteger gridSection, topIndex, sections;
 @property (nonatomic, strong) id receipt;
 @property (nonatomic, weak) UICollectionViewLayout *topLayout;
@@ -67,6 +68,7 @@ static SGRHomeShelfPositions *positionsFor(UICollectionView *list) {
     // A pin chosen on one filter also changes the source for every retained filter.
     if (positions.revision != sg_pinRevision) {
         positions.revision = sg_pinRevision;
+        positions.restoreFirst = YES;
         positions.topHeight = 0;
         positions.topIndex = NSIntegerMax;
         positions.topFeed = positions.overruled = nil;
@@ -438,16 +440,39 @@ static void feedRead(UICollectionView *list, NSInteger section, NSString *onScre
     sg_feed = nil;
 }
 
-// With no top yet and Cards from naming a shelf, the top is that shelf's section in the model, measured or not: the
-// swap brings its cell on screen, and its measuring draws it large.
+// A reset or visibility change can happen far below the first shelf. Only trust
+// a complete prefix of the committed model. Otherwise let the cells decide.
+static NSUInteger firstShelf(UICollectionView *list, SGRHomeShelfPositions *positions) {
+    if (!positions.receipt || positions.receipt != SGRHomeFeedReceipt(list)) return NSNotFound;
+    NSArray *model = SGRHomeFeedModel(list);
+    if ((NSInteger)model.count != list.numberOfSections) return NSNotFound;
+    for (NSUInteger i = 0; i < model.count; i++) {
+        if (![list numberOfItemsInSection:i]) continue;
+        NSArray *entry = model[i];
+        if (![entry isKindOfClass:NSArray.class] || ![entry.firstObject isKindOfClass:NSString.class]) return NSNotFound;
+        if ([entry[0] isEqual:@"shortcuts"] && positions.gridSection == NSNotFound && !SGHidden(SGRKeyHomeHideShortcuts))
+            positions.gridSection = i;
+        if (![entry[0] isEqual:@"shelf"] && ![entry[0] isEqual:@"recents"]) continue;
+        NSArray *heading = entry.count > 1 ? entry[1] : nil;
+        if (![heading isKindOfClass:NSArray.class] || heading.count != 2 ||
+            ![heading[0] isKindOfClass:NSString.class] || ![heading[1] isKindOfClass:NSString.class]) return NSNotFound;
+        NSString *name = SGRHomeShelfIdentityFrom(heading[0], heading[1]);
+        if (!name.length) return NSNotFound;
+        if (!SGRHomeShelfHidden(name)) return i;
+    }
+    return NSNotFound;
+}
+
+// Resolve a changed selection once, even when the chosen cell is offscreen.
 static void topFromFeed(UICollectionView *list) {
     SGRHomeShelfPositions *positions = positionsFor(list);
     if (positions.topIndex != NSIntegerMax) return;
     NSString *from = SGRHomeTopPicksFrom();
-    if (!from) return;
-    NSArray *identities = feed(list);
-    if (!identities) return;
-    NSUInteger section = [identities indexOfObject:from];
+    if (!from && !positions.restoreFirst) return;
+    positions.restoreFirst = NO;
+    NSArray *identities = from ? feed(list) : nil;
+    if (from && !identities) return;
+    NSUInteger section = from ? [identities indexOfObject:from] : firstShelf(list, positions);
     if (section == NSNotFound || ([identities isEqualToArray:positions.overruled] && [from isEqualToString:positions.overruledFrom])) return;
     positions.topIndex = (NSInteger)section * 10000;
     positions.topFeed = identities;
@@ -521,7 +546,6 @@ static void resetSelection(UICollectionView *list, SGRHomeShelfPositions *positi
         objc_setAssociatedObject(shelf.collectionViewLayout, &kServedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     positions.topIndex = NSIntegerMax;
-    positions.gridSection = NSNotFound;
     positions.topHeight = 0;
     positions.topFeed = positions.overruled = nil;
     positions.overruledFrom = nil;
@@ -555,6 +579,9 @@ CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInte
     if (positions.receipt != receipt || positions.sections != sections) {
         positions.receipt = receipt;
         positions.sections = sections;
+        // Preference changes keep the grid's measured position on this snapshot.
+        positions.gridSection = NSNotFound;
+        positions.restoreFirst = NO;
         resetSelection((UICollectionView *)list, positions);
     }
     UICollectionViewLayout *listLayout = ((UICollectionView *)list).collectionViewLayout;
