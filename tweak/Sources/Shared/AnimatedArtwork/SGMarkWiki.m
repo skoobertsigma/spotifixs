@@ -241,3 +241,43 @@ void SGMarkCommons(NSDictionary *identity, BOOL signature, SGMarkReply done) {
         done(results, YES);
     });
 }
+
+// This separate search returns references for human review only. The header
+// providers never see a photographic URL. Limit discovery to linked Commons
+// categories with a public-domain or CC0 source.
+void SGMarkSignedPhotos(NSDictionary *identity, SGMarkReply done) {
+    NSString *category = text(identity[@"wikiCategory"]);
+    if (!validQID(text(identity[@"qid"])) || ![category hasPrefix:@"Category:"] ||
+        [category rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\"|\n\r"]].length) {
+        done(@[],YES); return;
+    }
+    NSString *query = [NSString stringWithFormat:@"incategory:\"%@\" (intitle:signed OR intitle:autographed)",[category substringFromIndex:9]];
+    wikiGET(YES,@{@"action":@"query", @"generator":@"search", @"gsrsearch":query,
+        @"gsrnamespace":@"6", @"gsrlimit":@"6", @"prop":@"imageinfo|categories", @"cllimit":@"max",
+        @"iiprop":@"url|mime|size|extmetadata", @"iiurlwidth":@"1280",
+        @"iiextmetadatafilter":@"LicenseShortName"}, ^(NSDictionary *response){
+        if (!response) { done(@[],NO); return; }
+        NSMutableArray *references = [NSMutableArray array];
+        for (id value in list(object(response[@"query"])[@"pages"])) {
+            NSDictionary *page = object(value);
+            NSString *title = text(page[@"title"]);
+            if (![title hasPrefix:@"File:"] || !linked(page,identity,NO) ||
+                ![title.lowercaseString rangeOfString:@"\\b(signed|autographed)\\b" options:NSRegularExpressionSearch].length ||
+                ![title.lowercaseString rangeOfString:@"\\b(photo|photograph|portrait|headshot|publicity|promo)\\b" options:NSRegularExpressionSearch].length) continue;
+            NSDictionary *info = object(list(page[@"imageinfo"]).firstObject);
+            NSString *license = metadata(info,@"LicenseShortName");
+            if (!([license isEqual:@"CC0"] || [license isEqual:@"Public domain"]) ||
+                !([info[@"mime"] isEqual:@"image/jpeg"] || [info[@"mime"] isEqual:@"image/png"])) continue;
+            NSURL *url = [NSURL URLWithString:text(info[@"thumburl"]) ?: @""];
+            NSURL *source = [NSURL URLWithString:text(info[@"descriptionurl"]) ?: @""];
+            if (!validHost(source,@"commons.wikimedia.org",@"/wiki/File:") ||
+                ![wikiTitle([source.path substringFromIndex:6]) isEqual:title] ||
+                !(validHost(url,@"thumb.wikimedia.org",@"/wikipedia/commons/thumb/") ||
+                  validHost(url,@"upload.wikimedia.org",@"/wikipedia/commons/thumb/")) ||
+                ![wikiTitle(url.URLByDeletingLastPathComponent.lastPathComponent) isEqual:[title substringFromIndex:5]]) continue;
+            [references addObject:@{@"source":source.absoluteString,@"license":license,@"photoURL":url.absoluteString}];
+            if (references.count == 2) break;
+        }
+        done(references,YES);
+    });
+}

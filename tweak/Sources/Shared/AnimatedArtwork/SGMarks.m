@@ -173,6 +173,10 @@ static void prune(void) {
 static NSDictionary *cached(NSString *uri, NSString *kind) {
     return [kind isEqual:@"apple"] ? [volatileCache objectForKey:uri] : readRecord(pathFor(uri, kind, NO));
 }
+NSArray *SGMarkPhotoReferences(NSString *uri) {
+    return cached(uri,@"signedPhotos")[@"value"] ?: @[];
+}
+
 static BOOL fresh(NSDictionary *entry) {
     return [entry[@"date"] doubleValue] >= refreshAfter && [entry[@"expiry"] doubleValue] > now();
 }
@@ -272,7 +276,19 @@ static NSArray *decodeRows(NSArray *rows) {
     if (i >= _order.count || (!_all && _answers.count)) { [self emit:_answers.copy final:YES]; return; }
     NSString *key = _order[i];
     if ([key isEqual:@"community"] || [key isEqual:@"extract"]) {
-        [_answers addObjectsFromArray:[self localRows:key]];
+        NSArray *local = [self localRows:key];
+        [_answers addObjectsFromArray:local];
+        if ([key isEqual:@"extract"] && !local.count && (_all || SGEnabled(SGMarkBackground)) &&
+            (_refresh || !fresh(cached(_uri,@"signedPhotos")))) {
+            // Never add a source photograph to answers, even when no mark
+            // was found. Review is a separate operation in the gallery.
+            if (!_resolved) { [self resolve:0 then:^{ [self step:i]; }]; return; }
+            SGMarkSignedPhotos(_identity.copy, ^(NSArray *refs, BOOL ok) {
+                cache(self.uri,@"signedPhotos",refs,ok && !self.identityIncomplete,self.generation,YES);
+                [self step:i+1];
+            });
+            return;
+        }
         [self step:i+1]; return;
     }
     NSDictionary *entry = cached(_uri, key);
@@ -315,7 +331,8 @@ static NSArray *decodeRows(NSArray *rows) {
             if (!local && !fresh(entry)) stale = YES;
             NSArray *rows = local ? [self localRows:key] : decodeRows(entry[@"value"]);
             if (rows.count) {
-                BOOL stop = !stale || !SGEnabled(SGMarkBackground);
+                BOOL forced = !local && [entry[@"date"] doubleValue] < refreshAfter;
+                BOOL stop = !stale || (!forced && !SGEnabled(SGMarkBackground));
                 [self emit:rows final:stop];
                 if (stop) return;
                 break;

@@ -44,6 +44,9 @@ void SGMarkAudioDB(NSDictionary *identity, SGMarkReply done) {
     calls++;
     done(offline ? @[] : @[@{@"url":@"https://example.test/logo.png"}], !offline);
 }
+void SGMarkSignedPhotos(NSDictionary *identity, SGMarkReply done) {
+    done(@[@{@"photoURL":@"https://example.test/private-photo.jpg"}],YES);
+}
 void SGMarkCommons(NSDictionary *identity, BOOL signature, SGMarkReply done) { done(@[], !offline); }
 void SGMarkGET(NSURL *url, NSDictionary *headers, SGMarkHTTPReply done) { fetches++; done(png,200); }
 static void waitFor(BOOL (^ready)(void)) {
@@ -88,6 +91,7 @@ int main(int argc, char **argv) {
         SGMarkLookup(artist,@"Test",YES,YES,callback);
         waitFor(^BOOL{ return received == 5; });
         check([first[@"provider"] isEqual:@"fanart"],"higher priority refresh");
+        check(fetches == 3,"a photograph was requested as artwork");
         dispatch_sync(SGMarkQueue(), ^{
             check(SGMarkPin(artist,nil,first),"pin");
             check(!SGMarkChoice(artist,@"new-revision"),"old pin displaced custom");

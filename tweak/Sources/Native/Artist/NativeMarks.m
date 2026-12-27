@@ -1,4 +1,5 @@
 #import "Artist.h"
+#import "Shared/AnimatedArtwork/SGMarkContrast.h"
 #import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
 #import "Core/SGCore.h"
@@ -77,13 +78,19 @@
         return;
     }
     CGSize size = _pixels.image.size;
-    CGFloat fit = MIN(MAX(0,width)/size.width, height/size.height) * MIN(1,_style.scale*.83);
+    CGFloat heightLimit = size.width < size.height * 1.35 ? MAX(70,height) : height;
+    CGFloat fit = MIN(MAX(0,width)/size.width, heightLimit/size.height) * MIN(1,_style.scale*.83);
     CGFloat w = size.width*fit, h = size.height*fit;
-    _pixels.frame = CGRectMake(rtl ? width-w : 0, (height-h)/2 + MIN(4,_style.offsetY), w,h);
+    _pixels.frame = CGRectMake(rtl ? width-w : 0, MIN(height-h,(height-h)/2) + MIN(4,_style.offsetY), w,h);
 }
 - (void)drawMark:(UIImage *)image style:(SGArtistLogoAdjustments)style {
     if (!image || (_label.layer.mask && _label.layer.mask != _blank)) { [self restore]; return; }
     _style = style;
+    BOOL lift = style.tint == SGArtistLogoTintOriginal && style.fitTitle && SGMarkDarkInk(image);
+    _pixels.layer.shadowColor = UIColor.whiteColor.CGColor;
+    _pixels.layer.shadowOffset = CGSizeZero;
+    _pixels.layer.shadowRadius = 1.4;
+    _pixels.layer.shadowOpacity = lift ? .84 : 0;
     _pixels.tintColor = style.tint == SGArtistLogoTintAccent ? SGColorRGB(SGAccentRGB()) : UIColor.whiteColor;
     _pixels.image = [image imageWithRenderingMode:style.tint == SGArtistLogoTintOriginal ?
         UIImageRenderingModeAlwaysOriginal : UIImageRenderingModeAlwaysTemplate];

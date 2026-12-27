@@ -286,6 +286,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         numbers = [NSSet setWithArray:[@"captureReport accent accent.custom adblock.ads adblock.premium adblock.searchVideos adblock.upsells aiBadges albumBackdrop amoled "
+            "artistMarks.logos artistMarks.signatures artistMarks.community artistMarks.background artistMarks.color artistMarks.size "
             "artistBlock artistBlock.featured artistFollowHeart artistPhotoFade automix automix.artwork automix.show-progress automix.show-queue automix.style blockTelemetry cleanSharedLinks "
             "font gestures gestures.hold gestures.hold.speed gestures.split gestures.step haptics.controls haptics.controls.strength haptics.music haptics.music.strength "
             "haptics.music.background haptics.music.follows haptics.music.mode headgestures headgestures.chime headgestures.nod headgestures.sensitivity headgestures.shake "
@@ -331,7 +332,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
         strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
             "dsp.geq.headphone redesign.lyricsStyle visualizer.shader visualizer.shuffle.home" componentsSeparatedByString:@" "]];
-        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
+        stringLists = [NSSet setWithArray:@[@"artistMarks.priority", @"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
     if (SGIsMenuLayoutKey(key)) return NSDictionary.class;

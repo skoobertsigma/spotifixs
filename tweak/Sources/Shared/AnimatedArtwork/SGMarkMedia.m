@@ -78,3 +78,33 @@ UIImage *SGMarkExtract(UIImage *photo, CGRect area, CGPoint sample, CGFloat tole
     CGContextRelease(ctx);
     return mark;
 }
+
+// Find a narrow, high-contrast ridge for an initial ink sample. This is a
+// starting point for manual review, never evidence that a stroke is genuine.
+BOOL SGMarkSample(UIImage *photo, CGRect *area, CGPoint *point) {
+    if (!photo.CGImage) return NO;
+    CGContextRef ctx = pixelsFor(photo.CGImage);
+    if (!ctx) return NO;
+    int w = (int)CGBitmapContextGetWidth(ctx), h = (int)CGBitmapContextGetHeight(ctx);
+    const uint8_t *p = CGBitmapContextGetData(ctx);
+    int radius = MAX(3,MIN(w,h)/100), best = 260, sx=0, sy=0;
+    for (int y=radius; y<h-radius; y+=2) for (int x=radius; x<w-radius; x+=2) {
+        const uint8_t *center = p+4*(y*w+x);
+        if (center[3] < 230) continue;
+        for (int axis=0; axis<2; axis++) {
+            int stride = axis ? 4*w : 4;
+            int contrast=0;
+            for (int c=0;c<3;c++) {
+                int left = center[c-radius*stride], right = center[c+radius*stride];
+                int edge = 2*center[c]-left-right;
+                contrast += abs(edge)-abs(left-right)-2*abs(center[c]-center[c+stride]);
+            }
+            if (contrast>best) { best=contrast; sx=x; sy=y; }
+        }
+    }
+    CGContextRelease(ctx);
+    if (!sx) return NO;
+    *point = CGPointMake((sx+.5)/w,(sy+.5)/h);
+    *area = CGRectMake(MIN(.18,MAX(0,point->x-.41)),MIN(.5,MAX(0,point->y-.25)),.82,.5);
+    return YES;
+}

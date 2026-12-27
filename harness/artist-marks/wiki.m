@@ -111,6 +111,18 @@ int main(void) {
         info[@"thumburl"] = @"https://upload.wikimedia.org/wikipedia/commons/a/ab/Unrelated.png";
         check(!commons(artist, NO, @{@"query":@{@"pages":@[bad]}}, YES).count, "wrong thumbnail");
         check(!commons(artist, YES, @503, NO).count, "Commons unavailable");
+        NSString *file = @"Example signed portrait.jpg";
+        NSMutableDictionary *photo = [page(file,@"Category:Test+'") mutableCopy];
+        NSMutableDictionary *picture = [photo[@"imageinfo"][0] mutableCopy];
+        picture[@"mime"] = @"image/jpeg";
+        picture[@"extmetadata"] = @{@"LicenseShortName":@{@"value":@"CC0"}};
+        photo[@"imageinfo"] = @[picture];
+        responses = @[@{@"query":@{@"pages":@[photo]}}];
+        requests = [NSMutableArray array];
+        SGMarkSignedPhotos(artist, ^(NSArray *rows, BOOL ok){
+            check(ok && rows.count==1 && rows[0][@"photoURL"] && !rows[0][@"image"] && !rows[0][@"url"], "review only");
+        });
+        check(requests.count == 1, "discovery request count");
         puts("Wikidata and Commons fixtures passed");
     }
     return 0;

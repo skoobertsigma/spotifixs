@@ -14,6 +14,7 @@ void SGMarkWikidata(NSDictionary *identity, SGMarkIdentityReply done);
 void SGMarkFanart(NSDictionary *identity, SGMarkReply done);
 void SGMarkApple(NSDictionary *identity, SGMarkReply done);
 void SGMarkAudioDB(NSDictionary *identity, SGMarkReply done);
+void SGMarkSignedPhotos(NSDictionary *identity, SGMarkReply done);
 void SGMarkCommons(NSDictionary *identity, BOOL signature, SGMarkReply done);
 BOOL SGMarkSaveAudioKey(NSString *key);
 BOOL SGMarkHasAudioKey(void);

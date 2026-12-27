@@ -176,3 +176,5 @@ SGModRow *SGLyricsRomanisedRow(void) { return SGOptionRow(@"Romanized lyrics", n
 SGModRow *SGMotionSourcesRow(void) { return SGStatRow(@"Sources", ^NSString *{ return @"Canvas, Apple Music"; }); }
 // The lock screen's background rows (LyricsBackgroundSettings.m), empty here.
 NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) { return @[]; }
+
+BOOL SGMarkSaveAppleToken(NSString *key) { return !key; }

@@ -7,6 +7,7 @@
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGFanart.h"
+#import "Shared/AnimatedArtwork/SGMarkProvider.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
@@ -67,6 +68,8 @@ static void confirmClearKeychain(void) {
         cleared &= SGSpicyLyricsForgetKey();
         cleared &= SGDeezerForgetKey();
         cleared &= SGFanartSaveKey(nil);
+        cleared &= SGMarkSaveAudioKey(nil);
+        cleared &= SGMarkSaveAppleToken(nil);
         BOOL networkCleared = SGWGForgetAllCredentials();
         cleared &= networkCleared;
         BOOL restart = NO;

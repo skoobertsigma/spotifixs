@@ -2,6 +2,7 @@
 // for its bottom to sit SGRHeaderInfoBottom above the view's.
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
+#import "Shared/AnimatedArtwork/SGMarkContrast.h"
 #import "SGRHeroVeil.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
@@ -160,7 +161,7 @@ static LogoLayout logoLayout(CGSize master, CGRect ink, SGArtistLogoAdjustments 
         // The bottom of the existing title line is the baseline. Grow up
         // into the hero, never down into the listeners or controls.
         CGFloat maxHeight = MIN(96, MAX(62, text * .27));
-        CGFloat fit = MIN(cap / w, maxHeight / h) * MIN(1, .80 * a.scale);
+        CGFloat fit = MIN(cap / w, maxHeight / h) * MIN(1, (w < 1.35*h ? .96 : .80) * a.scale);
         CGSize slot = CGSizeMake(ceil(w * fit), ceil(h * fit));
         CGRect bounds = (CGRect){CGPointZero,slot};
         return (LogoLayout){slot, bounds, bounds};
@@ -423,7 +424,7 @@ static UIView *fullBleedBehind(UIView *info) {
     BOOL _placedRTL;
     NSUInteger _placedCount;
     UIImage *_titleImage;   // what the title's place is laid out for; the logo keeps its picture while it fades out
-    NSNumber *_whiteCutout;
+    NSNumber *_whiteCutout, *_darkMark;
     SGRMirrorButton *_shuffle, *_trailing;
     // Shuffle's place holds the page's own button (-showLeadingSymbol:label:action:).
     BOOL _leadingOwn;
@@ -531,10 +532,12 @@ static UIView *fullBleedBehind(UIView *info) {
     BOOL onLight = _artistNameColor ? brightness > .63 : palette.style == UIUserInterfaceStyleLight;
     BOOL shadow = _adjustments.fitTitle && !original && (automatic ? brightness > .35 && brightness < .64 : onLight);
     _logo.clipsToBounds = !_adjustments.fitTitle;
-    _logoPixels.layer.shadowColor = UIColor.blackColor.CGColor;
-    _logoPixels.layer.shadowRadius = 2;
-    _logoPixels.layer.shadowOffset = CGSizeMake(0,1);
-    _logoPixels.layer.shadowOpacity = shadow ? .30 : 0;
+    if (original && _adjustments.fitTitle && !_darkMark) _darkMark = @(SGMarkDarkInk(_titleImage));
+    BOOL lift = original && _adjustments.fitTitle && !onLight && _darkMark.boolValue;
+    _logoPixels.layer.shadowColor = (lift ? UIColor.whiteColor : UIColor.blackColor).CGColor;
+    _logoPixels.layer.shadowRadius = lift ? 1.4 : 2;
+    _logoPixels.layer.shadowOffset = CGSizeMake(0,lift ? 0 : 1);
+    _logoPixels.layer.shadowOpacity = lift ? .84 : shadow ? .30 : 0;
     if (adapt && !_whiteCutout) _whiteCutout = @(whiteCutout(_titleImage));
     BOOL darkInk = adapt && _whiteCutout.boolValue;
     UIImageRenderingMode mode = original && !darkInk
@@ -871,7 +874,7 @@ static UIView *fullBleedBehind(UIView *info) {
         _inkAtWidth = [NSMutableDictionary dictionary];
         [self addSubview:_logo];
     }
-    if (_titleImage != image) _whiteCutout = nil;
+    if (_titleImage != image) { _whiteCutout = nil; _darkMark = nil; }
     _titleImage = image;
     _ink = rect;
     _adjustments = a;

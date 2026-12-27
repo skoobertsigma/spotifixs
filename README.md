@@ -255,37 +255,60 @@ external images or labels need a Workshop export. Choose **Use now** after
 importing, or select the effect later. **Adjust effect** appears for player
 and lyrics shaders with controls. The app compiles imports on the device.
 
-### Find missing artist logos
+### Artist Artwork
 
-With **Redesigned UI** on, open **Spotifix → Screens → Artists → Header → Fanart.tv logos**.
-Builds with a project key look up missing logos automatically. Use the switch to turn lookups off.
-If your build has no project key, tap **Get a personal key** and save your
-[fanart.tv personal API key](https://fanart.tv/get-an-api-key/) to enable lookups.
-Removing a personal key returns to the project key if one is available, otherwise lookups stop.
+Open **Artists > Artist Artwork** in either appearance. Hold or secondary-click a
+name or logo on an artist page. In the redesigned editor, tap **Artist Artwork**
+to see other versions, their credits, colour, size and vertical placement.
+The refresh button checks all enabled providers. A manual choice or **Restore
+artist name** takes precedence until you pick another version or reset to
+automatic. VoiceOver keeps the artist's name.
 
-Your custom logo comes first, followed by Apple Music if enabled. When a logo is missing,
-Spotifix sends the artist’s public Spotify link to [MusicBrainz](https://musicbrainz.org/) and uses
-a unique match to request a ClearLogo from [fanart.tv](https://fanart.tv/music-fanart/).
-When neither service has a logo, Spotifix can display a bundled mark while the Fanart.tv logos
-switch is on. When there’s no logo, the artist’s name appears in bold italic serif lettering.
-The portrait softens into the page, and its color lightly tints the lettering. Increase Contrast
-keeps the name white. Short names get a little extra size. This works offline and keeps the
-original name for VoiceOver.
-Touch and hold an artist’s name or logo to choose your own image from Photos or Files.
-Personal keys stay in the device Keychain and go only to fanart.tv.
+Spotifix uses the public Spotify artist link with [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API)
+and [Wikidata](https://www.wikidata.org/wiki/Property:P1902). A name alone is
+insufficient. The default order is Fanart.tv, Apple Music, TheAudioDB, Commons
+logos, local contributions and bundled artwork, Commons signatures, then
+reviewed extracts. Drag sources to change their priority. With no verified
+artwork the artist name stays visible.
 
-To contribute an artist mark, add a transparent PNG to
+- [Fanart.tv](https://fanart.tv/get-an-api-key/) accepts a personal client key.
+  Builds can also supply a project key. No developer key is included here.
+- The [Apple Music catalog](https://developer.apple.com/documentation/applemusicapi/get-a-catalog-artist)
+  requires an authorised developer token and permission for this use. Logo
+  fields are optional. Spotifix skips portraits, album art and page scraping.
+  Apple image data stays in memory. A selected version may need a connection.
+- [TheAudioDB](https://www.theaudiodb.com/free_music_api) uses its development
+  endpoint by default. Supply a premium key for v2. Keep trademark colours
+  intact and review the [terms](https://www.theaudiodb.com/docs_terms_of_use.php)
+  before publishing an app.
+- [Wikimedia Commons](https://commons.wikimedia.org/) provides thumbnails,
+  file credits and licence links. Signed photos from a verified category are
+  offered for review only when identified as public domain or CC0.
+
+Save credentials in the device Keychain. For development the app process also
+reads `SG_FANART_PROJECT_KEY`, `SPOTIFIX_APPLE_MUSIC_TOKEN` and
+`SPOTIFIX_AUDIODB_KEY`. An environment variable on a build runner alone does
+not configure an installed app. Do not commit or package private tokens.
+
+**Add transparent PNG or SVG** stores a rasterised copy locally. Use static SVG
+paths and shapes without scripts, references or embedded images. Approve the
+submission before selecting it. Votes, reports and moderation stay on that
+device. For a signed photo you are authorised to use, drag around the signature,
+tap the ink and adjust tolerance. Only approve the preview if the original
+strokes are intact. The full photo is discarded.
+
+Clearing the cache preserves selections and local submissions. Background
+refresh checks older results when opening an artist. Successful artist mappings
+last 14 days and provider results 7 days. A confirmed miss lasts 12 hours and
+a failed request retries after 2 minutes, subject to provider backoff.
+
+To contribute a bundled mark, add a transparent PNG to
 `tweak/layout/Library/Application Support/Retrine.bundle/ArtistMarks/`.
 Name it with the 22-character Spotify artist ID followed by `.png`.
-Use a tightly cropped wordmark at least 1.4 times as wide as it is tall to replace the name.
-Compact symbols sit beside the name when space allows. Include the artwork source in your contribution.
+Include the source and permission to distribute it.
 
 The bundled Yeat wordmark is an AI-assisted cutout adapted from a contributed screenshot.
 The Nine Vicious monogram comes from the [artist’s shop](https://ninevicious.us/).
-
-For your own builds, optionally set the `SG_FANART_PROJECT_KEY` Actions secret before running
-**Build IPA**, or export `SG_FANART_PROJECT_FILE` with a path to a key file outside the checkout
-for a local build. Use a dedicated project key. Anyone with the IPA can extract it.
 
 ### Ask Echo for a playlist
 

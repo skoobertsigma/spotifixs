@@ -1110,3 +1110,6 @@ int main(int argc, const char **argv) {
     }
     return 0;
 }
+
+BOOL SGMarkSaveAppleToken(NSString *key) { return !key; }
+BOOL SGMarkSaveAudioKey(NSString *key) { return !key; }

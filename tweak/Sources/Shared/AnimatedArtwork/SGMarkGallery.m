@@ -66,6 +66,19 @@ static UILabel *hint(NSString *value) {
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:approveTitle()
         style:UIBarButtonItemStyleDone target:self action:@selector(approveResult)];
     self.navigationItem.rightBarButtonItem.enabled = NO;
+    if (SGEnabled(SGMarkBackground)) {
+        SGArtistLogoPerformMedia(^{
+            CGRect area; CGPoint sample;
+            if (!SGMarkSample(self.photo,&area,&sample)) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_ticket || !self->_rect.hidden) return;
+                self->_crop = area; self->_sample = sample;
+                self->_rect.hidden = self->_dot.hidden = NO;
+                [self.view setNeedsLayout];
+                [self process];
+            });
+        });
+    }
 }
 - (CGRect)photoBounds {
     CGSize bounds = _input.bounds.size, p = _photo.size;
@@ -135,7 +148,7 @@ static UILabel *hint(NSString *value) {
 @property (nonatomic, copy) NSString *name;
 @end
 @implementation SGMarkGallery {
-    NSArray *_remote, *_local;
+    NSArray *_remote, *_local, *_photos;
     NSDictionary *_pin;
     BOOL _busy, _photo, _partial;
     NSUInteger _request;
@@ -152,8 +165,9 @@ static UILabel *hint(NSString *value) {
     dispatch_async(SGMarkQueue(), ^{
         NSDictionary *pin = SGMarkChoice(self.edit.artistURI,self.edit.revisionID);
         NSArray *local = SGMarkLocal(self.edit.artistURI);
+        NSArray *photos = SGEnabled(SGMarkSignatures) ? SGMarkPhotoReferences(self.edit.artistURI) : @[];
         dispatch_async(dispatch_get_main_queue(), ^{
-            self->_pin = pin; self->_local = local;
+            self->_pin = pin; self->_local = local; self->_photos = photos;
             [self.tableView reloadData];
         });
     });
@@ -172,6 +186,7 @@ static UILabel *hint(NSString *value) {
         }]];
         page->_partial = !complete; page->_busy = NO;
         [page.tableView reloadData];
+        [page readLocal];
         if (refresh) SGMarkNotify(page.edit.artistURI);
     });
 }
@@ -210,6 +225,7 @@ static UILabel *hint(NSString *value) {
     });
 }
 - (NSDictionary *)selected {
+    if (!SGEnabled(SGMarkLogos)) return nil;
     if (_pin[@"provider"]) return _pin;
     if (_edit.revisionID) return @{@"provider":@"custom"};
     NSArray *rows = [_remote arrayByAddingObjectsFromArray:_local ?: @[]] ?: _local;
@@ -220,7 +236,8 @@ static UILabel *hint(NSString *value) {
         for (NSDictionary *row in rows) {
             if (![row[@"provider"] isEqual:key] && !([key isEqual:@"community"] && [row[@"provider"] isEqual:@"bundle"])) continue;
             if (row[@"id"] && (![row[@"approved"] boolValue] || [row[@"reported"] boolValue])) continue;
-            if (!best || [row[@"vote"] boolValue]) best = row;
+            if (!best || ([best[@"provider"] isEqual:@"bundle"] && row[@"id"]) ||
+                ([row[@"vote"] boolValue] && ![best[@"vote"] boolValue])) best = row;
         }
         if (best) return best;
     }
@@ -228,7 +245,7 @@ static UILabel *hint(NSString *value) {
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 4; }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? 3 : section == 1 ? _remote.count : section == 2 ? _local.count : 2;
+    return section == 0 ? 3 : section == 1 ? _remote.count : section == 2 ? _local.count : 2 + _photos.count;
 }
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
     if (section == 0) return SGMarkLabel([self selected][@"provider"] ?: @"name");
@@ -254,7 +271,10 @@ static UILabel *hint(NSString *value) {
         if ((i==0 && !_pin[@"provider"] && !_edit.revisionID) || (i==1 && [selected[@"provider"] isEqual:@"name"]))
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
     } else if (path.section == 3) {
-        config.text = i ? SGL(@"marks.photo", @"Extract from an authorised photograph") : SGL(@"marks.add", @"Add transparent PNG or SVG");
+        if (i>=2) {
+            config.text = SGL(@"marks.review", @"Review autograph");
+            config.secondaryText = _photos[i-2][@"source"];
+        } else config.text = i ? SGL(@"marks.photo", @"Extract from an authorised photograph") : SGL(@"marks.add", @"Add transparent PNG or SVG");
     } else {
         NSDictionary *row = path.section == 1 ? _remote[i] : _local[i];
         config.image = row[@"image"]; config.imageProperties.maximumSize = CGSizeMake(86,58);
@@ -310,7 +330,8 @@ static UILabel *hint(NSString *value) {
         }
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove") style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *a){ [self update:row remove:YES]; }]];
-    } else if ([row[@"source"] hasPrefix:@"https://"]) {
+    }
+    if ([row[@"source"] hasPrefix:@"https://"]) {
         action(SGL(@"marks.source", @"Open source"), ^{ SGOpenURL(row[@"source"]); });
     }
     [sheet addAction:[UIAlertAction actionWithTitle:cancelTitle() style:UIAlertActionStyleCancel handler:nil]];
@@ -331,6 +352,28 @@ static UILabel *hint(NSString *value) {
         SGPresentInformation(self,_name,_busy ? SGL(@"marks.checking", @"Finding artwork…") :
             SGL(@"marks.no_signature", @"No verified signature available. Check Artist Artwork settings or import an authorised file."));
     } else if (path.section == 3) {
+        if (path.row>=2) {
+            NSDictionary *ref = _photos[path.row-2];
+            dispatch_async(SGMarkQueue(), ^{
+                SGMarkGET([NSURL URLWithString:ref[@"photoURL"]],nil,^(NSData *data,NSInteger status){
+                    UIImage *photo = SGMarkDecode(data,YES,NULL);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (self.navigationController.topViewController != self || self.presentedViewController) return;
+                        if (!photo) {
+                            SGPresentInformation(self,self.name,SGL(@"settings.artist.logo.image_error", @"Couldn’t open this image. Try again or choose another image."));
+                            return;
+                        }
+                        SGInkReview *page = [SGInkReview new]; page.photo = photo;
+                        page.approve = ^(UIImage *ink) {
+                            [self update:@{@"id":NSUUID.UUID.UUIDString, @"provider":@"extract", @"approved":@YES,
+                                @"vote":@NO, @"source":ref[@"source"], @"license":ref[@"license"], @"image":ink} remove:NO];
+                        };
+                        [self.navigationController pushViewController:page animated:YES];
+                    });
+                });
+            });
+            return;
+        }
         _photo = path.row == 1;
         NSArray *types = _photo ? @[UTTypeJPEG,UTTypePNG,UTTypeHEIC] : @[UTTypePNG,UTTypeSVG];
         UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:NO];

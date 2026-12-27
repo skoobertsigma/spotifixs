@@ -32,6 +32,9 @@ NSDictionary *SGMarkChoice(NSString *uri, NSString *revision);
 BOOL SGMarkPin(NSString *uri, NSString *revision, NSDictionary *row);
 NSArray *SGMarkLocal(NSString *uri);
 BOOL SGMarkUpdateLocal(NSString *uri, NSDictionary *row, BOOL remove);
+// Only review tools have access to these references. No portrait is a mark.
+NSArray *SGMarkPhotoReferences(NSString *uri);
+BOOL SGMarkSample(UIImage *photo, CGRect *area, CGPoint *point);
 void SGMarkShowGallery(UIViewController *owner, SGArtistLogoEdit *edit, NSString *name);
 @class SGModRow;
 SGModRow *SGMarkSettingsRow(void);
