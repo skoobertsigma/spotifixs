@@ -209,16 +209,16 @@ static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
 static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRGlassFilm film, CGPoint center) {
     if (!control || !key) return nil;
     SGRThemePalette *theme = SGRThemeForView ? SGRThemeForView(control) : nil;
+    BOOL solidPlayback = NO;
     if (film == SGRGlassFilmPlayback) {
-        // A page palette would substitute a tinted blur for UIGlassEffect.
-        // Keep its contrast protection for dark ink on light pages and for
-        // accessibility overrides. All other playback controls use real glass.
-        if (theme.style != UIUserInterfaceStyleLight && !UIAccessibilityDarkerSystemColorsEnabled() &&
-            !SGRReduceTransparency() && control.traitCollection.accessibilityContrast != UIAccessibilityContrastHigh)
-            theme = nil;
+        // Match the picker. An opaque button needs neither a live blur nor
+        // an effect view that can reset its content corners during layout.
+        solidPlayback = SGRIncreaseContrast() || SGRReduceTransparency() ||
+            control.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
+        if (!solidPlayback && theme.style != UIUserInterfaceStyleLight) theme = nil;
         film = SGRGlassFilmNone;
     }
-    SGRGlassMode mode = theme ? SGRGlassModeTheme : glassMode();
+    SGRGlassMode mode = solidPlayback ? SGRGlassModeSolid : theme ? SGRGlassModeTheme : glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
     if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode) {
         [shape removeFromSuperview];
@@ -253,7 +253,10 @@ static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRG
             shape.clipsToBounds = YES;
         } else SGShapeGlass(shape, radius, YES);
     }
-    if (theme) {
+    if (solidPlayback) {
+        UIColor *fill = theme.glass ?: [UIColor colorWithWhite:.16 alpha:1];
+        if (![shape.backgroundColor isEqual:fill]) shape.backgroundColor = fill;
+    } else if (theme) {
         SGRGlassShape *glass = (id)shape;
         if (!glass.effectHidden && (glass.palette != theme || SGRReduceTransparency() != (glass.effect == nil))) {
             glass.palette = theme;

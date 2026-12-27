@@ -391,6 +391,7 @@ static UIView *fullBleedBehind(UIView *info) {
 @implementation SGRHeaderInfo {
     SGRHeaderTitleLabel *_title;
     UILabel *_creator, *_length, *_about, *_bylineDot;
+    UIColor *_playlistAccent;
     UIView *_logo, *_titleTarget;
     UIImageView *_logoPixels, *_titleMark;
     NSMutableDictionary<NSNumber *, NSNumber *> *_inkAtWidth;
@@ -474,12 +475,13 @@ static UIView *fullBleedBehind(UIView *info) {
     return self;
 }
 
-- (void)usePlaylistGlassWithTint:(UIColor *)tint accent:(UIColor *)accent {
+- (void)usePlaylistGlassWithTint:(UIColor *)tint accent:(UIColor *)accent fill:(UIColor *)fill {
     if (_bylineDot) return;
     _play.fillColor = nil;
     _play.systemGlyph = YES;
     _play.contentColor = tint;
-    _play.glassAccent = accent;
+    _play.glassFill = fill;
+    _playlistAccent = accent;
     _shuffle.playlistGlass = _trailing.playlistGlass = YES;
     _bylineDot = infoLabel(self, SGRInfoAbout, SGRStockSecondary(), 1, NSTextAlignmentCenter);
     _bylineDot.text = @"·";
@@ -492,7 +494,7 @@ static UIView *fullBleedBehind(UIView *info) {
     BOOL high = SGRIncreaseContrast() || self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
     BOOL usePalette = high || palette.style == UIUserInterfaceStyleLight;
     UIColor *primary = usePalette ? palette.primary ?: SGRPrimary() : _play.contentColor;
-    UIColor *accent = usePalette ? palette.accent ?: SGRAccent() : _play.glassAccent;
+    UIColor *accent = usePalette ? palette.accent ?: SGRAccent() : _playlistAccent;
     for (NSUInteger i = 0; i < 2; ++i) {
         SGRMirrorButton *button = i ? _trailing : _shuffle;
         if ([button.glyphColor isEqual:primary] && [button.onGlyphColor isEqual:accent]) continue;
@@ -1165,7 +1167,7 @@ static UIView *fullBleedBehind(UIView *info) {
     else if (shuffle) [_shuffle feedFrom:shuffle];
     if (play) {
         // A reused header can lose its page color while the next artwork loads.
-        if (!_play.glassAccent) _play.contentColor = playColor && playInPageColour() ? playColor : nil;
+        if (!_play.glassFill) _play.contentColor = playColor && playInPageColour() ? playColor : nil;
         // The accent as it is now: Automatic moves it with the page.
         if (_play.cutOut) [self sgr_fillPlay];
         [_play feedFrom:play];

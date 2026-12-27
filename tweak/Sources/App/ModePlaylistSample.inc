@@ -90,9 +90,9 @@
     _song.textColor = _more.tintColor = accent;
     _dots.tintColor = _shuffle.tintColor = ink;
     _artist.textColor = [UIColor colorWithWhite:1 alpha:.75];
-    _play.tintColor = mode ? SGRPlaylistPlayInk() : UIColor.blackColor;
+    _play.tintColor = mode ? ink : UIColor.blackColor;
     [_play setTitleColor:_play.tintColor forState:UIControlStateNormal];
-    _playShade = mode ? SGRPlaylistPlayFill(accent, NO) : nil;
+    _playShade = mode ? SGRModePlaylistFillFor(mode) : nil;
     // Soften the wallpaper behind the text. The cover and thumbnail retain their own colors.
     UIColor *paper = mode ? [accent colorWithAlphaComponent:.07] : UIColor.clearColor;
     self.backgroundColor = paper;

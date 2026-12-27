@@ -38,7 +38,7 @@ static CGFloat previewBrightness(UIColor *color) {
         g = b = r;
     }
     NSInteger rgb = (lround(r*255) << 16) | (lround(g*255) << 8) | lround(b*255);
-    return SGLuminanceRGB(SGMixRGB(0, rgb, alpha)) + .05;
+    return SGLuminanceRGB(SGMixRGB(0xFFFFFF, rgb, alpha)) + .05;
 }
 
 static BOOL previewPlayReadable(UIButton *play, CGFloat required) {
@@ -46,7 +46,7 @@ static BOOL previewPlayReadable(UIButton *play, CGFloat required) {
     if (![title isEqual:play.tintColor] || !previewGlass(play, NO)) return NO;
     for (CALayer *layer in play.layer.sublayers)
         if ([layer isKindOfClass:CAGradientLayer.class]) return NO;
-    // Measure the bright glass over a black photograph as well as
+    // Measure the tint over a white photograph as well as
     // the solid fallback used for increased contrast.
     UIView *pane = previewPane(play);
     if (pane && SGRPlaylistPlaySurface(pane).layer.cornerRadius != CGRectGetHeight(play.bounds) / 2) return NO;
@@ -55,7 +55,7 @@ static BOOL previewPlayReadable(UIButton *play, CGFloat required) {
     else if ([pane isKindOfClass:SGLegacyGlassView.class]) fill = ((SGLegacyGlassView *)pane).contentView.backgroundColor;
     CGFloat ink = previewBrightness(title);
     CGFloat base = previewBrightness(fill);
-    return base > .75 && ink > 0 && base / ink >= required;
+    return base > 0 && ink / base >= required;
 }
 
 static void checkCinemaStrip(UIViewController *picker, NSDictionary<NSNumber *, UIButton *> *chips,
@@ -238,7 +238,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         [playlist layoutIfNeeded];
         check(cover.image == snapshot && thumb.image == snapshot && keys.hidden && !playlist.hidden &&
               CGRectEqualToRect(playlist.frame, panel.bounds), @"playlist keeps the comparison artwork");
-        check(previewPlayReadable(playKey, 4.5) && [playKey.tintColor isEqual:SGRPlaylistPlayInk()], @"playlist Play keeps dark ink on bright glass");
+        check(previewPlayReadable(playKey, 4.5) && [playKey.tintColor isEqual:playerInk], @"playlist Play keeps the same readable light ink on tinted glass");
         if (@available(iOS 17.0, *)) {
             // Trait propagation and layout are separate UIKit passes. Let the
             // sample invalidate itself as it would for a live settings change.

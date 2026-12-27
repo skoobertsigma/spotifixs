@@ -78,7 +78,7 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 @property (nonatomic) BOOL showActions; // A podcast show's settings, word-only Follow and bell.
 // Visual-mode playlists use a compact creator line, centered description above
 // the controls and prominent Play glass. Configure before the first layout.
-- (void)usePlaylistGlassWithTint:(UIColor *)tint accent:(UIColor *)accent;
+- (void)usePlaylistGlassWithTint:(UIColor *)tint accent:(UIColor *)accent fill:(UIColor *)fill;
 // Spotify's controls, each drawn from and fired; nil hides that button. Play stays in the middle of the
 // page whether the other two are there or not. Stacked, where the buttons shown would not fit either side of the capsule
 // at its width (SGRPlayCapsule's sgr_width) with the usual gap, Play shrinks to the row's height and shows the glyph alone.

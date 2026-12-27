@@ -135,7 +135,7 @@ static UILabel *fitLabel(UIView *row, UIView *line) {
 
 // The stock subtitle has two fixed inks. A theme supplies its own live color.
 static UIColor *playlistSecondary(void) {
-    if (SGRThemeEnabled()) return SGRSecondary();
+    if (SGRThemeEnabled()) return SGRThemeForPage(@"detail").secondary ?: SGRSecondary();
     static UIColor *stock[2];
     NSUInteger index = SGRIncreaseContrast() ? 1 : 0;
     return stock[index] ?: (stock[index] = SGRSecondary());

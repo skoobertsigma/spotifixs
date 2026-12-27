@@ -98,6 +98,12 @@ static NSDictionary *modePreset(void) {
     player[@"primary"] = @(SGRModeTintRGBFor(mode));
     player[@"accent"] = @(SGRModeAccentRGBFor(mode));
     pages[@"player"] = player;
+    // The cover dissolves into the same dark, tinted canvas on every track
+    // list. Aero Day and Luna XP keep their light Home and Library pages.
+    NSNumber *shade = player[@"glass"] ?: style[@"roles"][@"glass"];
+    pages[@"detail"] = @{@"canvas":@(SGMixRGB(0x07080C, shade.integerValue, .49)),
+                         @"card":shade, @"glass":shade, @"accent":player[@"accent"],
+                         @"primary":@0xFAFAFC, @"secondary":@0xC4C4CA};
     preset[@"pages"] = pages;
     return preset;
 }
@@ -155,8 +161,10 @@ static NSString *headerPage(UIView *view) {
         [identifier hasSuffix:@"RowSearch"] || [identifier hasPrefix:@"SearchBarSearch"]) return @"";
     if (SGClassNamed(view.class, @"YourLibraryHeaderView") ||
         [view isKindOfClass:folderHeaderClass()]) return @"library";
-    if ([identifier hasPrefix:@"Components.UI.RetrievalRowElementUI"] || [identifier isEqual:@"Encore.ListRow"] ||
-        SGClassIs(view.class, @"Encore.ListRow")) return @"detail";
+    // Mode rows inherit their owning page. Spotify reuses the same class on
+    // light browsing pages and in the dark list underneath a cover.
+    if (!SGCurrentVisualMode() && ([identifier hasPrefix:@"Components.UI.RetrievalRowElementUI"] ||
+        [identifier isEqual:@"Encore.ListRow"] || SGClassIs(view.class, @"Encore.ListRow"))) return @"detail";
     return nil;
 }
 

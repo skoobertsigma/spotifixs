@@ -33,8 +33,8 @@ BOOL SGRPlayButtonPlaying(UIView *button, BOOL *playing);
 @property (nonatomic, copy) UIColor *fillColor;
 // Preferred ink, darkened on white when needed for readability. Nil uses the accent.
 @property (nonatomic, copy) UIColor *contentColor;
-// A subtle tint for a mode playlist's prominent glass, with contrast-checked ink.
-@property (nonatomic, copy) UIColor *glassAccent;
+// Tint of the playlist glass. Its label and icon use contentColor.
+@property (nonatomic, copy) UIColor *glassFill;
 - (void)refreshInk;
 // As wide as it is tall with the glyph alone in its middle; the word is then only its accessibility label.
 @property (nonatomic) BOOL round;

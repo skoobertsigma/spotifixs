@@ -105,7 +105,8 @@ static void checkPlaylistActions(void) {
     UIButton *play = [UIButton new], *shuffle = [UIButton new], *add = [UIButton new];
     for (int rtl = 0; rtl <= 1; ++rtl) {
         SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectMake(0,0,390,230)];
-        [info usePlaylistGlassWithTint:SGRModeTintFor(SGModeAurora) accent:SGRModeAccentFor(SGModeAurora)];
+        [info usePlaylistGlassWithTint:SGRModeTintFor(SGModeAurora) accent:SGRModeAccentFor(SGModeAurora)
+                                  fill:SGRModePlaylistFillFor(SGModeAurora)];
         info.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
         UILabel *title = [info valueForKey:@"title"], *creator = [info valueForKey:@"creator"], *length = [info valueForKey:@"length"];
         SGRPlayCapsule *center = [info valueForKey:@"play"];

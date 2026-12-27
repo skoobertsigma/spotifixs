@@ -161,8 +161,7 @@ static UIColor *playColor(NSInteger rgb) {
     CGFloat _symbolPoints;
     UIColor *_whiteFillInk;
     NSInteger _whiteFillKey;
-    UIColor *_glassShade;
-    BOOL _glassSolid;
+    UIColor *_opaqueGlassFill;
     // The cut-out's mask (cutOut), and what it was last drawn from: a pass that changes none of these draws nothing.
     CALayer *_cutMask;
     CGSize _cutSize;
@@ -226,16 +225,13 @@ static UIColor *playColor(NSInteger rgb) {
     if (!pane) return;
     BOOL solid = SGRReduceTransparency() || SGRIncreaseContrast() ||
         self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
-    if (!_glassShade || _glassSolid != solid) {
-        _glassSolid = solid;
-        _glassShade = SGRPlaylistPlayFill(self.glassAccent, solid);
-    }
-    SGRFillPlaylistPlay(pane, _glassShade);
+    if (solid && !_opaqueGlassFill) _opaqueGlassFill = [self.glassFill colorWithAlphaComponent:1];
+    SGRFillPlaylistPlay(pane, solid ? _opaqueGlassFill : self.glassFill);
 }
 
 - (void)refreshInk {
-    if (self.glassAccent) [self sgr_refreshPlaylistGlass];
-    UIColor *content = self.glassAccent ? SGRPlaylistPlayInk() : self.contentColor ?: SGRThemeForPage(@"detail").accent ?: SGRAccent();
+    if (self.glassFill) [self sgr_refreshPlaylistGlass];
+    UIColor *content = self.contentColor ?: SGRThemeForPage(@"detail").accent ?: SGRAccent();
     if (!self.cutOut && [self.fillColor isEqual:UIColor.whiteColor]) {
         // A live accent can change RGB without changing object identity. Cache the
         // resolved value, since the same button is fed on every scroll step.
@@ -260,7 +256,7 @@ static UIColor *playColor(NSInteger rgb) {
         if (![self.backgroundColor isEqual:self.fillColor]) self.backgroundColor = self.fillColor;
         self.layer.cornerRadius = bounds.size.height / 2;
         self.layer.cornerCurve = kCACornerCurveContinuous;
-    } else if (self.glassAccent) {
+    } else if (self.glassFill) {
         SGRPlaybackGlassInside(self, &kCapsuleGlassKey, bounds.size);
     } else {
         SGRGlassCapsuleInside(self, &kCapsuleGlassKey, bounds.size, YES);
@@ -328,7 +324,10 @@ static UIColor *playColor(NSInteger rgb) {
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
     if (_cutMask && previous.displayScale != self.traitCollection.displayScale) [self setNeedsLayout];
-    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) [self refreshInk];
+    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) {
+        if (self.glassFill) [self setNeedsLayout];
+        [self refreshInk];
+    }
 }
 
 // The mask that cuts the glyph and the word out of the fill, drawn again only when something it is drawn from changed

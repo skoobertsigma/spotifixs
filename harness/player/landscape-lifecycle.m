@@ -149,18 +149,25 @@ static void checkDetails(UIWindowScene *scene) {
     HARNESS_CHECK(stage.alpha && stage.superview && !SGRPlayerLyricsOpen());
     NSTimer *wall = [screen valueForKey:@"_clockTimer"], *tick = [screen valueForKey:@"_progressTimer"];
     HARNESS_CHECK(!clock.hidden && clock.text.length && wall.valid && tick.valid && !progress.hidden && progress.value == 30);
-    // UISlider owns its track and thumb. Playback updates retain their
-    // exact position, including small changes and direction changes.
+    // UISlider owns its track and thumb. Its Float value can round on the
+    // trip through the normalized range. Every 1 ms step must still advance
+    // and stay within a tenth of that step in both layout directions.
     HARNESS_CHECK(![progress thumbImageForState:UIControlStateNormal] && !progress.layer.mask);
     HARNESS_CHECK(CGColorGetAlpha(progress.minimumTrackTintColor.CGColor) > 0);
     HARNESS_CHECK(CGColorGetAlpha(progress.maximumTrackTintColor.CGColor) > 0);
     SPTPlayerState *report = SGPlayerState();
+    HARNESS_CHECK(progress.maximumValue == 180);
+    double previous = -1;
     for (NSUInteger i = 0; i < 120; ++i) {
         if (i == 60) progress.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
         double position = 30 + i * 0.001;
         [report setValue:@(position) forKey:@"position"];
         [screen playerStateDidReport:report];
-        HARNESS_CHECK(progress.value == (float)position);
+        double actual = progress.value;
+        if (!(actual > previous && fabs(actual - position) < .0001))
+            HARNESS_FAIL(@"landscape step %lu, expected %.6f, got %.9f after %.9f",
+                         (unsigned long)i, position, actual, previous);
+        previous = actual;
     }
     progress.semanticContentAttribute = UISemanticContentAttributeUnspecified;
     [report setValue:@30 forKey:@"position"];

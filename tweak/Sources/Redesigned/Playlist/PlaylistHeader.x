@@ -909,7 +909,8 @@ static NSString *artistTitle(UIView *block) {
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    if (SGCurrentVisualMode()) [self usePlaylistGlassWithTint:SGRModeTint() accent:SGRModeAccent()];
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (mode) [self usePlaylistGlassWithTint:SGRModeTint() accent:SGRModeAccent() fill:SGRModePlaylistFillFor(mode)];
     // Bind before Cover Beside switches every label to unlimited lines, even if metadata is still loading.
     _descriptionLabel = (id)SGFirstView(self, ^BOOL(UIView *view) {
         return [view isKindOfClass:UILabel.class] && ((UILabel *)view).numberOfLines == 2 &&

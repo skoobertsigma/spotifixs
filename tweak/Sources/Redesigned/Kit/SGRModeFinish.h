@@ -43,6 +43,13 @@ static inline UIColor *SGRModeAccentFor(SGVisualMode mode) {
     return SGColorRGB(SGRModeAccentRGBFor(mode));
 }
 
+// The playlist's main action is a brighter tint of the surrounding glass.
+// Compositing over white still leaves the same light ink legible in every mode.
+static inline UIColor *SGRModePlaylistFillFor(SGVisualMode mode) {
+    NSInteger shade = SGMixRGB(SGCinemaBarColors(mode).shade, SGRModeAccentRGBFor(mode), .23);
+    return [SGColorRGB(shade) colorWithAlphaComponent:.90];
+}
+
 // The live mode is fixed at launch. Only the picker needs draft colors.
 static inline UIColor *SGRModeTint(void) {
     static UIColor *ink;

@@ -2575,6 +2575,17 @@ static void checkPlaylistBackgrounds(UIWindow *window, UIImage *image) {
         [playlist addSubview:cover];
         [window addSubview:playlist];
         HARNESS_CHECK([SGBrowsingPage(playlist) isEqual:@"detail"] && !SGBackgroundForRoot(playlist));
+        UIView *song = [UIView new];
+        song.accessibilityIdentifier = @"Encore.ListRow";
+        [playlist addSubview:song];
+        HARNESS_CHECK(SGRThemeForView(song) == SGRThemeForPage(@"detail"));
+        [song removeFromSuperview];
+        UIView *home = [UIView new];
+        home.accessibilityIdentifier = @"HomePageView";
+        [window addSubview:home];
+        [home addSubview:song];
+        HARNESS_CHECK(SGRThemeForView(song) == SGRThemeForPage(@"home"));
+        [home removeFromSuperview];
 
         // A late child can't start a second picture underneath the cover.
         UIView *detail = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:playlist.bounds];
@@ -2598,12 +2609,15 @@ static void checkPlaylistBackgrounds(UIWindow *window, UIImage *image) {
 
 static void checkHeaderPlay(UIWindow *window, SGVisualMode mode) {
     SGRHeaderInfo *header = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 300)];
-    if (mode) [header usePlaylistGlassWithTint:SGRModeTint() accent:SGRModeAccent()];
+    if (mode) [header usePlaylistGlassWithTint:SGRModeTint() accent:SGRModeAccent() fill:SGRModePlaylistFillFor(mode)];
     UIButton *source = [UIButton buttonWithType:UIButtonTypeCustom];
     source.frame = CGRectMake(0, 0, 48, 48);
     source.accessibilityLabel = @"Play";
     [source setImage:[UIImage systemImageNamed:@"play.fill"] forState:UIControlStateNormal];
-    [window addSubview:header];
+    UIViewController *owner = [_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController new];
+    owner.view.frame = window.bounds;
+    [window addSubview:owner.view];
+    [owner.view addSubview:header];
     [header showShuffle:nil play:source trailing:nil trailingFallback:nil playColor:SGColorRGB(0xCDCCCB)];
     SGRPlayCapsule *play = [header valueForKey:@"play"];
     UILabel *word = [play valueForKey:@"title"];
@@ -2618,6 +2632,7 @@ static void checkHeaderPlay(UIWindow *window, SGVisualMode mode) {
         HARNESS_CHECK(play.accessibilityLabel.length && play.bounds.size.height == SGRActionHeight);
         HARNESS_CHECK(fabs(play.center.x - CGRectGetMidX(header.bounds)) <= .5);
         if (mode) {
+            HARNESS_CHECK(SGRThemeForView(play) == SGRThemeForPage(@"detail"));
             HARNESS_CHECK(!play.fillColor && play.systemGlyph);
             UIView *shape = play.subviews.firstObject;
             HARNESS_CHECK(SGRIsGlassShape(shape) && !shape.userInteractionEnabled);
@@ -2627,14 +2642,34 @@ static void checkHeaderPlay(UIWindow *window, SGVisualMode mode) {
             HARNESS_CHECK(SGRPlaylistPlaySurface(shape).layer.cornerRadius == SGRActionHeight / 2);
             UIColor *shade = SGRPlaylistPlaySurface(shape).backgroundColor;
             CGFloat r,g,b,alpha;
-            HARNESS_CHECK([shade getRed:&r green:&g blue:&b alpha:&alpha] && alpha >= .93);
+            HARNESS_CHECK([shade getRed:&r green:&g blue:&b alpha:&alpha] && alpha >= .89);
+            HARNESS_CHECK([word.textColor isEqual:SGRModeTint()] && rgb(shade) == rgb(SGRModePlaylistFillFor(mode)));
             double ink = brightness(word.textColor);
-            double fill = brightness([UIColor colorWithRed:r * alpha green:g * alpha blue:b * alpha alpha:1]);
-            HARNESS_CHECK([word.textColor isEqual:SGRPlaylistPlayInk()] && fill > .80 && fill / ink >= 7);
+            double fill = brightness([UIColor colorWithRed:1-alpha+alpha*r green:1-alpha+alpha*g
+                                                       blue:1-alpha+alpha*b alpha:1]);
+            HARNESS_CHECK(ink / fill >= 4.5);
             if (@available(iOS 26.0, *)) {
                 if (SGRThemeForPage(@"detail").style != UIUserInterfaceStyleLight &&
                     !SGRIncreaseContrast() && !SGRReduceTransparency() && !SGBelowiOS26())
                     HARNESS_CHECK([((UIVisualEffectView *)shape).effect isKindOfClass:UIGlassEffect.class]);
+            }
+            if (@available(iOS 17.0, *)) {
+                play.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
+                [play updateTraitsIfNeeded];
+                [play layoutIfNeeded];
+                UIView *opaque = play.subviews.firstObject;
+                HARNESS_CHECK(SGRIsGlassShape(opaque) && ![opaque isKindOfClass:UIVisualEffectView.class]);
+                HARNESS_CHECK(opaque.layer.cornerRadius == SGRActionHeight / 2);
+                HARNESS_CHECK(CGColorGetAlpha(opaque.backgroundColor.CGColor) == 1);
+                HARNESS_CHECK(rgb(opaque.backgroundColor) == rgb(SGRModePlaylistFillFor(mode)));
+                HARNESS_CHECK(brightness(word.textColor) / brightness(opaque.backgroundColor) >= 7);
+                [play.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
+                [play updateTraitsIfNeeded];
+                [play layoutIfNeeded];
+                UIView *restored = play.subviews.firstObject;
+                HARNESS_CHECK(SGRIsGlassShape(restored) && [restored isKindOfClass:shape.class]);
+                HARNESS_CHECK(SGRPlaylistPlaySurface(restored).layer.cornerRadius == SGRActionHeight / 2);
+                HARNESS_CHECK([SGRPlaylistPlaySurface(restored).backgroundColor isEqual:shade]);
             }
         } else {
             HARNESS_CHECK(1.05 / brightness(word.textColor) >= 4.5);
@@ -2642,6 +2677,7 @@ static void checkHeaderPlay(UIWindow *window, SGVisualMode mode) {
         }
     }
     [header removeFromSuperview];
+    [owner.view removeFromSuperview];
 }
 
 // This fixture links only the track-color portion of SGRField.m. Give the
@@ -2869,6 +2905,10 @@ static void checkModeLaunch(UIWindow *window) {
     } else HARNESS_CHECK(SGModePlayerOpacity(mode, NO, 100) <= 0.62);
     HARNESS_CHECK((SGRThemeForPage(@"home").style == UIUserInterfaceStyleLight) == (mode == SGModeAeroDay || mode == SGModeLunaXP));
     HARNESS_CHECK(SGRThemeForPage(@"player").style == UIUserInterfaceStyleDark);
+    SGRThemePalette *detail = SGRThemeForPage(@"detail");
+    HARNESS_CHECK(detail.style == UIUserInterfaceStyleDark);
+    HARNESS_CHECK([detail.requested[@"accent"] integerValue] == SGRModeAccentRGBFor(mode));
+    checkContrast(detail);
     HARNESS_CHECK(![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme]);
     HarnessSideDrawer_ListPageController *drawer = [HarnessSideDrawer_ListPageController new];
     UIView *menu = drawer.view;
