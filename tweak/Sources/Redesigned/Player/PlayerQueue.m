@@ -420,6 +420,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     SGRQueueUpNextHeader *_upNext;
     // The sections as shown, and the blend into the first song to come.
     NSArray<SGRQueueGroup *> *_groups;
+    NSArray<NSNumber *> *_trackSources;
     NSString *_blendText;
     BOOL _placed;
     // The Music app's snapping between rest and History: where a drag started, and its tick.
@@ -861,9 +862,9 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 }
 
 - (void)presentGroupsRestoring:(dispatch_block_t)restore {
-    NSArray *signature = [self signature];
     // Rebuilt every time, so the rows hold the very objects Spotify reported last (a move hands them back).
     _groups = _musicStyle ? [self musicGroups] : [self sheetGroups];
+    NSArray *signature = [self signature];
     if (_query.length) [self filterGroups];
     [self reconcileArtwork:SGPlayerState() repaint:[_signature isEqual:signature]];
     if (![_signature isEqual:signature]) {
@@ -916,7 +917,7 @@ static char kCellBadgeKey;
 
 - (NSArray *)signature {
     return @[_query ?: @"", @(SGRExplicitBadgeStyleNow()), @(_showsHistory), _showsHistory ? signatureOf(_history) : @[], signatureOf(_current ? @[_current] : @[]),
-             signatureOf(_tracks), _musicStyle ? [self sourcesOf:_tracks] : @[], @(_musicStyle && (_optimisticMove || queueEditable(_snapshot, _reportPlayer)))];
+             signatureOf(_tracks), _trackSources ?: @[], @(_musicStyle && (_optimisticMove || queueEditable(_snapshot, _reportPlayer)))];
 }
 
 // The sheet's three sections: History, Now Playing and Up Next, the last under its own heading.
@@ -927,12 +928,6 @@ static char kCellBadgeKey;
     SGRQueueGroup *next = groupOf(nil, nil, _tracks, YES);
     next.upNext = YES;
     return _showsHistory ? @[history, now, next] : @[now, next];
-}
-
-- (NSArray<NSNumber *> *)sourcesOf:(NSArray<SPTPlayerTrack *> *)tracks {
-    NSMutableArray<NSNumber *> *sources = [NSMutableArray arrayWithCapacity:tracks.count];
-    for (SPTPlayerTrack *track in tracks) [sources addObject:@(sourceOf(track))];
-    return sources;
 }
 
 // The line under Continue Playing, where the Music app names what playing started from ("From " and the container's
@@ -967,6 +962,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     [groups addObject:controls];
     BOOL context = NO;
     NSMutableArray<SPTPlayerTrack *> *run = nil;
+    NSMutableArray<NSNumber *> *sources = [NSMutableArray arrayWithCapacity:_tracks.count];
     SGRQueueSource runSource = SGRQueueSourceContext;
     for (SPTPlayerTrack *track in [_tracks arrayByAddingObject:(id)NSNull.null]) {
         BOOL end = track == (id)NSNull.null;
@@ -987,10 +983,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
             run = nil;
         }
         if (end) break;
+        [sources addObject:@(source)];
         if (!run) run = [NSMutableArray array];
         runSource = source;
         [run addObject:track];
     }
+    _trackSources = sources;
     return groups;
 }
 

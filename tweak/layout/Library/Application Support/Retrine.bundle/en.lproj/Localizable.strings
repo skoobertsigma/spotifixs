@@ -4128,7 +4128,7 @@
 "settings.search.airpods.keywords" = "head gestures nod shake headphones airpods";
 "settings.search.albums.keywords" = "album cover notes credits";
 "settings.search.all_flags.keywords" = "remote config feature flags overrides";
-"settings.search.appearance.everywhere.keywords" = "typeface font app icon";
+"settings.search.appearance.everywhere.keywords" = "typeface font";
 "settings.search.appearance.keywords" = "theme colour color typeface font amoled black dark icon";
 "settings.search.appearance.look.keywords" = "theme colour color accent typeface amoled black dark";
 "settings.search.artists.keywords" = "artist header photo bio";

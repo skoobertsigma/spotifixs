@@ -872,7 +872,10 @@ static void refresh(UICollectionView *list) {
     [list setNeedsLayout];
 }
 
-static void sample(SGRSearchWash *wash, UIImage *image) {
+static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView *preferred);
+
+static void sample(SGRSearchWash *wash, UIImageView *cover) {
+    UIImage *image = cover.image;
     if (!image) {
         abandonReplacement(wash);
         return;
@@ -883,6 +886,7 @@ static void sample(SGRSearchWash *wash, UIImage *image) {
     NSUInteger generation = ++wash.generation;
     if (image == wash.displayedImage) return;
     __weak SGRSearchWash *weak = wash;
+    __weak UIImageView *weakCover = cover;
     [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) {
         SGRSearchWash *current = weak;
         UICollectionView *owner = current.list;
@@ -892,7 +896,15 @@ static void sample(SGRSearchWash *wash, UIImage *image) {
         UICollectionViewCell *visible = top(owner, &none);
         if (none) { clear(owner); return; }
         if (visible && visible != current.row) return;
+        if (!current.row) { cancelRead(current); return; }
         if (owner.backgroundView && owner.backgroundView != current.lower) return;
+        // Removing a custom portrait can leave the same row and stock bitmap in place
+        // without another setImage:. A replacement view may still carry the same image.
+        UIImageView *source = weakCover;
+        if (source.image != current.image || ![source isDescendantOfView:current.row.contentView]) {
+            inspect(current, current.row, nil);
+            if (generation != current.generation) return;
+        }
         UIColor *color = palette.fieldColor;
         current.replacing = NO;
         current.displayedImage = color ? current.image : nil;
@@ -925,7 +937,7 @@ static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     });
     // Empty placeholders can notify repeatedly before any replacement read starts.
     if (!cover && waitingForImage && wash.image == wash.displayedImage) return;
-    sample(wash, cover.image);
+    sample(wash, cover);
 }
 
 static NSHashTable<UICollectionView *> *resultLists;

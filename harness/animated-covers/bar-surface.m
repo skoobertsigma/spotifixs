@@ -29,6 +29,15 @@ BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) { return CGRectNull; }
 // The bar styling these serve never runs here: SGRedesignedUI() is NO.
+@implementation SGRPalette
++ (UIColor *)playingColour { HARNESS_FAIL(@"unexpected mini-player artwork tint"); }
++ (void)paletteForImage:(UIImage *)image request:(SGRPaletteRequest)request completion:(void (^)(SGRPalette *))completion {
+    HARNESS_FAIL(@"unexpected mini-player palette");
+}
++ (void)tintForImage:(UIImage *)image surface:(UIColor *)surface strong:(BOOL)strong completion:(void (^)(UIColor *))completion {
+    HARNESS_FAIL(@"unexpected mini-player tint");
+}
+@end
 NSNotificationName const SGAccentWashDidChangeNotification = @"fixture.accent.wash";
 UIColor *SGAccentWash(CGFloat opacity) { HARNESS_FAIL(@"unexpected mini-player wash"); }
 NSHashTable<UIView *> *sgr_nowPlayingPainted;

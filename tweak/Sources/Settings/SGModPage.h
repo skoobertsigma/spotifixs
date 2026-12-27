@@ -16,6 +16,8 @@
 // More words the search finds this row by, after its title, subtitle and the pages above it: the names a setting is
 // looked for by and its title does not hold ("CarPlay" for the Activity card), one per line in this language.
 @property (nonatomic, copy) NSString *searchKeywords;
+// A control in this page's header has no row of its own. Searching for its full caption should lead to this page.
+@property (nonatomic, copy) NSString *searchControlTitle;
 // What the search remembers the row as, when it was opened from its results: a name that does not change with the
 // language and is the same for the same setting every launch. A switch row's own key does that already; this is for
 // a row without one (a page row, a menu or an action), and a look's own setting names its look in it

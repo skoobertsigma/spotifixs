@@ -36,6 +36,7 @@ static NSUInteger translatedRevision;
 static BOOL automaticTranslation;
 static UIImage *fallbackCover;
 static SGShaderPortFeed *movieFeed;
+static BOOL movieReducedMotion;
 static BOOL waitingForMovie, readingPoster, resigned;
 static NSUInteger generation;
 static NSUInteger artworkChecks;
@@ -236,6 +237,7 @@ static void updateMovie(SPTPlayerTrack *track, BOOL foreground) API_AVAILABLE(io
         labels:[SGShaderPortFeed labelsForTrack:track] replacing:movieFeed];
     if (!snapshot) return;
     movieFeed = snapshot;
+    movieReducedMotion = UIAccessibilityIsReduceMotionEnabled();
     waitingForMovie = YES;
     NSUInteger round = ++generation;
     SGShaderPortLockClip(selected, snapshot, foreground, ^(NSURL *file) {
@@ -496,7 +498,11 @@ static void update(void) {
         return;
     }
     BOOL cinema = pick.cinemaCard || SGPortUsesWebLayout(pick);
-    if (pick != selected || ![uri isEqual:trackURI] || (cinema && nativeCards) || (!cinema && webImage))
+    // Imported movies include Reduce Motion in their cache key. Retire a stale clip even
+    // while paused or in the background, before the same-track feed can skip the lookup.
+    BOOL motionChanged = !cinema && !pick.lockStyle && !pick.builtInPrism && (movieFeed || published) &&
+        movieReducedMotion != UIAccessibilityIsReduceMotionEnabled();
+    if (pick != selected || ![uri isEqual:trackURI] || motionChanged || (cinema && nativeCards) || (!cinema && webImage))
         resetTrack(pick, uri);
     BOOL foreground = !resigned && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (!foreground && !pick.lockStyle && !pick.builtInPrism) {

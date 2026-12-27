@@ -74,8 +74,9 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 - (void)stepScheduled:(NSNumber *)generation;
 // Asks the run loop for the first pass, which asks for the next one after it until the pages are read.
 - (void)scheduleStep;
-// The rows read so far whose title, subtitle, keywords or trail hold every word of `query`: the best 60, a title
-// starting with it first, then a title holding it, then the rest, each in the order of the pages. The query is the
+// The best 60 rows containing every word of `query`: title prefixes, other title matches, then keywords,
+// subtitles and trails. A full header control caption follows exact titles but leads partial titles.
+// Rows within a rank retain page order. The query is the
 // text as typed; it is folded here, so width, diacritics and case do not tell two words apart.
 - (NSArray<SGSettingsHit *> *)hitsForQuery:(NSString *)query;
 // The stored places the rows read so far hold, in the stored order, at most six.

@@ -292,6 +292,10 @@ static UIViewController *modSettingsPage(void) {
     visual.page = ^UIViewController *{ return SGModePicker(titles, details); };
     SGWithTile(visual, @"sun.horizon.fill", UIColor.systemCyanColor);
 
+    SGModRow *appearance = pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill",
+                                  UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); });
+    appearance.searchControlTitle = SGL(@"settings.appicon.title", @"App icon");
+
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
@@ -328,8 +332,7 @@ static UIViewController *modSettingsPage(void) {
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
         foundBy(visual, SGKeyVisualMode, [[searchTerms componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Windows XP Bliss Frutiger Aero Cinema Chroma"]),
-        foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
-                @"appearance",
+        foundByLook(looked, appearance, @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
 #if SG_CLOVER
         clover,

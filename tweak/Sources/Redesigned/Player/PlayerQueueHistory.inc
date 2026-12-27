@@ -100,6 +100,11 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
     _carryPhase = 0;
 }
 
+// A reorder may advance the queue revision while playback, the current song and its context stay put.
+static BOOL sameQueuePlayback(NSArray *before, NSArray *after) {
+    return [before[0][0] isEqual:after[0][0]] && [before[1] isEqual:after[1]] && [before[2] isEqual:after[2]];
+}
+
 - (void)takeState:(SPTPlayerState *)state {
     BOOL dj = djOwnsQueue(state);
     if (state != SGPlayerState() || _reordering) return;
@@ -120,8 +125,7 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
         return;
     }
     NSArray *key = reportKey(state);
-    if (_pendingMove && (![_reportedKey[0][0] isEqual:key[0][0]] || ![_reportedKey[1] isEqual:key[1]] ||
-                         ![_reportedKey[2] isEqual:key[2]])) _pendingMove = nil;
+    if (_pendingMove && !sameQueuePlayback(_reportedKey, key)) _pendingMove = nil;
     BOOL sameReport = [_reportedKey isEqual:key];
     BOOL needsSync = _needsSync;
     _needsSync = NO;

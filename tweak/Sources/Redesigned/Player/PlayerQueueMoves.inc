@@ -264,28 +264,38 @@ static NSArray *movedTracks(NSArray *tracks, SPTPlayerTrack *moving, SPTPlayerTr
 
 - (BOOL)moveCell:(SGRQueueTrackCell *)cell from:(NSIndexPath *)from to:(NSIndexPath *)to group:(SGRQueueGroup *)group {
     UITableView *table = self.tableView;
-    if (!cell.window || ![[table indexPathForCell:cell] isEqual:from] || ![self canMoveFrom:from group:group]) return NO;
+    if (!cell.window || from.section != to.section || ![[table indexPathForCell:cell] isEqual:from] ||
+        ![self canMoveFrom:from group:group]) return NO;
     SPTPlayerState *state = SGPlayerState();
     NSArray *key = _reportedKey;
-    if (_reportPlayer != SGPublishedPlayer() || ![key isEqual:reportKey(state)]) return NO;
+    id player = _reportPlayer;
+    if (player != SGPublishedPlayer() || ![key isEqual:reportKey(state)]) return NO;
     id<SGRQueueSnapshot> snapshot = _snapshot;
     if (snapshot.track != state.track && ![historyKey(snapshot.track) isEqual:historyKey(state.track)]) return NO;
     SPTPlayerTrack *moving = [self trackAt:from], *neighbor = [self trackAt:to];
     NSArray *next = snapshot.nextTracks;
-    if (!moving || !neighbor || sourceOf(moving) != sourceOf(neighbor)) return NO;
+    if (!moving || !neighbor) return NO;
     NSArray *visible = queueTracks(next, kMaxRows, NO);
-    if (visible.count != _tracks.count) return NO;
-    for (NSUInteger i = 0; i < visible.count; i++) if (visible[i] != _tracks[i]) return NO;
+    if (visible.count != _tracks.count || visible.count != _trackSources.count) return NO;
+    // Even an unchanged pair can have a stale destination if another row split or joined its section.
+    for (NSUInteger i = 0; i < visible.count; i++) {
+        if (visible[i] != _tracks[i] || sourceOf(visible[i]) != _trackSources[i].integerValue) return NO;
+    }
     if (uniqueOccurrence(next, moving) != moving || uniqueOccurrence(next, neighbor) != neighbor) return NO;
     NSArray *moved = movedTracks(next, moving, neighbor, to.row > from.row);
     if (!moved) return NO;
 
     [self submitTracks:moved snapshot:snapshot];
-    // A synchronous player report may already have reconciled the command.
-    if (_reportedKey != key || !_optimisticMove || ![self queueIsVisible]) return YES;
-    CGFloat offset = table.contentOffset.y;
-    _tracks = queueTracks(moved, kMaxRows, NO);
-    [self presentGroupsRestoring:^{ [self restoreOffsetY:offset]; }];
+    if (player != _reportPlayer || _query.length || ![self queueIsVisible]) return YES;
+    if (_reportedKey == key && _optimisticMove) {
+        CGFloat offset = table.contentOffset.y;
+        _tracks = queueTracks(moved, kMaxRows, NO);
+        [self presentGroupsRestoring:^{ [self restoreOffsetY:offset]; }];
+    } else {
+        // A synchronous reply already owns the rows. Focus only a confirmed move of this occurrence.
+        if (!sameQueuePlayback(key, _reportedKey) || ![self canMoveFrom:to group:[self groupAt:to.section]] ||
+            uniqueOccurrence([_snapshot nextTracks], moving) != [self trackAt:to]) return YES;
+    }
     [table scrollToRowAtIndexPath:to atScrollPosition:UITableViewScrollPositionNone animated:NO];
     CGFloat top = CGRectGetMinY([table rectForRowAtIndexPath:to]);
     if (top < table.contentOffset.y + _cut) [self restoreOffsetY:top - _cut];

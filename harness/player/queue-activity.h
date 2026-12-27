@@ -11,6 +11,8 @@
 - (BOOL)queueIsKeyWindow;
 @end
 
+void queueAccessibilityPost(UIAccessibilityNotifications notification, id target);
+#define UIAccessibilityPostNotification queueAccessibilityPost
 #define applicationState queueApplicationState
 #define activationState queueActivationState
 #define isKeyWindow queueIsKeyWindow

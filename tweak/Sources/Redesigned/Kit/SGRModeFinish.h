@@ -1,6 +1,7 @@
 #pragma once
 #import "Core/SGVisualMode.h"
 #import "Settings/SGModPage.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "SGRAurora.h"
 #import "SGRSundown.h"
 #import "SGRNightCity.h"
@@ -144,6 +145,30 @@ static inline UIColor *SGRModePlayInk(SGVisualMode mode) {
     if (mode == SGModePixelCity) return SGColorRGB(0x17132E);
     if (mode == SGModeTokyoStereo) return SGColorRGB(0x0E1416);
     return UIColor.whiteColor;
+}
+
+static inline NSInteger SGRModePlayRGB(UIColor *color) {
+    CGFloat r, g, b;
+    if (![color getRed:&r green:&g blue:&b alpha:NULL]) return 0;
+    return (lround(MIN(1, MAX(0, r))*255)<<16) | (lround(MIN(1, MAX(0, g))*255)<<8) | lround(MIN(1, MAX(0, b))*255);
+}
+
+// A playlist's Play label crosses highlights outside the player's central
+// glyph. Both the live capsule and its preview start with the original stops
+// on each contrast change, leaving room for interpolation between them.
+static inline NSArray *SGRModePlaylistPlayColors(NSArray *stops, UIColor *ink, BOOL increased) {
+    CGFloat y = SGLuminanceRGB(SGRModePlayRGB(ink)), ratio = increased ? 7.3 : 4.8;
+    BOOL lighter = y + .05 < sqrt(1.05 * .05);
+    CGFloat limit = (y + .05) * (lighter ? ratio : 1 / ratio) - .05;
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:stops.count];
+    for (id stop in stops) {
+        NSInteger rgb = SGRModePlayRGB([UIColor colorWithCGColor:(__bridge CGColorRef)stop]);
+        NSInteger safe = SGConstrainRGB(rgb, lighter, limit);
+        if (safe == rgb) [colors addObject:stop];
+        else [colors addObject:CFBridgingRelease(CGColorCreateSRGB((safe >> 16) / 255.,
+                    ((safe >> 8) & 255) / 255., (safe & 255) / 255., 1))];
+    }
+    return colors;
 }
 
 static inline void SGRModeGradientFor(SGVisualMode mode, CAGradientLayer *layer, SGRModeSurface role) {

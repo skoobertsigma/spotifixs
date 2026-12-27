@@ -58,6 +58,17 @@ static BOOL renewed;
 
 static void refresh(UIView *host, SGArtistAvatar *binding, UIImage *loaded);
 
+static void detachAvatar(SGArtistAvatar *binding) {
+    UIImageView *overlay = binding.overlay;
+    if (!overlay) return;
+    binding.overlay = nil;
+    binding.artist = nil;
+    // Search watches the bitmap while it is still in the row. Restore the
+    // stock color on profile removal and reuse as well as account changes.
+    if (overlay.window && !binding.statsURI) overlay.image = nil;
+    [overlay removeFromSuperview];
+}
+
 static NSString *selectedArtist(SGArtistAvatar *binding) {
     if (binding.statsURI) return [choices containsObject:binding.statsURI] ? binding.statsURI : nil;
     return artists[binding.key];
@@ -118,9 +129,7 @@ static void refresh(UIView *host, SGArtistAvatar *binding, UIImage *loaded) {
     if (eligible && [binding.artist isEqual:uri]) image = binding.overlay.image;
     if (eligible && !image) image = loaded ?: [cache objectForKey:uri];
     if (!image) {
-        [binding.overlay removeFromSuperview];
-        binding.overlay = nil;
-        binding.artist = nil;
+        detachAvatar(binding);
         if (eligible) load(uri);
         return;
     }
@@ -170,7 +179,7 @@ static void bindHost(UIView *host, NSString *key, NSString *statsURI) {
             }
     }
     if ((!key && !statsURI) || !host.window) {
-        [binding.overlay removeFromSuperview];
+        detachAvatar(binding);
         [hosts removeObjectForKey:host];
         return;
     }
@@ -194,7 +203,7 @@ static void stopImageTracking(void) {
     for (UIView *host in hosts.keyEnumerator.allObjects) {
         SGArtistAvatar *binding = [hosts objectForKey:host];
         if (!binding.statsURI) {
-            [binding.overlay removeFromSuperview];
+            detachAvatar(binding);
             [hosts removeObjectForKey:host];
         }
     }

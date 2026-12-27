@@ -13,12 +13,26 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
         HARNESS_CHECK(!exportSettings(bad).count && [[store persistentDomainForName:suite] isEqual:background]);
     }
     HARNESS_CHECK(!exportSettings(@{SGKeyAppBackgroundMode:@4}).count);
-    for (NSNumber *mode in @[@0, @1, @2, @3, @4]) {
-        NSDictionary *settings = @{SGKeyVisualMode:mode, SGKeyModePlayerBackground:@7};
-        HARNESS_CHECK([exportSettings(settings) isEqual:settings]);
+    for (NSInteger mode = SGModeNormal; mode < SGModeCount; ++mode) {
+        NSDictionary *settings = @{SGKeyVisualMode:@(mode), SGKeyModePlayerBackground:@(SGRPlayerBackgroundScene)};
+        NSDictionary *exported = exportSettings(settings);
+        HARNESS_CHECK([exported isEqual:settings]);
+        NSData *json = [NSJSONSerialization dataWithJSONObject:exported options:0 error:nil];
+        NSDictionary *decoded = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+        HARNESS_CHECK(!importSettings(decoded, store, [store persistentDomainForName:suite]));
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:settings]);
     }
-    for (id invalid in @[@YES, @(-1), @0.5, @5, @"1"])
-        HARNESS_CHECK(!exportSettings(@{SGKeyVisualMode:invalid}).count);
+    for (NSString *key in @[SGKeyVisualMode, SGKeyModePlayerBackground]) {
+        NSInteger limit = [key isEqual:SGKeyVisualMode] ? SGModeCount : SGRPlayerBackgroundScene + 1;
+        NSDictionary *saved = @{key:@(limit - 1)};
+        [store setPersistentDomain:saved forName:suite];
+        for (id invalid in @[@YES, @NO, @(-1), @0.5, @(limit), @"1", NSNull.null, @[], @{}]) {
+            NSDictionary *bad = @{key:invalid};
+            HARNESS_CHECK(!exportSettings(bad).count);
+            HARNESS_CHECK(!importSettings(bad, store, saved));
+            HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
+        }
+    }
     [store removePersistentDomainForName:suite];
     puts("background backup: portable mode/RGB, no photo and invalid values passed");
     NSString *identifier = @"4606FD8C-28F4-4F62-9941-0AAF06B0E812";

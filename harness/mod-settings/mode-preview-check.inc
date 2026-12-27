@@ -19,6 +19,20 @@ static BOOL previewKeysMatch(UIView *row, SGVisualMode mode) {
     return YES;
 }
 
+static BOOL previewPlayReadable(UIView *playlist, UIButton *play, CGFloat required) {
+    CAGradientLayer *plate = [playlist valueForKey:@"plate"];
+    UIColor *title = [play titleColorForState:UIControlStateNormal];
+    if (![plate isKindOfClass:CAGradientLayer.class] || plate.superlayer != play.layer ||
+        plate.colors.count < 2 || ![title isEqual:play.tintColor]) return NO;
+    CGFloat ink = SGLuminanceRGB(SGRModePlayRGB(title)) + .05;
+    for (id stop in plate.colors) {
+        UIColor *color = [UIColor colorWithCGColor:(__bridge CGColorRef)stop];
+        CGFloat fill = SGLuminanceRGB(SGRModePlayRGB(color)) + .05;
+        if (MAX(fill, ink) / MIN(fill, ink) < required) return NO;
+    }
+    return YES;
+}
+
 static void checkCinemaStrip(UIViewController *picker, NSDictionary<NSNumber *, UIButton *> *chips,
                              NSOperationQueue *photos, void (^check)(BOOL, NSString *)) {
     UIScrollView *strip = [picker valueForKey:@"strip"];
@@ -102,6 +116,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     UILabel *heading = [playlist valueForKey:@"heading"], *song = [playlist valueForKey:@"song"];
     UIImageView *cover = [playlist valueForKey:@"cover"], *thumb = [playlist valueForKey:@"thumb"];
     UIButton *shuffle = [playlist valueForKey:@"shuffle"], *more = [playlist valueForKey:@"more"];
+    UIButton *playKey = [playlist valueForKey:@"play"];
     CALayer *line = [playlist valueForKey:@"line"];
     check(playlist && !playlist.hidden && keys.hidden && mini.hidden && art.hidden && !playlist.userInteractionEnabled &&
           playlist.accessibilityElementsHidden && panel.isAccessibilityElement && panel.accessibilityLabel.length,
@@ -163,6 +178,20 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         [playlist layoutIfNeeded];
         check(cover.image == snapshot && thumb.image == snapshot && keys.hidden && !playlist.hidden &&
               CGRectEqualToRect(playlist.frame, panel.bounds), @"playlist keeps the comparison artwork");
+        check(previewPlayReadable(playlist, playKey, 4.5), @"playlist Play stays readable across every gradient stop");
+        if (mode == SGModeTokyoStereo) {
+            if (@available(iOS 17.0, *)) {
+                NSArray *original = [[playlist valueForKey:@"plate"] colors];
+                playlist.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
+                [playlist setNeedsLayout];
+                [playlist layoutIfNeeded];
+                check(previewPlayReadable(playlist, playKey, 7), @"higher contrast applies to the current playlist");
+                [playlist.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
+                [playlist setNeedsLayout];
+                [playlist layoutIfNeeded];
+                check([original isEqual:[[playlist valueForKey:@"plate"] colors]], @"contrast restores the original Play colors");
+            }
+        }
         check(CGRectContainsRect(playlist.bounds, actions.frame) && CGRectContainsRect(playlist.bounds, row.frame) &&
               CGRectContainsRect(playlist.bounds, heading.frame) && CGRectContainsRect(row.bounds, song.frame) &&
               (cover.hidden || (CGRectContainsRect(playlist.bounds, cover.frame) && CGRectGetMaxY(cover.frame) < CGRectGetMinY(heading.frame))) &&
@@ -195,7 +224,6 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
                 picker.view.frame = CGRectMake(0, 0, width.doubleValue, 568);
                 layout();
                 [playlist layoutIfNeeded];
-                UIButton *playKey = [playlist valueForKey:@"play"];
                 if (width.integerValue == 224)
                     check(!playKey.currentTitle.length && playKey.currentImage && [frame imageForSegmentAtIndex:2].accessibilityLabel.length,
                           @"narrow toolbar keeps accessible images and a compact play key");
@@ -225,6 +253,9 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
           !keys.hidden && play.currentImage && !scene.image && eye.hidden, @"Normal keeps plain transport glyphs");
     show(2);
     [playlist layoutIfNeeded];
+    CALayer *plainPlay = [playlist valueForKey:@"plate"];
+    check(plainPlay.superlayer == playKey.layer && CGColorEqualToColor(plainPlay.backgroundColor, UIColor.whiteColor.CGColor) &&
+          [playKey.tintColor isEqual:UIColor.blackColor], @"Normal restores the plain playlist Play button");
     check(![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           ![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&
           heading.textAlignment == NSTextAlignmentCenter, @"Normal clears all themed playlist decoration");

@@ -13,11 +13,11 @@
 #import "SGRDownload.h"
 #import "SGRHeaderInfo.h"
 #import "SGRHeaderLayout.h"
+#import "SGRModeFinish.h"
 #import "SGRPalette.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
-#import "Shared/AppBackground/SGBackgroundContrast.h"
 
 // The capsule: the glyph is Spotify's own 48pt canvas with the triangle small in the middle of it, so the
 // lead is short and the gap to the word comes out of the canvas itself.
@@ -141,12 +141,6 @@ static void takeEnabled(UIControl *mirror, UIView *source, NSArray<UIView *> *dr
 
 #pragma mark - the Play capsule
 
-static NSInteger playRGB(UIColor *color) {
-    CGFloat r, g, b;
-    if (![color getRed:&r green:&g blue:&b alpha:NULL]) return 0;
-    return (lround(MIN(1, MAX(0, r))*255)<<16) | (lround(MIN(1, MAX(0, g))*255)<<8) | lround(MIN(1, MAX(0, b))*255);
-}
-
 static UIColor *playColor(NSInteger rgb) {
     return SGRNonTokenRGB((rgb >> 16) / 255., ((rgb >> 8) & 255) / 255., (rgb & 255) / 255.);
 }
@@ -219,21 +213,11 @@ static UIColor *playColor(NSInteger rgb) {
     return _fitWidth;
 }
 
-// The wide word reaches into highlights and bevels outside the player's central glyph.
-// Keep the mode's ink, bringing only stops that would wash out the word into range.
 - (void)sgr_adjustPlate {
-    // Leave room for sRGB interpolation between stops, especially Tokyo Stereo's orange and steel.
-    CGFloat y = SGLuminanceRGB(playRGB(_modeInk)), ratio = SGRIncreaseContrast() ? 7.3 : 4.8;
-    BOOL lighter = y + .05 < sqrt(1.05 * .05);
-    CGFloat limit = (y + .05) * (lighter ? ratio : 1 / ratio) - .05;
-    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:_modeColors.count];
-    for (id stop in _modeColors) {
-        NSInteger rgb = playRGB([UIColor colorWithCGColor:(__bridge CGColorRef)stop]);
-        [colors addObject:(id)playColor(SGConstrainRGB(rgb, lighter, limit)).CGColor];
-    }
+    BOOL increased = SGRIncreaseContrast() || self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _modePlate.colors = colors;
+    _modePlate.colors = SGRModePlaylistPlayColors(_modeColors, _modeInk, increased);
     [CATransaction commit];
 }
 
@@ -255,7 +239,7 @@ static UIColor *playColor(NSInteger rgb) {
     else if (!self.cutOut && [self.fillColor isEqual:UIColor.whiteColor]) {
         // A live accent can change RGB without changing object identity. Cache the
         // resolved value, since the same button is fed on every scroll step.
-        NSInteger rgb = playRGB(content);
+        NSInteger rgb = SGRModePlayRGB(content);
         BOOL increased = SGRIncreaseContrast();
         NSInteger key = rgb | (increased << 24);
         if (!_whiteFillInk || _whiteFillKey != key) {

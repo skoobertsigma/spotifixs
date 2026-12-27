@@ -131,7 +131,10 @@ SGModSection *SGRPlayerButtonsSection(void) { return SGSection(nil, @[]); }
 void SGMotionCacheBytes(void (^done)(uint64_t bytes)) { done(0); }
 void SGMotionCacheClear(void (^done)(BOOL complete)) { done(YES); }
 SGAppFont SGAppFontChosen(void) { return SGAppFontSpotify; }
-NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }
+NSArray<SGModRow *> *SGAppFontRows(void) {
+    SGModRow *font = SGPageRow(SGL(@"settings.font.row.title", @"Font"), ^UIViewController *{ return [UIViewController new]; });
+    return @[SGSearchIdentified(font, @"page.font")];
+}
 NSArray<SGModSection *> *SGNativeAppearanceSections(void) { return @[]; }
 NSArray<SGModSection *> *SGRAppearanceSections(void) { return @[]; }
 NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) { return @[]; }

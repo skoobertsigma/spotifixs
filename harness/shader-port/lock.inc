@@ -14,6 +14,7 @@ static void setAutomaticTranslation(BOOL enabled) {
 }
 
 extern BOOL harnessPlaying;
+extern BOOL harnessLockReducedMotion;
 extern double harnessRate;
 extern int64_t cardDeadline;
 extern __weak dispatch_source_t cardTimer;
@@ -48,6 +49,12 @@ static void publishMovie(NSString *file) {
     finishMovie = nil;
     done([cacheRoot URLByAppendingPathComponent:file]);
     finishPoster();
+    drainMain();
+}
+
+static void setLockReducedMotion(BOOL reduced) {
+    harnessLockReducedMotion = reduced;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     drainMain();
 }
 
@@ -148,6 +155,26 @@ void cloverChecks(void) {
     stale([cacheRoot URLByAppendingPathComponent:@"stale.mp4"]);
     publishMovie(@"current.mp4");
     HARNESS_CHECK(artwork() && [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"Artist"]);
+
+    // Retire the old motion immediately while paused, then request only the current variant.
+    id oldMotion = artwork();
+    harnessPlaying = NO;
+    report();
+    setLockReducedMotion(YES);
+    HARNESS_CHECK(!artwork() && !video(oldMotion) && !finishMovie);
+    harnessPlaying = YES;
+    report();
+    HARNESS_CHECK(finishMovie && encoding.artwork == blue);
+    void (^reduced)(NSURL *) = finishMovie;
+    setLockReducedMotion(YES);
+    HARNESS_CHECK(finishMovie == reduced);
+    setLockReducedMotion(NO);
+    HARNESS_CHECK(finishMovie && finishMovie != reduced);
+    reduced([cacheRoot URLByAppendingPathComponent:@"late-reduced.mp4"]);
+    HARNESS_CHECK(!posterCallbacks.count && !artwork());
+    publishMovie(@"current.mp4");
+    HARNESS_CHECK([video(artwork()).lastPathComponent isEqual:@"current.mp4"]);
+
     state = harnessState(@"intermediate", @"Song");
     report();
     HARNESS_CHECK(!artwork() && SGShaderPortLockOverride() && finishMovie);

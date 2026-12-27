@@ -267,10 +267,36 @@ static void moved(UIView *view) {
     updating = NO;
 }
 
+// While a drawer list is attaching, leave its own work to the outer
+// UICollectionView callback. Its cells still get their usual notifications.
+static UIView *attachingDrawer;
+
 %group SGBackgroundAttachments
 %hook UIView
 - (void)didMoveToWindow {
     %orig;
+    if (SGBackgroundPaint && self != attachingDrawer) moved(self);
+}
+%end
+%end
+
+// A drawer list can move from a page with a stationary background to a
+// window of its own. Check after UICollectionView has finished changing
+// its backgroundView. The UIView callback can run before that handoff.
+%group SGDrawerAttachments
+%hook UICollectionView
+- (void)didMoveToWindow {
+    if (!SGBackgroundPaint || updating || !NSThread.isMainThread || !SGDrawerListClass(self.class)) {
+        %orig;
+        return;
+    }
+    UIView *outer = attachingDrawer;
+    attachingDrawer = self;
+    @try {
+        %orig;
+    } @finally {
+        attachingDrawer = outer;
+    }
     if (SGBackgroundPaint) moved(self);
 }
 %end
@@ -310,6 +336,9 @@ static void reconcile(void) {
         awaitingSize = [NSHashTable weakObjectsHashTable];
         sizing = [SGBackgroundSizing new];
         %init(SGBackgroundAttachments);
+        if (SGCurrentVisualMode()) {
+            %init(SGDrawerAttachments);
+        }
     }
     updating = YES;
     SGBackgroundPaint = repaint;

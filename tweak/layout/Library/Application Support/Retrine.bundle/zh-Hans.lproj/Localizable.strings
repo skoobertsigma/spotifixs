@@ -4128,8 +4128,8 @@
 "settings.search.airpods.keywords" = "头部手势 点头 摇头 耳机 AirPods";
 "settings.search.albums.keywords" = "专辑 封面 注释 制作人员";
 "settings.search.all_flags.keywords" = "远程配置 功能开关 覆盖 remote config feature flags overrides";
-"settings.search.appearance.everywhere.keywords" = "字形 字体 应用图标";
-"settings.search.appearance.keywords" = "主题 颜色 色彩 字形 字体 amoled 黑色 深色 图标";
+"settings.search.appearance.everywhere.keywords" = "字形 字体";
+"settings.search.appearance.keywords" = "主题 颜色 色彩 字形 字体 amoled 黑色 深色 图标 应用图标";
 "settings.search.appearance.look.keywords" = "主题 颜色 色彩 强调色 字体 amoled 黑色 深色";
 "settings.search.artists.keywords" = "艺人 页头 照片 简介";
 "settings.search.audio_effects.keywords" = "均衡器 eq 低音 高音 交叉馈送 混响 压缩器 限制器";

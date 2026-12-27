@@ -192,9 +192,13 @@ static UIImage *modePhoto(NSBundle *bundle, SGVisualMode mode, CGFloat maxHeight
     if (movie) return cinemaStill(photo, mode, maxHeight, aspect);
 
     CGImageRef source = photo.CGImage;
-    CGFloat width = CGImageGetWidth(source);
-    CGRect frame = photoFrame(mode, width, CGImageGetHeight(source), aspect);
-    if (frame.size.width == width) return photo;
+    CGFloat width = CGImageGetWidth(source), height = CGImageGetHeight(source);
+    // Scaling to an integral thumbnail width can round the height up.
+    // Trim any extra rows in the same pixel crop as the horizontal framing.
+    CGFloat cropHeight = maxHeight ? MIN(height, floor(maxHeight * photo.scale)) : height;
+    CGRect frame = photoFrame(mode, width, cropHeight, aspect);
+    if (frame.size.width == width && cropHeight == height) return photo;
+    frame.origin.y = floor((height - cropHeight) / 2);
     CGImageRef view = CGImageCreateWithImageInRect(source, frame);
     if (!view) return photo;
     photo = [UIImage imageWithCGImage:view scale:photo.scale orientation:photo.imageOrientation];

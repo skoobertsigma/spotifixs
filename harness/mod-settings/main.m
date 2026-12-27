@@ -443,6 +443,21 @@ static NSUInteger searchPlacesChecks(void) {
         check(!titled, @"no place is a row's title");
         NSArray *place = look.boolValue ? @[@"page.appearance.redesigned"] : @[@"page.appearance.native"];
         check([hits.firstObject.place isEqualToArray:place], @"the Appearance row's place names the stored look");
+        NSArray *fontPlace = [place arrayByAddingObject:@"page.font"];
+        NSArray *icons = [[index hitsForQuery:SGL(@"settings.appicon.title", @"App icon")] valueForKey:@"place"];
+        check([icons.firstObject isEqual:place] && ![icons containsObject:fontPlace],
+              @"the gallery caption finds Appearance without sending icon searches to Font");
+        NSArray *fonts = [[index hitsForQuery:SGL(@"settings.font.row.title", @"Font")] valueForKey:@"place"];
+        check([fonts containsObject:fontPlace], @"the font picker stays searchable inside Appearance");
+        NSArray *modes = [[index hitsForQuery:@"Windows XP"] valueForKey:@"place"];
+        check([modes containsObject:@[SGKeyVisualMode]] == look.boolValue, @"mode aliases follow the selected layout");
+        SGSearchForgetRecents();
+        [index rememberPlace:place];
+        SGSettingsIndex *recent = [SGSettingsIndex new];
+        [recent startWithRoot:page recentsOnly:YES];
+        SGSettingsHit *gallery = recent.recentHits.firstObject;
+        check([gallery.place isEqual:place] && gallery.opens && gallery.open && [gallery.open().title isEqual:gallery.title],
+              @"opening the recent icon destination goes directly to the selected look's Appearance page");
         NSArray *libraryPlace = look.boolValue ? @[@"page.search.redesigned", @"spotifyglass.redesign.library.hideChips"]
                                                : @[@"page.search.native", @"spotifyglass.adblock.searchVideos"];
         NSString *libraryQuery = look.boolValue ? SGL(@"settings.library.compact.title", @"Compact library")

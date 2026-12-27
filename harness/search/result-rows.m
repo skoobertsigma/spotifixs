@@ -685,6 +685,35 @@ int main(void) { @autoreleasepool {
     take()(fieldFrom(UIColor.yellowColor));
     expectCard(album);
     UIColor *yellowCard = cardOf(album).backgroundColor;
+    // Account changes remove custom artwork without clearing the stock image or recycling its row.
+    Cover *portrait = [[Cover alloc] initWithFrame:album.cover.bounds];
+    [album.cover addSubview:portrait];
+    [portrait reportAttachment];
+    expected = picture();
+    portrait.image = expected;
+    void (^retired)(UIColor *) = take();
+    [portrait removeFromSuperview];
+    retired(fieldFrom(UIColor.blueColor));
+    HARNESS_CHECK(!pending.count && [cardOf(album).backgroundColor isEqual:yellowCard]);
+
+    // Moving the same bitmap to a replacement view should keep its one pending read.
+    expected = portrait.image;
+    [album.cover addSubview:portrait];
+    [portrait reportAttachment];
+    void (^moved)(UIColor *) = take();
+    Cover *replacement = [[Cover alloc] initWithImage:portrait.image];
+    [album.cover addSubview:replacement];
+    [replacement reportAttachment];
+    [portrait removeFromSuperview];
+    moved(fieldFrom(UIColor.blueColor));
+    HARNESS_CHECK(!pending.count && ![cardOf(album).backgroundColor isEqual:yellowCard]);
+    // Once drawn, the overlay clears its image before it leaves so Search can restore the stock color.
+    expected = art;
+    replacement.image = nil;
+    [replacement removeFromSuperview];
+    take()(fieldFrom(UIColor.yellowColor));
+    HARNESS_CHECK([cardOf(album).backgroundColor isEqual:yellowCard]);
+
     // Never darker than it must be: one shade lighter loses the contrast.
     CGFloat r = 0, g = 0, b = 0, a = 0;
     [yellowCard getRed:&r green:&g blue:&b alpha:&a];

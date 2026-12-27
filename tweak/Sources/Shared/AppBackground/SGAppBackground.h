@@ -22,6 +22,10 @@ static inline BOOL SGDrawerContentController(Class cls) {
          SGClassNamed(cls, @"Profile") || SGClassNamed(cls, @"Content"));
 }
 
+static inline BOOL SGDrawerListClass(Class cls) {
+    return SGClassNamed(cls, @"SideDrawerListCollectionView");
+}
+
 // Mixes, ordinary playlists and Liked Songs share the playlist controller.
 // The per-artist list of liked songs uses the same header and page field.
 static inline BOOL SGBackgroundPlaylistOwner(UIResponder *owner) {
@@ -41,8 +45,8 @@ static inline NSString *SGBrowsingPage(UIView *view) {
         [view isKindOfClass:objc_lookUpClass("_TtC22YourLibrary_FolderImpl10FolderView")]) return @"library";
     if ([view isKindOfClass:objc_lookUpClass("_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView")] ||
         [view isKindOfClass:objc_lookUpClass("_TtC32CreativeWorkPlatform_TemplateKit12TemplateView")]) return @"detail";
-    if (SGCurrentVisualMode() && [view isKindOfClass:UICollectionView.class] &&
-        SGClassNamed(view.class, @"SideDrawerListCollectionView")) return @"drawer";
+    if (SGCurrentVisualMode() && [view isKindOfClass:UICollectionView.class] && SGDrawerListClass(view.class))
+        return @"drawer";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
     if (SGDrawerContentController(owner.class)) return @"drawer";

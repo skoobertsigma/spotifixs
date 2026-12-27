@@ -11,6 +11,7 @@
     SGVisualMode _mode;
     CAGradientLayer *_wash;
     CALayer *_plate, *_line;
+    BOOL _plateContrast;
     UIImageView *_cover, *_thumb, *_dots;
     UILabel *_heading, *_song, *_artist;
     UIView *_actions, *_row;
@@ -91,13 +92,11 @@
     [CATransaction setDisableActions:YES];
     _wash.colors = @[(id)UIColor.clearColor.CGColor, (id)[paper colorWithAlphaComponent:.8].CGColor, (id)paper.CGColor];
     _line.backgroundColor = [ink colorWithAlphaComponent:.14].CGColor;
-    if (!_plate || _mode != mode) {
+    if (_mode != mode) {
         [_line.sublayers.firstObject removeFromSuperlayer];
         _mode = mode;
         [_plate removeFromSuperlayer];
-        _plate = mode ? SGRModePlateFor(mode, SGRModePlay) : [CALayer layer];
-        if (!mode) _plate.backgroundColor = UIColor.whiteColor.CGColor;
-        [_play.layer insertSublayer:_plate atIndex:0];
+        _plate = nil;
     }
     [CATransaction commit];
     [self setNeedsLayout];
@@ -143,6 +142,21 @@
     _cover.layer.cornerRadius = SGRModeCoverRadiusFor(_mode, side);
     _thumb.layer.cornerRadius = SGRModeCoverRadiusFor(_mode, 42);
     _wash.frame = self.bounds;
+    BOOL increased = UIAccessibilityDarkerSystemColorsEnabled() ||
+        self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
+    if (!_plate || (_mode && increased != _plateContrast)) {
+        [_plate removeFromSuperlayer];
+        _plateContrast = increased;
+        if (_mode) {
+            CAGradientLayer *plate = SGRModePlateFor(_mode, SGRModePlay);
+            plate.colors = SGRModePlaylistPlayColors(plate.colors, _play.tintColor, increased);
+            _plate = plate;
+        } else {
+            _plate = [CALayer layer];
+            _plate.backgroundColor = UIColor.whiteColor.CGColor;
+        }
+        [_play.layer insertSublayer:_plate atIndex:0];
+    }
     _plate.frame = _play.bounds;
     _plate.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModePlay, key);
     _line.frame = CGRectMake(CGRectGetMinX(_row.frame) + CGRectGetMinX(_song.frame),

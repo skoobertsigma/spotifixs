@@ -176,6 +176,7 @@ void SGSearchForgetRecents(void) {
 // The whole text a word may be found in, and the title on its own, folded; and the same with each syllable as its
 // initial, kept from the raw text in case folding decomposes Hangul.
 @property (nonatomic, copy) NSString *folded, *foldedTitle, *initials, *initialsTitle;
+@property (nonatomic, copy) NSString *foldedControlTitle;
 @end
 
 @implementation SGSettingsHit
@@ -205,8 +206,14 @@ static SGSettingsHit *hitFor(SGModRow *row, SGModRow *lead, NSArray<NSString *> 
     NSString *initialsTitle = initialsForFolded(row.title, foldedTitle);
     hit.foldedTitle = foldedTitle;
     hit.initialsTitle = initialsTitle;
-    if (row.subtitle.length || trail.count || row.searchKeywords.length) {
-        NSString *rest = [@[row.subtitle ?: @"", [trail componentsJoinedByString:@" "], row.searchKeywords ?: @""] componentsJoinedByString:@"\n"];
+    NSString *keywords = row.searchKeywords;
+    NSString *control = row.searchControlTitle;
+    if (control.length) {
+        hit.foldedControlTitle = SGSearchFold(control);
+        keywords = keywords.length ? [keywords stringByAppendingFormat:@"\n%@", control] : control;
+    }
+    if (row.subtitle.length || trail.count || keywords.length) {
+        NSString *rest = [@[row.subtitle ?: @"", [trail componentsJoinedByString:@" "], keywords ?: @""] componentsJoinedByString:@"\n"];
         NSString *foldedRest = SGSearchFold(rest);
         NSString *initialsRest = initialsForFolded(rest, foldedRest);
         hit.folded = [NSString stringWithFormat:@"%@\n%@", foldedTitle, foldedRest];
@@ -253,7 +260,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     NSUInteger _waiting;
     NSArray *(^_resolve)(NSArray *);
     NSSet<NSArray<NSString *> *> *_recentPlaces, *_recentParents;
-    // The index only appends rows. Keep the three bounded ranks for the current query as each page arrives.
+    // The index only appends rows. Keep the bounded ranks for the current query as each page arrives.
     NSString *_matchedQuery;
     NSUInteger _matchedThrough;
     NSArray<NSMutableArray<SGSettingsHit *> *> *_ranks;
@@ -398,7 +405,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     if (![_matchedQuery isEqualToString:query]) {
         _matchedQuery = [query copy];
         _matchedThrough = 0;
-        _ranks = @[[NSMutableArray array], [NSMutableArray array], [NSMutableArray array]];
+        _ranks = @[[NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array]];
         _matches = nil;
     }
     if (_matches && _matchedThrough == _all.count) return _matches;
@@ -426,13 +433,24 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
             if (![(useInitials ? hit.initials : hit.folded) containsString:word]) { found = NO; break; }
         }
         if (!found) continue;
-        NSMutableArray *rank = _ranks[inTitle ? 1 : 2];
+        // "App icon" belongs to the gallery above Appearance. Its full caption beats "Music app icons",
+        // while a partial query like "icon" still follows the ordinary title and keyword ordering.
+        NSMutableArray *rank = _ranks[[hit.foldedControlTitle isEqualToString:query] ? 1 : inTitle ? 2 : 3];
         if (rank.count < kMostHits) [rank addObject:hit];
     }
     _matchedThrough = _all.count;
+    // Some translations of "Music app icons" start with the entire gallery caption. Split the prefix
+    // group only for a full control name, preserving the normal order for every shorter query.
+    NSArray<NSArray<SGSettingsHit *> *> *ranks = _ranks;
+    if (_ranks[1].count) {
+        NSMutableArray *exact = [NSMutableArray array], *prefixes = [NSMutableArray array];
+        for (SGSettingsHit *hit in _ranks[0])
+            [([hit.foldedTitle isEqualToString:query] ? exact : prefixes) addObject:hit];
+        ranks = @[exact, _ranks[1], prefixes, _ranks[2], _ranks[3]];
+    }
     // Return an immutable snapshot. A later page can displace even the 60th match with a better one.
     NSMutableArray<SGSettingsHit *> *hits = [NSMutableArray array];
-    for (NSArray *rank in _ranks) {
+    for (NSArray *rank in ranks) {
         NSUInteger room = kMostHits - hits.count;
         if (!room) break;
         [hits addObjectsFromArray:rank.count <= room ? rank : [rank subarrayWithRange:NSMakeRange(0, room)]];

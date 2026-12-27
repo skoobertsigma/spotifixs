@@ -4128,7 +4128,7 @@
 "settings.search.airpods.keywords" = "머리 제스처 끄덕이기 흔들기 헤드폰 이어폰 airpods 에어팟";
 "settings.search.albums.keywords" = "앨범 커버 소개 크레딧 노트";
 "settings.search.all_flags.keywords" = "원격 구성 피처 플래그 오버라이드 remote config feature flags";
-"settings.search.appearance.everywhere.keywords" = "서체 글꼴 폰트 typeface font 앱 아이콘";
+"settings.search.appearance.everywhere.keywords" = "서체 글꼴 폰트 typeface font";
 "settings.search.appearance.keywords" = "테마 색상 컬러 강조 색 서체 글꼴 폰트 amoled 아몰레드 블랙 다크 아이콘";
 "settings.search.appearance.look.keywords" = "테마 색상 컬러 강조 색 서체 글꼴 폰트 amoled 아몰레드 블랙 다크";
 "settings.search.artists.keywords" = "아티스트 헤더 사진 바이오 정보 프로필";

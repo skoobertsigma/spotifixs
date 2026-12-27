@@ -90,6 +90,7 @@ static void checkCaptureReports(UIWindowScene *scene) {
     events.names = [NSMutableSet set];
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults removeObjectForKey:SGKeyCaptureReport];
+    [defaults removeObjectForKey:SGKeyRedesign];
     SGSetEnabled(SGKeyStock, NO);
     SGRefreshCaptureReport();
     screenshot();
@@ -134,8 +135,8 @@ static void checkCaptureReports(UIWindowScene *scene) {
     screenshot();
     struct utsname system;
     HARNESS_CHECK(uname(&system) == 0);
-    NSString *expected = [NSString stringWithFormat:@"Retrine test\nSpotify 9.1.90\niOS %@\n%s\nnative\nScreenshot",
-                          UIDevice.currentDevice.systemVersion, system.machine];
+    NSString *expected = [NSString stringWithFormat:@"Spotifix test\nSpotify 9.1.90\niOS %@\n%s\n%@\nScreenshot",
+                          UIDevice.currentDevice.systemVersion, system.machine, SGRedesignAvailable() ? @"redesign" : @"native"];
     HARNESS_CHECK([review() isEqual:expected]);
     UIViewController *sheet = owner.last;
     screenshot();

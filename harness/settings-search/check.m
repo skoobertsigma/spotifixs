@@ -269,6 +269,19 @@ static void runChecks(void) {
     check([titles([order hitsForQuery:@"carplay"]) isEqual:(@[@"CarPlay", @"Island living"])], @"a title hit leads a keyword-only hit");
     check([titles([order hitsForQuery:@"island"]) isEqual:(@[@"Island living", @"CarPlay"])], @"and a keyword hit follows a title hit");
 
+    SGModRow *appearance = row(@"Appearance", nil);
+    appearance.searchControlTitle = @"App icon";
+    [order startWithRoot:pageOf(@"Settings", @[row(@"Music app icons", nil), appearance])];
+    check([titles([order hitsForQuery:@"App icon"]) isEqual:@[@"Appearance", @"Music app icons"]],
+          @"an exact gallery caption outranks an incidental reference in the player");
+    check([titles([order hitsForQuery:@"icon"]) isEqual:@[@"Music app icons", @"Appearance"]],
+          @"a partial caption remains an ordinary keyword");
+    [order startWithRoot:pageOf(@"Settings", @[row(@"App icon size", nil), appearance, row(@"App icon", nil), row(@"Music app icons", nil)])];
+    check([titles([order hitsForQuery:@"  APP ÍCON "]) isEqual:@[@"App icon", @"Appearance", @"App icon size", @"Music app icons"]],
+          @"the real title still leads a folded control caption");
+    check([titles([order hitsForQuery:@"app"]) isEqual:@[@"App icon size", @"Appearance", @"App icon", @"Music app icons"]],
+          @"common prefixes keep the original page order");
+
     // Width and diacritics fold away, and Korean initials still match.
     check([titles([ranked hitsForQuery:@"ＣＯＬＯＵＲ"]) isEqual:@[@"Accent color"]], @"a full-width query finds the row");
     check([titles([ranked hitsForQuery:@"colôur"]) isEqual:@[@"Accent color"]], @"a diacritic in the query still finds the row");
@@ -584,6 +597,56 @@ static SGModPage *searchPage(void) {
     return page;
 }
 
+@interface SearchReloadTable : UITableView
+@property (nonatomic) NSUInteger reloads;
+@end
+@implementation SearchReloadTable
+- (void)reloadData {
+    _reloads++;
+    [super reloadData];
+}
+@end
+
+static void checkRapidTyping(void) {
+    SGModRow *mode = SGSearchKeywords(row(@"Mode", nil), @"Windows 7 Windows XP");
+    // Results reference their owner weakly. This test has no navigation stack to retain the page.
+    __attribute__((objc_precise_lifetime)) SGModPage *page = pageOf(@"Settings", @[row(@"App layout", nil), mode, row(@"Appearance", nil)]);
+    page.searchable = YES;
+    [page loadViewIfNeeded];
+    UISearchController *search = SGSettingsSearchField(page);
+    UITableViewController *results = (id)search.searchResultsController;
+    [results loadViewIfNeeded];
+    SearchReloadTable *table = [[SearchReloadTable alloc] initWithFrame:CGRectMake(0, 0, 320, 44) style:UITableViewStyleInsetGrouped];
+    results.tableView = table;
+    table.delegate = results;
+    table.dataSource = results;
+    void (^type)(NSString *) = ^(NSString *text) {
+        search.searchBar.text = text;
+        [search.searchResultsUpdater updateSearchResultsForSearchController:search];
+    };
+    type(@"W");
+    HARNESS_CHECK([table numberOfRowsInSection:1] == 1);
+    NSUInteger baseline = table.reloads;
+    NSString *word = @"Windows";
+    for (NSUInteger i = 2; i <= word.length; i++) {
+        table.contentOffset = CGPointMake(0, 8);
+        type([word substringToIndex:i]);
+        HARNESS_CHECK(table.contentOffset.y == -table.contentInset.top);
+    }
+    HARNESS_CHECK(table.reloads == baseline && [table numberOfRowsInSection:1] == 1);
+    type(@"App");
+    HARNESS_CHECK(table.reloads > baseline && [table numberOfRowsInSection:1] == 2);
+    type(@"No such setting");
+    SGSettingsIndex *index = [results valueForKey:@"index"];
+    [index step];
+    HARNESS_CHECK(!index.running && table.tableFooterView != nil);
+    baseline = table.reloads;
+    type(@"No such setting here");
+    HARNESS_CHECK(table.reloads == baseline && [table numberOfRowsInSection:1] == 0);
+    type(@"Mode");
+    HARNESS_CHECK(table.tableFooterView == nil && [table numberOfRowsInSection:1] == 1);
+}
+
 static void deliverDefaults(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:NSUserDefaults.standardUserDefaults];
     __block BOOL delivered = NO;
@@ -764,6 +827,7 @@ static void checkLiveRows(UINavigationController *nav) {
         return cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
                styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
     }, ^{
+        checkRapidTyping();
         checkLiveRows(nav);
         SGModPage *page = searchPage();
         UISearchController *search = SGSettingsSearchField(page);

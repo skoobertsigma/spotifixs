@@ -193,6 +193,34 @@ jobs:
           "$OUT/sing" spatial
           sh harness/sing/render-regressions-build.sh
 
+      - name: Download IPA
+        timeout-minutes: 10
+        env:
+          IPA_URL: ${{ inputs.ipa_url || (vars.SPOTIFIX_AUTO_BUILD == 'true' && secrets.SPOTIFIX_SOURCE_IPA_URL) || '' }}
+        run: python3 -B scripts/download-ipa.py
+
+      - name: Validate Spotify IPA
+        id: spotify
+        run: python3 -B scripts/validate-ipa.py ipa/spotify.ipa --github-output "$GITHUB_OUTPUT"
+
+      # Validate the input before tool setup. Run UI checks before downloading and converting the models.
+      - uses: ./.github/actions/setup-theos
+
+      - name: Check player, mode and browsing changes on Mac Catalyst
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: |
+          failed=0
+          python3 -B scripts/harness-plan.py run --jobs 2 --names \
+            "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
+            "Player title notification" "Queue playing bars" "Redesigned podcast" \
+            "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
+            "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC" \
+            "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" || failed=1
+          OUT="$RUNNER_TEMP/lock-screen-check" sh harness/now-playing/build.sh --clover || failed=1
+          exit "$failed"
+
       - name: Prepare stem tools
         run: |
           python3 -m venv "$RUNNER_TEMP/stem-tools"
@@ -214,29 +242,6 @@ jobs:
             harness/sing/export_stems.py --hub "tweak/layout/Library/Application Support/Retrine.bundle"
           "$RUNNER_TEMP/stem-render/render-regressions" \
             "tweak/layout/Library/Application Support/Retrine.bundle/EchoStems.mlmodelc"
-
-      - name: Download IPA
-        timeout-minutes: 10
-        env:
-          IPA_URL: ${{ inputs.ipa_url || (vars.SPOTIFIX_AUTO_BUILD == 'true' && secrets.SPOTIFIX_SOURCE_IPA_URL) || '' }}
-        run: python3 -B scripts/download-ipa.py
-
-      - name: Validate Spotify IPA
-        id: spotify
-        run: python3 -B scripts/validate-ipa.py ipa/spotify.ipa --github-output "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/setup-theos
-
-      - name: Check player, mode and browsing changes on Mac Catalyst
-        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
-        env:
-          THEOS: ${{ github.workspace }}/theos
-        run: |
-          python3 -B scripts/harness-plan.py run --jobs 2 --names \
-            "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
-            "Player title notification" "Queue playing bars" "Redesigned podcast" \
-            "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
-            "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC"
 
       # Never build against an iOS SDK older than the one the code is known to build with (Xcode 26.6's): if an
       # image ever ships an older newest Xcode, this stops here and says so instead of failing on a missing API.

@@ -238,14 +238,17 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     }
     // "No results" only once every page has been read: before that, the rows a later pass brings are still coming.
     UIView *emptyNote = _query.length && !nextHits.count && !_index.running ? _none : nil;
-    if (!newQuery && [_hits isEqualToArray:nextHits] && [_recents isEqualToArray:nextRecents]
-        && self.tableView.tableFooterView == emptyNote) {
+    // Cells show the hit and its trail, with no query-specific highlighting. Keep them alive when typing
+    // narrows the query without changing which settings are shown or their order.
+    BOOL footerChanged = self.tableView.tableFooterView != emptyNote;
+    if (footerChanged || ![_hits isEqualToArray:nextHits] || ![_recents isEqualToArray:nextRecents]) {
+        _hits = nextHits;
+        _recents = nextRecents;
+        if (footerChanged) self.tableView.tableFooterView = emptyNote;
+        [self.tableView reloadData];
+    } else if (!newQuery) {
         return;
     }
-    _hits = nextHits;
-    _recents = nextRecents;
-    self.tableView.tableFooterView = emptyNote;
-    [self.tableView reloadData];
     // A new query reads from its best match down; a pass that adds to the same one leaves the page where it is.
     if ((newQuery && _hits.count) || emptyNote) self.tableView.contentOffset = CGPointMake(0, -self.tableView.contentInset.top);
 }

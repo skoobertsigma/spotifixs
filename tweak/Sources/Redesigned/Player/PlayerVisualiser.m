@@ -748,7 +748,8 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _linesTimed = NO;
     _asked = NO;
     _lineIndex = kLineUnread;
-    [self readLine];
+    // A new view prepares its first line before attachment. A covered player waits for its reveal.
+    if ((!self.window && !_ownsCover) || [self presentationEligible]) [self readLine];
 }
 
 #pragma mark - showing
@@ -815,10 +816,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         [self artworkChanged];
     }
     if (!state.isPaused) _idle = NO;
-    // A pause leaves the link down, so the new track's line (or the same one, a pause into the song) is read here.
-    [self takeUpTrack];
-    [self readLine];
-    [self updateMotion];
+    [self updateMotionForPlaybackChange:YES];
 }
 
 // With the link down (a pause, a scrub while paused) a position report is the only clock there is.
@@ -886,12 +884,21 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 // Moving while it may and there is something to show: the song playing, or the hills still settling after it
 // stopped. While the player animates, it comes back once the animation is expected to be over.
 - (void)updateMotion {
+    [self updateMotionForPlaybackChange:NO];
+}
+
+- (void)updateMotionForPlaybackChange:(BOOL)changed {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateMotion) object:nil];
     if (_stopped) return;
     BOOL presented = [self presentationEligible];
     BOOL revealed = presented && !_presented;
     _presented = presented;
-    if (revealed && readsLyrics(_style)) [self readLine];
+    // A pause can leave the link down. Read immediately when visible, or take up only the
+    // latest track on return after any number of changes behind landscape or an interruption.
+    if (presented && (changed || revealed) && readsLyrics(_style)) {
+        if (!_sample) [self takeUpTrack];
+        [self readLine];
+    }
     BOOL may = presented && [self powerAllowsRendering];
     NSTimeInterval wait = SGPlayerRenderHoldEnds() - CACurrentMediaTime();
     if (may && wait > 0) {

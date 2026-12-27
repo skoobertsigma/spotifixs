@@ -4128,8 +4128,8 @@
 "settings.search.airpods.keywords" = "gestuelles de tête hochent les casques agités";
 "settings.search.albums.keywords" = "crédits de notes de couverture d'album";
 "settings.search.all_flags.keywords" = "les options de configuration distantes ne s'appliquent pas";
-"settings.search.appearance.everywhere.keywords" = "icône de l'application de police de caractères";
-"settings.search.appearance.keywords" = "thème couleur police caractères amoled noir sombre icône";
+"settings.search.appearance.everywhere.keywords" = "police de caractères";
+"settings.search.appearance.keywords" = "thème couleur police caractères amoled noir sombre icône de l'application";
 "settings.search.appearance.look.keywords" = "thème couleur couleur accent typeface amoled noir foncé";
 "settings.search.artists.keywords" = "en-tête de l'artiste photo bio";
 "settings.search.audio_effects.keywords" = "limiteur de compresseur de réverbération de l'égaliseur eq basse treble";

@@ -2797,10 +2797,23 @@ static void checkModeLaunch(UIWindow *window) {
     [menu removeFromSuperview];
     HARNESS_CHECK(!SGBackgroundForRoot(menu));
     [list removeFromSuperview];
-    [window addSubview:list];
-    HARNESS_CHECK(SGBackgroundForRoot(list) && list.backgroundView == SGBackgroundForRoot(list));
-    [list removeFromSuperview];
-    HARNESS_CHECK(list.backgroundView == original);
+    for (NSInteger visit = 0; visit < 2; visit++) {
+        [window addSubview:list];
+        HARNESS_CHECK([SGBrowsingPage(list) isEqual:@"drawer"] && list.window == window);
+        SGAppBackgroundView *host = SGBackgroundForRoot(list);
+        if (!host || list.backgroundView != host)
+            HARNESS_FAIL(@"drawer visit %ld: expected %@, found %@, owner %@", (long)visit,
+                         host, list.backgroundView, list.nextResponder);
+        [list layoutIfNeeded];
+        HARNESS_CHECK(host == SGBackgroundForRoot(list) && list.backgroundView == host && host.protectsRows);
+        [list removeFromSuperview];
+        HARNESS_CHECK(!SGBackgroundForRoot(list) && list.backgroundView == original);
+        [menu addSubview:list];
+        [window addSubview:menu];
+        HARNESS_CHECK(SGBackgroundForRoot(menu) && !SGBackgroundForRoot(list) && list.backgroundView == original);
+        [menu removeFromSuperview];
+        [list removeFromSuperview];
+    }
     UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0,0,96,96)];
     SGRModeFinishCover(art);
     CALayer *finish = art.layer.sublayers.lastObject;

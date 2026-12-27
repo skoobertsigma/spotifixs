@@ -4128,7 +4128,7 @@
 "settings.search.airpods.keywords" = "gestos cabeza asentir sacudir auriculares airpods";
 "settings.search.albums.keywords" = "álbum portada notas créditos";
 "settings.search.all_flags.keywords" = "configuración remota feature flags anulaciones";
-"settings.search.appearance.everywhere.keywords" = "tipografía fuente icono app";
+"settings.search.appearance.everywhere.keywords" = "tipografía fuente";
 "settings.search.appearance.keywords" = "tema color tipografía fuente amoled negro oscuro icono";
 "settings.search.appearance.look.keywords" = "tema color énfasis tipografía amoled negro oscuro";
 "settings.search.artists.keywords" = "artista encabezado foto biografía";

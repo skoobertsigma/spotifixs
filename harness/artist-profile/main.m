@@ -660,8 +660,10 @@ static void runChecks(UIWindow *window) {
         page.spt_pageURI = [NSURL URLWithString:uri];
         SGArtistProfileEdit *conflicted = begin();
         HARNESS_AWAIT(liked.subviews.count);
+        UIImageView *retiredAvatar = (UIImageView *)liked.subviews.firstObject;
+        HARNESS_CHECK(retiredAvatar.image);
         directory = login(@"fixture-B");
-        HARNESS_CHECK(!liked.subviews.count);
+        HARNESS_CHECK(!liked.subviews.count && !retiredAvatar.image);
         HARNESS_CHECK(!SGAccountScope.current && !begin() && ![SGArtistProfile forArtist:uri] && ![conflicted remove]);
         [auth canonicalUsername];
         HARNESS_CHECK(!SGAccountScope.current);
@@ -721,7 +723,10 @@ static void runChecks(UIWindow *window) {
             HARNESS_CHECK(SGArtistProfileUsage(SGAccountScope.current, &count, &bytes) && count == 1 && bytes);
             files(folder);
             HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:NSData.data attributes:@{NSFilePosixPermissions:@0600}]);
+            UIImageView *removedAvatar = (UIImageView *)liked.subviews.firstObject;
+            HARNESS_CHECK(removedAvatar.image);
             HARNESS_CHECK(SGArtistProfilesClear(SGAccountScope.current) == SGProfileClearComplete);
+            HARNESS_AWAIT(!removedAvatar.superview && !removedAvatar.image);
             HARNESS_CHECK(!access(lease.video.fileSystemRepresentation, F_OK) && access(orphan.fileSystemRepresentation, F_OK));
             struct stat held;
             HARNESS_CHECK(!lstat(lease.video.fileSystemRepresentation, &held) && held.st_size > 0);

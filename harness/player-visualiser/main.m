@@ -43,6 +43,7 @@
 static NSString *gTrack = @"track-a";
 static NSArray<SGKaraokeLine *> *gLines;
 static NSInteger gPositionMs;
+static NSUInteger lyricReads, lyricRequests;
 static BOOL gReduceMotion;
 // The now playing artwork and its identity, nil for none; the palette's flow colors, nil for no answer.
 static UIImage *gArtwork;
@@ -70,8 +71,8 @@ UIColor *SGColorRGB(NSInteger rgb) {
 }
 NSString *SGKaraokePlayingTrack(void) { return gTrack; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return [trackID isEqual:gTrack] ? gLines : nil; }
-void SGKaraokeRequestLyrics(NSString *trackID) {}
-NSInteger SGKaraokePositionMs(void) { return gPositionMs; }
+void SGKaraokeRequestLyrics(NSString *trackID) { lyricRequests++; }
+NSInteger SGKaraokePositionMs(void) { lyricReads++; return gPositionMs; }
 NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"harness.lyricOffsets";
 static NSInteger gDelayMs;
 NSInteger SGKaraokeDelayMs(void) { return gDelayMs; }
@@ -453,15 +454,21 @@ int main(void) {
         [center postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
         HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader);
         gPositionMs = -1;
+        NSUInteger reads = lyricReads;
         [(id<Probe>)view playerStateDidReport:nil];
+        gPaused = YES;
+        [probe playerStateDidChange:SGPlayerState()];
+        [center postNotificationName:SGKaraokeLinesKeptNotification object:gTrack];
+        gPaused = NO;
+        [probe playerStateDidChange:SGPlayerState()];
         HARNESS_CHECK([shownWords(view) isEqual:@"hold me close"]);
         [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
         [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
-        HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader);
+        HARNESS_CHECK(lyricReads == reads && ![view valueForKey:@"_link"] && !outputReader);
         coveredWindow = nil;
         [center postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
         HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
-        HARNESS_CHECK(shownWords(view) == nil);
+        HARNESS_CHECK(lyricReads == reads + 1 && shownWords(view) == nil);
         gPositionMs = 1000;
         [(id<Probe>)view setMoving:NO];
         __block NSTimeInterval followed = 0;
@@ -471,6 +478,30 @@ int main(void) {
         [(id<Probe>)view playerStateDidReport:nil];
         HARNESS_CHECK(near(followed, SGRCrossfade));
         inkField.backdropChanged = nil;
+
+        // Skipping songs while interrupted should not start lyric requests for tracks we never see.
+        // Return paused: the new song has to appear without a display link or another position report.
+        [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+        reads = lyricReads;
+        NSUInteger requests = lyricRequests;
+        NSArray *original = gLines;
+        gLines = nil;
+        gTrack = @"track-b";
+        [probe playerStateDidChange:SGPlayerState()];
+        gTrack = @"track-c";
+        gPaused = YES;
+        [probe playerStateDidChange:SGPlayerState()];
+        HARNESS_CHECK(lyricRequests == requests && lyricReads == reads && !outputReader);
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        HARNESS_CHECK(lyricRequests == requests + 1 && lyricReads == reads + 1);
+        HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader && shownWords(view) == nil);
+        keep(@[line(@"back again", 0, 3000, SGKaraokeTimingLine)]);
+        HARNESS_CHECK([shownWords(view) isEqual:@"back again"]);
+        gTrack = @"track-a";
+        gLines = original;
+        gPaused = NO;
+        [probe playerStateDidChange:SGPlayerState()];
+        HARNESS_CHECK([shownWords(view) isEqual:@"hold me close"] && outputReader);
         gWindow = nil;
         [view removeFromSuperview];
         inkField = nil;

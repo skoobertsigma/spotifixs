@@ -1,5 +1,4 @@
 #import <UIKit/UIKit.h>
-#import "../shared/mode-color.h"
 #ifdef EXTRA_COVERS_FIXTURE
 #import <objc/runtime.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -7,6 +6,7 @@ static NSString *SGFixtureAlbum;
 static NSURL *SGFixtureStill;
 void SGFixtureTag(UIImage *, NSString *);
 #else
+#import "../shared/mode-color.h"
 #import "../album-covers/automatic-stills.h"
 #endif
 #import "Core/SGCore.h"
@@ -111,6 +111,7 @@ static NSUInteger snapshotReads;
 @property (copy) NSString *fetchedRevision;
 @property BOOL delayFetch;
 @property (copy) void (^reply)(id);
+@property (copy) dispatch_block_t onMove;
 @end
 @implementation QueuePlayer
 - (BOOL)respondsToSelector:(SEL)selector {
@@ -127,6 +128,7 @@ static NSUInteger snapshotReads;
     self.sentNextTracks = queue.nextTracks;
     self.moves++;
     self.sentOverrideRestrictions = options.overrideRestrictions;
+    if (self.onMove) self.onMove();
     return nil;
 }
 - (id)skipToNextTrackWithOptions:(id)options track:(SPTPlayerTrack *)track {
@@ -168,7 +170,10 @@ static BOOL stubTransitionKnown;
 static SGTransitionSettings stubTransitionSettings;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
+#ifndef EXTRA_COVERS_FIXTURE
+// The combined cover fixture supplies SGHidden and SGColorRGB in bar-surface.m.
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
+#endif
 BOOL SGFlag(NSString *key, BOOL fallback) {
 #ifdef EXTRA_COVERS_FIXTURE
     if ([key isEqual:SGRKeyAnimatedCoversEverywhere]) return extras;
@@ -948,6 +953,17 @@ static BOOL performMove(UIAccessibilityCustomAction *action) {
     return action.actionHandler && action.actionHandler(action);
 }
 
+#ifdef SGR_QUEUE_TEST_CLOCK
+static __weak UITableViewCell *moveFocus;
+static NSUInteger moveFocusChanges;
+void queueAccessibilityPost(UIAccessibilityNotifications notification, id target) {
+    if (notification == UIAccessibilityLayoutChangedNotification) {
+        moveFocus = target;
+        moveFocusChanges++;
+    }
+}
+#endif
+
 static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     QueueState *savedState = state;
     QueuePlayer *savedPlayer = player;
@@ -959,6 +975,8 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     player = [QueuePlayer new];
     player.currentQueue = [CountedQueueSnapshot new];
     player.currentQueue.track = song(@"now", @"Current");
+    QueueTrack *earlier = song(@"past-a", @"Earlier"), *recent = song(@"past-b", @"Recent");
+    player.currentQueue.prevTracks = @[earlier, recent];
     [state setValue:player.currentQueue.track forKey:@"track"];
     QueueTrack *a = song(@"a", @"Copy A"), *b = song(@"b", @"Copy B"), *c = song(@"c", @"Copy C");
     NSMutableArray *songs = [@[a, b, c] mutableCopy];
@@ -973,6 +991,10 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     UITableView *table = list.tableView;
     NSInteger section = table.numberOfSections - 2;
     NSIndexPath *first = row(section, 0), *middle = row(section, 1), *last = row(section, 2);
+    [table scrollToRowAtIndexPath:row(0, 0) atScrollPosition:UITableViewScrollPositionTop animated:NO];
+    [table layoutIfNeeded];
+    check([list trackAt:row(0, 0)] == earlier && !moveAction(table, row(0, 0), @"Move Down") &&
+          !moveAction(table, row(0, 1), @"Move Up"), @"replayable History has no move actions");
     [table scrollToRowAtIndexPath:middle atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
     [table layoutIfNeeded];
     NSUInteger reads = player.fetches, metadata = metadataReads, history = historyReads, snapshots = snapshotReads;
@@ -1010,6 +1032,11 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     player.currentQueue.nextTracks = expected;
     check(!performMove(down), @"an edited snapshot cannot silently reverse an offered move");
     player.currentQueue.nextTracks = songs;
+    UIAccessibilityCustomAction *middleDown = moveAction(table, middle, @"Move Down");
+    [a setValue:@{@"is_queued":@"true"} forKey:@"metadata"];
+    check(middleDown && !performMove(middleDown) && !player.moves && [list trackAt:middle] == b,
+          @"a source change before the moving pair invalidates its old section and destination");
+    [a setValue:nil forKey:@"metadata"];
     [list tableView:table willBeginReorderingRowAtIndexPath:first];
     check(!moveAction(table, first, @"Move Down") && !performMove(down), @"a drag owns its lift exclusively");
     [list tableView:table didCancelReorderingRowAtIndexPath:first];
@@ -1024,6 +1051,9 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     [list refreshQueue];
     check(down && !performMove(down) && !player.moves, @"a visually identical snapshot invalidates old actions");
     down = moveAction(table, first, @"Move Down");
+#ifdef SGR_QUEUE_TEST_CLOCK
+    NSUInteger focusChanges = moveFocusChanges;
+#endif
     check(performMove(down) && player.moves == 1 && player.sentOverrideRestrictions &&
           [player.sentNextTracks isEqual:expected] && player.currentQueue.nextTracks.firstObject == a &&
           [list trackAt:middle] == a && [[[table cellForRowAtIndexPath:middle] accessibilityValue] isEqual:@"Position 2 of 3"],
@@ -1037,9 +1067,32 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     check(player.reply && !moveAction(table, middle, @"Move Up"), @"the next revision needs its own confirmed queue");
     player.delayFetch = NO;
     player.reply(player.currentQueue);
+    player.reply = nil;
     [table layoutIfNeeded];
+#ifdef SGR_QUEUE_TEST_CLOCK
+    check(moveFocusChanges == focusChanges + 1 && moveFocus && moveFocus == [table cellForRowAtIndexPath:middle],
+          @"an optimistic move focuses its new row once, including after a delayed confirmation");
+    player.onMove = ^{
+        player.currentQueue.nextTracks = player.sentNextTracks;
+        state.queueRevision = @"moves-3";
+        [list playerStateDidReport:state];
+    };
+#endif
     check(performMove(moveAction(table, middle, @"Move Up")) && player.moves == 2 && [player.sentNextTracks isEqual:songs] &&
-          [list trackAt:first] == a, @"Move Up uses the confirmed snapshot and returns the same occurrence");
+          [list trackAt:first] == a && [list trackAt:row(0, 0)] == earlier && [list trackAt:row(0, 1)] == recent &&
+          !player.rewoundTo && !player.skippedTo, @"Move Up returns the same occurrence and leaves History and playback alone");
+#ifdef SGR_QUEUE_TEST_CLOCK
+    check(moveFocusChanges == focusChanges + 2 && moveFocus && moveFocus == [table cellForRowAtIndexPath:first] &&
+          [moveFocus.accessibilityValue isEqual:@"Position 1 of 3"],
+          @"an immediate confirmation focuses the moved occurrence at its confirmed position");
+    player.onMove = ^{
+        state.queueRevision = @"moves-4";
+        [list playerStateDidReport:state];
+    };
+    check(performMove(moveAction(table, first, @"Move Down")) && player.moves == 3 && [list trackAt:first] == a &&
+          moveFocusChanges == focusChanges + 2, @"an immediate rejection leaves focus off the unrelated destination");
+    player.onMove = nil;
+#endif
     state = savedState;
     player = savedPlayer;
     [list playerStateDidReport:state];

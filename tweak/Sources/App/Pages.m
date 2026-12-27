@@ -168,7 +168,7 @@ UIViewController *SGAppearancePage(void) {
     if (planLabel && pagesSection) pagesSection.rows = [pagesSection.rows arrayByAddingObject:planLabel];
     else if (planLabel) [sections addObject:SGSection(pagesHeader, @[planLabel])];
     NSArray<SGModRow *> *fonts = SGAppFontRows();
-    foundBy(fonts, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"));
+    foundBy(fonts, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font"));
     [sections addObject:SGSection(SGL(@"settings.appearance.text.header", @"Text"), fonts)];
     SGModRow *studio = named(SGPageRow(SGL(@"studio.title", @"Cover & Logo Studio"), ^UIViewController *{
         return SGRArtworkManager();

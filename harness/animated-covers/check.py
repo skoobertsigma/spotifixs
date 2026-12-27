@@ -98,6 +98,7 @@ def build(out, host=False):
         "-L", swift / ("lib/swift/maccatalyst" if host else "lib/swift/iphonesimulator"), "-L", sdk + "/usr/lib/swift",
         "-DEXTRA_COVERS_FIXTURE", "-Wl,-dead_strip", "-O1", generated, root / "harness/player/queue-check.m",
         src / "Redesigned/Player/PlayerQueue.m", kit / "SGRMotionPolicy.m", kit / "SGRPlayingBarsView.m", out / "election.o",
+        src / "Core/SGVisualMode.m", kit / "SGRModeCover.m",
         kit / "SGRRestyle.m", out / "hero.o", src / "Core/SGLog.m", src / "Core/SGViewTree.m",
         src / "Settings/SGMarquee.m",
         src / "Shared/AnimatedArtwork/SGMotionTicket.m",
