@@ -91,15 +91,25 @@ static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
 
 @interface SGRPlayerMotionView : UIView
 @property (nonatomic, strong) UIImage *stillImage;
+@property (nonatomic) BOOL inCover, stopped;
+@property (nonatomic, copy) void (^gaveUp)(NSString *);
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)showStill:(UIImage *)cover;
 - (void)handover;
+- (void)stop;
+- (void)appear:(BOOL)animated then:(dispatch_block_t)done;
+- (void)disappear:(dispatch_block_t)done;
+- (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 @end
 @implementation SGRPlayerMotionView
 - (UIWindow *)window { return (UIWindow *)screen; }
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {}
 - (void)showStill:(UIImage *)cover { self.stillImage = cover; }
 - (void)handover {}
+- (void)stop { self.stopped = YES; }
+- (void)appear:(BOOL)animated then:(dispatch_block_t)done { done(); }
+- (void)disappear:(dispatch_block_t)done { done(); }
+- (void)setBlurred:(BOOL)blurred animated:(BOOL)animated {}
 @end
 
 // The track Spotify reports playing, and whether the follower walks it on a restart, as SGMotionFollower does.
@@ -141,12 +151,6 @@ static void forget(void) {
     sg_motionPoster = nil;
 }
 
-static void clear(BOOL animated) {
-    clears++;
-    lastClearAnimated = animated;
-    forget();
-}
-
 static NSString *sg_noClip, *sg_handoverTimedOut;
 static const NSTimeInterval kHandOver = 0.4;
 static int visualiserUpdates;
@@ -173,19 +177,20 @@ static void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {
     else done(tallPoster);
 }
 
-static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
-    sg_coverClip = [SGRPlayerMotionView new];
-    sg_shown = track;
-    sg_motionFile = file;
-    sg_motionPoster = poster;
+// Production owns both transitions. Only the presentation work is simulated.
+static void clipFailed(NSString *track);
+static const NSTimeInterval SGRCrossfade = 0;
+static BOOL SGRPlayerPageOpen(void) { return NO; }
+static void SGRPlayerCoverRolesChanged(void) {}
+static void SGRPlayerLyricClipChanged(void) {}
+static void cover(BOOL covering) {}
+static void setCoverShown(BOOL shown, BOOL animated) {}
+static void attachCoverClip(void) {
+    HARNESS_CHECK(sg_coverClip.inCover && !sg_motion);
 }
-
-static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMotionView *motion)) {
+static void layOut(void) {
+    HARNESS_CHECK(sg_motion && !sg_coverClip);
     rebuilds++;
-    forget();
-    sg_motion = [SGRPlayerMotionView new];
-    sg_shown = track;
-    draw(sg_motion);
 }
 
 #include "motion.inc"
@@ -703,14 +708,25 @@ static void squareClipStillPreference(void) {
     stillOn = NO;
     show(kTrack, fileA);
     HARNESS_CHECK(sg_coverClip != nil && !sg_motion && [sg_motionFile isEqual:fileA] && alreadyShowing(kTrack, fileA));
+    SGRPlayerMotionView *square = sg_coverClip;
+    HARNESS_CHECK(square.inCover && !square.stopped && !SGRPlayerCoverHidden());
     stillOn = YES;
     HARNESS_CHECK(!alreadyShowing(kTrack, fileA));
     show(kTrack, fileA);
     HARNESS_CHECK(sg_motion != nil && !sg_coverClip && [sg_motionFile isEqual:fileA] && alreadyShowing(kTrack, fileA));
+    SGRPlayerMotionView *full = sg_motion;
+    HARNESS_CHECK(square.stopped && !full.stopped && SGRPlayerCoverHidden());
     stillOn = NO;
     HARNESS_CHECK(!alreadyShowing(kTrack, fileA));
     show(kTrack, fileA);
     HARNESS_CHECK(sg_coverClip != nil && !sg_motion && [sg_motionFile isEqual:fileA] && alreadyShowing(kTrack, fileA));
+    HARNESS_CHECK(full.stopped && sg_coverClip != square && !sg_coverClip.stopped && !SGRPlayerCoverHidden());
+    // A delayed failure from either retired view must leave the current copy of the same clip alone.
+    SGRPlayerMotionView *current = sg_coverClip;
+    HARNESS_CHECK(square.gaveUp && full.gaveUp);
+    square.gaveUp(@"late square failure");
+    full.gaveUp(@"late full-screen failure");
+    HARNESS_CHECK(sg_coverClip == current && !current.stopped && alreadyShowing(kTrack, fileA));
     tallPoster = savedPoster;
     show(kTrack, fileB);
     HARNESS_CHECK(sg_motion != nil && !sg_coverClip && alreadyShowing(kTrack, fileB));

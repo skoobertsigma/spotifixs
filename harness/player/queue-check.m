@@ -375,6 +375,8 @@ static UIView *findReorderControl(UIView *view) {
 - (void)setHeadHeight:(CGFloat)height;
 - (void)playerStateDidReport:(SPTPlayerState *)state;
 - (void)refreshQueue;
+- (void)suspendQueue;
+- (void)syncVisibleQueue;
 @end
 
 // Hand the data source a known, previously clipped cell on its next dequeue.
@@ -1091,6 +1093,51 @@ static void checkAccessibleMoves(SGRPlayerQueueController *list) {
     };
     check(performMove(moveAction(table, first, @"Move Down")) && player.moves == 3 && [list trackAt:first] == a &&
           moveFocusChanges == focusChanges + 2, @"an immediate rejection leaves focus off the unrelated destination");
+
+    // setQueue can publish the revision before returning, while fetchQueue replies later.
+    // Every song has the same URI. Return fresh objects to require a match on the moved occurrence.
+    __block NSUInteger revision = 4;
+    player.onMove = ^{
+        state.queueRevision = [NSString stringWithFormat:@"moves-%tu", ++revision];
+        [list playerStateDidReport:state];
+    };
+    for (NSString *outcome in @[@"accepted", @"rejected", @"scroll", @"search", @"hidden", @"superseded", @"playback", @"ambiguous"]) {
+        [table scrollToRowAtIndexPath:middle atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+        [table layoutIfNeeded];
+        QueueTrack *source = (id)[list trackAt:first];
+        NSUInteger before = moveFocusChanges;
+        player.delayFetch = YES;
+        check(performMove(moveAction(table, first, @"Move Down")) && moveFocusChanges == before &&
+              [list trackAt:first] == source, [@"inline revision waits for tracks before moving focus: " stringByAppendingString:outcome]);
+        HARNESS_CHECK(player.reply);
+        void (^reply)(id) = player.reply;
+        player.reply = nil;
+        player.delayFetch = NO;
+        BOOL rejected = [outcome isEqual:@"rejected"];
+        NSMutableArray *confirmed = [(rejected ? player.currentQueue.nextTracks : player.sentNextTracks) mutableCopy];
+        QueueTrack *copy = song(source.UID, source.trackTitle);
+        confirmed[rejected ? 0 : 1] = copy;
+        if ([outcome isEqual:@"ambiguous"]) [confirmed addObject:song(source.UID, source.trackTitle)];
+        player.currentQueue.nextTracks = confirmed;
+        if ([outcome isEqual:@"scroll"]) [list scrollViewWillBeginDragging:table];
+        if ([outcome isEqual:@"search"]) {
+            searchQueue(list, @"Copy");
+            searchQueue(list, @"");
+        }
+        if ([outcome isEqual:@"hidden"]) [list suspendQueue];
+        if ([outcome isEqual:@"superseded"]) player.onMove();
+        if ([outcome isEqual:@"playback"]) {
+            state.playbackId = @"another playback";
+            [list playerStateDidReport:state];
+        }
+        reply(player.currentQueue);
+        if ([outcome isEqual:@"hidden"]) [list syncVisibleQueue];
+        [table layoutIfNeeded];
+        BOOL shouldFocus = [outcome isEqual:@"accepted"];
+        check([list trackAt:rejected ? first : middle] == copy && moveFocusChanges == before + shouldFocus &&
+              (!shouldFocus || (moveFocus && moveFocus == [table cellForRowAtIndexPath:middle])),
+              [@"focus follows only the confirmed move from the original interaction: " stringByAppendingString:outcome]);
+    }
     player.onMove = nil;
 #endif
     state = savedState;

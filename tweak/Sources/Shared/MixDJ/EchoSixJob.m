@@ -100,9 +100,11 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
     [sixRoot() setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
     dispatch_async(_queue, ^{ [fm removeItemAtURL:pendingURL() error:nil]; });
     _inactive = UIApplication.sharedApplication.applicationState != UIApplicationStateActive;
+    // Connect can move the same track without a player state change.
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-             UIDeviceBatteryStateDidChangeNotification, UIApplicationWillResignActiveNotification,
-             UIApplicationDidBecomeActiveNotification, UIApplicationDidReceiveMemoryWarningNotification]) {
+             UIDeviceBatteryStateDidChangeNotification, SGPlayerPlaybackLocationDidChangeNotification,
+             UIApplicationWillResignActiveNotification, UIApplicationDidBecomeActiveNotification,
+             UIApplicationDidReceiveMemoryWarningNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
             usingBlock:^(NSNotification *note) { [self environment:note.name]; }];
     }

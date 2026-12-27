@@ -381,6 +381,15 @@ static NSArray *reportKey(SPTPlayerState *state) {
 
 #import "Redesigned/Player/PlayerQueueTrackCell.inc"
 
+// Only needed when setQueue reports a new revision inline but its tracks arrive later.
+@interface SGRQueueMoveFocus : NSObject
+@property (nonatomic, weak) UITableViewCell *source;
+@property (nonatomic, strong) SPTPlayerTrack *moving;
+@property (nonatomic, strong) NSIndexPath *destination;
+@end
+@implementation SGRQueueMoveFocus
+@end
+
 typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     SGRQueueDragEnd, SGRQueueDragCancel, SGRQueueDragReplaced, SGRQueueDragDisappear
 };
@@ -470,6 +479,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     BOOL _collectingDrop;
     dispatch_block_t _heldRead;
     NSArray *(^_pendingMove)(id<SGRQueueSnapshot>);
+    SGRQueueMoveFocus *_moveFocus;
     BOOL _movedRow, _finishingDrop, _optimisticMove;
     id _dragSnapshot;
     NSIndexPath *_dragSource, *_dragDestination;
@@ -655,6 +665,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 }
 
 - (void)suspendQueue {
+    _moveFocus = nil;
     if (_reordering) {
         [self finishReordering:SGRQueueDragDisappear];
         return;
@@ -1009,6 +1020,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
 
 // A move given up on: the next read of its revision is Spotify's word on the queue and a write base again.
 - (void)releaseSubmission {
+    _moveFocus = nil;
     _submittedKey = nil;
     _submittedUntil = 0;
     _optimisticMove = NO;
@@ -1035,6 +1047,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
 }
 
 - (void)refreshQueue {
+    _moveFocus = nil;
     if (![self queueIsVisible]) {
         [self suspendQueue];
         return;
@@ -1112,7 +1125,19 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         self->_fetchGeneration++;
         if (self->_reordering) {
             self->_heldRead = ^{ [weakSelf acceptQueue:queue]; };
-        } else [self acceptQueue:queue];
+        } else {
+            // Check ownership before reloading, while the original row can still have VoiceOver focus.
+            SGRQueueMoveFocus *focus = self->_moveFocus;
+            if (focus) {
+                UITableViewCell *source = focus.source;
+                NSIndexPath *path = source.window ? [self.tableView indexPathForCell:source] : nil;
+                if (!path || [self trackAt:path] != focus.moving || self->_search.isFirstResponder ||
+                    (UIAccessibilityIsVoiceOverRunning() && !source.accessibilityElementIsFocused)) focus = nil;
+            }
+            [self acceptQueue:queue];
+            if (focus && self->_reportedKey == reported && self->_snapshot == queue)
+                [self focusMoveTo:focus.destination confirming:focus.moving];
+        }
     } on:dispatch_get_main_queue()];
 }
 
@@ -1196,6 +1221,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
+    _moveFocus = nil;
     [table deselectRowAtIndexPath:path animated:YES];
     SPTPlayerTrack *track = [self trackAt:path];
     SGRQueueGroup *group = [self groupAt:path.section];

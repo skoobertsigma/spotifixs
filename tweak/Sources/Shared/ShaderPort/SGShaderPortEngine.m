@@ -690,23 +690,26 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     [self updateMotion];
 }
 
-- (void)layoutSubviews {
-    [super layoutSubviews];
+- (BOOL)syncDrawableSize {
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     CGFloat factor = _shader.scale ?: 1;
     if ((_shader.spot == SGShaderPortSpotPlayer || _shader.spot == SGShaderPortSpotTabBar) && _renderer)
         factor = MIN(factor, _limits.scale);
     CGFloat scale = (self.window.screen.scale ?: self.contentScaleFactor) * factor;
-    if (metal.contentsScale != scale) {
-        metal.contentsScale = scale;
-        _needsStill = YES;
-    }
+    BOOL changed = metal.contentsScale != scale;
+    if (changed) metal.contentsScale = scale;
     CGSize size = self.bounds.size;
     CGSize pixels = CGSizeMake(MAX(1, round(size.width * scale)), MAX(1, round(size.height * scale)));
     if (!CGSizeEqualToSize(metal.drawableSize, pixels)) {
         metal.drawableSize = pixels;
-        _needsStill = YES;
+        changed = YES;
     }
+    return changed;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if ([self syncDrawableSize]) _needsStill = YES;
     [self updateMotion];
 }
 
@@ -1130,6 +1133,9 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         return;
     }
     if (link && now - _lastFrame < .92 / _frameRate) return;
+    // Renderer delivery and paused one-shots can precede UIKit's next layout.
+    // A paused surface has no display tick to retry a missing first drawable.
+    if (!link || !_index) [self syncDrawableSize];
     // Arm before trying the slots so we can't miss the final GPU completion.
     // Playing surfaces already get another opportunity on the next display tick.
     if (!link) _stillPermit.waiting = YES;

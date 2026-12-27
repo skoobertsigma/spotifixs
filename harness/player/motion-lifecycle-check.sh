@@ -1,8 +1,8 @@
 #!/bin/sh
 # The player clip's lifecycle (issue #82), compiled from the production sources: PlayerField.x's visibility and
 # close-pending state with its appearance hook bodies, transition-end observer and SGRPlayerConfigureField, and
-# PlayerMotion.x's consumerVisible, brieflyUnseen, alreadyShowing, show, lifecycleChanged, beginTrack and the
-# follower's found block with the %ctor's observer loop.
+# PlayerMotion.x's visibility, clip routing and teardown, lifecycleChanged, beginTrack and the follower's found block
+# with the %ctor's observer loop.
 # Runs as a Mac Catalyst process with doubles for the clip's view, the follower and the poster; no simulator.
 #   sh harness/player/motion-lifecycle-check.sh        (from the repository root; SRC=<tweak/Sources> for another tree)
 set -eu
@@ -81,13 +81,19 @@ for pattern, what in (
         (r"^static BOOL consumerVisible\(void\) \{\n.*?^\}\n", "consumerVisible"),
         (r"^static BOOL brieflyUnseen\(void\) \{\n.*?^\}\n", "brieflyUnseen"),
         (r"^static BOOL alreadyShowing\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "alreadyShowing"),
+        (r"^static void clear\(BOOL animated\) \{\n.*?^\}\n", "clear"),
+        (r"^static void showInCover\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "showInCover"),
+        (r"^static void showBehind\(NSString \*track, NSString \*name, .*?^\}\n", "showBehind"),
         (r"^static BOOL showStill\(void\) \{\n.*?^\}\n", "showStill"),
         (r"^static void clipFailed\(NSString \*track\) \{\n.*?^\}\n", "clipFailed"),
         (r"^static void show\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "show"),
         (r"^static void lifecycleChanged\(NSNotificationName name\) \{\n.*?^\}\n", "lifecycleChanged"),
         (r"^BOOL SGRPlayerTrackHasNoClip\(void\) \{\n.*?^\}\n", "SGRPlayerTrackHasNoClip"),
         (r"^static BOOL beginTrack\(NSString \*track\) \{\n.*?^\}\n", "beginTrack")):
-    parts.append(one(pattern, motion, what))
+    body = one(pattern, motion, what)
+    if what == "clear":
+        body = body.replace("{\n", "{\n    clears++;\n    lastClearAnimated = animated;\n", 1)
+    parts.append(body)
 # The follower's answer for a walk, as a function.
 found = one(r"^    \} found:\^\(NSString \*uri, NSURL \*file\) \{\n(.*?)^    \}\];\n", motion, "the follower's found block")
 parts.append("static void motion_found(NSString *uri, NSURL *file) {\n" + found + "}\n")

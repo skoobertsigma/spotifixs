@@ -4,6 +4,7 @@
 #import <stdatomic.h>
 #import <CommonCrypto/CommonDigest.h>
 #import "Core/SGCore.h"
+#import "Core/SGDataRoot.h"
 #import "Core/SGOptionalWork.h"
 #import "artwork.h"
 #import "Shared/Fonts/Fonts.h"
@@ -109,7 +110,8 @@ static __weak MPMediaItemAnimatedArtwork *lastConstructedArtwork;
     return [self harnessURLsForDirectory:directory inDomains:domains];
 }
 - (BOOL)harnessRemoveItemAtURL:(NSURL *)url error:(NSError **)error {
-    BOOL lyrics = [url.path isEqual:[cacheRoot.path stringByAppendingPathComponent:@"Retrine/Lyrics"]];
+    BOOL lyrics = [url.lastPathComponent isEqual:@"Lyrics"] &&
+        [url.URLByDeletingLastPathComponent.path isEqual:SGDataRoot(NSCachesDirectory).path];
     BOOL hold = NO;
     if (lyrics) {
         @synchronized (cacheRoot) {
@@ -2698,8 +2700,8 @@ void artworkChecks(void) {
         holdLyricsCleanup = YES;
         cleanupGateTimedOut = NO;
     }
-    // Hold A's filesystem cleanup while its next-line worker is queued. B's cleanup
-    // and video request then arrive before that queued worker gets to select a job.
+    // A's next-line write cleans the previous track's directory. Hold it there
+    // until B has requested its current clip on the same serial worker.
     track(@"cleanup-held", SGLockArtworkLyrics, nil,
           @[lineOf(@"Old", 0, 900), lineOf(@"Old next", 1000, 1900)]);
     check(dispatch_semaphore_wait(cleanupEntered, dispatch_time(DISPATCH_TIME_NOW, HarnessWaitSeconds * (int64_t)NSEC_PER_SEC)) == 0,

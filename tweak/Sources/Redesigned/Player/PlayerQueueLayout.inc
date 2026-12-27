@@ -460,6 +460,7 @@ static const CGFloat kSnapDistance = 200;
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
     if (!_musicStyle) return;
+    _moveFocus = nil;
     [self endReturning];
     _dragStart = scrollView.contentOffset.y;
     SGRPrepareHaptic(SGRHapticImpact);

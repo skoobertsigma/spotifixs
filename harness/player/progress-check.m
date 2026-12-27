@@ -70,6 +70,7 @@ NSNotificationName const SGPlayerSpeedDidChangeNotification = @"speed-changed";
 @interface TrackerPlayback : NSObject
 @property double duration, playbackSpeed;
 @property double positionAsOfTimestamp;
+@property BOOL isPlaying, isPaused, isBuffering, isLoading;
 @property (nonatomic, strong) NSDate *timestamp;
 @property (nonatomic, copy) NSString *URI;
 @end
@@ -267,6 +268,7 @@ __attribute__((objc_runtime_name("Lyrics_TextElementImpl.UpdateProgressEffectHan
 @property BOOL scheduledTracking;
 @end
 @implementation TrackerLink
+- (CAFrameRateRange)scheduledRange { return _preferredFrameRateRange; }
 - (void)addToRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
     if ([mode isEqual:NSRunLoopCommonModes] || [mode isEqual:UITrackingRunLoopMode]) _scheduledTracking = YES;
 }
@@ -281,14 +283,15 @@ __attribute__((objc_runtime_name("Lyrics_TextElementImpl.UpdateProgressEffectHan
     link.preferredFrameRateRange = CAFrameRateRangeMake(20, 20, 20);
     return link;
 }
+- (void)step {
+    if (_paused || !_target) return;
+    if (_selector == @selector(onDisplayLink) || _selector == @selector(_tick)) ((void (*)(id, SEL))objc_msgSend)(_target, _selector);
+    else ((void (*)(id, SEL, id))objc_msgSend)(_target, _selector, self);
+}
 - (NSUInteger)second {
     NSUInteger before = ((NSNumber *)[_target valueForKey:@"fires"]).unsignedIntegerValue;
     int opportunities = _preferredFrameRateRange.preferred;
-    for (int i = 0; i < opportunities; ++i) {
-        if (_paused || !_target) continue;
-        if (_selector == @selector(onDisplayLink) || _selector == @selector(_tick)) ((void (*)(id, SEL))objc_msgSend)(_target, _selector);
-        else ((void (*)(id, SEL, id))objc_msgSend)(_target, _selector, self);
-    }
+    for (int i = 0; i < opportunities; ++i) [self step];
     return ((NSNumber *)[_target valueForKey:@"fires"]).unsignedIntegerValue - before;
 }
 - (void)invalidate { _paused = YES; _target = nil; _invalidatedOnWorker = !NSThread.isMainThread; }
@@ -385,14 +388,20 @@ static void checkStyledScrub(void) {
     puts("styled scrub: plain and attributed times accept the vetoed value on drag and release; slider follows only after release");
 }
 
+static void startPlayback(double duration) {
+    playback = [TrackerPlayback new];
+    playback.URI = @"song";
+    playback.isPlaying = YES;
+    playback.duration = duration;
+    playback.playbackSpeed = 1;
+    SGRProgressPlaybackChanged(SGPlayerState());
+}
+
 static void checkBindingAndRange(TrackerNode *bar) {
     NSMutableArray *failed = [NSMutableArray array];
     surface.accessibilityIdentifier = nil; // mini player's window is not the full-player container
     settled(CGRectNull);
-    playback = [TrackerPlayback new];
-    playback.duration = 150;
-    playback.playbackSpeed = 1;
-    SGRProgressPlaybackChanged(150, 1);
+    startPlayback(150);
     NowPlaying_ElementsImpl_TestWeakWrapper *tracker = [NowPlaying_ElementsImpl_TestWeakWrapper new];
     __attribute__((objc_precise_lifetime)) TrackerSlider *old = railIn(bar);
     tracker.slider = old;
@@ -430,6 +439,12 @@ static void checkBindingAndRange(TrackerNode *bar) {
     h.preferredFrameRateRange = own;
     [h second];
     if ([h second] != 24) [failed addObject:@"sticky slider range"];
+    playback.isBuffering = YES;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    [h step];
+    HARNESS_CHECK([h second] == 24);
+    playback.isBuffering = NO;
+    SGRProgressPlaybackChanged(SGPlayerState());
     sticky.hidden = YES;
     SGRProgressVisibilityChanged();
     HARNESS_CHECK([h second] == 0);
@@ -454,6 +469,123 @@ static void checkBindingAndRange(TrackerNode *bar) {
         [failed addObject:@"range after invalidation"];
     [clock invalidate];
     if (failed.count) HARNESS_FAIL(@"%@", [failed componentsJoinedByString:@"; "]);
+}
+
+static void checkStalledProgress(TrackerNode *bar) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    settled(CGRectNull);
+    startPlayback(60);
+    playback.positionAsOfTimestamp = position = 12;
+    NowPlaying_ElementsImpl_TestWeakWrapper *tracker = [NowPlaying_ElementsImpl_TestWeakWrapper new];
+    tracker.slider = railIn(bar);
+    tracker.slider.maximumValue = 60;
+    TrackerLink *clock = [TrackerLink displayLinkWithTarget:tracker selector:@selector(displayLinkFired:)];
+    CAFrameRateRange own = CAFrameRateRangeMake(16, 30, 24);
+    clock.preferredFrameRateRange = own;
+    HARNESS_CHECK([clock second] == 24 && tracker.slider.value == 12);
+
+    // A report alone can change buffering at the same speed and position.
+    playback.isBuffering = YES;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own));
+    [clock step];
+    HARNESS_CHECK(!clock.isPaused && [clock second] == 5 && CAFrameRateRangeIsEqualToRange(clock.preferredFrameRateRange, own));
+    NSUInteger before = tracker.fires;
+    for (int i = 0; i < 30; ++i) SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK(tracker.fires == before && [clock second] == 5);
+    playback.positionAsOfTimestamp = 15;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own) && tracker.slider.value == 12);
+    position = 16; // The receiver supplies the actual value after the report.
+    [clock step];
+    HARNESS_CHECK(tracker.slider.value == 16 && [clock second] == 5);
+    playback.isBuffering = NO;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own) && [clock second] == 24);
+
+    playback.playbackSpeed = 0;
+    [center postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+    [clock step];
+    HARNESS_CHECK([clock second] == 5);
+    tracker.slider.tracking = YES;
+    SGRProgressRailChanged((UISlider *)tracker.slider, YES);
+    HARNESS_CHECK([clock second] == 24);
+    tracker.slider.value = 37;
+    holdSeek((UISlider *)tracker.slider, SGPlayerState(), 37000);
+    tracker.slider.tracking = NO;
+    HARNESS_CHECK([clock second] == 24 && tracker.slider.value == 37);
+    playback.timestamp = NSDate.distantFuture;
+    playback.positionAsOfTimestamp = position = 37;
+    updateSeek(SGPlayerState());
+    HARNESS_CHECK(!seekHeld() && CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own));
+    SGRProgressPlaybackChanged(SGPlayerState());
+    [clock step];
+    HARNESS_CHECK(tracker.slider.value == 37 && [clock second] == 5);
+
+    clock.preferredFrameRateRange = CAFrameRateRangeMake(2, 4, 3);
+    HARNESS_CHECK([clock second] == 3);
+    clock.preferredFrameRateRange = own;
+    clock.paused = YES;
+    HARNESS_CHECK([clock second] == 0 && CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own));
+    clock.paused = NO;
+    HARNESS_CHECK([clock second] == 5);
+    playback.isPaused = YES;
+    playback.positionAsOfTimestamp = position = 42;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK([clock second] == 24 && tracker.slider.value == 42);
+    // An explicit pause can still advertise nominal 1x. Preserve the old
+    // long-track budget until the native tracker requests an actual pause.
+    playback.duration = 200;
+    playback.playbackSpeed = 1;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK(!clock.isPaused && [clock second] == 10);
+    clock.paused = YES;
+    HARNESS_CHECK(clock.isPaused && [clock second] == 0);
+    clock.paused = NO;
+    HARNESS_CHECK([clock second] == 10);
+    playback.isPaused = NO;
+    playback.isPlaying = NO;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK([clock second] == 10);
+    playback.isPlaying = YES;
+    playback.isLoading = YES;
+    playback.duration = 60;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    [clock step];
+    HARNESS_CHECK([clock second] == 5);
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    playback.isLoading = NO;
+    position = 45;
+    HARNESS_CHECK([clock second] == 0);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    HARNESS_CHECK(tracker.slider.value == 45 && CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own));
+
+    playback.isBuffering = YES;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    [clock step];
+    HARNESS_CHECK([clock second] == 5);
+    tracker.slider = railIn(bar);
+    SGRProgressOutputMounted((UIView *)tracker.slider);
+    HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(clock.scheduledRange, own));
+    [clock step];
+    HARNESS_CHECK(tracker.slider.value == 45 && [clock second] == 5);
+    NowPlaying_ElementsImpl_TestWeakWrapper *unknown = [NowPlaying_ElementsImpl_TestWeakWrapper new];
+    TrackerLink *empty = [TrackerLink displayLinkWithTarget:unknown selector:@selector(displayLinkFired:)];
+    HARNESS_CHECK([empty second] == 20);
+    [empty invalidate];
+    playback.URI = nil;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK([clock second] == 24);
+    playback.URI = @"song";
+    playback.duration = NAN;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK([clock second] == 24);
+    playback.duration = 60;
+    playback.playbackSpeed = NAN;
+    SGRProgressPlaybackChanged(SGPlayerState());
+    HARNESS_CHECK([clock second] == 24);
+    [clock invalidate];
+    puts("progress: stalled rail 24 to 5 Hz, report-only recovery, scrub, seek, lower FPS, activation and rebinding passed");
 }
 
 static void drainMainQueue(void) {
@@ -654,7 +786,7 @@ int main(void) { @autoreleasepool { @try {
     SGRProgressRailChanged((UISlider *)mini.slider, NO);
     CAFrameRateRange own = CAFrameRateRangeMake(16, 30, 20);
     m.preferredFrameRateRange = own;
-    SGRProgressPlaybackChanged(200, 1);
+    startPlayback(200);
     HARNESS_CHECK([m second] == 10 && CAFrameRateRangeIsEqualToRange(m.preferredFrameRateRange, own));
     [m setPreferredFramesPerSecond:24];
     HARNESS_CHECK([m second] == 10 && m.preferredFrameRateRange.preferred == 24);
@@ -665,7 +797,7 @@ int main(void) { @autoreleasepool { @try {
     mini.slider.tracking = NO;
     SGRProgressRailChanged((UISlider *)mini.slider, NO);
     HARNESS_CHECK([m second] == 10);
-    SGRProgressPlaybackChanged(60, 1);
+    startPlayback(60);
     HARNESS_CHECK([m second] == 20);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     surface.activationState = UISceneActivationStateBackground;
@@ -782,6 +914,7 @@ int main(void) { @autoreleasepool { @try {
     [m invalidate]; [empty invalidate];
     HARNESS_CHECK(m.isPaused && t.isPaused && empty.isPaused);
     checkBindingAndRange(bar);
+    checkStalledProgress(bar);
     checkLyricsOwnerForClass(TrackerLink.class);
     checkStyledScrub();
     puts("progress: native/redesigned shared lyrics clock hold (main + off-main), covered mini 20/0/20 Hz, detached/mounted times 0/20 Hz, unknown 20 Hz; first reveal and requested pause passed");

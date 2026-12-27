@@ -105,6 +105,7 @@ static const CGFloat kQueueSearchHeight = 48;
 - (void)searchChanged {
     NSString *query = [(_search.text ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (_reordering || [query isEqualToString:_query ?: @""]) return;
+    _moveFocus = nil;
     [self endReturning];
     _query = query;
     [self presentGroupsRestoring:nil];
@@ -121,6 +122,7 @@ static const CGFloat kQueueSearchHeight = 48;
 }
 
 - (void)jumpToCurrent {
+    _moveFocus = nil;
     [_search resignFirstResponder];
     if (_query.length) {
         _search.text = @"";

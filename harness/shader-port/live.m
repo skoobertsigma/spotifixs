@@ -154,6 +154,9 @@ static void dispatchForFixture(dispatch_queue_t queue, dispatch_block_t block) {
     drawableRequests++;
     if (!_render) return nil;
     CGSize pixels = self.drawableSize;
+    if (!isfinite(pixels.width) || !isfinite(pixels.height) || pixels.width < 1 || pixels.height < 1)
+        HARNESS_FAIL(@"Invalid drawable %@ for bounds %@ at scale %g",
+                     NSStringFromCGSize(pixels), NSStringFromCGRect(self.bounds), self.contentsScale);
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self.pixelFormat
         width:pixels.width height:pixels.height mipmapped:NO];
     desc.usage = MTLTextureUsageRenderTarget;
@@ -1069,6 +1072,8 @@ void checkSurfaces(void) {
     TestSurface *view = [[TestSurface alloc] initWithShader:shader];
     view.frame = host.bounds;
     [host addSubview:view];
+    TestLayer *layer = (id)view.layer;
+    layer.render = YES;
     NSUInteger cold = SGPortCompilation().libraries;
     withLibraryError(MTLLibraryErrorInternal, ^{
         view.display = [Screen new];
@@ -1081,6 +1086,8 @@ void checkSurfaces(void) {
     [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     HARNESS_AWAIT(drawableRequests > 0);
+    HARNESS_CHECK(layer.texture.width == round(view.bounds.size.width * layer.contentsScale));
+    HARNESS_CHECK(layer.texture.height == round(view.bounds.size.height * layer.contentsScale));
     HARNESS_CHECK(SGPortCompilation().libraries == cold + 2);
     HARNESS_CHECK(!links && !readers && !shader.problem);
     harnessPlaying = YES;
@@ -1104,24 +1111,29 @@ void checkSurfaces(void) {
     HARNESS_CHECK(links == 1 && readers == 1);
     harnessPlaying = NO;
     NSInteger before = drawableRequests;
+    id<MTLTexture> held = layer.texture;
     [view playerStateDidChange:SGPlayerState()];
     drainMain();
-    HARNESS_CHECK(!links && !readers && drawableRequests == before + 1 && !shader.problem);
+    HARNESS_CHECK(held && !links && !readers && !shader.problem && !view.hidden);
+    HARNESS_CHECK(drawableRequests == before && layer.texture == held);
     [center postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
     drainMain();
-    HARNESS_CHECK(drawableRequests == before + 1);
+    HARNESS_CHECK(drawableRequests == before && layer.texture == held);
     [center postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotPlayer)];
     drainMain();
-    HARNESS_CHECK(!links && !readers && drawableRequests == before + 2);
+    HARNESS_CHECK(!links && !readers && drawableRequests == before + 1 && layer.texture && layer.texture != held);
     [view removeFromSuperview];
+    NSLog(@"Shader surfaces: paused draw, visibility and playback passed");
     checkProfiles();
     checkRecovery(shader);
     checkDeallocation(shader);
+    NSLog(@"Shader surfaces: profiles and recovery passed");
     SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
     checkPreparation(SGShaderPortSpotPlayer);
     checkPreparation(SGShaderPortSpotLyrics);
     checkHDR();
     checkAmbience();
+    NSLog(@"Shader surfaces: preparation, HDR and ambience passed");
 
     NSURL *here = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];
     checkStaticLyrics(here);
@@ -1131,4 +1143,5 @@ void checkSurfaces(void) {
     TestPage *page = [[TestPage alloc] initWithFrame:CGRectMake(0, 0, 240, 320)];
     [page exercise:line];
     [[[TestPage alloc] initWithFrame:page.bounds] exerciseFailure:line];
+    NSLog(@"Shader surfaces: lyric backdrops, placement and recovery passed");
 }

@@ -451,7 +451,7 @@ static void updateSeek(SPTPlayerState *state);
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     updateSeek(state);
     if (!controlsActive()) return;
-    SGRProgressPlaybackChanged(state.duration, state.playbackSpeed);
+    SGRProgressPlaybackChanged(state);
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {

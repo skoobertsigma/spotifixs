@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import <stdatomic.h>
 #import <objc/message.h>
@@ -17,7 +18,7 @@
     NSHashTable<UIView *> *outputs;
     NSMutableSet<UIView *> *vetoedLabels;
     atomic_bool requested, invalidated;
-    BOOL refreshPending, firing, changed, discovering, resetOutputs, wrote;
+    BOOL refreshPending, firing, changed, discovering, resetOutputs, wrote, needsSample;
 }
 @property (atomic) CAFrameRateRange requestedRange;
 - (void)update;
@@ -32,8 +33,9 @@
 
 static char kClock, kFireHook, kWriters, kRail;
 static NSHashTable<SGRProgressClock *> *clocks;
-static double trackSeconds, playbackRate;
-static const float slowHz = 10;
+static double trackSeconds, playbackRate, stalledPosition;
+static NSString *stalledTrack;
+static const float slowHz = 10, stalledHz = 5;
 __thread __unsafe_unretained SGRProgressClock *SGRWritingProgress;
 static BOOL controlsFaded, transitioning, inactive;
 static void (*setPause)(CADisplayLink *, SEL, BOOL);
@@ -51,16 +53,48 @@ void SGRProgressRailChanged(UISlider *slider, BOOL tracking) {
     if (!rail) return;
     CGFloat pixels = railPixels(slider);
     if (pixels == rail.pixels && tracking == rail.tracking) return;
+    BOOL released = rail.tracking && !tracking;
     rail.pixels = pixels;
     rail.tracking = tracking;
-    for (SGRProgressClock *c in [objc_getAssociatedObject(slider, &kWriters) allObjects]) [c update];
+    for (SGRProgressClock *c in [objc_getAssociatedObject(slider, &kWriters) allObjects]) {
+        if (released && stalledTrack) c->needsSample = YES;
+        [c update];
+    }
 }
 
-void SGRProgressPlaybackChanged(double seconds, double rate) {
-    if (trackSeconds == seconds && playbackRate == rate) return;
+// Buffering can change without a transport change, even at nominal 1x.
+// Compare the reported anchor, since the projected position can keep moving.
+static BOOL rememberPlayback(SPTPlayerState *state) {
+    double seconds = state.duration;
+    if (!isfinite(seconds) || seconds <= 0) seconds = 0;
+    // Explicit pauses and stopped players retain the ordinary pixel budget
+    // computed from Spotify's nominal speed, even when media time is held.
+    double advancing = seconds ? SGPlayerClockRate(state) : 0;
+    double rate = advancing ?: state.playbackSpeed;
+    NSString *stalled = nil;
+    double position = 0;
+    if (seconds && !advancing && isfinite(rate) && rate >= 0 && state.isPlaying && !state.isPaused) {
+        double anchor = state.positionAsOfTimestamp;
+        if (anchor >= 0 && anchor <= seconds) {
+            NSString *uri = SGURIString(state.track.URI);
+            if (uri.length) { stalled = uri; position = anchor; }
+        }
+    }
+    if (!isfinite(rate) || rate < 0) rate = 0;
+    if (trackSeconds == seconds && playbackRate == rate && stalledPosition == position &&
+        (stalledTrack == stalled || [stalledTrack isEqualToString:stalled])) return NO;
     trackSeconds = seconds;
     playbackRate = rate;
-    SGRProgressVisibilityChanged();
+    stalledTrack = [stalled copy];
+    stalledPosition = position;
+    // Let Spotify publish the new position at its own cadence before slowing
+    // the link. Its tracker may receive this report after our observer.
+    for (SGRProgressClock *clock in clocks) clock->needsSample = stalled != nil;
+    return YES;
+}
+
+void SGRProgressPlaybackChanged(SPTPlayerState *state) {
+    if (rememberPlayback(state)) SGRProgressVisibilityChanged();
 }
 
 // A newly mounted progress element may have been rebound to an existing tracker.
@@ -129,15 +163,18 @@ static BOOL visible(UIView *view, BOOL *sticky) {
     BOOL asleep = inactive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive;
     BOOL hold = asleep;
     BOOL seen = NO, hasRail = NO, sticky = NO;
-    BOOL slow = trackSeconds > 0 && isfinite(trackSeconds) && playbackRate > 0 && isfinite(playbackRate);
+    BOOL slow = !stalledTrack && trackSeconds > 0 && playbackRate > 0;
+    BOOL stalled = stalledTrack && !needsSample;
     for (UIView *v in asleep ? nil : outputs) {
         hold = YES;
-        seen |= visible(v, &sticky);
+        BOOL shown = visible(v, &sticky);
+        seen |= shown;
         SGRProgressRail *rail = objc_getAssociatedObject(v, &kRail);
         if (!rail) continue;
         hasRail = YES;
-        slow &= v.window && !rail.tracking && rail.pixels > 0 && isfinite(rail.pixels) &&
-            rail.pixels * MAX(1., playbackRate) <= slowHz * trackSeconds;
+        BOOL resting = v.window && !rail.tracking && rail.pixels > 0 && isfinite(rail.pixels);
+        stalled &= resting && shown;
+        slow &= resting && rail.pixels * MAX(1., playbackRate) <= slowHz * trackSeconds;
     }
     hold = asleep || (hold && !discovering && !seen);
     BOOL rerun = NO;
@@ -146,9 +183,12 @@ static BOOL visible(UIView *view, BOOL *sticky) {
         if (hold) refreshPending = YES;
         BOOL pause = hold || requested;
         CAFrameRateRange range = self.requestedRange;
-        if (!discovering && !sticky && !pause && hasRail && slow &&
-            (!range.preferred || range.preferred > slowHz) &&
-            (!range.maximum || range.maximum > slowHz)) range = CAFrameRateRangeMake(slowHz, slowHz, slowHz);
+        // Keep a fallback tick for updates owned by the receiver. Only a
+        // confirmed rail can opt in, and a lower native request always wins.
+        float limit = stalled ? stalledHz : slow ? slowHz : 0;
+        if (!discovering && !sticky && !pause && hasRail && limit &&
+            (!range.preferred || range.preferred > limit) &&
+            (!range.maximum || range.maximum > limit)) range = CAFrameRateRangeMake(limit, limit, limit);
         if (!CAFrameRateRangeIsEqualToRange(getRange(clock, @selector(preferredFrameRateRange)), range))
             setRange(clock, @selector(setPreferredFrameRateRange:), range);
         if (getPause(clock, @selector(isPaused)) != pause)
@@ -244,6 +284,8 @@ static void hookFire(Class cls, SEL sel) {
         SGRProgressClock *clock = objc_getAssociatedObject(link, &kClock);
         if (!clock) { fire(owner, sel, link); return; }
         BOOL discovering = clock->discovering;
+        BOOL sample = clock->needsSample;
+        if (sample) clock->needsSample = NO;
         if (discovering && clock->resetOutputs) {
             forgetOutputs(clock);
             clock->resetOutputs = NO;
@@ -260,7 +302,10 @@ static void hookFire(Class cls, SEL sel) {
         // The digits subclass caches the input after its superclass setter returns, even on a veto.
         for (UIView *label in clock->vetoedLabels) [label setNeedsDisplay];
         [clock->vetoedLabels removeAllObjects];
-        if (!discovering) return;
+        if (!discovering) {
+            if (sample) [clock update];
+            return;
+        }
         clock->firing = NO;
         if (!clock->resetOutputs && clock->wrote && bindingComplete(clock)) {
             clock->discovering = NO;
@@ -407,12 +452,12 @@ static void installProgress(Class cls) {
     for (NSString *event in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:event object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             inactive = ![note.name isEqual:UIApplicationDidBecomeActiveNotification];
+            if (!inactive) rememberPlayback(SGPlayerState());
             SGRProgressVisibilityChanged();
         }];
     }
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        SPTPlayerState *state = SGPlayerState();
-        SGRProgressPlaybackChanged(state.duration, state.playbackSpeed);
+        SGRProgressPlaybackChanged(SGPlayerState());
     }];
     // The estimated animation duration can elapse while a finger holds the transition. Only
     // its coordinator's completion (including cancellation) means the field is settled again.

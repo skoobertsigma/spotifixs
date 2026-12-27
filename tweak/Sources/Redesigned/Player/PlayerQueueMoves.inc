@@ -40,6 +40,7 @@
 // UIKit's own calls around a drag (the ones Spotify's queue screen answers), so a report coming in meanwhile does not
 // reload the list under the finger.
 - (void)tableView:(UITableView *)table willBeginReorderingRowAtIndexPath:(NSIndexPath *)path {
+    _moveFocus = nil;
     if (!_musicStyle || _query.length) return;
     if (_reordering) [self finishReordering:SGRQueueDragReplaced];
     _dragGeneration++;
@@ -291,18 +292,35 @@ static NSArray *movedTracks(NSArray *tracks, SPTPlayerTrack *moving, SPTPlayerTr
         CGFloat offset = table.contentOffset.y;
         _tracks = queueTracks(moved, kMaxRows, NO);
         [self presentGroupsRestoring:^{ [self restoreOffsetY:offset]; }];
-    } else {
-        // A synchronous reply already owns the rows. Focus only a confirmed move of this occurrence.
-        if (!sameQueuePlayback(key, _reportedKey) || ![self canMoveFrom:to group:[self groupAt:to.section]] ||
-            uniqueOccurrence([_snapshot nextTracks], moving) != [self trackAt:to]) return YES;
+        [self focusMoveTo:to confirming:nil];
+    } else if (sameQueuePlayback(key, _reportedKey)) {
+        if (_optimisticMove && _fetching && ![_submittedKey isEqual:_reportedKey.firstObject]) {
+            // This one read will settle the move. Do not focus the old occupant of the destination.
+            _moveFocus = [SGRQueueMoveFocus new];
+            _moveFocus.source = cell;
+            _moveFocus.moving = moving;
+            _moveFocus.destination = to;
+        } else [self focusMoveTo:to confirming:moving];
     }
+    return YES;
+}
+
+- (void)focusMoveTo:(NSIndexPath *)to confirming:(SPTPlayerTrack *)moving {
+    if (moving) {
+        SPTPlayerState *state = SGPlayerState();
+        id<SGRQueueSnapshot> queue = _snapshot;
+        if (![self canMoveFrom:to group:[self groupAt:to.section]] || _reportPlayer != SGPublishedPlayer() ||
+            ![_reportedKey isEqual:reportKey(state)] ||
+            (queue.track != state.track && ![historyKey(queue.track) isEqual:historyKey(state.track)]) ||
+            uniqueOccurrence(queue.nextTracks, moving) != [self trackAt:to]) return;
+    }
+    UITableView *table = self.tableView;
     [table scrollToRowAtIndexPath:to atScrollPosition:UITableViewScrollPositionNone animated:NO];
     CGFloat top = CGRectGetMinY([table rectForRowAtIndexPath:to]);
     if (top < table.contentOffset.y + _cut) [self restoreOffsetY:top - _cut];
     [table layoutIfNeeded];
     UITableViewCell *target = [table cellForRowAtIndexPath:to];
     if (target) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, target);
-    return YES;
 }
 
 - (NSArray<UIAccessibilityCustomAction *> *)moveActionsForCell:(SGRQueueTrackCell *)cell {

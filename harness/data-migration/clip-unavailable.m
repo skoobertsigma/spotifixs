@@ -27,7 +27,8 @@ BOOL SGLyricsClipWriteWithFont(NSURL *file, CGImageRef backdrop, CGImageRef cove
 }
 
 void checkUnavailableClip(void) {
-    NSURL *invalid = [cacheRoot URLByAppendingPathComponent:@"Retrine"];
+    // Block the active directory in the fixture before SGDataRoot pins its first result.
+    NSURL *invalid = [cacheRoot URLByAppendingPathComponent:@"Spotifix"];
     check([NSData.data writeToURL:invalid atomically:YES], @"install invalid cache root");
     check(SGDataRoot(NSCachesDirectory) == nil, @"cache root is unavailable");
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];

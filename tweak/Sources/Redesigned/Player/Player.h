@@ -493,13 +493,13 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active);
 // opening morph, and ends at willDisappear. Moving or resizing a settled field also notifies.
 CGRect SGRSettledPlayerRect(UIWindow *window);
 FOUNDATION_EXPORT NSNotificationName const SGRPlayerVisibilityDidChangeNotification;
-@class SGRProgressClock;
+@class SGRProgressClock, SPTPlayerState;
 extern __thread __unsafe_unretained SGRProgressClock *SGRWritingProgress;
 BOOL SGRPlayerScrubOwns(UIView *output);
 void SGRProgressSliderWrote(UISlider *slider);
 void SGRProgressOutputMounted(UIView *view);
 void SGRProgressRailChanged(UISlider *slider, BOOL tracking);
-void SGRProgressPlaybackChanged(double seconds, double rate);
+void SGRProgressPlaybackChanged(SPTPlayerState *state);
 void SGRProgressVisibilityChanged(void);
 void SGRProgressControlsFaded(BOOL finished);
 void SGRPlayerInkHidden(BOOL hidden);

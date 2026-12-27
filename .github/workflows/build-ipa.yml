@@ -219,7 +219,7 @@ jobs:
             "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC" \
             "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" \
             "Now playing bar text" "Update offline" "Home header" "Now playing" \
-            "Player motion lifecycle" || failed=1
+            "Player motion lifecycle" "Player progress timers" || failed=1
           OUT="$RUNNER_TEMP/lock-screen-check" sh harness/now-playing/build.sh --clover || failed=1
           python3 -B harness/live-activity/check.py || failed=1
           SG_LYRICS_CLOCK_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
