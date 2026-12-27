@@ -219,7 +219,8 @@ NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
 void SGRHomeNoteShelf(NSString *identity) {}
 void SGRInstallHomeThemeAppearance(void) {}
 static __weak UIView *featuredCard;
-BOOL SGRHomeShowcase(void) { return NO; }
+static BOOL showcaseCard;
+BOOL SGRHomeShowcase(void) { return showcaseCard; }
 BOOL SGRHomeInTopPicks(UIView *view) { return view == featuredCard; }
 SGRHomePageTint *SGRHomeTintForList(UICollectionView *list) { return nil; }
 void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor *color)) {
@@ -252,9 +253,11 @@ UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     return cover;
 }
 
-static NSInteger rgb(UIColor *color) {
+#define rgb(...) readRGB((__VA_ARGS__), #__VA_ARGS__, __LINE__)
+static NSInteger readRGB(UIColor *color, const char *expression, int line) {
     CGFloat r, g, b;
-    HARNESS_CHECK([color getRed:&r green:&g blue:&b alpha:NULL]);
+    if (![color getRed:&r green:&g blue:&b alpha:NULL])
+        HARNESS_FAIL(@"check.m:%d expected an RGB color for %s, got %@", line, expression, color);
     return (lround(r*255) << 16) | (lround(g*255) << 8) | lround(b*255);
 }
 
@@ -1587,43 +1590,59 @@ static void checkHomeReset(UIView *home) {
     HARNESS_CHECK(glass.palette && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
     HARNESS_CHECK(CGColorGetAlpha(glass.contentView.backgroundColor.CGColor) > 0);
     [control removeFromSuperview];
-    CGFloat side = 208;
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0,0,side,side + 76)];
-    card.traitOverrides.displayScale = 2;
-    featuredCard = card;
-    card.accessibilityIdentifier = @"Components.UI.HomeCard";
-    UIView *holder = [UIView new];
-    holder.accessibilityIdentifier = @"Encore.ImageView";
-    [holder addSubview:[[UIImageView alloc] initWithImage:whiteIcon(12)]];
-    [card addSubview:holder];
-    NSInteger index = 0;
-    for (NSString *text in @[@"Featured", @"Radio", @"Station"]) {
-        UILabel *line = [[UILabel alloc] initWithFrame:CGRectMake(0,side + 20 * index++,side,20)];
-        line.text = text;
-        if ([text isEqual:@"Station"]) line.accessibilityIdentifier = @"Card.Description";
-        [card addSubview:line];
+    // Classic combines its two lower lines. Showcase puts a recognized media type above the title.
+    for (int sleeve = 0; sleeve < 2; ++sleeve) {
+        showcaseCard = sleeve;
+        if (sleeve) HARNESS_CHECK(SGRThemeSelect(@"light"));
+        CGFloat side = sleeve ? 344 : 208;
+        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0,0,side,sleeve ? 214 : side + 76)];
+        card.traitOverrides.displayScale = 2;
+        featuredCard = card;
+        card.accessibilityIdentifier = @"Components.UI.HomeCard";
+        UIView *holder = [UIView new];
+        holder.accessibilityIdentifier = @"Encore.ImageView";
+        [holder addSubview:[[UIImageView alloc] initWithImage:whiteIcon(12)]];
+        [card addSubview:holder];
+        NSInteger index = 0;
+        NSArray *lines = @[(sleeve ? @"Album" : @"Featured"), @"Radio", @"Station"];
+        NSMutableArray<UILabel *> *native = [NSMutableArray array];
+        for (NSString *text in lines) {
+            UILabel *line = [[UILabel alloc] initWithFrame:CGRectMake(0,side + 20 * index++,side,20)];
+            line.text = text;
+            if ([text isEqual:@"Station"]) line.accessibilityIdentifier = @"Card.Description";
+            [native addObject:line];
+            [card addSubview:line];
+        }
+        [home addSubview:card];
+        CGRect full = card.frame;
+        card.frame = CGRectMake(0, 0, 192, 268);
+        HARNESS_CHECK(!SGRHomeStyleLargeCard(card));
+        card.frame = full;
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+        UIView *surface = card.subviews.firstObject;
+        for (UILabel *label in native) HARNESS_CHECK(label.alpha == 0);
+        UILabel *title = headingText(card, sleeve ? @"Radio" : @"Featured");
+        UILabel *detail = headingText(card, sleeve ? @"Station" : @"Radio – Station");
+        UILabel *eyebrow = headingText(card, [@"Album" localizedUppercaseString]);
+        HARNESS_CHECK(title && detail && (eyebrow != nil) == sleeve);
+        HARNESS_CHECK(rgb(surface.backgroundColor) == 0xFFFFFF && rgb(title.textColor) == 0x15171A);
+        HARNESS_CHECK(rgb(detail.textColor) == 0x515865);
+        if (sleeve) HARNESS_CHECK(rgb(eyebrow.textColor) == 0x515865);
+        HARNESS_CHECK(SGRThemeSelect(@"dark"));
+        HARNESS_CHECK(!glass.window && !glass.palette && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+        HARNESS_CHECK([glass.contentView.backgroundColor isEqual:UIColor.clearColor] && [glass.effect isKindOfClass:SGRGlassEffect().class]);
+        [home addSubview:control];
+        HARNESS_CHECK(!glass.palette && glass.effect && !CGColorGetAlpha(glass.contentView.backgroundColor.CGColor));
+        HARNESS_CHECK(rgb(surface.backgroundColor) == 0x372334 && [title.textColor isEqual:UIColor.whiteColor]);
+        HARNESS_CHECK([detail.textColor isEqual:[UIColor colorWithWhite:1 alpha:0.65]]);
+        if (sleeve) HARNESS_CHECK([eyebrow.textColor isEqual:detail.textColor]);
+        for (UILabel *label in native) HARNESS_CHECK(label.alpha == 0);
+        [control removeFromSuperview];
+        [card removeFromSuperview];
+        featuredCard = nil;
     }
-    [home addSubview:card];
-    CGRect full = card.frame;
-    card.frame = CGRectMake(0, 0, 192, 268);
-    HARNESS_CHECK(!SGRHomeStyleLargeCard(card));
-    card.frame = full;
-    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
-    UIView *surface = card.subviews.firstObject;
-    UILabel *title = headingText(card, @"Radio"), *eyebrow = headingText(card, @"Featured"), *detail = headingText(card, @"Station");
-    HARNESS_CHECK(rgb(surface.backgroundColor) == 0xFFFFFF && rgb(title.textColor) == 0x15171A);
-    HARNESS_CHECK(rgb(eyebrow.textColor) == 0x515865 && rgb(detail.textColor) == 0x515865);
-    HARNESS_CHECK(SGRThemeSelect(@"dark"));
-    HARNESS_CHECK(!glass.window && !glass.palette && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
-    HARNESS_CHECK([glass.contentView.backgroundColor isEqual:UIColor.clearColor] && [glass.effect isKindOfClass:SGRGlassEffect().class]);
-    [home addSubview:control];
-    HARNESS_CHECK(!glass.palette && glass.effect && !CGColorGetAlpha(glass.contentView.backgroundColor.CGColor));
-    HARNESS_CHECK(rgb(surface.backgroundColor) == 0x372334 && [title.textColor isEqual:UIColor.whiteColor]);
-    HARNESS_CHECK([eyebrow.textColor isEqual:[UIColor colorWithWhite:1 alpha:0.65]] && [detail.textColor isEqual:eyebrow.textColor]);
-    [control removeFromSuperview];
-    [card removeFromSuperview];
-    featuredCard = nil;
-    puts("theme: detached glass reset and Light-created radio card stock captions and artwork tint passed");
+    showcaseCard = NO;
+    puts("theme: detached glass reset, Classic and Showcase captions and artwork tint passed");
 }
 
 static UIImage *logoImage(UIColor *secondInk) {

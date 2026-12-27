@@ -58,6 +58,7 @@
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
 #import "PlayerLyricLine.h"
 #import "PlayerLyricStages.h"
@@ -216,7 +217,7 @@ static NSDictionary *noActions(void) {
     CADisplayLink *_link;
     float _drawRate;
     NSTimer *_wakeTimer; // no display link while silent; only checks for newly published sound
-    BOOL _reading, _idle, _inactive, _stopped, _presented;
+    BOOL _reading, _idle, _inactive, _stopped, _presented, _advancing;
     float _front[kBands], _back[kBands], _peak, _pulse;
     uint64_t _generation;
     CFTimeInterval _fresh;
@@ -247,7 +248,7 @@ static NSDictionary *noActions(void) {
     BOOL _linesTimed;
     SGKaraokeLeadInterval _lead;
     NSString *_linesTrack;
-    NSInteger _lineIndex;
+    NSInteger _lineIndex, _lastPositionMs;
     BOOL _asked;   // the playing track was asked for lyrics once
     CFTimeInterval _sampleEpoch;
     SGRLyricStage *_stage;   // Poster's or Cut's, in the words' host; nil for the other styles
@@ -610,6 +611,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         return (NSInteger)fmod((CACurrentMediaTime() - _sampleEpoch) * 1000, SGRLyricsSampleLength());
     }
     NSInteger ms = SGKaraokePositionMs();
+    _lastPositionMs = ms;
     if (ms < 0) return ms;
     return ms - SGKaraokeDelayMs();
 }
@@ -821,9 +823,17 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 
 // With the link down (a pause, a scrub while paused) a position report is the only clock there is.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (_stopped) return;
+    // A buffering-only transition may never deliver DidChange. Keep this
+    // separate from _reading, which is also held off by visibility and power.
+    if (state && _advancing != (SGPlayerClockRate(state) > 0)) {
+        [self updateMotionForPlaybackChange:YES];
+        return;
+    }
     // Off the screen nothing is read: the Player page's preview is kept between taps and held by nothing once
     // the page is gone, and a report there would only advance its sample's lines and measure its labels.
-    if (readsLyrics(_style) && (!_link || _sample) && [self presentationEligible]) [self readLine];
+    if (readsLyrics(_style) && (!_link || _sample) && [self presentationEligible] &&
+        (!state || _sample || _advancing || SGPlayerClockPositionMs(state) != _lastPositionMs)) [self readLine];
 }
 
 - (void)didMoveToWindow {
@@ -906,7 +916,8 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
     }
     SPTPlayerState *state = SGPlayerState();
-    BOOL playing = state.isPlaying && !state.isPaused;
+    BOOL playing = SGPlayerClockRate(state) > 0;
+    _advancing = playing;
     // The settings card's sample has no track to play: its clock steps the lines for as long as it is on screen.
     BOOL sampleTicking = _sample && readsLyrics(_style);
     // Reattaching the reader resets the idle clock before deciding whether to draw.

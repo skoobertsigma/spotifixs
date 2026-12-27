@@ -100,6 +100,7 @@ CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGSettingsIndex.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Shared/Player/PlayerSettings.h"
@@ -1248,7 +1249,11 @@ static void loadLyrics(void) {
         SGSetEnabled(SGKeyRedesign,redesign); // Later: the stored page changes, the running hooks do not.
         HARNESS_CHECK(SGRedesignedUIStored() == redesign);
         if (redesign) {
-            UIView *preview = [SGRPlayerSettingsPage(@[SGRPlayerButtonsSection()]) valueForKey:@"preview"];
+            UIViewController *page = SGRPlayerSettingsPage(@[SGRPlayerButtonsSection()]);
+            HARNESS_CHECK(!page.isViewLoaded && ![page valueForKey:@"preview"]);
+            [page loadViewIfNeeded];
+            UIView *preview = [page valueForKey:@"preview"];
+            HARNESS_CHECK(preview && [page valueForKey:@"backgrounds"]);
             UITableViewCell *cell = [[NSClassFromString(@"SGRPlayerButtonsCell") alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
             UIButton *video = [[cell valueForKey:@"chips"] lastObject];
             [preview performSelector:@selector(reloadLook)];
@@ -4521,12 +4526,55 @@ static void installSettingsWorkProbes(void) {
     }));
 }
 
+// Search reads a real Player page for its rows. Its preview and background control belong to the displayed page only.
+static void checkPlayerSearch(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGKeySearchRecents];
+    SGSearchForgetRecents();
+    __block SGModPage *built;
+    SGModRow *player = SGSearchIdentified(SGPageRow(@"Player", ^UIViewController *{
+        built = (SGModPage *)SGRPlayerSettingsPage(@[SGRPlayerButtonsSection()]);
+        return built;
+    }), @"page.player.redesigned");
+    SGModPage *root = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:@[SGSection(nil, @[player])] footer:nil];
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:root];
+    HARNESS_CHECK([index step] && built && !built.isViewLoaded && ![built valueForKey:@"preview"] && ![built valueForKey:@"backgrounds"]);
+    SGSettingsHit *queue = [index hitsForQuery:@"Queue"].firstObject;
+    SGSettingsHit *size = [index hitsForQuery:@"Lyrics line size"].firstObject;
+    HARNESS_CHECK(([queue.place isEqual:@[player.searchIdentifier, SGRKeyPlayerQueueStyle]]));
+    HARNESS_CHECK(([size.place isEqual:@[player.searchIdentifier, SGRKeyPlayerLyricLine @".small"]]));
+    for (NSString *option in @[@"Spotify", @"Apple Music"]) HARNESS_CHECK([[index hitsForQuery:option] containsObject:queue]);
+    for (NSString *option in @[@"Compact", @"19 pt", @"17 pt"]) HARNESS_CHECK([[index hitsForQuery:option] containsObject:size]);
+    [index rememberPlace:queue.place];
+    [index rememberPlace:size.place];
+    [index stop];
+
+    built = nil;
+    index = [SGSettingsIndex new];
+    [index startWithRoot:root recentsOnly:YES];
+    HARNESS_CHECK([index step] && ![index step] && built && !built.isViewLoaded && ![built valueForKey:@"preview"] && ![built valueForKey:@"backgrounds"]);
+    NSArray<SGSettingsHit *> *recent = index.recentHits;
+    HARNESS_CHECK(recent.count == 2 && [recent[0].place isEqual:size.place] && [recent[1].place isEqual:queue.place]);
+    for (SGSettingsHit *hit in recent) {
+        HARNESS_CHECK(!hit.opens && hit.open);
+        SGModPage *page = (SGModPage *)hit.open();
+        HARNESS_CHECK([page isKindOfClass:NSClassFromString(@"SGRPlayerPage")]);
+        SGModRow *target = nil;
+        for (SGModSection *section in page.sections) for (SGModRow *row in section.rows)
+            if ([row.title isEqual:hit.title]) target = row;
+        HARNESS_CHECK([target.searchIdentifier isEqual:hit.place.lastObject]);
+    }
+    [defaults setObject:saved forKey:SGKeySearchRecents];
+}
+
 // The redesign's Player page over the player, with the clip of `motion` in. Song without a clip: what it reads from
 // the two switches, and each choice leaving the other off at every write; the pinned card, its demo, and that neither
 // sends the player anything; the card refreshed for another track with late answers dropped, paused while the page
 // is covered, stopped once it is closed; the Buttons chips; and the card and the chips laid out whole at narrow widths
 // and the largest text.
 - (void)runSettingsChecks {
+    checkPlayerSearch();
     HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundAnimated &&
                   SGRPlayerArtworkBackground() == SGRPlayerBackgroundAnimated &&
                   ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerBackground]);

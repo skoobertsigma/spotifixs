@@ -977,6 +977,13 @@ SGModSection *SGRPlayerButtonsSection(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // Search reads the rows, including for Recents. Only a displayed page needs the preview and its player observer.
+    self.preview = [[SGRPlayerPreview alloc] initWithFrame:CGRectMake(0, 0, 320, kPreviewCompactHeight)];
+    self.backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
+    self.backgrounds.selectedSegmentIndex = segmentOf(SGRPlayerBackground());
+    self.backgrounds.accessibilityLabel = SGL(@"settings.player.background.a11y", @"Background");
+    self.backgrounds.apportionsSegmentWidthsByContent = YES;
+    [self.backgrounds addTarget:self action:@selector(backgroundPicked) forControlEvents:UIControlEventValueChanged];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(appActivityChanged:) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(appActivityChanged:) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -1373,12 +1380,7 @@ NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSArray *lineSizes = @[SGL(@"settings.lyricslook.choice.compact", @"Compact"),
                            SGL(@"settings.player.lyric_line.size_19", @"19 pt"), SGL(@"settings.player.lyric_line.size_17", @"17 pt")];
-    SGRPlayerPreview *preview = [[SGRPlayerPreview alloc] initWithFrame:CGRectMake(0, 0, 320, kPreviewCompactHeight)];
     __block __weak SGRPlayerPage *weakPlayerPage;
-    UISegmentedControl *backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
-    backgrounds.selectedSegmentIndex = segmentOf(SGRPlayerBackground());
-    backgrounds.accessibilityLabel = SGL(@"settings.player.background.a11y", @"Background");
-    backgrounds.apportionsSegmentWidthsByContent = YES;
     SGModRow *controlsBlur = SGSwitchRow(SGL(@"settings.player.controls_blur.title", @"Blur behind controls"),
         SGL(@"settings.player.controls_blur.subtitle", @"Soften the background behind the song title and playback controls to make them easier to read."),
         SGRKeyPlayerControlsBlur);
@@ -1405,11 +1407,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGSearchKeywords(litDevice, SGL(@"settings.player.lit_device.keywords", @"AirPlay Connect output speaker route tint"));
     // Where the footer's queue button shows the queue: Spotify's own screen, or the Music app's page in the player
     // (PlayerQueue.m, PlayerLyrics.x). Both choices keep the two-column player's side list.
+    NSArray *queueStyles = @[SGL(@"settings.player.queue_style.spotify", @"Spotify"), SGL(@"settings.player.queue_style.music", @"Apple Music")];
     SGModRow *queueStyle = SGWithNew(SGChoiceRow(SGL(@"settings.player.queue_style.title", @"Queue"),
                                                  SGL(@"settings.player.queue_style.subtitle", @"Choose how the queue opens after restart. The two-column iPad player always shows it in the side column."),
-                                                 SGRKeyPlayerQueueStyle,
-                                                 @[SGL(@"settings.player.queue_style.spotify", @"Spotify"), SGL(@"settings.player.queue_style.music", @"Apple Music")],
+                                                 SGRKeyPlayerQueueStyle, queueStyles,
                                                  SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
+    SGSearchIdentified(queueStyle, SGRKeyPlayerQueueStyle);
+    SGSearchKeywords(queueStyle, [queueStyles componentsJoinedByString:@" "]);
     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
                                SGL(@"settings.player.queue_style.music_note", @"The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.")];
     // Focus keeps the original source title by default.
@@ -1468,6 +1472,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
             else SGRSetPlayerLineSmall(i == 2);
         });
     size.waitsOn = SGRKeyPlayerLyricLine;
+    SGSearchIdentified(size, SGRKeyPlayerLyricLine @".small");
+    SGSearchKeywords(size, [lineSizes componentsJoinedByString:@" "]);
 
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
@@ -1517,8 +1523,5 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:SGL(@"settings.player.title", @"Player") intro:nil sections:sections footer:footer];
     page.tiles = YES;
     weakPlayerPage = page;
-    page.preview = preview;
-    page.backgrounds = backgrounds;
-    [backgrounds addTarget:page action:@selector(backgroundPicked) forControlEvents:UIControlEventValueChanged];
     return page;
 }

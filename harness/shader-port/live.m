@@ -7,7 +7,8 @@
 
 static NSInteger links, readers, drawableRequests;
 static BOOL covered, playerVisible, failEncoding, reducedMotion, reducedTransparency;
-extern BOOL harnessPlaying;
+extern BOOL harnessPlaying, harnessBuffering, harnessLoading;
+extern double harnessRate;
 BOOL SGRedesignedUI(void) { return YES; }
 void SGRNeedSpectrumReader(BOOL need) { readers += need ? 1 : -1; }
 CGRect SGRShaderCover(UIView *host) { return CGRectNull; }
@@ -700,6 +701,36 @@ static void checkStaticLyrics(NSURL *here) {
     [view stateChanged:[NSNotification notificationWithName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil]];
     tick();
     HARNESS_CHECK(readers == 1 && back.texture != held);
+    NSInteger position = SGKaraokePositionMs();
+    for (int stall = 0; stall < 4; ++stall) {
+        harnessBuffering = stall == 1;
+        harnessLoading = stall == 2;
+        harnessRate = stall == 0 ? 0 : stall == 3 ? NAN : 2;
+        [view playerStateDidReport:SGPlayerState()];
+        drainMain();
+        HARNESS_CHECK(!links && !readers && !view.hidden && !shader.problem);
+        NSUInteger parked = submissions;
+        for (int i = 0; i < 100; ++i) [view playerStateDidReport:SGPlayerState()];
+        drainMain();
+        HARNESS_CHECK(submissions == parked && !links && !readers);
+        harnessPosition(position + 1000);
+        [view playerStateDidReport:SGPlayerState()];
+        drainMain();
+        HARNESS_CHECK(submissions == parked + 1 && !links && !readers);
+        if (harnessLoading) {
+            [view stateChanged:[NSNotification notificationWithName:UIApplicationWillResignActiveNotification object:nil]];
+            HARNESS_CHECK(!links && !readers && view.hidden);
+            [view stateChanged:[NSNotification notificationWithName:UIApplicationDidBecomeActiveNotification object:nil]];
+            HARNESS_AWAIT(SGShaderPortFieldCoverage(view) == SGShaderPortFieldOnly);
+            HARNESS_CHECK(!links && !readers && !view.hidden);
+        }
+        harnessPosition(position);
+        harnessBuffering = harnessLoading = NO;
+        harnessRate = 1;
+        [view playerStateDidReport:SGPlayerState()];
+        HARNESS_CHECK(links == 1 && readers == 1);
+        tick();
+    }
     [view removeFromSuperview];
     harnessPlaying = NO;
     HARNESS_CHECK(!links && !readers);
@@ -725,6 +756,14 @@ static void checkProfiles(void) {
     harnessPlaying = YES;
     [view playerStateDidChange:SGPlayerState()];
     HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum <= 30);
+    HARNESS_CHECK(links == 1 && readers == 1);
+    harnessBuffering = YES;
+    [view playerStateDidReport:SGPlayerState()];
+    [view playerStateDidChange:SGPlayerState()];
+    drainMain();
+    HARNESS_CHECK(!links && !readers && !view.hidden && layer.texture == lastFrame);
+    harnessBuffering = NO;
+    [view playerStateDidReport:SGPlayerState()];
     HARNESS_CHECK(links == 1 && readers == 1);
     harnessPlaying = NO;
     [view playerStateDidReport:SGPlayerState()];

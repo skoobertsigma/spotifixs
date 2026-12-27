@@ -1030,6 +1030,8 @@ static void checkDurationTracking(UIWindow *window) {
     __typeof__(harnessMotion) savedMotion = harnessMotion;
     harnessMotion = allowMotion;
     checkDurationIdle(window);
+    UIUserInterfaceSizeClass savedWidth = window.traitCollection.horizontalSizeClass;
+    window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
     UIView *host = window.rootViewController.view;
     UIViewController *container = [UIViewController new];
     container.view.frame = CGRectMake(21, 10, 348, 56);
@@ -1038,9 +1040,23 @@ static void checkDurationTracking(UIWindow *window) {
     UIView *card = [[UIView alloc] initWithFrame:container.view.bounds];
     card.backgroundColor = UIColor.grayColor;
     [container.view addSubview:card];
-    UIView *duration = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 332, 2)];
+    // Some versions name the clipped progress line itself. Place it under the title
+    // and leave Spotify's partial fill in its own coordinates.
+    UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 332, 2)];
+    progress.accessibilityIdentifier = @"now-playing-bar-duration";
+    progress.clipsToBounds = YES;
+    UIView *fill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 80, 2)];
+    [progress addSubview:fill];
+    [card addSubview:progress];
+    styleNowPlayingBar(container);
+    HARNESS_CHECK(CGRectEqualToRect(progress.frame, CGRectMake(52, 50, 188, 2)) && progress.layer.cornerRadius == 1);
+    HARNESS_CHECK(CGAffineTransformIsIdentity(fill.transform) && CGRectEqualToRect(fill.frame, CGRectMake(0, 0, 80, 2)));
+    [progress removeFromSuperview];
+
+    // A full-height duration slot instead lets its thin child follow the glass's lower chord.
+    UIView *duration = [[UIView alloc] initWithFrame:card.bounds];
     duration.accessibilityIdentifier = @"now-playing-bar-duration";
-    UIView *line = [[UIView alloc] initWithFrame:duration.bounds];
+    UIView *line = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 332, 2)];
     [duration addSubview:line];
     [card addSubview:duration];
     styleNowPlayingBar(container);
@@ -1082,9 +1098,9 @@ static void checkDurationTracking(UIWindow *window) {
     UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 46, 336, 2)];
     [card addSubview:stripe];
     styleNowPlayingBar(container);
-    HARNESS_CHECK(fabs(CGRectGetMinX(stripe.frame) - 17.144) < 0.001 &&
-                  fabs(CGRectGetMaxX(stripe.frame) - 334.856) < 0.001 && CGRectGetMaxY(stripe.frame) == 47);
+    HARNESS_CHECK(CGRectEqualToRect(stripe.frame, CGRectMake(52, 42, 192, 2)) && stripe.layer.cornerRadius == 1);
     [container.view removeFromSuperview];
+    window.traitOverrides.horizontalSizeClass = savedWidth;
     sg_durationFollower = nil;
     UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(20, 10, 200, 48)];
     UIView *slot = [[UIView alloc] initWithFrame:host.bounds];

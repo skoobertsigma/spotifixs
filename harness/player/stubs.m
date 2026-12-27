@@ -175,6 +175,7 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused) {
     [state setValue:track forKey:@"track"];
     [state setValue:@(paused) forKey:@"isPaused"];
     [state setValue:@(!paused) forKey:@"isPlaying"];
+    [state setValue:@1 forKey:@"playbackSpeed"];
     if (settings) {
         [state setValue:@75 forKey:@"position"];
         [state setValue:@240 forKey:@"duration"];

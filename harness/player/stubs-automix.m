@@ -2,7 +2,13 @@
 // harness/automix), Spotify's three playback settings behind AutoMix.x, and PlayerState.x's upcoming tracks. The
 // facts are made by the scenario and posted the way the real cache posts them, on main, only when they change.
 #import <UIKit/UIKit.h>
+#import "../harness-fail.h"
 #import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/SGTransitionFactsInternal.h"
+#import "Shared/MixDJ/MixDJ.h"
+#import "Shared/MixDJ/MixDJTransitions.h"
+#import "Shared/MixDJ/MixDJVibes.h"
+#import "Shared/MixDJ/MixDJVoice.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGPrefs.h"
 
@@ -39,6 +45,8 @@ void SGRHarnessSourceReport(id player, id state, BOOL platform) { report(player,
 NSNotificationName const SGAutoMixTransitionDidChangeNotification = @"SGAutoMixTransitionDidChangeNotification";
 static SGTransitionFacts *sg_harnessFacts;
 SGTransitionFacts *SGAutoMixCurrentTransition(void) { return sg_harnessFacts; }
+// The scenario publishes each new pair synchronously. A seek rereads that same snapshot until the next publication.
+void SGAutoMixRefreshTransition(void) { HARNESS_CHECK(NSThread.isMainThread); }
 void SGRHarnessSetTransition(SGTransitionFacts *facts) {
     if (facts == sg_harnessFacts) return;
     sg_harnessFacts = facts;
@@ -64,8 +72,34 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
 void SGAutoMixApply(BOOL on) { sg_settingWrites++; }
 void SGAutoMixEngineSettingsChanged(void) { sg_settingWrites++; }
 NSString *SGAutoMixLog(void) { return @""; }
-BOOL SGMixDJPlansTransitions(void) { return NO; }
 BOOL SGAutoMixAccountAllows(void) { return YES; }
+
+// The ordinary footer uses the real DJ badge and visibility preference. Its separate Mix DJ service is idle.
+// Spotify's AI DJ player and AutoMix's transition scenarios still exercise their own production controls.
+NSNotificationName const SGMixDJChangedNotification = @"fixture.mixDJ";
+NSNotificationName const SGMixDJSpeakingNotification = @"fixture.mixDJ.speaking";
+BOOL SGMixDJPlansTransitions(void) { return NO; }
+BOOL SGMixDJOn(void) { return NO; }
+BOOL SGMixDJSpeaking(void) { return NO; }
+BOOL SGMixDJCanMixItUp(void) { return NO; }
+BOOL SGMixDJCanSteer(void) { return NO; }
+BOOL SGMixDJFollowsPlaylist(void) { return NO; }
+NSString *SGMixDJPersonaName(void) { return @"DJ"; }
+NSString *SGMixDJVibeName(void) { return nil; }
+NSString *SGMixDJVibeURI(void) { return nil; }
+NSString *SGMixDJPlayingArtist(void) { return nil; }
+NSString *SGMixDJUndoableBan(void) { return nil; }
+NSArray<NSDictionary *> *SGMixDJKnownMixes(void) { return @[]; }
+NSArray<NSDictionary *> *SGMixDJMadeVibes(void) { return @[]; }
+NSArray<NSDictionary *> *SGMixDJSteeringList(void) { return @[]; }
+
+void SGMixDJSetOn(BOOL on) { HARNESS_FAIL(@"unexpected Mix DJ switch"); }
+void SGMixDJShowSheet(void) { HARNESS_FAIL(@"unexpected Mix DJ sheet"); }
+void SGMixDJSetVibe(NSString *uri, NSString *name) { HARNESS_FAIL(@"unexpected Mix DJ vibe change"); }
+void SGMixDJFollowPlaylist(void) { HARNESS_FAIL(@"unexpected Mix DJ playlist change"); }
+NSString *SGMixDJMixItUp(void) { HARNESS_FAIL(@"unexpected Mix DJ shuffle"); }
+BOOL SGMixDJSteerTo(SGMixDJSteer steer) { HARNESS_FAIL(@"unexpected Mix DJ steering"); }
+void SGMixDJUndoBan(void) { HARNESS_FAIL(@"unexpected Mix DJ undo"); }
 
 NSArray<SPTPlayerTrack *> *SGPlayerUpcomingTracks(SPTPlayerState *state, NSUInteger limit) {
     NSMutableArray<SPTPlayerTrack *> *tracks = [NSMutableArray array];

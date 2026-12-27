@@ -23,6 +23,7 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
 @interface SGModeSample : UIView
 @property (nonatomic, readonly) UIImageView *scene;
 @property (nonatomic, readonly) UIView *panel;
+@property (nonatomic, readonly) UISegmentedControl *frameChoice;
 @property (nonatomic, readonly) BOOL player;
 @property (nonatomic) BOOL poster;
 - (void)showMode:(SGVisualMode)mode name:(NSString *)name surface:(SGModeSampleSurface)surface;
@@ -33,6 +34,9 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     UILabel *_track, *_artist;
     UIView *_transport;
     SGModePlaylistSample *_playlist;
+    NSArray<NSString *> *_frameTitles;
+    CGFloat _frameTextWidth;
+    BOOL _frameIcons;
     UIButton *_previous, *_play, *_next;
     CALayer *_rail;
     CALayer *_face, *_key;
@@ -78,6 +82,17 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     _glyph.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold];
     _glyph.contentMode = UIViewContentModeCenter;
     for (UIView *view in @[_art, _track, _artist, _glyph]) [_panel addSubview:view];
+
+    _frameTitles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
+                     SGL(@"settings.pixie.category.playlist", @"Playlist")];
+    _frameChoice = [[UISegmentedControl alloc] initWithItems:_frameTitles];
+    _frameChoice.apportionsSegmentWidthsByContent = YES;
+    _frameTextWidth = _frameChoice.intrinsicContentSize.width;
+    _frameChoice.selectedSegmentIndex = SGSampleHome;
+    _frameChoice.accessibilityIdentifier = @"spotifix.cinema.frame";
+    _frameChoice.backgroundColor = [UIColor colorWithWhite:0 alpha:.72];
+    _frameChoice.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:_frameChoice];
     return self;
 }
 
@@ -237,9 +252,29 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     [CATransaction commit];
 }
 
+- (void)layoutFrameChoiceForWidth:(CGFloat)width {
+    // Reserve the two insets, the eye and its gap. Keep translated names
+    // available to VoiceOver when only the symbols fit.
+    BOOL icons = width - 72 < MAX(156, _frameTextWidth);
+    if (width <= 0 || icons == _frameIcons) return;
+    _frameIcons = icons;
+    NSArray *symbols = @[@"house.fill", @"play.rectangle.fill", @"music.note.list"];
+    for (NSUInteger i = 0; i < _frameTitles.count; ++i) {
+        if (icons) {
+            UIImage *image = [[UIImage systemImageNamed:symbols[i]] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            image.accessibilityLabel = _frameTitles[i];
+            [_frameChoice setImage:image forSegmentAtIndex:i];
+        } else {
+            [_frameChoice setTitle:_frameTitles[i] forSegmentAtIndex:i];
+        }
+    }
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect frame = self.bounds;
+    // The controller can finish layout before the stack resizes this sample.
+    [self layoutFrameChoiceForWidth:frame.size.width];
     BOOL photoOnly = _panel.hidden;
     _scene.contentMode = photoOnly ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
     BOOL cinema = SGModeCinema(_mode) != NULL;
@@ -321,10 +356,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     SGModeSample *_sample;
     NSLayoutConstraint *_homeHeight, *_playerHeight, *_minimumHeight;
     UIScrollView *_strip;
-    UISegmentedControl *_collection, *_frameChoice;
-    NSArray<NSString *> *_frameTitles;
-    CGFloat _frameTextWidth;
-    BOOL _frameIcons;
+    UISegmentedControl *_collection;
     SGVisualMode _lastChoice[2];
     NSOperation *_thumbnails[SGModeCount];
     CGRect _preparedStrip;
@@ -381,17 +413,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     _eye.translatesAutoresizingMaskIntoConstraints = NO;
     [_eye addTarget:self action:@selector(togglePhoto) forControlEvents:UIControlEventTouchUpInside];
     [_sample addSubview:_eye];
-    _frameTitles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
-                     SGL(@"settings.pixie.category.playlist", @"Playlist")];
-    _frameChoice = [[UISegmentedControl alloc] initWithItems:_frameTitles];
-    _frameChoice.apportionsSegmentWidthsByContent = YES;
-    _frameTextWidth = _frameChoice.intrinsicContentSize.width;
-    _frameChoice.selectedSegmentIndex = 0;
-    _frameChoice.accessibilityIdentifier = @"spotifix.cinema.frame";
-    _frameChoice.backgroundColor = [UIColor colorWithWhite:0 alpha:.72];
-    _frameChoice.translatesAutoresizingMaskIntoConstraints = NO;
-    [_frameChoice addTarget:self action:@selector(loadFrame) forControlEvents:UIControlEventValueChanged];
-    [_sample addSubview:_frameChoice];
+    [_sample.frameChoice addTarget:self action:@selector(loadFrame) forControlEvents:UIControlEventValueChanged];
     for (NSInteger i = 0; i < 2; ++i) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipe:)];
         swipe.delegate = self;
@@ -454,10 +476,10 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         [_eye.widthAnchor constraintEqualToConstant:44], [_eye.heightAnchor constraintEqualToConstant:44],
         [_eye.topAnchor constraintEqualToAnchor:_sample.topAnchor constant:10],
         [_eye.trailingAnchor constraintEqualToAnchor:_sample.trailingAnchor constant:-10],
-        [_frameChoice.leadingAnchor constraintEqualToAnchor:_sample.leadingAnchor constant:10],
-        [_frameChoice.trailingAnchor constraintLessThanOrEqualToAnchor:_eye.leadingAnchor constant:-8],
-        [_frameChoice.centerYAnchor constraintEqualToAnchor:_eye.centerYAnchor],
-        [_frameChoice.heightAnchor constraintGreaterThanOrEqualToConstant:40],
+        [_sample.frameChoice.leadingAnchor constraintEqualToAnchor:_sample.leadingAnchor constant:10],
+        [_sample.frameChoice.trailingAnchor constraintLessThanOrEqualToAnchor:_eye.leadingAnchor constant:-8],
+        [_sample.frameChoice.centerYAnchor constraintEqualToAnchor:_eye.centerYAnchor],
+        [_sample.frameChoice.heightAnchor constraintGreaterThanOrEqualToConstant:40],
         [_strip.heightAnchor constraintEqualToConstant:92],
     ]];
     NSInteger initial = SGInt(SGKeyVisualMode, SGModeNormal);
@@ -517,7 +539,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         chip.accessibilityLabel = group ? film->film : self.names[mode];
     }
     _stripSize = CGSizeZero;
-    _frameChoice.selectedSegmentIndex = 0;
+    _sample.frameChoice.selectedSegmentIndex = SGSampleHome;
     [self selectMode:_lastChoice[group]];
 }
 
@@ -590,22 +612,6 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    // Keep translated names intact on narrow phones and in split view.
-    CGFloat width = _sample.bounds.size.width;
-    BOOL icons = width - 72 < MAX(156, _frameTextWidth);
-    if (width > 0 && icons != _frameIcons) {
-        _frameIcons = icons;
-        NSArray *symbols = @[@"house.fill", @"play.rectangle.fill", @"music.note.list"];
-        for (NSUInteger i = 0; i < _frameTitles.count; ++i) {
-            if (icons) {
-                UIImage *image = [[UIImage systemImageNamed:symbols[i]] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-                image.accessibilityLabel = _frameTitles[i];
-                [_frameChoice setImage:image forSegmentAtIndex:i];
-            } else {
-                [_frameChoice setTitle:_frameTitles[i] forSegmentAtIndex:i];
-            }
-        }
-    }
     if (CGRectIsEmpty(_strip.bounds)) return;
     [self layoutStrip];
     if (_reveal) {
@@ -701,7 +707,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)loadFrame {
     SGVisualMode mode = _choice;
-    SGModeSampleSurface surface = (SGModeSampleSurface)_frameChoice.selectedSegmentIndex;
+    SGModeSampleSurface surface = (SGModeSampleSurface)_sample.frameChoice.selectedSegmentIndex;
     BOOL player = surface == SGSamplePlayer, expanded = surface != SGSampleHome;
     [_sample showMode:mode name:_name.text surface:surface];
     if (_playerHeight.active != expanded) {

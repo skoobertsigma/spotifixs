@@ -86,10 +86,12 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     photos.suspended = YES;
     // Give the picker a trait environment without letting a window resize
     // its root controller to the screen during the split-width checks.
-    __attribute__((objc_precise_lifetime)) UIWindow *host = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 568)];
-    [host addSubview:picker.view];
+    UIWindow *host = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 568)];
+    picker.view.autoresizingMask = UIViewAutoresizingNone;
     picker.view.frame = CGRectMake(0, 0, 320, 568);
+    [host addSubview:picker.view];
     void (^layout)(void) = ^{
+        [host layoutIfNeeded];
         [picker.view layoutIfNeeded];
         [sample layoutIfNeeded];
     };
@@ -247,16 +249,37 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
                   @"a visible playlist can return to left-to-right without reselecting a mode");
             sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
             [sample setNeedsLayout];
-            for (NSNumber *width in @[@224, @390, @320]) {
+            NSArray<NSString *> *titles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
+                                            SGL(@"settings.pixie.category.playlist", @"Playlist")];
+            // Exercise both directions across the breakpoint, then return to a small phone.
+            for (NSNumber *width in @[@224, @390, @224, @320]) {
                 picker.view.frame = CGRectMake(0, 0, width.doubleValue, 568);
                 layout();
                 [playlist layoutIfNeeded];
-                if (width.integerValue == 224)
-                    check(!playKey.currentTitle.length && playKey.currentImage && [frame imageForSegmentAtIndex:2].accessibilityLabel.length,
-                          @"narrow toolbar keeps accessible images and a compact play key");
-                if (width.integerValue == 390)
+                check(CGRectGetWidth(picker.view.bounds) == width.doubleValue &&
+                      CGRectGetWidth(sample.bounds) == width.doubleValue - 32 && CGRectEqualToRect(playlist.frame, panel.bounds),
+                      [NSString stringWithFormat:@"requested %@ pt, picker %@, sample %@, playlist %@", width,
+                       NSStringFromCGRect(picker.view.bounds), NSStringFromCGRect(sample.bounds), NSStringFromCGRect(playlist.bounds)]);
+                if (width.integerValue == 390) {
                     check(playKey.currentTitle.length && playKey.currentImage, @"wider playlist restores the play label");
+                } else {
+                    check(!playKey.currentTitle.length && playKey.currentImage &&
+                          CGRectGetWidth(playKey.bounds) == CGRectGetHeight(playKey.bounds),
+                          [NSString stringWithFormat:@"narrow Play key %@, title %@, image %d, playlist %@",
+                           NSStringFromCGRect(playKey.frame), playKey.currentTitle, playKey.currentImage != nil,
+                           NSStringFromCGRect(playlist.bounds)]);
+                }
+                for (NSUInteger i = 0; i < titles.count; ++i) {
+                    UIImage *image = [frame imageForSegmentAtIndex:i];
+                    NSString *title = [frame titleForSegmentAtIndex:i];
+                    BOOL icon = image.accessibilityLabel.length && [image.accessibilityLabel isEqual:titles[i]];
+                    BOOL text = !image && [title isEqual:titles[i]];
+                    check(width.integerValue == 224 ? icon : width.integerValue == 390 ? text : icon || text,
+                          [NSString stringWithFormat:@"%@ pt toolbar segment %lu, expected %@, title %@, image %d, label %@",
+                           width, (unsigned long)i, titles[i], title, image != nil, image.accessibilityLabel]);
+                }
                 check(frame.selectedSegmentIndex == 2 && !playlist.hidden && panel.alpha == 1 &&
+                      heading.textAlignment == NSTextAlignmentRight && CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame) &&
                       CGRectContainsRect(playlist.bounds, heading.frame) && CGRectContainsRect(playlist.bounds, actions.frame) &&
                       CGRectContainsRect(playlist.bounds, row.frame) && !CGRectIntersectsRect(frame.frame, eye.frame) &&
                       CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame),

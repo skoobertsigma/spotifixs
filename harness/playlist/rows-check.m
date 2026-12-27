@@ -120,7 +120,12 @@ void playlistBarsCheck(UIView *cell, UIView *neighbor, UIView *art, UIImageView 
     checkAccentDelivery(bars, NO, ^{ checkCoveredRow(bars, transfer); });
 }
 #else
+#import "Core/SGVisualMode.h"
+// Exercise the live row decoration without changing the process-wide theme.
+static SGVisualMode rowMode;
+#define SGCurrentVisualMode() rowMode
 #include "gen/PlaylistRows.m"
+#undef SGCurrentVisualMode
 
 __attribute__((constructor(101))) static void sgr_rowsDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
@@ -213,6 +218,78 @@ static void expect(NSString *what, CGRect line, CGFloat from, CGFloat to) {
     NSLog(@"[harness] %@: hairline %.1f..%.1f", what, CGRectGetMinX(line), CGRectGetMaxX(line));
 }
 
+static void checkRowReuse(BOOL rtl) {
+    UIView *cell = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 402, 64)];
+    UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
+    row.accessibilityIdentifier = @"Track.Row";
+    cell.semanticContentAttribute = row.semanticContentAttribute =
+        rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    [cell addSubview:row];
+    CGRect wide = CGRectMake(0, 6, 402, 22), shortLine = CGRectMake(104, 31, 160, 20);
+    UILabel *title = [[UILabel alloc] initWithFrame:wide];
+    UILabel *subtitle = [[UILabel alloc] initWithFrame:shortLine];
+    title.accessibilityIdentifier = @"Track.Row.Content.Title";
+    subtitle.accessibilityIdentifier = @"Track.Row.Content.Subtitle";
+    title.lineBreakMode = subtitle.lineBreakMode = NSLineBreakByClipping;
+    title.textColor = UIColor.greenColor;
+    subtitle.textColor = UIColor.orangeColor;
+    [row addSubview:title];
+    [row addSubview:subtitle];
+    UIView *signal = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 382 : 8, 52, 12, 12)];
+    signal.accessibilityIdentifier = @"Components.UI.PlayIndicator";
+    [row addSubview:signal];
+    rowMode = SGModeTokyoStereo;
+    HARNESS_CHECK(applyRow(cell, YES));
+    CAShapeLayer *outline = (id)row.layer.sublayers.firstObject;
+    HARNESS_CHECK([outline isKindOfClass:CAShapeLayer.class] && outline.path && outline.strokeColor);
+    SGRPlaylistTextFit *first = objc_getAssociatedObject(cell, &kTitleFit);
+    SGRPlaylistTextFit *second = objc_getAssociatedObject(cell, &kSubtitleFit);
+    HARNESS_CHECK(first.ownsFrame && second && !second.ownsFrame && CGRectEqualToRect(subtitle.frame, shortLine));
+    for (int i = 0; i < 12; ++i) HARNESS_CHECK(applyRow(cell, YES));
+    HARNESS_CHECK(first == objc_getAssociatedObject(cell, &kTitleFit) && second == objc_getAssociatedObject(cell, &kSubtitleFit));
+    HARNESS_CHECK(outline.superlayer == row.layer && [title.textColor isEqual:UIColor.greenColor]);
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [subtitle.textColor isEqual:SGRSecondary()]);
+    signal.hidden = YES;
+    title.numberOfLines = 2;
+    HARNESS_CHECK(applyRow(cell, YES));
+    HARNESS_CHECK(!outline.superlayer && title.lineBreakMode == NSLineBreakByClipping);
+    signal.hidden = NO;
+    title.numberOfLines = 1;
+    HARNESS_CHECK(applyRow(cell, YES));
+    outline = (id)row.layer.sublayers.firstObject;
+    HARNESS_CHECK([outline isKindOfClass:CAShapeLayer.class] && outline.path && outline.strokeColor);
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [title.textColor isEqual:UIColor.greenColor]);
+    clearPlaylistRow(cell);
+    HARNESS_CHECK(!outline.superlayer && CGRectEqualToRect(title.frame, wide) && CGRectEqualToRect(subtitle.frame, shortLine));
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByClipping && subtitle.lineBreakMode == NSLineBreakByClipping);
+    HARNESS_CHECK([subtitle.textColor isEqual:UIColor.orangeColor]);
+
+    // A native rebind can update just one property before the next layout.
+    HARNESS_CHECK(applyRow(cell, YES));
+    title.lineBreakMode = NSLineBreakByTruncatingHead;
+    subtitle.textColor = UIColor.blueColor;
+    HARNESS_CHECK(applyRow(cell, YES));
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [subtitle.textColor isEqual:SGRSecondary()]);
+    [subtitle removeFromSuperview];
+    UILabel *replacement = [[UILabel alloc] initWithFrame:shortLine];
+    replacement.accessibilityIdentifier = subtitle.accessibilityIdentifier;
+    replacement.lineBreakMode = NSLineBreakByClipping;
+    replacement.textColor = UIColor.magentaColor;
+    [row addSubview:replacement];
+    HARNESS_CHECK(applyRow(cell, YES));
+    HARNESS_CHECK([subtitle.textColor isEqual:UIColor.blueColor] && subtitle.lineBreakMode == NSLineBreakByClipping);
+    HARNESS_CHECK([replacement.textColor isEqual:SGRSecondary()] && replacement.lineBreakMode == NSLineBreakByTruncatingTail);
+    // Values written by the next owner after our last layout must survive cleanup.
+    replacement.textColor = UIColor.redColor;
+    replacement.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    title.frame = shortLine;
+    clearPlaylistRow(cell);
+    HARNESS_CHECK([replacement.textColor isEqual:UIColor.redColor] && replacement.lineBreakMode == NSLineBreakByTruncatingMiddle);
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingHead && CGRectEqualToRect(title.frame, shortLine));
+    HARNESS_CHECK(!objc_getAssociatedObject(cell, &kTitleFit) && !objc_getAssociatedObject(cell, &kSubtitleFit));
+    rowMode = SGModeNormal;
+}
+
 int main(int argc, char *argv[]) {
     @autoreleasepool {
 #ifdef SGR_PLAYLIST_DETAIL
@@ -223,6 +300,8 @@ int main(int argc, char *argv[]) {
         expect(@"left to right", hairlineOf(NO, @"Encore.ListRow"), 76, 386);
         expect(@"right to left", hairlineOf(YES, @"Encore.ListRow"), 16, 326);
         expect(@"liked artist", hairlineOf(NO, @"Track.Row"), 76, 386);
+        checkRowReuse(NO);
+        checkRowReuse(YES);
         NSLog(@"[harness] PASS rows");
         fprintf(stderr, "[harness] PASS rows\n");
     }

@@ -129,10 +129,16 @@ void SGRPlayerLyricStageTakesCover(BOOL takes) { gCoverTaken = takes; }
 @end
 
 // A stopped player can be neither playing nor paused. Exercise the two gates independently.
-static BOOL gPlaying = YES, gPaused;
+static BOOL gPlaying = YES, gPaused, gBuffering, gLoading;
+static double gSpeed = 1;
 @implementation SPTPlayerState
 - (BOOL)isPlaying { return gPlaying; }
 - (BOOL)isPaused { return gPaused; }
+- (BOOL)isBuffering { return gBuffering; }
+- (BOOL)isLoading { return gLoading; }
+- (double)playbackSpeed { return gSpeed; }
+- (double)position { return gPositionMs * .001; }
+- (double)positionAsOfTimestamp { return self.position; }
 @end
 SPTPlayerState *SGPlayerState(void) {
     static SPTPlayerState *playing;
@@ -424,6 +430,38 @@ int main(void) {
         gPlaying = YES;
         [probe playerStateDidChange:SGPlayerState()];
         HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
+
+        // A buffering-only change can arrive without a DidChange callback.
+        // The settings sample has its own clock, but never needs stalled audio.
+        for (int stall = 0; stall < 4; ++stall) {
+            gBuffering = stall == 1;
+            gLoading = stall == 2;
+            gSpeed = stall == 0 ? 0 : stall == 3 ? NAN : 2;
+            [probe playerStateDidReport:SGPlayerState()];
+            HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader && ![view valueForKey:@"_wakeTimer"]);
+            NSUInteger heldReads = lyricReads;
+            for (int i = 0; i < 100; ++i) [probe playerStateDidReport:SGPlayerState()];
+            HARNESS_CHECK(lyricReads == heldReads && [shownWords(view) isEqual:@"hold me close"]);
+            gPositionMs = 8000;
+            [probe playerStateDidReport:SGPlayerState()];
+            HARNESS_CHECK(!shownWords(view) && ![view valueForKey:@"_link"] && !outputReader);
+            gPositionMs = 1000;
+            [probe playerStateDidReport:SGPlayerState()];
+            HARNESS_CHECK([shownWords(view) isEqual:@"hold me close"]);
+            if (gLoading) {
+                [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+                [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+                HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader);
+                [view setValue:@YES forKey:@"sample"];
+                HARNESS_CHECK([view valueForKey:@"_link"] && !outputReader);
+                [view setValue:@NO forKey:@"sample"];
+                HARNESS_CHECK(![view valueForKey:@"_link"] && [shownWords(view) isEqual:@"hold me close"]);
+            }
+            gBuffering = gLoading = NO;
+            gSpeed = 1;
+            [probe playerStateDidReport:SGPlayerState()];
+            HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
+        }
 
         // Even a tick ahead of the queued power notification must stop work.
         gLowPower = YES;

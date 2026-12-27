@@ -12,12 +12,13 @@
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 // One player snapshot per frame. The shipped bars only need playback
 // status and track identity, even when both pieces of glass are visible.
-static SGPortFrame portSnapshotForState(CGSize size, CGFloat scale, SPTPlayerState *state, NSString *uri, BOOL playing, BOOL bar) {
+static SGPortFrame portSnapshotForState(CGSize size, CGFloat scale, SPTPlayerState *state, NSString *uri, BOOL playing, double rate, BOOL bar) {
     SGPortFrame frame = {
         .size = size, .scale = scale, .playing = playing, .focusLine = -1,
         .trackSeed = (uri.hash & 0xffffff) / 16777216.f,
@@ -25,7 +26,7 @@ static SGPortFrame portSnapshotForState(CGSize size, CGFloat scale, SPTPlayerSta
     if (!bar) {
         frame.position = state.position;
         frame.duration = state.duration;
-        frame.rate = state.playbackSpeed;
+        frame.rate = rate;
         frame.reduceMotion = UIAccessibilityIsReduceMotionEnabled();
         frame.isTablet = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
     }
@@ -34,7 +35,7 @@ static SGPortFrame portSnapshotForState(CGSize size, CGFloat scale, SPTPlayerSta
 
 SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
     SPTPlayerState *state = SGPlayerState();
-    return portSnapshotForState(size, scale, state, SGURIString(state.track.URI), state.isPlaying && !state.isPaused, NO);
+    return portSnapshotForState(size, scale, state, SGURIString(state.track.URI), state.isPlaying && !state.isPaused, state.playbackSpeed, NO);
 }
 
 SGShaderPortFeed *SGShaderPortCurrentFeed(void) {
@@ -121,7 +122,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     SGPortRenderer *_renderer;
     CADisplayLink *_link;
     CFTimeInterval _started, _lastFrame, _frozenAt;
-    float _stillPosition;
+    NSInteger _stillPositionMs;
     SGPerformanceLimits _limits;
     float _frameRate;
     uint32_t _index;
@@ -310,21 +311,30 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _suppressed = NO;
     }
     if (changed) [self invalidateAttempt];
-    if (_link && _reading && _index && !_shader.linePass && !_shader.bundledTabEffect &&
-        (!state.isPlaying || state.isPaused) && [_track isEqual:uri]) {
+    if (_index && !_shader.linePass && !_shader.bundledTabEffect && [_track isEqual:uri] && !SGPlayerClockRate(state)) {
         // Detaching video inputs must not repaint the last drawable with the static cover.
-        _stillPosition = state.position;
-        _needsStill = NO;
-        [self freeze];
-        return;
+        if (_link && _reading) {
+            _stillPositionMs = SGPlayerClockPositionMs(state);
+            _needsStill = NO;
+            [self freeze];
+            return;
+        }
+        // DidReport may already have frozen it before DidChange.
+        if (!_link && !self.hidden && SGPlayerClockPositionMs(state) == _stillPositionMs) return;
     }
     [self requestFrame];
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (self.hidden || !_renderer) return;
+    // Buffering can start and end without a change to the play/pause flags.
+    if (_reading != (SGPlayerClockRate(state) > 0)) {
+        [self playerStateDidChange:state];
+        return;
+    }
     // Tab ambience has no position-dependent content to refresh on a paused seek.
-    if (_shader.spot == SGShaderPortSpotTabBar || _link || self.hidden || (state.isPlaying && !state.isPaused)) return;
-    if ((float)state.position != _stillPosition) [self requestFrame];
+    if (_shader.spot == SGShaderPortSpotTabBar || _link) return;
+    if (SGPlayerClockPositionMs(state) != _stillPositionMs) [self requestFrame];
 }
 
 - (void)requestFrame {
@@ -632,7 +642,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     if (self.hidden || _link) _needsStill = YES;
     self.hidden = NO;
     SPTPlayerState *state = SGPlayerState();
-    BOOL playing = state.isPlaying && !state.isPaused;
+    BOOL playing = SGPlayerClockRate(state) > 0;
     if (playing) _barPreviewUntil = 0;
     if (!playing && _barPreviewUntil <= CACurrentMediaTime()) {
         [self freeze];
@@ -1112,9 +1122,11 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (![self eligible]) { [self stop]; return; }
     SPTPlayerState *state = SGPlayerState();
     CFTimeInterval now = CACurrentMediaTime();
-    BOOL playing = state.isPlaying && !state.isPaused;
+    double rate = SGPlayerClockRate(state);
+    BOOL playing = rate > 0;
     if ((link != nil) != (playing || _barPreviewUntil > now) || (link && _reading != playing)) {
-        [self updateMotion];
+        if (_reading && !playing) [self playerStateDidChange:state];
+        else [self updateMotion];
         return;
     }
     if (link && now - _lastFrame < .92 / _frameRate) return;
@@ -1126,8 +1138,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (_hdr) [self updateHeadroom];
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     NSString *uri = SGURIString(state.track.URI);
-    SGPortFrame frame = portSnapshotForState(self.bounds.size, metal.contentsScale, state, uri, playing, _musicBar);
-    if (!link) _stillPosition = frame.position;
+    SGPortFrame frame = portSnapshotForState(self.bounds.size, metal.contentsScale, state, uri, playing, rate, _musicBar);
+    if (!link) _stillPositionMs = SGPlayerClockPositionMs(state);
     frame.delta = link ? MIN(.1, now - _lastFrame) : 0;
     frame.time = (_frozenAt ?: now) - _started;
     frame.index = _index;

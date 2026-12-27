@@ -30,6 +30,7 @@
 #import "Playlist.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
@@ -121,6 +122,9 @@ static void rememberPaint(UIView *cell, UIView *row, UIView *art) {
 @interface SGRPlaylistTextFit : NSObject
 @property(nonatomic, weak) UILabel *label;
 @property(nonatomic) CGRect original, fitted;
+@property(nonatomic) BOOL ownsFrame, ownsBreak;
+@property(nonatomic) NSLineBreakMode originalBreak;
+@property(nonatomic, strong) UIColor *originalColor, *appliedColor;
 @end
 @implementation SGRPlaylistTextFit
 @end
@@ -130,7 +134,10 @@ static char kTitleFit, kSubtitleFit;
 static void restoreFit(UIView *cell, const void *key) {
     SGRPlaylistTextFit *fit = objc_getAssociatedObject(cell, key);
     if (!fit) return;
-    if (CGRectEqualToRect(fit.label.frame, fit.fitted)) fit.label.frame = fit.original;
+    UILabel *label = fit.label;
+    if (fit.ownsFrame && CGRectEqualToRect(label.frame, fit.fitted)) label.frame = fit.original;
+    if (fit.ownsBreak && label.lineBreakMode == NSLineBreakByTruncatingTail) label.lineBreakMode = fit.originalBreak;
+    if (fit.appliedColor && [label.textColor isEqual:fit.appliedColor]) label.textColor = fit.originalColor;
     objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -153,6 +160,14 @@ static UILabel *fitLabel(UIView *row, UIView *line) {
     return label && CGAffineTransformIsIdentity(label.transform) ? label : nil;
 }
 
+// The stock subtitle has two fixed inks. A theme supplies its own live color.
+static UIColor *playlistSecondary(void) {
+    if (SGRThemeEnabled()) return SGRSecondary();
+    static UIColor *stock[2];
+    NSUInteger index = SGRIncreaseContrast() ? 1 : 0;
+    return stock[index] ?: (stock[index] = SGRSecondary());
+}
+
 static void fitLine(UIView *cell, const void *key, UIView *row, UILabel *label, CGFloat leading, CGFloat end,
                     BOOL rtl, UIView *const __strong *marks, NSUInteger count) {
     SGRPlaylistTextFit *fit = objc_getAssociatedObject(cell, key);
@@ -161,12 +176,11 @@ static void fitLine(UIView *cell, const void *key, UIView *row, UILabel *label, 
         fit = nil;
     }
     if (!label) return;
-    if (label.numberOfLines == 1 && label.lineBreakMode != NSLineBreakByTruncatingTail)
-        label.lineBreakMode = NSLineBreakByTruncatingTail;
-    if (key == &kSubtitleFit && ![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     // Refit from Spotify's last frame without toggling back to it first. A
     // replacement label or an actual native resize starts a fresh measure.
-    CGRect original = fit && CGRectEqualToRect(label.frame, fit.fitted) ? fit.original : label.frame;
+    CGRect frame = label.frame;
+    BOOL fittedBefore = fit.ownsFrame && CGRectEqualToRect(frame, fit.fitted);
+    CGRect original = fittedBefore ? fit.original : frame;
     CGRect box = [label.superview convertRect:original toView:row];
     CGFloat width = row.bounds.size.width;
     CGFloat start = rtl ? width - CGRectGetMaxX(box) : CGRectGetMinX(box);
@@ -181,21 +195,51 @@ static void fitLine(UIView *cell, const void *key, UIView *row, UILabel *label, 
         else end = MIN(end, edge - SGRGrid / 2);
     }
     CGFloat from = MAX(start, leading), to = MIN(stop, end);
-    if ((from == start && to == stop) || to <= from) {
-        if (fit) restoreFit(cell, key);
-        return;
-    }
-    box.origin.x = rtl ? width - to : from;
-    box.size.width = to - from;
+    BOOL resize = to > from && (from != start || to != stop);
+    BOOL single = label.numberOfLines == 1;
+    NSLineBreakMode currentBreak = label.lineBreakMode;
+    BOOL truncate = single && currentBreak != NSLineBreakByTruncatingTail;
+    UIColor *secondary = key == &kSubtitleFit ? playlistSecondary() : nil;
+    UIColor *currentColor = secondary ? label.textColor : nil;
+    BOOL recolor = secondary && ![currentColor isEqual:secondary];
     if (!fit) {
+        if (!resize && !truncate && !recolor) return;
         fit = [SGRPlaylistTextFit new];
         fit.label = label;
         objc_setAssociatedObject(cell, key, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    fit.original = original;
+    // A native rebind can change just one property, even without a resize.
+    // Keep each latest native value separate from the last value we wrote.
+    if (truncate) {
+        fit.originalBreak = currentBreak;
+        fit.ownsBreak = YES;
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+    } else if (!single && fit.ownsBreak) {
+        if (currentBreak == NSLineBreakByTruncatingTail) label.lineBreakMode = fit.originalBreak;
+        fit.ownsBreak = NO;
+    }
+    if (fit.appliedColor && ![currentColor isEqual:fit.appliedColor]) {
+        fit.originalColor = nil;
+        fit.appliedColor = nil;
+    }
+    if (recolor) {
+        if (!fit.appliedColor) fit.originalColor = currentColor;
+        fit.appliedColor = secondary;
+        label.textColor = secondary;
+    }
+    if (!resize) {
+        if (fittedBefore) label.frame = original;
+        if (fit.ownsFrame) fit.ownsFrame = NO;
+        return;
+    }
+    box.origin.x = rtl ? width - to : from;
+    box.size.width = to - from;
     CGRect fitted = [row convertRect:box toView:label.superview];
-    if (!CGRectEqualToRect(label.frame, fitted)) label.frame = fitted;
+    if (fittedBefore && CGRectEqualToRect(frame, fitted)) return;
+    fit.original = original;
+    if (!CGRectEqualToRect(frame, fitted)) label.frame = fitted;
     fit.fitted = label.frame;
+    fit.ownsFrame = YES;
 }
 
 static BOOL updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UIView *wrapper);
