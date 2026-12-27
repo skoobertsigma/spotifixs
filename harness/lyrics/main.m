@@ -784,6 +784,7 @@ static void checkFailureUI(SGRKaraokeView *view) {
         extern BOOL SGHarnessAwake;
         extern void SGHarnessPause(BOOL);
         extern void SGHarnessStall(BOOL);
+        extern void SGHarnessReportClock(double actualRate, double reportedRate, BOOL loading, BOOL buffering);
         HarnessWhen(@"visible plain lyrics, awake with display link parked", ^BOOL {
             return shownLines(karaoke).count && SGHarnessAwake && ((CADisplayLink *)[karaoke valueForKey:@"link"]).paused;
         }, ^{
@@ -830,10 +831,15 @@ static void checkFailureUI(SGRKaraokeView *view) {
                                 after(0.05, ^{
                                     HARNESS_CHECK(SGHarnessAwake && link.paused);
                                     SGHarnessStall(YES);   // the unmoved report must not extend the deadline
+                                    SGHarnessReportClock(0, 1, YES, NO);
+                                    SGHarnessReportClock(0, NAN, NO, NO);
+                                    SGHarnessReportClock(0, 1, NO, YES);
                                     HARNESS_CHECK(release == [karaoke valueForKey:@"plainRelease"] && release.valid &&
                                                   fabs([release.fireDate timeIntervalSinceDate:originalFireDate]) < 0.001);
                                     HarnessWhen(@"stalled page released its original awake hold", ^BOOL { return !SGHarnessAwake; }, ^{
                                         HARNESS_CHECK(!SGHarnessAwake && link.paused);
+                                        SGHarnessReportClock(0, 1, NO, YES);
+                                        HARNESS_CHECK(!SGHarnessAwake && link.paused && ![karaoke valueForKey:@"plainRelease"]);
                                         SGHarnessStall(NO);
                                         HarnessWhen(@"moving page reacquired awake hold", ^BOOL { return SGHarnessAwake && link.paused; }, ^{
                                             HARNESS_CHECK(SGHarnessAwake && link.paused);

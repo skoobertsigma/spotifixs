@@ -12,6 +12,7 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/SleepTimer.h"
@@ -91,7 +92,7 @@ static const double kAccentLuminance = 0.48;
 static dispatch_source_t sg_timer;
 // Armed snapshot from the last tick: unchanged periodic player reports are ignored.
 static NSInteger sg_armedMs = -1;
-static double sg_armedSpeed = 1;
+static double sg_armedSpeed;
 static NSDate *sg_armedAt;
 static BOOL sg_armedPaused;
 static NSString *sg_armedTrack;
@@ -103,7 +104,7 @@ static NSString *sg_armedTrack;
     NSArray<NSString *> *titles, *artists, *uris;
     double duration;
     NSInteger view, repeatMode;
-    BOOL explicitBadge, shuffle;
+    BOOL explicitBadge, shuffle, heldStart;
 }
 @end
 @implementation SGActivitySnapshot
@@ -249,7 +250,7 @@ static NSArray<SGKaraokeLine *> *timedLinesForCard(NSString *trackID, NSArray<SG
 // at all, a note holds the place. `none` says the track has no timed lines to follow, no lyrics or plain text,
 // and only once a look for them has ended and no other is under way: a look that never ends, as with
 // EeveeSpotify answering the lyrics, leaves the track in the note's place without the line saying so.
-static NSString *lyricsLine(NSString *trackID, NSInteger position, BOOL paused, NSString **next,
+static NSString *lyricsLine(NSString *trackID, NSInteger position, BOOL advancing, NSString **next,
                             NSString **translation, BOOL *none, NSInteger *until) API_AVAILABLE(ios(17.0)) {
     NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(trackID);
     if (lines.count && SGFlag(SGKeyLiveActivityTranslation, NO)) {
@@ -274,12 +275,12 @@ static NSString *lyricsLine(NSString *trackID, NSInteger position, BOOL paused, 
     lines = timedLinesForCard(trackID, lines, none);
     BOOL hasPosition = position >= 0;
     if (hasPosition) {
-        position += (paused ? 0 : kRenderLeadMs) - SGKaraokeDelayMs();
+        position += (advancing ? kRenderLeadMs : 0) - SGKaraokeDelayMs();
     }
     // With two voices at once, the one that came in first, and the one singing over it as the next.
     NSInteger ms;
     NSInteger index = SGKaraokePublishedLead(lines, position, &ms);
-    if (!paused && hasPosition) *until = ms;
+    if (advancing && hasPosition) *until = ms;
     SGKaraokeLine *current = index < 0 ? nil : lines[index];
     BOOL nextFarOff = current && (index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs);
     BOOL rest = !current || (position > current.end + SGKaraokeBreakMs && nextFarOff);
@@ -493,7 +494,7 @@ static BOOL matchesSnapshot(SPTPlayerState *state, SPTPlayerTrack *track, NSStri
 
 static void resetPlayback(void) {
     sg_armedMs = -1;
-    sg_armedSpeed = 1;
+    sg_armedSpeed = 0;
     sg_armedAt = nil;
     sg_armedPaused = NO;
     sg_armedTrack = nil;
@@ -529,7 +530,9 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
         wakeIn(INFINITY, DISPATCH_TIME_FOREVER);
         return;
     }
-    if (sg_pipResumePending && (!state.isPlaying || state.isPaused)) {
+    // A stalled stream still offers Pause, but has no running lyric or progress clock.
+    double rate = SGPlayerClockRate(state);
+    if (sg_pipResumePending && rate == 0) {
         wakeIn(INFINITY, DISPATCH_TIME_FOREVER);
         return;
     }
@@ -557,7 +560,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     NSDate *positionDate = NSDate.date;
     dispatch_time_t sampledAt = dispatch_time(DISPATCH_TIME_NOW, 0);
     NSInteger position = SGKaraokePositionMs(), until = -1;
-    if (view == SGLiveActivityLyrics) line = lyricsLine(trackID, position, paused, &next, &translation, &noLyrics, &until);
+    if (view == SGLiveActivityLyrics) line = lyricsLine(trackID, position, rate > 0, &next, &translation, &noLyrics, &until);
     NSInteger textSize = view == SGLiveActivityLyrics ? SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium) : SGLiveActivityTextMedium;
     NSInteger alignment = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter);
     NSInteger withoutLyrics = SGInt(SGKeyLiveActivityWithoutLyrics, SGLiveActivityWithoutLyricsNote);
@@ -570,26 +573,25 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     NSString *accent = (sameArtwork && colors == SGLiveActivityColorsArtwork) ? sg_accent : nil;
     BOOL progressBar = SGEnabled(SGKeyLiveActivityProgressBar);
     BOOL showExplicit = explicitBadgeShown(track);
-    // The bar runs by itself from where the track started; paused, it holds at the share played.
+    // The dates run on the widget's clock. A stopped media clock holds a fraction instead,
+    // independently of whether the transport should offer Play or Pause.
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
+    if (!isfinite(duration) || duration <= 0) duration = 0;
+    BOOL knownProgress = duration > 0 && position >= 0;
     NSDate *trackStart = nil, *trackEnd = nil;
     NSNumber *pausedAt = nil;
     static NSDate *sentStart;
-    double rate = state.playbackSpeed;
     // Sing clamps the new track to zero while the previous track is still audible.
-    BOOL heldStart = progressBar && !paused && duration > 0 && position == 0 && SGSingLeadOf(state) > 0;
-    if (duration > 0 && position >= 0 && (paused || (isfinite(rate) && rate > 0))) {
-        double played = position / 1000.0;
-        // A paused bar uses its fraction, not dates; no rate is needed while stopped.
-        double timelineRate = paused ? 1 : rate;
-        trackStart = [positionDate dateByAddingTimeInterval:-played / timelineRate];
+    BOOL heldStart = progressBar && rate > 0 && knownProgress && position == 0 && SGSingLeadOf(state) > 0;
+    if (knownProgress && rate > 0) {
+        trackStart = [positionDate dateByAddingTimeInterval:-position / 1000.0 / rate];
         if (!heldStart) trackStart = [NSDate dateWithTimeIntervalSince1970:round(trackStart.timeIntervalSince1970)];
-        // Playing, the start only moves on a seek or a new track; paused, it creeps on with the clock and
-        // the bar is drawn from pausedAt, so it is left out of what tells a new state.
-        if (paused) pausedAt = @(MIN(1, played / duration));
-        else if (sentStart && fabs([trackStart timeIntervalSinceDate:sentStart]) < kStartSlack) trackStart = sentStart;
+        if (sentStart && fabs([trackStart timeIntervalSinceDate:sentStart]) < kStartSlack) trackStart = sentStart;
         else sentStart = trackStart;
-        trackEnd = [trackStart dateByAddingTimeInterval:duration / timelineRate];
+        trackEnd = [trackStart dateByAddingTimeInterval:duration / rate];
+    } else {
+        sentStart = nil; // Even a short stall needs a fresh start date when playback resumes.
+        if (knownProgress) pausedAt = @(MIN(1.0, position / 1000.0 / duration));
     }
 
     NSMutableArray<NSString *> *titles = [NSMutableArray array], *artists = [NSMutableArray array], *uris = [NSMutableArray array];
@@ -620,19 +622,19 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     // track's bar. The look just past its end takes it off.
     NSDate *mixStart = nil, *mixEnd = nil;
     NSString *mixNext = nil;
-    BOOL mixPlanned = SGAutoMixUpcoming(&mixStart, &mixEnd, &mixNext);
+    BOOL mixPlanned = rate > 0 && SGAutoMixUpcoming(&mixStart, &mixEnd, &mixNext);
 
     NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObjects:@(view).stringValue, paused ? @"1" : @"0", line, next,
         @(tab).stringValue, title, artist, shuffle ? @"1" : @"0", @(repeatMode).stringValue,
         @((long long)sleepEnd.timeIntervalSince1970).stringValue, @(sleepMode).stringValue, tint ?: @"", translation ?: @"",
-        paused ? @"" : @((long long)trackStart.timeIntervalSince1970).stringValue, paused ? @(round(pausedAt.doubleValue * 100)).stringValue : @"",
-        paused ? @"" : @((long long)trackEnd.timeIntervalSince1970).stringValue,
+        trackStart ? @((long long)trackStart.timeIntervalSince1970).stringValue : @"", pausedAt.stringValue ?: @"",
+        trackEnd ? @((long long)trackEnd.timeIntervalSince1970).stringValue : @"",
         cover ? [NSString stringWithFormat:@"%@:%lu", sg_artTrack ?: @"", (unsigned long)sg_artPublishedRevision] : @"", @(textSize).stringValue, @(alignment).stringValue, noLyrics ? @"1" : @"0",
         @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", showExplicit ? @"1" : @"0",
         mixNext ?: @"", @((long long)(mixStart.timeIntervalSince1970 * 10)).stringValue,
         @((long long)(mixEnd.timeIntervalSince1970 * 10)).stringValue, nil];
     for (NSUInteger i = 0; i < titles.count; i++) [parts addObject:[NSString stringWithFormat:@"%@\t%@\t%@", titles[i], artists[i], uris[i]]];
-    NSTimeInterval lyricWait = (until > 0 && isfinite(rate) && rate > 0) ? until / (1000.0 * rate) : INFINITY;
+    NSTimeInterval lyricWait = (until > 0 && rate > 0) ? until / (1000.0 * rate) : INFINITY;
     BOOL quiet = !heldStart && (paused || lyricWait > kRefresh);
     NSTimeInterval wait = send([parts componentsJoinedByString:@"\n"], quiet, ^BOOL(NSTimeInterval staleAfter, NSString *identifier) {
         BOOL ok = [SGLiveActivityBridge showWithView:view paused:paused line:line nextLine:next titles:titles artists:artists uris:uris
@@ -655,7 +657,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
         return ok;
     });
     sg_armedMs = position;
-    sg_armedSpeed = (isfinite(rate) && rate > 0) ? rate : 1;
+    sg_armedSpeed = rate;
     sg_armedAt = positionDate;
     sg_armedPaused = paused;
     sg_armedTrack = identity;
@@ -664,8 +666,9 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     snapshot->title = title;
     snapshot->artist = artist;
     snapshot->explicitBadge = showExplicit;
-    snapshot->duration = isfinite(duration) && duration > 0 ? duration : 0;
+    snapshot->duration = duration;
     snapshot->view = view;
+    snapshot->heldStart = heldStart;
     snapshot->shuffle = shuffle;
     snapshot->repeatMode = repeatMode;
     snapshot->titles = titles;
@@ -786,7 +789,7 @@ static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILA
 
 // DidReport includes seeks and changes anywhere in the queue, even when the first
 // upcoming URI (and the ordinary DidChange key) are unchanged; unchanged periodic
-// position reports and buffering stalls do not re-tick.
+// position reports do not re-tick. Buffering alone need not trigger DidChange.
 @interface SGActivityPlayerObserver : NSObject <SGPlayerStateObserver>
 @property (nonatomic) BOOL pending;
 @end
@@ -819,22 +822,27 @@ static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILA
             return;
         }
         if (sg_pipResumePending) {
-            if (state.isPlaying && !state.isPaused) [self tickSoon];
+            if (SGPlayerClockRate(state) > 0) [self tickSoon];
             return;
         }
         if (!matchesSnapshot(state, track, title)) {
             [self tickSoon];
             return;
         }
-        if (sg_armedMs < 0 || !sg_armedAt) return;
-        double speed = (isfinite(state.playbackSpeed) && state.playbackSpeed > 0) ? state.playbackSpeed : 1;
-        double elapsed = MAX(0, -sg_armedAt.timeIntervalSinceNow);
-        double expected = sg_armedMs + (state.isPaused ? 0 : elapsed * 1000 * sg_armedSpeed);
-        // As SGKaraokePositionMs reads it, from the state reported.
-        double position = (state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000;
-        if (speed == sg_armedSpeed && fabs(position - expected) <= 500) return;
-        // Buffering, the song stands still and every report strays: the tick when it plays again is enough.
-        if ([state respondsToSelector:@selector(isBuffering)] && state.isBuffering) return;
+        if (!sg_armedAt) return;
+        double speed = SGPlayerClockRate(state);
+        // Only lyrics and Sing's held start have media deadlines to cancel on a buffer-only report.
+        if (speed == 0 && !sg_armedPaused && sg_snapshot->view != SGLiveActivityLyrics && !sg_snapshot->heldStart &&
+            [state respondsToSelector:@selector(isBuffering)] && state.isBuffering) return;
+        NSInteger position = SGPlayerClockPositionMs(state);
+        if (sg_armedMs < 0 || position < 0) {
+            if ((sg_armedMs < 0) != (position < 0)) [self tickSoon];
+            return;
+        }
+        double elapsed = sg_armedSpeed > 0 ? MAX(0, -sg_armedAt.timeIntervalSinceNow) : 0;
+        double expected = sg_armedMs + elapsed * 1000 * sg_armedSpeed;
+        // A stationary clock has no drift. A small scrub can cross a lyric boundary.
+        if (speed == sg_armedSpeed && fabs(position - expected) <= (speed > 0 ? 500 : 0)) return;
         [self tickSoon];
     }
 }

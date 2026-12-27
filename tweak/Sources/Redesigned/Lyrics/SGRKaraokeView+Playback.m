@@ -1,6 +1,7 @@
 #import "SGRKaraokeViewPrivate.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerEvents.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 
@@ -129,7 +130,8 @@ static int compareVoiceEvents(const void *a, const void *b) {
 
 // Play, pause, a new track: the clock is about to move, or the page to change.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    [self renewAwakeForPlayback:state];
+    if (_sample || !_link) return;
+    [self renewAwakeAtRate:SGPlayerClockRate(state)];
     [self stir];
 }
 
@@ -150,39 +152,37 @@ static int compareVoiceEvents(const void *a, const void *b) {
     else [self tick];
 }
 
-// A rate-only report can stop the clock without pausing Spotify (SpeedProbe.x).
-static NSInteger plainRestPosition(SPTPlayerState *state) {
-    if (state.isPaused) return (NSInteger)(state.positionAsOfTimestamp * 1000);
-    if (!state.isPlaying || state.playbackSpeed == 0) return (NSInteger)(state.position * 1000);
-    return NSNotFound;
+// Reports and rendered frames must agree on the delayed position, including the unknown-position sentinel.
+static NSInteger delayedPositionMs(NSInteger ms) {
+    return ms < 0 ? ms : ms - SGKaraokeDelayMs();
 }
 
-- (void)renewAwakeForPlayback:(SPTPlayerState *)state {
-    if (_holdingAwake && plainRestPosition(state) == NSNotFound)
-        SGRLyricsHoldAwake(self, YES);
+- (void)renewAwakeAtRate:(double)rate {
+    if (_holdingAwake && rate > 0) SGRLyricsHoldAwake(self, YES);
 }
 
 // A seek while paused, from Spotify's own scrubber: a report that moves the position. A report that
 // leaves it where it was lets the link stay calm.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    [self renewAwakeForPlayback:state];
+    if (_sample || !_link) return;
+    // Spotify can still report playing at 1x while loading or buffering. Only a running media clock
+    // resumes a stationary page at the same position or renews its screen hold.
+    double rate = SGPlayerClockRate(state);
+    [self renewAwakeAtRate:rate];
     if (_plain) {
-        if (_sample || !_link) return;
-        NSInteger rest = plainRestPosition(state);
+        NSInteger rest = rate > 0 ? NSNotFound : SGPlayerClockPositionMs(state);
         if (rest == NSNotFound ? _stillSince != 0 : !_stillSince || rest != _reported) [self plainAwake];
         return;
     }
-    // The player's position less the Delay, as positionMs reads it, from the state reported.
-    NSInteger ms = _sample ? [self positionMs]
-                           : (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
     if (!_link.paused) return;
+    NSInteger ms = delayedPositionMs(SGPlayerClockPositionMs(state));
     if (_stillSince) {
-        if (ms != _reported || plainRestPosition(state) == NSNotFound) [self stir];
+        if (ms != _reported || rate > 0) [self stir];
     } else {
         // A normal advancing report confirms the deadline rather than buying a display callback.
         // Both samples were truncated to milliseconds. A correction, stall or seek rechecks it.
         double expected = _clock + (CACurrentMediaTime() - _clockTime) * 1000 * _clockRate;
-        if (state.isPaused || !state.isPlaying || state.playbackSpeed != _clockRate || fabs(ms - expected) > 2)
+        if (rate != _clockRate || fabs(ms - expected) > 2)
             [self resumeFrames];
     }
 }
@@ -195,10 +195,7 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
 // The preview's lines on its own clock, round and round; everything else the player's, less the
 // Lyrics page's Delay (below 0 for the first moments of a song with one).
 - (NSInteger)positionMs {
-    if (!_sample) {
-        NSInteger ms = SGKaraokePositionMs();
-        return ms < 0 ? ms : ms - SGKaraokeDelayMs();
-    }
+    if (!_sample) return delayedPositionMs(SGKaraokePositionMs());
     return (NSInteger)fmod((CACurrentMediaTime() - _sampleEpoch) * 1000, _sampleLength);
 }
 
@@ -294,8 +291,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
 - (double)clockMs {
     NSInteger raw = [self positionMs];
     CFTimeInterval shown = [self frameTime], read = _displayTarget ? CACurrentMediaTime() : shown;
-    SPTPlayerState *state = _sample ? nil : lyricsPlayerState();
-    double rate = _sample ? 1 : (state.isPlaying && !state.isPaused ? state.playbackSpeed : 0);
+    double rate = _sample ? 1 : SGPlayerClockRate(lyricsPlayerState());
     if (_seekAt) {
         // Adjacent fast lines can be closer than the reporting tolerance even before a seek lands.
         BOOL reported = raw == _seekTo || (raw > _seekTo && raw - _seekTo <= kSeekNearMs &&
@@ -342,7 +338,7 @@ static SPTPlayerState *lyricsPlayerState(void) {
     SPTPlayerState *state = lyricsPlayerState();
     CFTimeInterval now = CACurrentMediaTime();
     CFTimeInterval previousPause = _stillSince;
-    NSInteger rest = plainRestPosition(state);
+    NSInteger rest = SGPlayerClockRate(state) > 0 ? NSNotFound : SGPlayerClockPositionMs(state);
     if (rest != NSNotFound) {
         if (!_stillSince || rest != _reported) _stillSince = now;
         _reported = rest;

@@ -160,6 +160,29 @@ extern void SGRHarnessSetTransition(SGTransitionFacts *);
             testProgrammaticScroll = NO;
             layoutPager();
             HARNESS_CHECK(rotor(disc).speed == 1 && rotor(neighbor).speed == 0);
+            [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            HARNESS_CHECK(rotor(disc).speed == 0 && rotor(neighbor).speed == 0);
+            [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            HARNESS_CHECK(rotor(disc).speed == 1 && rotor(neighbor).speed == 0);
+            // A report can arrive while only this scene is in the background.
+            // No app activation, second report or manual layout follows it.
+            UIWindow *window = SGRPlayerField().window;
+            UIScene *scene = window.windowScene;
+            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            HARNESS_CHECK(scene && window == tilt.window);
+            for (NSNumber *buffering in @[@YES, @NO]) {
+                [center postNotificationName:UISceneDidEnterBackgroundNotification object:scene];
+                HARNESS_CHECK(!SGRArtworkSceneCanPrepare(window));
+                [SGPlayerState() setValue:buffering forKey:@"isBuffering"];
+                SGRHarnessReportOnly();
+                [center postNotificationName:UISceneWillEnterForegroundNotification object:scene];
+                [center postNotificationName:UISceneDidActivateNotification object:scene];
+                HARNESS_CHECK(UIApplication.sharedApplication.applicationState == UIApplicationStateActive);
+                HARNESS_CHECK(discIn(tilt) == disc && rotor(disc).speed == (buffering.boolValue ? 0 : 1));
+                HARNESS_CHECK(rotor(neighbor).speed == 0);
+            }
             testCoverTracking = YES;
             SGRHarnessReport(SGPlayerState());
             HARNESS_CHECK(pager.tracking && !pager.dragging && !pager.decelerating && rotor(disc).speed == 1);

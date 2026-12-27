@@ -1,6 +1,7 @@
 #import "../harness-wait.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Theme/SGRTheme.h"
+#import "Shared/AnimatedArtwork/SGMotionTicket.h"
 #import <AVFoundation/AVFoundation.h>
 #import "graph-meter.h"
 #import <stdatomic.h>
@@ -156,6 +157,47 @@ static void checkpoint(dispatch_block_t check) {
     HARNESS_AWAIT(done);
 }
 static void turn(void) { checkpoint(^{}); }
+
+static QueueState *playingCoverState(void) {
+    QueueState *snapshot = [QueueState new];
+    [snapshot setValue:@YES forKey:@"isPlaying"];
+    [snapshot setValue:@1.0 forKey:@"playbackSpeed"];
+    return snapshot;
+}
+static void coverPlayback(NSString *key, NSNumber *value) {
+    [state setValue:value forKey:key];
+    if ([key isEqual:@"isBuffering"]) {
+        // Buffering isn't part of the shared player's change identity.
+        report(state.queueRevision);
+    } else {
+        for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
+    }
+}
+static void checkRowBuffering(UIView *top, UIView *lower) {
+    SGRAnimatedCovers *arbiter = SGRExtraCovers();
+    NSUInteger before = reads, lookups = matches;
+    for (int i = 0; i < 10; i++) report(state.queueRevision);
+    HARNESS_CHECK(matches == lookups && reads == before);
+    @autoreleasepool {
+        coverPlayback(@"isBuffering", @YES);
+        assertInactive(top);
+    }
+    CoverFixtureAwaitRelease();
+    turn();
+    HARNESS_CHECK(!video(lower) && reads == before);
+    holdRead = YES;
+    coverPlayback(@"isBuffering", @NO);
+    HARNESS_AWAIT(heldRead != nil);
+    SGMotionTicket *ticket = [arbiter valueForKey:@"pending"];
+    HARNESS_CHECK(ticket && !ticket.cancelled);
+    coverPlayback(@"isBuffering", @YES);
+    HARNESS_CHECK(ticket.cancelled && ![arbiter valueForKey:@"pending"]);
+    coverPlayback(@"isBuffering", @NO);
+    heldRead(); heldRead = nil;
+    HARNESS_CHECK(!video(top) && !video(lower));
+    HARNESS_AWAIT(video(top).readyForDisplay && video(top).player.rate > 0);
+    HARNESS_CHECK(reads == before + 2 && !video(lower));
+}
 
 typedef void (*CoverObservation)(SGRAnimatedCovers *, SEL, NSString *, id, NSDictionary *, void *);
 static CoverObservation deliverObservation;
@@ -323,8 +365,7 @@ static void checkSheet(void) {
     [first setValue:@{@"album_uri":albumB} forKey:@"metadata"];
     [second setValue:@{@"album_uri":albumA} forKey:@"metadata"];
     player.currentQueue.nextTracks = @[first, second];
-    state = [QueueState new]; state.playbackId = @"one"; state.queueRevision = @"1";
-    [state setValue:@YES forKey:@"isPlaying"];
+    state = playingCoverState(); state.playbackId = @"one"; state.queueRevision = @"1";
     player.currentQueue.track = song(@"playing", @"Playing");
     [state setValue:player.currentQueue.track forKey:@"track"];
     setting(NO);
@@ -553,8 +594,16 @@ static void missedRowScroll(void) {
     UIView *row = [[UIImageView alloc] initWithFrame:CGRectMake(0,80,48,48)];
     [scroll addSubview:row];
     setting(YES);
-    NSUInteger before = deliveries;
-    [SGRExtraCovers() bind:row parent:row frame:row.bounds radius:0 album:albumB occurrence:@"miss" bar:NO valid:^BOOL { return YES; }];
+    NSUInteger before = reads;
+    __block BOOL stall = YES;
+    [SGRExtraCovers() bind:row parent:row frame:row.bounds radius:0 album:albumB occurrence:@"miss" bar:NO valid:^BOOL {
+        if (stall) { stall = NO; coverPlayback(@"isBuffering", @YES); }
+        return YES;
+    }];
+    turn();
+    HARNESS_CHECK(!stall && reads == before);
+    before = deliveries;
+    coverPlayback(@"isBuffering", @NO);
     HARNESS_AWAIT(deliveries > before);
     before = reads;
     fling(scroll, ^BOOL { return !video(row); });
@@ -601,6 +650,7 @@ static void checkRowsAndBar(void) {
     [window layoutIfNeeded];
     HARNESS_AWAIT(video(top).readyForDisplay && CMTimeGetSeconds(video(top).player.currentTime) > 0);
     HARNESS_CHECK(!video(lower) && !video(mosaic));
+    checkRowBuffering(top, lower);
     UIView *ancestor = top;
     while (ancestor && ![ancestor isKindOfClass:UICollectionViewCell.class]) ancestor = ancestor.superview;
     UICollectionViewCell *reused = (id)ancestor;
@@ -668,20 +718,20 @@ static void checkRowsAndBar(void) {
     [arbiter barImage:bar track:@"two" album:albumA keys:[NSSet setWithObject:fixtureDigest]];
     HARNESS_AWAIT(video(bar).readyForDisplay);
     @autoreleasepool { HARNESS_CHECK(video(bar).cornerRadius == 24 && !video(top) && video(bar).player.muted); }
-    for (NSString *key in @[@"isPaused", @"isPlaying"]) {
-        BOOL pause = [key isEqual:@"isPaused"];
+    for (NSString *key in @[@"isPaused", @"isPlaying", @"isLoading", @"playbackSpeed", @"isBuffering"]) {
+        NSNumber *running = [state valueForKey:key];
+        NSNumber *stopped = [key isEqual:@"playbackSpeed"] ? @0.0 : @(!running.boolValue);
         @autoreleasepool {
-            [state setValue:@(pause) forKey:key];
-            for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
+            coverPlayback(key, stopped);
             assertInactive(bar);
         }
         CoverFixtureAwaitRelease();
         before = reads;
         [arbiter changed]; turn();
         HARNESS_CHECK(!video(top) && !video(bar) && !allocatedGraphs && reads == before);
-        [state setValue:@(!pause) forKey:key];
-        for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
-        HARNESS_AWAIT(video(bar).readyForDisplay);
+        coverPlayback(key, running);
+        HARNESS_AWAIT(video(bar).readyForDisplay && video(bar).player.rate > 0);
+        HARNESS_CHECK(!video(top));
     }
     shape = SGRBarArtworkShapeRoundedSquare;
     CoverFixtureBarLayout(card, YES);
@@ -875,8 +925,7 @@ static void checkRowsAndBar(void) {
     [outer removeFromSuperview]; [bar removeFromSuperview];
 }
 static void checkExtraCovers(void) {
-    state = [QueueState new];
-    [state setValue:@YES forKey:@"isPlaying"];
+    state = playingCoverState();
     @autoreleasepool { checkRowsAndBar(); }
     @autoreleasepool { diffableLibrary(NO); }
     @autoreleasepool { missedRowScroll(); }

@@ -4,7 +4,7 @@
 
 static BOOL reduce, low, visible;
 static NSProcessInfoThermalState thermal;
-static int readers, starts;
+static int readers, starts, coverReads;
 static NSTimer *ticker;
 static CFTimeInterval fixtureTime;
 static UIImage *picture;
@@ -13,6 +13,7 @@ static const float bass[] = {0.2f, 0, 0.12f, 0, 0.16f, 0.2f, 0.08f, 0};
 static uint64_t published = 1, expectedIndex = 1;
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"FixtureArtwork";
 UIImage *SGRNowPlayingArtwork(NSString **track, NSString **identity) {
+    ++coverReads;
     if (track) *track = pictureTrack;
     return picture;
 }
@@ -166,18 +167,52 @@ void CheckPageAmbient(UIView *root, void (*waitFor)(NSString *, BOOL (^)(void)))
     HARNESS_CHECK(expectedIndex == published && field.opacity > rest);
     void (^held)(void) = ^{ HARNESS_CHECK(!readers && !ticker.valid && field.opacity == rest); };
     void (^active)(void) = ^{ HARNESS_CHECK(readers == 1 && ticker.valid); };
+    SGRPageAmbient *ambient = (id)page.subviews[1];
+    SPTPlayerState *playing = SGPlayerState();
+    for (NSString *key in @[@"isBuffering", @"isLoading", @"playbackSpeed"]) {
+        BOOL speed = [key isEqual:@"playbackSpeed"];
+        int initial = starts, reads = coverReads;
+        NSTimer *current = ticker;
+        for (int i = 0; i < 200; i++) [ambient playerStateDidReport:playing];
+        HARNESS_CHECK(ticker == current && starts == initial && coverReads == reads);
+        [playing setValue:(speed ? @0.0 : @YES) forKey:key];
+        [ambient playerStateDidReport:playing]; held();
+        CGAffineTransform still = field.affineTransform;
+        for (int i = 0; i < 200; i++) {
+            fixtureTime += 0.05;
+            [ambient playerStateDidReport:playing];
+        }
+        held();
+        HARNESS_CHECK(starts == initial && coverReads == reads && CGAffineTransformEqualToTransform(field.affineTransform, still));
+        // Resume on a report alone. Ignore the spectrum backlog from the stall.
+        published += 240;
+        expectedIndex = published;
+        [playing setValue:(speed ? @1.0 : @NO) forKey:key];
+        [ambient playerStateDidReport:playing]; active();
+        HARNESS_CHECK(starts == initial + 1 && ticker != current && !current.valid && field.opacity == rest);
+        HARNESS_CHECK(CGAffineTransformEqualToTransform(field.affineTransform, still));
+    }
+    puts("PASS ambient stops and restarts on buffering, loading and zero rate without replaying missed beats");
     page.hidden = YES; held();
+    int beforeHidden = coverReads;
+    for (int i = 0; i < 200; i++) {
+        [playing setValue:@(i % 2 == 0) forKey:@"isBuffering"];
+        [ambient playerStateDidReport:playing];
+    }
+    held();
+    HARNESS_CHECK(coverReads == beforeHidden);
     page.hidden = NO; active();
     page.alpha = 0; held();
     page.alpha = 1; active();
     post(UIApplicationWillResignActiveNotification); held();
-    published = expectedIndex = 262;
+    published += 6;
+    expectedIndex = published;
     post(UIApplicationDidBecomeActiveNotification); active();
     advance();
     HARNESS_CHECK(field.opacity == rest);
-    published = 264;
+    published += 2;
     advance();
-    HARNESS_CHECK(expectedIndex == 264 && field.opacity > rest);
+    HARNESS_CHECK(expectedIndex == published && field.opacity > rest);
     post(UISceneWillDeactivateNotification); held();
     post(UISceneDidActivateNotification); active();
     HARNESS_CHECK(field.opacity == rest);
@@ -199,6 +234,12 @@ void CheckPageAmbient(UIView *root, void (*waitFor)(NSString *, BOOL (^)(void)))
     [prefs setBool:NO forKey:SGRKeyPageAmbientBeat];
     post(SGRPageAmbientChanged);
     HARNESS_CHECK(!readers && ticker.valid);
+    playing = SGPlayerState();
+    [playing setValue:@YES forKey:@"isBuffering"];
+    [ambient playerStateDidReport:playing]; held();
+    [playing setValue:@NO forKey:@"isBuffering"];
+    [ambient playerStateDidReport:playing];
+    HARNESS_CHECK(!readers && ticker.valid && fabs(ticker.timeInterval - 0.1) < 1e-6);
     [prefs setBool:YES forKey:SGRKeyPageAmbientBeat];
     post(SGRPageAmbientChanged); active();
     [prefs setBool:NO forKey:SGRKeyPageAmbient];

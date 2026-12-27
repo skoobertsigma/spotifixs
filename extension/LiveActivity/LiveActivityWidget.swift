@@ -326,39 +326,52 @@ private struct ProgressRing: View {
     @Environment(\.accent) private var accent
 
     var body: some View {
-        if let start = state.trackStart, let end = state.trackEnd, end > start {
-            Group {
-                if state.paused, let at = state.pausedAt {
-                    ProgressView(value: at)
-                } else {
-                    ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                }
-            }
-            .progressViewStyle(.circular)
-            .tint(accent)
-            .frame(width: 18, height: 18)
+        if let progress = TrackProgress(state) {
+            progress
+                .progressViewStyle(.circular)
+                .tint(accent)
+                .frame(width: 18, height: 18)
         } else {
             PlayingSymbol(state: state)
         }
     }
 }
 
-// The track's progress, running by itself between two dates while it plays and held while it is paused.
+// The bar setting controls the card. The compact island has its own ring.
 private struct ProgressBar: View {
     let state: State
 
     var body: some View {
-        if state.progressBar ?? true, let start = state.trackStart, let end = state.trackEnd, end > start {
-            Group {
-                if state.paused, let at = state.pausedAt {
-                    ProgressView(value: at)
-                } else {
-                    ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                }
-            }
-            .progressViewStyle(.linear)
-            .tint(.white)
-            .frame(height: 4)
+        if state.progressBar ?? true, let progress = TrackProgress(state) {
+            progress
+                .progressViewStyle(.linear)
+                .tint(.white)
+                .frame(height: 4)
+        }
+    }
+}
+
+// A held fraction takes precedence over dates in older cards. Buffering leaves the Pause action available.
+private enum TrackProgress: View {
+    case held(Double)
+    case running(ClosedRange<Date>)
+
+    init?(_ state: State) {
+        if let at = state.pausedAt, at.isFinite {
+            self = .held(min(1, max(0, at)))
+        } else if !state.paused, let start = state.trackStart, let end = state.trackEnd, end > start {
+            self = .running(start...end)
+        } else {
+            return nil
+        }
+    }
+
+    var body: some View {
+        switch self {
+        case .held(let fraction):
+            ProgressView(value: fraction)
+        case .running(let dates):
+            ProgressView(timerInterval: dates, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
         }
     }
 }

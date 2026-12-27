@@ -81,6 +81,13 @@ static void checkBackground(SGRLandscapeLyricsController *screen) {
     SGRArtworkField *field = [screen valueForKey:@"_field"];
     background(SGRPlayerBackgroundFluid);
     HARNESS_CHECK(field.fluid && !field.flows && !field.motionHeld);
+    // Reports still own field motion when the progress bar is switched off.
+    [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+    [screen playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(field.motionHeld && ![screen valueForKey:@"_progressTimer"]);
+    [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+    [screen playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!field.motionHeld && ![screen valueForKey:@"_progressTimer"]);
     background(SGRPlayerBackgroundStill);
     HARNESS_CHECK(!field.fluid && !field.flows);
     background(SGRPlayerBackgroundColours);
@@ -206,6 +213,25 @@ static void checkDetails(UIWindowScene *scene) {
     HARNESS_CHECK(stage.alpha && stage.superview && !SGRPlayerLyricsOpen());
     NSTimer *wall = [screen valueForKey:@"_clockTimer"], *tick = [screen valueForKey:@"_progressTimer"];
     HARNESS_CHECK(!clock.hidden && clock.text.length && wall.valid && tick.valid && !progress.hidden && progress.value == 30);
+    SPTPlayerState *report = SGPlayerState();
+    SGRArtworkField *field = [screen valueForKey:@"_field"];
+    for (NSString *key in @[@"isBuffering", @"isLoading", @"playbackSpeed"]) {
+        BOOL speed = [key isEqual:@"playbackSpeed"];
+        [report setValue:speed ? @0 : @YES forKey:key];
+        [screen playerStateDidReport:report];
+        HARNESS_CHECK(field.motionHeld && !tick.valid && ![screen valueForKey:@"_progressTimer"]);
+        HARNESS_CHECK(app.idleTimerDisabled && wall.valid);
+        [report setValue:@45 forKey:@"position"];
+        [screen playerStateDidReport:report];
+        HARNESS_CHECK(progress.value == 45 && ![screen valueForKey:@"_progressTimer"]);
+        [report setValue:speed ? @2 : @NO forKey:key];
+        [screen playerStateDidReport:report];
+        tick = [screen valueForKey:@"_progressTimer"];
+        HARNESS_CHECK(!field.motionHeld && tick.valid);
+        [report setValue:@30 forKey:@"position"];
+        [screen playerStateDidReport:report];
+        HARNESS_CHECK(progress.value == 30 && tick == [screen valueForKey:@"_progressTimer"]);
+    }
     clock.text = nil;
     [wall fire];
     HARNESS_CHECK(clock.text.length);
@@ -216,7 +242,13 @@ static void checkDetails(UIWindowScene *scene) {
     [progress sendActionsForControlEvents:UIControlEventTouchDown];
     progress.value = 90;
     [progress sendActionsForControlEvents:UIControlEventValueChanged];
+    [report setValue:@YES forKey:@"isBuffering"];
+    [screen playerStateDidReport:report];
+    HARNESS_CHECK(field.motionHeld && !tick.valid && progress.value == 90);
+    [report setValue:@NO forKey:@"isBuffering"];
     [screen playerStateDidReport:SGPlayerState()];
+    tick = [screen valueForKey:@"_progressTimer"];
+    HARNESS_CHECK(!field.motionHeld && tick.valid);
     [tick fire];
     HARNESS_CHECK(progress.value == 90 && landscapeSeek == -1 && [elapsed.text isEqual:@"1:30"]);
     [progress sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -257,6 +289,9 @@ static void checkDetails(UIWindowScene *scene) {
     tick = [screen valueForKey:@"_progressTimer"];
     SGTitleHarnessState(@"spotify:track:A", @"Song", @"Artist", YES);
     HARNESS_CHECK(!app.idleTimerDisabled && !tick.valid && progress.value == 30);
+    [SGPlayerState() setValue:@67 forKey:@"positionAsOfTimestamp"];
+    [screen playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(progress.value == 67 && ![screen valueForKey:@"_progressTimer"]);
     SGTitleHarnessState(@"spotify:track:A", @"Song", @"Artist", NO);
     HARNESS_CHECK(app.idleTimerDisabled);
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,

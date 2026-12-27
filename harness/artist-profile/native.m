@@ -8,6 +8,15 @@
 @implementation _TtCOOOE16PodcastUI_ECMKitO19LegacyUI_ECMCoreKit10Components18TabsSectionHeading2UI7Private9TabButton @end
 #import "Artist.m"
 
+// Count only assignments on the dedicated overlay. Keep UIKit's real setter.
+static NSUInteger heartImageWrites;
+@implementation SGArtistHeart (FixtureWrites)
+- (void)setImage:(UIImage *)image {
+    heartImageWrites++;
+    [super setImage:image];
+}
+@end
+
 BOOL SGNativeUI(void) { return YES; }
 static BOOL heartEnabled = YES, hideFollow, hideBadge;
 BOOL SGFlag(NSString *key, BOOL fallback) {
@@ -18,10 +27,11 @@ BOOL SGHidden(NSString *key) {
     return [key isEqual:SGHideArtistMore] || (hideFollow && [key isEqual:SGHideArtistFollow]) ||
            (hideBadge && [key isEqual:SGHideArtistVerified]);
 }
-NSInteger SGAccentRGB(void) { return 0xFF00FF; }
+static NSInteger artistAccent = 0xFF00FF;
+NSInteger SGAccentRGB(void) { return artistAccent; }
 UIColor *SGColorRGB(NSInteger rgb) {
-    HARNESS_CHECK(rgb == 0xFF00FF);
-    return UIColor.magentaColor;
+    HARNESS_CHECK(rgb == 0xFF00FF || rgb == 0x00FFFF);
+    return rgb == 0x00FFFF ? UIColor.cyanColor : UIColor.magentaColor;
 }
 void SGObserveNativePreferences(dispatch_block_t refresh) {}
 
@@ -62,6 +72,71 @@ void SGObserveNativePreferences(dispatch_block_t refresh) {}
 }
 @end
 
+// An arranged button and its overlay can trade subview order during layout.
+static SGArtistHeart *followHeart(UIStackView *stack, UIButton *follow) {
+    SGArtistHeart *icon = nil;
+    for (UIView *view in stack.subviews) {
+        if (![view isKindOfClass:SGArtistHeart.class]) continue;
+        if (icon) HARNESS_FAIL(@"Duplicate Follow hearts in %@", stack.subviews);
+        icon = (SGArtistHeart *)view;
+    }
+    if (!icon || icon.button != follow || [stack.arrangedSubviews containsObject:icon])
+        HARNESS_FAIL(@"Follow %@ has the wrong overlay %@, owner %@, stack %@", follow, icon, icon.button, stack.subviews);
+    return icon;
+}
+
+// Catalyst can return a configured symbol from UIImageView.image. Compare the
+// centered glyphs at the view's actual size with a common tint and pixel scale.
+static NSData *heartAlpha(UIImage *image, UIImageSymbolConfiguration *configuration, CGSize size, NSUInteger *ink) {
+    *ink = 0;
+    if (!image || !configuration || size.width <= 0 || size.height <= 0) return nil;
+    UIImage *glyph = [image imageByApplyingSymbolConfiguration:configuration] ?: image;
+    glyph = [glyph imageWithTintColor:UIColor.blackColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    size_t width = ceil(size.width * 2), height = ceil(size.height * 2);
+    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space,
+                                                kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(context);
+    CGContextTranslateCTM(context, 0, height);
+    CGContextScaleCTM(context, 2, -2);
+    UIGraphicsPushContext(context);
+    [glyph drawAtPoint:CGPointMake((size.width - glyph.size.width) / 2, (size.height - glyph.size.height) / 2)];
+    UIGraphicsPopContext();
+    CGContextRelease(context);
+    // Pack the alpha bytes in place. RGB and encoder metadata are irrelevant.
+    uint8_t *rgba = pixels.mutableBytes;
+    for (size_t i = 0; i < width * height; i++) {
+        rgba[i] = rgba[4 * i + 3];
+        *ink += rgba[i];
+    }
+    pixels.length = width * height;
+    return pixels;
+}
+
+static void expectFollowHeart(SGArtistHeart *icon, BOOL following) {
+    NSString *symbol = following ? @"heart.fill" : @"heart";
+    UIColor *tint = following ? UIColor.magentaColor : UIColor.secondaryLabelColor;
+    if (!HarnessRunUntil(^BOOL {
+        return [[icon.tintColor resolvedColorWithTraitCollection:icon.traitCollection]
+            isEqual:[tint resolvedColorWithTraitCollection:icon.traitCollection]];
+    })) HARNESS_FAIL(@"Expected %@ tint %@, got %@ on %@ with image %@", symbol, tint, icon.tintColor, icon, icon.image);
+    [icon.superview layoutIfNeeded];
+    HARNESS_CHECK(icon.superview && icon.button.layer.mask && !icon.hidden && icon.alpha == 1);
+    HARNESS_CHECK(!icon.userInteractionEnabled && icon.accessibilityElementsHidden && icon.contentMode == UIViewContentModeCenter);
+    CGSize size = icon.bounds.size;
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
+    NSUInteger outlineInk, filledInk, actualInk;
+    NSData *outline = heartAlpha([[UIImage systemImageNamed:@"heart"] imageWithAlignmentRectInsets:UIEdgeInsetsZero], config, size, &outlineInk);
+    NSData *filled = heartAlpha([[UIImage systemImageNamed:@"heart.fill"] imageWithAlignmentRectInsets:UIEdgeInsetsZero], config, size, &filledInk);
+    NSData *actual = heartAlpha(icon.image, icon.preferredSymbolConfiguration, size, &actualInk);
+    if (!outlineInk || filledInk <= outlineInk || ![actual isEqualToData:following ? filled : outline])
+        HARNESS_FAIL(@"Expected %@ at %@, got %@ with %@. Alpha sums for actual, outline and filled are %lu, %lu and %lu",
+                     symbol, NSStringFromCGSize(size), icon.image, icon.preferredSymbolConfiguration,
+                     (unsigned long)actualInk, (unsigned long)outlineInk, (unsigned long)filledInk);
+}
+
 static void checkFollow(UIView *header) {
     _TtC23Collection_PlatformImpl22CollectionPlatformImpl *platform = [_TtC23Collection_PlatformImpl22CollectionPlatformImpl new];
     platform.stateProvider = [FixtureCollection new];
@@ -87,32 +162,58 @@ static void checkFollow(UIView *header) {
     collection.update([SPTCollectionPlatformState new], nil);
     HARNESS_AWAIT(follow.layer.mask);
     [stack layoutIfNeeded];
-    UIImageView *icon = (UIImageView *)stack.subviews.lastObject;
-    UIImage *empty = [[UIImage systemImageNamed:@"heart"] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
-    UIImage *filled = [[UIImage systemImageNamed:@"heart.fill"] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
-    HARNESS_CHECK([icon isKindOfClass:UIImageView.class] && [icon.image isEqual:empty]);
-    HARNESS_CHECK([icon.tintColor isEqual:UIColor.secondaryLabelColor]);
+    SGArtistHeart *icon = followHeart(stack, follow);
+    expectFollowHeart(icon, NO);
+    NSUInteger writes = heartImageWrites;
+    for (int i = 0; i < 30; i++) applyHeader(header);
+    HARNESS_CHECK(writes && heartImageWrites == writes && followHeart(stack, follow) == icon);
     if (!CGPointEqualToPoint(icon.center, follow.center))
         HARNESS_FAIL(@"heart %@ vs button %@", NSStringFromCGRect(icon.frame), NSStringFromCGRect(follow.frame));
     HARNESS_CHECK([stack hitTest:icon.center withEvent:nil] == follow);
     HARNESS_CHECK([follow.accessibilityLabel isEqual:@"아티스트 팔로우"]);
     [follow sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_AWAIT([icon.image isEqual:filled]);
-    HARNESS_CHECK([icon.tintColor isEqual:UIColor.magentaColor]);
+    expectFollowHeart(icon, YES);
+    HARNESS_CHECK(heartImageWrites > writes);
+    writes = heartImageWrites;
+    for (int i = 0; i < 30; i++) applyHeader(header);
+    HARNESS_CHECK(heartImageWrites == writes);
+    artistAccent = 0x00FFFF;
+    applyHeader(header);
+    HARNESS_CHECK([icon.tintColor isEqual:UIColor.cyanColor] && heartImageWrites == writes);
+    artistAccent = 0xFF00FF;
+    applyHeader(header);
+    HARNESS_CHECK([icon.tintColor isEqual:UIColor.magentaColor] && heartImageWrites == writes);
+    icon.image = nil;
+    writes = heartImageWrites;
+    applyHeader(header);
+    HARNESS_CHECK(heartImageWrites > writes);
+    expectFollowHeart(icon, YES);
     collection.update([SPTCollectionPlatformState new], nil);
-    HARNESS_AWAIT([icon.image isEqual:empty]);
-    HARNESS_CHECK([icon.tintColor isEqual:UIColor.secondaryLabelColor] && CGRectEqualToRect(original, follow.frame));
+    expectFollowHeart(icon, NO);
+    HARNESS_CHECK(CGRectEqualToRect(original, follow.frame));
     heartEnabled = NO;
     [header setNeedsLayout];
     [header layoutIfNeeded];
     HARNESS_CHECK(!follow.layer.mask && !icon.superview && [follow.currentTitle isEqual:@"팔로우"]);
-    heartEnabled = hideFollow = YES;
+    heartEnabled = YES;
+    collection.update = nil;
     [header setNeedsLayout];
     [header layoutIfNeeded];
+    HARNESS_CHECK(collection.update && !follow.layer.mask);
+    collection.update(SPTCollectionPlatformState.saved, nil);
+    HARNESS_AWAIT(follow.layer.mask);
+    [stack layoutIfNeeded];
+    SGArtistHeart *replacement = followHeart(stack, follow);
+    HARNESS_CHECK(replacement != icon && !icon.superview);
+    expectFollowHeart(replacement, YES);
+    hideFollow = YES;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    HARNESS_CHECK(!replacement.superview && !follow.layer.mask);
     HARNESS_CHECK(!follow.hidden && !follow.alpha && !follow.userInteractionEnabled && stack.subviews.count == 1);
     [stack removeFromSuperview];
     hideFollow = NO;
-    puts("PASS Native artist follow: stock, Korean button, collection, tap, accent, overflow layout and hide");
+    puts("PASS Native artist follow: Korean button, tap, glyphs, stable layout, accent, image recovery, reattach and hide");
 }
 
 @interface FixtureEncoreImageView : UIImageView

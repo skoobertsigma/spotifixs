@@ -27,6 +27,7 @@
 #import "Player.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerEvents.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 
@@ -340,12 +341,16 @@ BOOL SGRPlayerNoClipHoldEnabled(void) {
         !SGRPlayerStillOn() && !SGRPlayerAnimatedVisualiserOn() && SGRPlayerNoClipBackground() != SGRPlayerBackgroundStill;
 }
 
-// A paused song holds the colors still, the way it rests the cover (PlayerArtwork.x), and so does what lies over
+// Remember the playback clock separately from visibility and any overlay.
+// Buffering can stop or restart the clock without a playerStateDidChange:.
+static BOOL sg_fieldAdvancing;
+
+// A stopped clock holds the colors still, and so does what lies over
 // the field: an animated artwork's clip, which covers it (PlayerMotion.x), or the Visualizer's hills, which are
 // the one thing moving.
 static BOOL fieldHeld(BOOL withoutClip) {
-    SPTPlayerState *state = SGPlayerState();
-    return sg_field.offscreen || !state.isPlaying || state.isPaused ||
+    sg_fieldAdvancing = SGPlayerClockRate(SGPlayerState()) > 0;
+    return sg_field.offscreen || !sg_fieldAdvancing ||
         SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing() || SGRPlayerBackdropShowing() ||
         (withoutClip && SGRPlayerNoClipHoldEnabled());
 }
@@ -679,6 +684,11 @@ static char kTrackMetadataKey;
 
 @implementation SGRPlayerCoverWatcher {
     NSString *_track;
+}
+
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (sg_field && sg_fieldAdvancing != (SGPlayerClockRate(state) > 0))
+        sg_field.motionHeld = fieldHeld(SGRPlayerTrackHasNoClip());
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {

@@ -5,6 +5,7 @@
 #import "Core/SGPowerMode.h"
 #import "Core/SGUIMode.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import <AVFoundation/AVFoundation.h>
@@ -96,7 +97,7 @@ static void observeScrollEnd(void) {
     __weak AVQueuePlayer *_retiring;
     __weak UIView *_barCard;
     NSHashTable<CALayer *> *_barLayers;
-    BOOL _enabled, _inactive, _scheduled, _barScheduled, _scrollsDirty;
+    BOOL _enabled, _inactive, _scheduled, _barScheduled, _scrollsDirty, _waitingForClock;
     NSArray *_sources;
     NSUInteger _generation;
     SGRExtraSlot *_slot;
@@ -146,6 +147,16 @@ static void observeScrollEnd(void) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (_enabled) [self changed];
+}
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    // Buffering alone doesn't trigger DidChange. Only revisit a live read or
+    // decoder on a stall, or a blocked election when the clock starts again.
+    if (!_enabled) return;
+    if (_slot || _candidate) {
+        if (SGPlayerClockRate(state) == 0) [self changed];
+    } else if (_waitingForClock && !_scheduled && SGPlayerClockRate(state) > 0) {
+        [self changed];
+    }
 }
 - (void)notification:(NSNotification *)note {
     NSString *name = note.name;
@@ -213,11 +224,14 @@ static void observeScrollEnd(void) {
     return YES;
 }
 - (BOOL)allowed {
+    _waitingForClock = NO;
     if (!_enabled || _inactive || _claims.allObjects.count) return NO;
-    // Revoke the shared decoder on pause. Letting a row replace the bar would keep it running.
-    SPTPlayerState *state = SGPlayerState();
-    return state.isPlaying && !state.isPaused &&
-        UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+    // Stop both surfaces together so a row can't take over from a stalled bar.
+    if (SGPlayerClockRate(SGPlayerState()) == 0) {
+        _waitingForClock = _slots.count > 0;
+        return NO;
+    }
+    return UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
         !UIAccessibilityIsReduceMotionEnabled() && UIAccessibilityIsVideoAutoplayEnabled() &&
         !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive();
 }
@@ -383,7 +397,8 @@ static void observeScrollEnd(void) {
     }
     if (_candidate && winner == _candidate && [self current:_candidate revision:_candidateRevision]) return;
     if (_candidate) [self cancelRead];
-    if (winner == _slot || !winner) return;
+    // A slot's validity callback can publish a stall before there's a read to cancel.
+    if (winner == _slot || !winner || ![self allowed]) return;
     _candidate = winner; _candidateRevision = SGAlbumCoverGeneration(winner.album);
     NSUInteger generation = _generation;
     NSURL *resolved = winner.bar && _resolved && [_track isEqual:_resolvedTrack] && [winner.album isEqual:_resolvedAlbum] &&
@@ -396,7 +411,7 @@ static void observeScrollEnd(void) {
         if (![self current:winner revision:revision]) { [self changed]; return; }
         if (!file) { winner.missed = YES; [self changed]; return; }
         [self dispose];
-        if (self->_retiring) return;
+        if (self->_retiring || ![self allowed]) return;
         self->_slot = winner; self->_revision = revision;
         [self prepare:file];
     });

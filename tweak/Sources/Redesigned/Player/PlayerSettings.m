@@ -55,6 +55,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SGLastTrack.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerElements.h"
@@ -249,7 +250,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     NSString *_demoText;
     CGFloat _chipWidth, _chipHeight, _titleHeight, _artistHeight, _timeHeight;
     CGFloat _position;
-    BOOL _paused, _active, _demo, _previewMiss;
+    BOOL _paused, _active, _demo, _previewMiss, _advancing;
     BOOL _hideShuffle, _hideRepeat, _hideVideo;
     NSString *_track;      // the shown track
     NSString *_albumURI;
@@ -426,7 +427,12 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!_active || !_track || ![_track isEqual:SGURIString(state.track.URI)]) return;
+    if (!_active) return;
+    if (!_demo) {
+        BOOL advancing = SGPlayerClockRate(state) > 0;
+        if (advancing != _advancing) [self syncArtworkMotion:advancing];
+    }
+    if (!_track || ![_track isEqual:SGURIString(state.track.URI)]) return;
     NSString *album = SGTrackAlbumURI(state.track);
     if (album != _albumURI && ![album isEqual:_albumURI]) [self playerStateDidChange:state];
 }
@@ -566,12 +572,19 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 
 // The clip, the hills, black, a photo or the full-screen cover cover the field, which then holds still, as in the
 // player; and so it does for a paused song, and for the demo where motion is not allowed.
+- (void)syncArtworkMotion:(BOOL)advancing {
+    _advancing = advancing;
+    if (_cd) _cd.playbackVisible = _active && !_paused && advancing && _still.hidden;
+    _field.motionHeld = !_active || _paused || (!_demo && !advancing) || _motion != nil || _visualiser != nil ||
+        _backdrop != nil || !_still.hidden || (_demo && !noClipMotionAllowed()) ||
+        ((_demo || _previewMiss) && SGRPlayerNoClipHoldEnabled());
+}
+
 - (void)holdField {
-    if (_cd) _cd.playbackVisible = _active && !_paused && SGPlayerState().isPlaying && _still.hidden;
     // The visualizer still shows the field through its hills; a backdrop or full-screen still does not.
     _field.covered = !_active || _backdrop != nil || !_still.hidden || _motion != nil;
-    _field.motionHeld = !_active || _paused || _motion != nil || _visualiser != nil || _backdrop != nil || !_still.hidden ||
-        (_demo && !noClipMotionAllowed()) || ((_demo || _previewMiss) && SGRPlayerNoClipHoldEnabled());
+    SPTPlayerState *state = SGPlayerState();
+    [self syncArtworkMotion:_demo ? state.isPlaying : SGPlayerClockRate(state) > 0];
     if (_active) SGRPlayerConfigureField(_field, _demo || _previewMiss);
 }
 
@@ -793,7 +806,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         [_cd placeBehindSleeve:_cover inSlot:_cover.frame];
         _cd.artwork = _cover.image;
         _cd.alpha = _cover.alpha;
-        _cd.playbackVisible = _active && !_paused && SGPlayerState().isPlaying && _still.hidden;
+        _cd.playbackVisible = _active && !_paused && _advancing && _still.hidden;
     } else if (_cd) {
         [_cd removeFromSuperview];
         _cd = nil;

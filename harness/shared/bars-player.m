@@ -19,6 +19,7 @@ void SGRFixturePlayingTrack(NSString *uri) {
         state = [SPTPlayerState new];
         [state setValue:track forKey:@"track"];
         [state setValue:@YES forKey:@"isPlaying"];
+        [state setValue:@1.0 forKey:@"playbackSpeed"];
     } else {
         state = nil;
     }

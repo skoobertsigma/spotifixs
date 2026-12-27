@@ -88,6 +88,8 @@ BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title) {
 @end
 @implementation Report
 - (double)playbackSpeed { return 1; }
+- (double)position { return -1; }
+- (double)positionAsOfTimestamp { return -1; }
 - (NSString *)artistName { return @"Artist"; }
 @end
 static Report *state;

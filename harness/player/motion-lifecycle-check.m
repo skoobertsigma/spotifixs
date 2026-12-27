@@ -9,13 +9,22 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Core/SGPowerMode.h"
 #import "harness-wait.h"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 static UIApplicationState harnessAppState = UIApplicationStateActive;
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
-SPTPlayerState *SGPlayerState(void) { return nil; }
+@interface FieldClock : NSObject
+@property(nonatomic) BOOL isPlaying, isPaused, isLoading, isBuffering;
+@property(nonatomic) double playbackSpeed;
+@property(nonatomic, readonly) SPTPlayerTrack *track;
+@end
+@implementation FieldClock
+@end
+static FieldClock *fieldClock;
+SPTPlayerState *SGPlayerState(void) { return (id)fieldClock; }
 static UIView *inkSource;
 static UIWindow *coveredWindow;
 static BOOL inkMoving, clipMoving, visualiserMoving;
@@ -27,7 +36,10 @@ static BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window
 static void resumeCoverAccent(void) {}
 BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
-static BOOL fieldHeld(BOOL withoutClip) { return NO; }
+static BOOL SGRPlayerMotionShowing(void) { return clipMoving; }
+static BOOL SGRPlayerVisualiserShowing(void) { return visualiserMoving; }
+static BOOL SGRPlayerBackdropShowing(void) { return NO; }
+static BOOL SGRPlayerNoClipHoldEnabled(void) { return NO; }
 #include "kinds.inc"
 static BOOL harnessOptimized;
 #define SGOptimizedModeActive() (harnessOptimized)
@@ -50,13 +62,14 @@ static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
 static MotionScreen *screen;
 static BOOL inScreen;   // set once the hierarchy is built: UIKit's own addSubview: asks the real window
 // Each change of what the field draws (flows, fluid) is counted: one is a blur or palette read again.
-static int redraws;
+static int redraws, holdWrites;
 @interface SGRArtworkField : UIView
 @property (nonatomic) BOOL offscreen, motionHeld;
 @property (nonatomic) BOOL artworkMoving, backdropCovered;
 @property (nonatomic) BOOL flows, fluid, showsBackdrop;
 @end
 @implementation SGRArtworkField
+- (void)setMotionHeld:(BOOL)held { holdWrites++; _motionHeld = held; }
 - (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
 - (CGRect)convertRect:(CGRect)rect toView:(UIView *)view { return screen.bounds; }
 - (void)setFlows:(BOOL)flows {
@@ -144,6 +157,8 @@ static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
 static __weak UIView *sg_customVideo;
+static BOOL cinemaShowing;
+static BOOL SGRPlayerCinemaShowing(void) { return cinemaShowing; }
 BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
@@ -314,6 +329,45 @@ static SGRPlayerMotionView *seat(void) {
     clears = rebuilds = posterReads = posts = 0;
     sg_follower.restarts = 0;
     return sg_motion;
+}
+
+static void playbackHolds(void) {
+    seat();
+    sg_motion = nil;
+    cinemaShowing = YES;
+    HARNESS_CHECK(SGRPlayerCoverHidden());
+    sg_customVideo = screen;
+    HARNESS_CHECK(!SGRPlayerCoverHidden());
+    sg_customVideo = nil;
+    cinemaShowing = NO;
+    SGRPlayerHoldField();
+    HARNESS_CHECK(sg_field.fluid && !sg_field.motionHeld);
+    int paints = redraws, writes = holdWrites;
+    for (int i = 0; i < 120; i++) field_report(SGPlayerState());
+    HARNESS_CHECK(holdWrites == writes);
+    fieldClock.isBuffering = YES;
+    field_report(SGPlayerState());
+    HARNESS_CHECK(sg_field.motionHeld && holdWrites == writes + 1);
+    fieldClock.isLoading = YES;
+    fieldClock.isBuffering = NO;
+    field_report(SGPlayerState());
+    fieldClock.playbackSpeed = 0;
+    fieldClock.isLoading = NO;
+    field_report(SGPlayerState());
+    HARNESS_CHECK(sg_field.motionHeld && holdWrites == writes + 1);
+    fieldClock.playbackSpeed = 1;
+    field_report(SGPlayerState());
+    HARNESS_CHECK(!sg_field.motionHeld && holdWrites == writes + 2 && redraws == paints);
+    fieldClock.isBuffering = YES;
+    field_report(SGPlayerState());
+    clipMoving = YES;
+    fieldClock.isBuffering = NO;
+    field_report(SGPlayerState());
+    HARNESS_CHECK(sg_field.motionHeld);
+    clipMoving = NO;
+    SGRPlayerHoldField();
+    HARNESS_CHECK(!sg_field.motionHeld);
+    puts("motion lifecycle: report-only holds and resumes leave the palette and covering clip in place");
 }
 
 static void owningScene(void) {
@@ -941,6 +995,9 @@ int main(void) { @autoreleasepool {
     [overlay addSubview:field];
     inScreen = YES;
     sg_field = field;
+    fieldClock = [FieldClock new];
+    fieldClock.isPlaying = YES;
+    fieldClock.playbackSpeed = 1;
     fieldController = [FixtureFieldController new];
     sg_follower = [FollowerDouble new];
     tallPoster = imageOf(90, 160);
@@ -951,6 +1008,7 @@ int main(void) { @autoreleasepool {
     field_observe();
     motion_observe();
 
+    playbackHolds();
     coveredInk();
     coveredSkip();
     owningScene();

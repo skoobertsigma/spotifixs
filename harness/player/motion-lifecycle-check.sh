@@ -63,7 +63,11 @@ kinds = one(r"^typedef NS_ENUM\(NSInteger, SGRPlayerBackgroundKind\) \{\n.*?^\};
 kinds += one(r"^static inline BOOL SGRPlayerBackgroundFromArtwork\(.*?^\}\n", header, "SGRPlayerBackgroundFromArtwork")
 (out / "kinds.inc").write_text(kinds)
 configure += one(r"^SGRPlayerBackgroundKind SGRPlayerRenderedBackground\(void\) \{\n.*?^\}\n", field, "SGRPlayerRenderedBackground")
-hold = one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHoldField")
+hold = one(r"^static BOOL sg_fieldAdvancing;.*?^static BOOL fieldHeld\(BOOL withoutClip\) \{\n.*?^\}\n",
+           field, "playback clock and field hold")
+hold += one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHoldField")
+report = one(r"^- \(void\)playerStateDidReport:\(SPTPlayerState \*\)state \{\n(.*?)^\}\n", field, "cover watcher report")
+hold += "static void field_report(SPTPlayerState *state) {\n" + report + "}\n"
 (out / "field.inc").write_text((region + "\n" + "\n".join(hooks) + "\n" + configure + hold).replace(STATE, "harnessAppState"))
 
 parts = []

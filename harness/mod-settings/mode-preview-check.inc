@@ -86,12 +86,11 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     photos.suspended = YES;
     // Give the picker a trait environment without letting a window resize
     // its root controller to the screen during the split-width checks.
-    UIWindow *host = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 568)];
+    __attribute__((objc_precise_lifetime)) UIWindow *host = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 568)];
     picker.view.autoresizingMask = UIViewAutoresizingNone;
     picker.view.frame = CGRectMake(0, 0, 320, 568);
     [host addSubview:picker.view];
     void (^layout)(void) = ^{
-        [host layoutIfNeeded];
         [picker.view layoutIfNeeded];
         [sample layoutIfNeeded];
     };
@@ -251,12 +250,16 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
             [sample setNeedsLayout];
             NSArray<NSString *> *titles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
                                             SGL(@"settings.pixie.category.playlist", @"Playlist")];
+            UISegmentedControl *named = [[UISegmentedControl alloc] initWithItems:titles];
+            named.apportionsSegmentWidthsByContent = YES;
+            CGFloat titleWidth = named.intrinsicContentSize.width;
             // Exercise both directions across the breakpoint, then return to a small phone.
             for (NSNumber *width in @[@224, @390, @224, @320]) {
                 picker.view.frame = CGRectMake(0, 0, width.doubleValue, 568);
+                [host layoutIfNeeded];
                 layout();
                 [playlist layoutIfNeeded];
-                check(CGRectGetWidth(picker.view.bounds) == width.doubleValue &&
+                check(CGSizeEqualToSize(picker.view.bounds.size, CGSizeMake(width.doubleValue, 568)) &&
                       CGRectGetWidth(sample.bounds) == width.doubleValue - 32 && CGRectEqualToRect(playlist.frame, panel.bounds),
                       [NSString stringWithFormat:@"requested %@ pt, picker %@, sample %@, playlist %@", width,
                        NSStringFromCGRect(picker.view.bounds), NSStringFromCGRect(sample.bounds), NSStringFromCGRect(playlist.bounds)]);
@@ -269,14 +272,16 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
                            NSStringFromCGRect(playKey.frame), playKey.currentTitle, playKey.currentImage != nil,
                            NSStringFromCGRect(playlist.bounds)]);
                 }
+                BOOL needsIcons = width.integerValue == 224 || titleWidth > CGRectGetWidth(sample.bounds) - 72;
                 for (NSUInteger i = 0; i < titles.count; ++i) {
                     UIImage *image = [frame imageForSegmentAtIndex:i];
                     NSString *title = [frame titleForSegmentAtIndex:i];
                     BOOL icon = image.accessibilityLabel.length && [image.accessibilityLabel isEqual:titles[i]];
                     BOOL text = !image && [title isEqual:titles[i]];
-                    check(width.integerValue == 224 ? icon : width.integerValue == 390 ? text : icon || text,
-                          [NSString stringWithFormat:@"%@ pt toolbar segment %lu, expected %@, title %@, image %d, label %@",
-                           width, (unsigned long)i, titles[i], title, image != nil, image.accessibilityLabel]);
+                    check(needsIcons ? icon : text,
+                          [NSString stringWithFormat:@"%@ pt toolbar segment %lu, expected %@ %@, title %@, image %d, label %@",
+                           width, (unsigned long)i, needsIcons ? @"icon" : @"title", titles[i], title, image != nil,
+                           image.accessibilityLabel]);
                 }
                 check(frame.selectedSegmentIndex == 2 && !playlist.hidden && panel.alpha == 1 &&
                       heading.textAlignment == NSTextAlignmentRight && CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame) &&

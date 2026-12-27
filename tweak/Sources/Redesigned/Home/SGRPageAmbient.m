@@ -9,6 +9,7 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Player/SGMusicSpectrum.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import <objc/runtime.h>
 
 static char ambientKey;
@@ -28,7 +29,7 @@ enum { recentReadings = 6 };
     SGRFlowLayer *_field;
     __weak UIImage *_sample;
     NSTimer *_timer;
-    BOOL _reading, _appHeld, _sceneHeld;
+    BOOL _reading, _appHeld, _sceneHeld, _waitingForPlayback;
     uint64_t _nextReading;
     CGFloat _angle, _pulse;
     CFTimeInterval _lastStep, _period, _driftHz;
@@ -154,11 +155,17 @@ enum { recentReadings = 6 };
 
 - (void)refresh {
     UIWindow *window = self.window;
-    SPTPlayerState *state = SGPlayerState();
+    _waitingForPlayback = NO;
     if (!window || _appHeld || _sceneHeld || CGRectIsEmpty(SGRVisibleRectInWindow(self)) ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         window.windowScene.activationState != UISceneActivationStateForegroundActive ||
-        !state.isPlaying || state.isPaused || SGRPlayerIsVisible() || SGRPlayerLandscapeCovers(window)) {
+        SGRPlayerIsVisible() || SGRPlayerLandscapeCovers(window)) {
+        [self setRunning:NO];
+        return;
+    }
+    SPTPlayerState *state = SGPlayerState();
+    if (!SGPlayerClockRate(state)) {
+        _waitingForPlayback = YES;
         [self setRunning:NO];
         return;
     }
@@ -189,6 +196,14 @@ enum { recentReadings = 6 };
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state { [self refresh]; }
+
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    // A buffering flag can change without DidChange. Recheck the artwork and
+    // visibility only at a stop or restart, never on ordinary position updates.
+    if (!_timer && !_waitingForPlayback) return;
+    BOOL advancing = SGPlayerClockRate(state) > 0;
+    if (advancing != (_timer != nil)) [self refresh];
+}
 
 - (void)changed:(NSNotification *)note {
     if (!NSThread.isMainThread) {

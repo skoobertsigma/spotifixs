@@ -22,9 +22,17 @@ extern double harnessDuration;
 static dispatch_block_t timerFire;
 static NSUInteger fires, sends, ends, arms;
 static NSDate *started;
-static NSDate *sentStart, *sleepEnd, *sentSleepEnd;
+static NSDate *sentStart, *sentEnd, *sleepEnd, *sentSleepEnd, *plannedMixEnd, *sentMixEnd;
+static BOOL sentPaused, sentProgressBar;
+static NSNumber *sentPausedAt;
 NSNotificationName const SGAutoMixPlanChanged = @"SGAutoMixPlanChanged";
-BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title) { return NO; }
+BOOL SGAutoMixUpcoming(NSDate **start, NSDate **end, NSString **title) {
+    if (!plannedMixEnd) return NO;
+    *start = [plannedMixEnd dateByAddingTimeInterval:-4];
+    *end = plannedMixEnd;
+    *title = @"Incoming";
+    return YES;
+}
 @implementation NSDate (ActivityClock)
 + (NSDate *)activityDate { return virtualClock ? [NSDate dateWithTimeIntervalSince1970:now] : NSDate.date; }
 + (NSDate *)activityDateWithTimeIntervalSinceNow:(NSTimeInterval)interval { return [self.activityDate dateByAddingTimeInterval:interval]; }
@@ -115,6 +123,11 @@ NSData *HarnessActivityJPEGRepresentation(UIImage *image, CGFloat quality) {
     sentTab = tab;
     sentRepeatMode = repeatMode;
     sentStart = trackStart;
+    sentEnd = trackEnd;
+    sentMixEnd = automixEnd;
+    sentProgressBar = progressBar;
+    sentPaused = paused;
+    sentPausedAt = pausedAt;
     sentSleepEnd = timerEnd;
     now += bridgeCost;
     sends++;
@@ -254,6 +267,125 @@ static void advance(double seconds) {
         timerFire();
     }
     now = end;
+}
+
+static void stalledLyricDeadlines(void) {
+    extern BOOL harnessPlaying, harnessBuffering, harnessLoading;
+    extern double harnessRate;
+    app = [HarnessActivityApp new];
+    app.applicationState = UIApplicationStateBackground;
+    virtualClock = harnessPlaying = YES;
+    now = 50000;
+    started = NSDate.activityDate;
+    NSTimeInterval expiry = now + 28500;
+    harnessDuration = 180;
+    harnessRate = 1;
+    harnessPosition(9190); // 10 ms before the lead-adjusted transition
+    harnessLines(@[lineOf(@"First", 0, 9000), lineOf(@"Second", 10000, 19000)]);
+    void (^report)(void) = ^{
+        harnessReport(@"activity-stall", @"Stalled song"); // DidReport only
+        drainMain();
+    };
+    report();
+    plannedMixEnd = [NSDate.activityDate dateByAddingTimeInterval:3];
+    SGSetLiveActivityEnabled(YES);
+    check([sentMixEnd isEqual:plannedMixEnd], @"playing lyrics can show the upcoming blend");
+    for (NSUInteger stall = 0; stall < 4; stall++) {
+        check([sentLine isEqual:@"First"] && sentStart && sentEnd && !sentPausedAt && harnessActivityDelay == 10 * NSEC_PER_MSEC,
+              @"playing lyrics arm the near boundary");
+        harnessBuffering = stall == 0;
+        harnessLoading = stall == 1;
+        harnessRate = stall == 2 ? 0 : stall == 3 ? NAN : 1;
+        report();
+        check(!sentPaused && !sentStart && !sentEnd && !sentMixEnd && sentProgressBar && sentPausedAt &&
+              fabs(sentPausedAt.doubleValue - 9.19 / 180) < 1e-8 && sentStaleAfter == 28500 && due == expiry,
+              @"a stalled lyric card freezes progress with Pause available and only the original age limit");
+        plannedMixEnd = nil;
+        NSUInteger at = fires, scheduled = arms, sent = sends, asked = probes;
+        for (NSUInteger i = 0; i < 8; i++) { advance(.75); report(); }
+        check(fires == at && arms == scheduled && sends == sent && probes == asked,
+              @"a stalled card never wakes at the same lyric or rebuilds on stationary reports");
+        if (stall == 0) {
+            harnessPosition(9290);
+            report();
+            check(sends == sent + 1 && [sentLine isEqual:@"First"] && !sentPaused && !sentStart && !sentEnd &&
+                  fabs(sentPausedAt.doubleValue - 9.29 / 180) < 1e-8 && due == expiry,
+                  @"a tiny stalled seek within the same line and percentage updates the frozen fraction");
+            harnessPosition(10000);
+            report();
+            check([sentLine isEqual:@"Second"] && fabs(sentPausedAt.doubleValue - 10.0 / 180) < 1e-8,
+                  @"a stalled seek crossing the boundary updates both lyric and fraction");
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            NSDictionary *saved = [defaults volatileDomainForName:NSArgumentDomain];
+            [defaults setVolatileDomain:@{SGKeyLiveActivityProgressBar:@NO} forName:NSArgumentDomain];
+            [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+            drainMain();
+            check(!sentProgressBar && sentPausedAt && !sentStart && !sentEnd && due == expiry,
+                  @"hiding the card bar keeps the compact ring frozen without a clock");
+            [defaults setVolatileDomain:saved forName:NSArgumentDomain];
+            [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+            drainMain();
+            check(sentProgressBar && sentPausedAt && !sentPaused, @"showing the bar restores the frozen position");
+            harnessDuration = INFINITY;
+            report();
+            check(!sentPausedAt && !sentStart && !sentEnd, @"an unknown length offers no progress");
+            harnessDuration = 180;
+            harnessPosition(-1);
+            report();
+            check(!sentPausedAt && !sentStart && !sentEnd, @"an unknown position offers no progress");
+            harnessPosition(0);
+            report();
+            check([sentPausedAt isEqual:@0] && !sentStart && !sentEnd, @"zero is a known frozen position");
+            harnessPosition(9190);
+            report();
+        }
+        harnessBuffering = harnessLoading = NO;
+        harnessRate = 1;
+        report();
+        check(sentStart && sentEnd && !sentPausedAt && sentStaleAfter == 60 && harnessActivityDelay == 10 * NSEC_PER_MSEC,
+              @"a report alone restores the active lyric deadline without waiting for a seek");
+    }
+    harnessBuffering = YES;
+    sleepEnd = [NSDate.activityDate dateByAddingTimeInterval:3];
+    harnessPosition(9200);
+    NSUInteger before = sends;
+    harnessReport(@"activity-stall", @"Stalled song");
+    timerFire(); // A queued lyric wake runs before the report's deferred tick.
+    drainMain();
+    check(sends == before + 1 && [sentLine isEqual:@"First"] && !sentStart && !sentEnd && sentPausedAt,
+          @"a queued deadline during a stall sends the actual line once without advancing it");
+    check([sentSleepEnd isEqual:sleepEnd] && due == now + 3, @"sleep expiry precedes a stalled card's age limit");
+    advance(3);
+    sleepEnd = nil;
+    check(!sentSleepEnd && due == expiry, @"sleep expiry restores the age deadline without restarting lyrics");
+    app.applicationState = UIApplicationStateActive;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    NSUInteger at = fires, sent = sends;
+    advance(20);
+    check(fires == at + 1 && sends == sent + 1 && sentStaleAfter == 60 && due == now + 20,
+          @"a foreground stall keeps the heartbeat without intermediate lyric wakes");
+    harnessBuffering = NO;
+    harnessPosition(-1);
+    report();
+    harnessPosition(9190);
+    report();
+    check(harnessActivityDelay == 10 * NSEC_PER_MSEC, @"the first valid position restores the lyric timer");
+    harnessPosition(9200);
+    advance(.01);
+    check([sentLine isEqual:@"Second"], @"the resumed deadline delivers the next line");
+    harnessPlaying = NO;
+    report();
+    check(sentPaused && sentPausedAt && !sentStart && !sentEnd && [sentLine isEqual:@"First"],
+          @"a true pause holds the actual line and progress with Play available");
+    harnessPosition(10500);
+    report();
+    check(sentPaused && [sentLine isEqual:@"Second"] && fabs(sentPausedAt.doubleValue - 10.5 / 180) < .001,
+          @"a paused seek still updates the line and progress");
+    SGSetLiveActivityEnabled(NO);
+    virtualClock = NO;
+    showing = YES; timerFire = nil; started = nil; app = nil;
+    harnessDuration = 0;
+    harnessPosition(0);
 }
 
 static void cardDeadlines(void) {
@@ -420,6 +552,19 @@ static void cardDeadlines(void) {
     drainMain();
     check(arms == armedBefore, @"buffering stall report does not re-tick");
     harnessBuffering = NO;
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityView:@(SGLiveActivityQueue)} forName:NSArgumentDomain];
+    [center postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
+    drainMain();
+    armedBefore = arms;
+    sent = sends;
+    harnessBuffering = YES;
+    harnessReport(@"panel", @"Panel");
+    drainMain();
+    check(arms == armedBefore && sends == sent, @"a buffer-only queue report has no media deadline to rearm");
+    harnessBuffering = NO;
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityView:@(SGLiveActivityPanel)} forName:NSArgumentDomain];
+    [center postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
+    drainMain();
     upcoming = @[harnessState(@"next", @"Queued").track, harnessState(@"later", @"Later").track];
     harnessReport(@"panel", @"Panel");
     HARNESS_AWAIT(([sentTitles isEqual:@[@"Queued", @"Later"]]));
@@ -449,6 +594,16 @@ static void cardDeadlines(void) {
     singLead = 5;
     harnessReport(@"sing-hold", @"Following track");
     drainMain();
+    harnessBuffering = YES;
+    harnessReport(@"sing-hold", @"Following track");
+    drainMain();
+    check(!sentStart && !sentEnd && [sentPausedAt isEqual:@0] && !sentPaused && due == now + 20,
+          @"a buffer freezes Sing's held start at zero and cancels the reanchor");
+    advance(1); // Shorter than the usual start-date tolerance. The old timeline must still be discarded.
+    harnessBuffering = NO;
+    harnessReport(@"sing-hold", @"Following track");
+    drainMain();
+    check(sentStart && !sentPausedAt && fabs(due - now - 1.5) < .001, @"the panel resumes the held start on a report alone");
     advance(1.5);
     check(sentStart.timeIntervalSince1970 == now, @"running progress reanchors while Sing holds the new track at zero");
     singLead = 0;
@@ -499,7 +654,12 @@ static void cardDeadlines(void) {
     sent = sends;
     advance(5);
     check(!showing && sends == sent, @"return from PiP waits while paused");
-    harnessPlaying = YES; harnessReport(@"panel", @"Panel");
+    harnessPlaying = harnessBuffering = YES;
+    harnessReport(@"panel", @"Panel");
+    drainMain();
+    check(!showing && sends == sent && isinf(due), @"return from PiP waits through a buffering-only report");
+    harnessBuffering = NO;
+    harnessReport(@"panel", @"Panel");
     HARNESS_AWAIT(showing);
     check(showing && sends == sent + 1, @"playback report restores the card after PiP");
     SGSetLiveActivityEnabled(NO);
@@ -1020,6 +1180,7 @@ void activityChecks(void) {
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
     lockedLyrics();
     lyricDeadlines();
+    stalledLyricDeadlines();
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityView: @(SGLiveActivityQueue)} forName:NSArgumentDomain];
     SGSetLiveActivityEnabled(YES);
     refresh();

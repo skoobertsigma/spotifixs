@@ -23,6 +23,7 @@
 static void timedIdleChecks(UIWindow *window) {
     extern id SGPlayerState(void);
     extern void SGHarnessPause(BOOL);
+    extern void SGHarnessReportClock(double actualRate, double reportedRate, BOOL loading, BOOL buffering);
     SGHarnessPlayingTrack = @"timed-idle";
     SGKaraokeLine *line = sungLine(0, @"whole line");
     line.timing = SGKaraokeTimingLine;
@@ -56,6 +57,27 @@ static void timedIdleChecks(UIWindow *window) {
         check(extrasWait(^BOOL { return frames; }), @"display opportunities arrived while the lyrics were parked");
     }
     check(view.ticks == ticks, @"zero display callbacks across four advancing reports inside the same static line");
+
+    // Buffering can keep the same advertised speed and position. It still invalidates the old wall-clock wake.
+    NSTimer *lineDeadline = [view valueForKey:@"boundaryWake"];
+    SGHarnessReportClock(0, 1, NO, YES);
+    check(lineDeadline && !lineDeadline.valid && !link.paused, @"buffering cancels the advancing line deadline");
+    SGHarnessStartClock(19999 + SGKaraokeDelayMs(), 0, -1, 0);
+    SGHarnessReportClock(0, 1, NO, YES);
+    [view tick];
+    check([[view valueForKey:@"clock"] doubleValue] == 19999 && [[view valueForKey:@"clockRate"] doubleValue] == 0,
+          @"a seek one millisecond before the break stays on the line during buffering");
+    check(extrasWait(^BOOL { return link.paused; }) && ![view valueForKey:@"boundaryWake"],
+          @"a stalled lyric clock settles without a boundary timer");
+    ticks = view.ticks;
+    SGHarnessReportClock(0, 1, NO, YES);
+    SGHarnessReportClock(0, 1, YES, NO);
+    for (NSNumber *speed in @[@0, @(-1), @(NAN), @(INFINITY)]) SGHarnessReportClock(0, speed.doubleValue, NO, NO);
+    SGHarnessReportClock(0, 1, NO, YES);
+    check(link.paused && view.ticks == ticks && ![view valueForKey:@"boundaryWake"],
+          @"unmoved buffering, loading and invalid speed reports leave the display link parked");
+    SGHarnessReportClock(0, 1, NO, NO);
+    check(!link.paused, @"a running report resumes the link even before the first position change");
 
     // Land on the settled line, then switch speed as a cover hold does, without a report.
     SGHarnessStartClock(16500, 1, -1, 0);

@@ -39,6 +39,12 @@ static const CGFloat kWideAvatarWidth = 56;
 // cover (149pt square in a 153x194 card, 39pt under the shelf's heading).
 static const CGFloat kFeedCellWidth = 402, kFeedCellHeight = 233, kCardTop = 39, kCardWidth = 153, kCardHeight = 194, kCoverSide = 149;
 static const CGFloat kLargeCardWidth = 240, kTileWidth = 181, kTileHeight = 48;
+// A 320pt shelf reaches Classic's 200pt minimum. The caption band starts at the bottom of the inset square.
+static const CGFloat kClassicMinimum = 200, kClassicMat = 6, kClassicCaption = 58;
+static CGSize classicCardSize(CGFloat width) {
+    return CGSizeMake(width, width - kClassicMat + kClassicCaption);
+}
+
 extern UIView *harnessTopPicksShelf(CGRect frame);
 extern UIImageView *harnessTopPicksCopy(UIView *card);
 extern UIImage *harnessTinted(UIView *card);
@@ -723,6 +729,7 @@ static void checkFocusHeading(void) {
     [host().view addSubview:shelf];
     layout();
     HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && title.font.pointSize == ordinary && !title.adjustsFontSizeToFitWidth);
+    HARNESS_CHECK(menu.hidden && !button.accessibilityCustomActions.count);
 }
 
 @interface HeadingTouch : NSObject
@@ -944,7 +951,8 @@ static HarnessCellContent cardShelf(NSString *heading, NSString *card, CGFloat w
         UIView *shelfView = topPicks ? harnessTopPicksShelf(content.bounds) : content;
         if (topPicks) [content addSubview:shelfView];
         addHeading(shelfView, heading);
-        addCard(shelfView, @"Components.UI.HomeCard", card, CGRectMake(16, kCardTop, width, topPicks ? width + 76 : kCardHeight), cover);
+        CGSize size = topPicks ? classicCardSize(width) : CGSizeMake(width, kCardHeight);
+        addCard(shelfView, @"Components.UI.HomeCard", card, (CGRect){CGPointMake(16, kCardTop), size}, cover);
     };
 }
 
@@ -1348,99 +1356,158 @@ static void checkCoveredShortcut(void) {
     closePage(page);
 }
 
+static void expectOpaqueRGB(UIColor *color, CGFloat red, CGFloat green, CGFloat blue, NSString *when) {
+    CGFloat r, g, b, alpha;
+    if (![color getRed:&r green:&g blue:&b alpha:&alpha] || alpha != 1 ||
+        fabs(r - red) > 0.01 || fabs(g - green) > 0.01 || fabs(b - blue) > 0.01)
+        HARNESS_FAIL(@"%@: expected opaque RGB (%.3f, %.3f, %.3f), got %@", when, red, green, blue, color);
+}
+
+// Classic always fits Spotify's bitmap into the same square, including when a loader supplies a wide banner.
+// Only the full-card surface is shaded. Neither the artwork nor the caption should intercept the button's taps.
+static void expectClassicCover(UIButton *card, UIImageView *source, UIImageView *copy) {
+    CGFloat side = CGRectGetWidth(card.bounds) - 2 * kClassicMat;
+    CGRect square = CGRectMake(kClassicMat, kClassicMat, side, side);
+    if (!copy || copy.superview != card || copy.image != source.image || copy.contentMode != UIViewContentModeScaleAspectFit ||
+        !CGRectEqualToRect(copy.frame, square) || source.superview.alpha != 0)
+        HARNESS_FAIL(@"Classic %@ cover %@ in %@, expected original %@ fitted to %@", card.accessibilityLabel,
+                     copy, NSStringFromCGRect(copy.frame), source.image, NSStringFromCGRect(square));
+    HARNESS_CHECK(!copy.userInteractionEnabled && copy.accessibilityElementsHidden && copy.clipsToBounds);
+    HARNESS_CHECK(copy.layer.cornerRadius == SGRRadiusCard - kClassicMat && card.layer.cornerRadius == SGRRadiusCard);
+    for (CALayer *layer in copy.layer.sublayers) if ([layer isKindOfClass:CAGradientLayer.class]) HARNESS_CHECK(layer.hidden);
+    UIView *surface = card.subviews.firstObject;
+    HARNESS_CHECK(!surface.userInteractionEnabled && CGRectEqualToRect(surface.frame, card.bounds));
+    NSUInteger shades = 0;
+    for (CAGradientLayer *shade in surface.layer.sublayers) {
+        if (![shade isKindOfClass:CAGradientLayer.class] || shade.hidden) continue;
+        HARNESS_CHECK(CGRectEqualToRect(shade.frame, surface.bounds) && shade.colors.count == 3);
+        shades++;
+    }
+    HARNESS_CHECK(shades == 1);
+}
+
 static void checkCardReuse(void) {
     UIView *shelf = harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
     UIImageView *source = [UIImageView new];
-    UIButton *card = addCard(shelf, @"Components.UI.HomeCard", @"Mix", CGRectMake(0, 0, 192, 268), source);
+    UIButton *card = addCard(shelf, @"Components.UI.HomeCard", @"Mix", (CGRect){CGPointZero, classicCardSize(kClassicMinimum - 1)}, source);
+    HARNESS_CHECK(!SGRHomeStyleLargeCard(card) && !harnessTopPicksCopy(card) && source.superview.alpha == 1);
+    card.frame = (CGRect){CGPointZero, classicCardSize(kClassicMinimum)};
+    [card removeFromSuperview];
+    HARNESS_CHECK(!SGRHomeStyleLargeCard(card)); // Width alone cannot make a card part of Top Picks.
+    [shelf addSubview:card];
     NSMutableArray<UILabel *> *native = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
-        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0, 192 + i * 20, 192, 20)];
-        [card addSubview:label];
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0, kClassicMinimum + i * 16, kClassicMinimum, 16)];
+        [card insertSubview:label atIndex:0]; // The visible order comes from the frames, even with reversed subviews.
         [native addObject:label];
     }
-    NSArray<UILabel *> *(^show)(NSArray<NSString *> *, NSArray<NSString *> *) = ^NSArray *(NSArray<NSString *> *lines, NSArray<NSString *> *expected) {
-        for (NSUInteger i = 0; i < native.count; i++) native[i].text = i < lines.count ? lines[i] : nil;
-        HARNESS_CHECK(SGRHomeStyleLargeCard(card));
-        NSMutableArray *shown = [NSMutableArray array];
+    __block NSArray<NSString *> *expected;
+    void (^checkCaption)(void) = ^{
+        NSMutableArray<UILabel *> *shown = [NSMutableArray array];
         for (UIView *view in card.subviews) {
             if (![view isKindOfClass:UILabel.class] || !view.alpha || !((UILabel *)view).text.length) continue;
             HARNESS_CHECK(CGRectContainsRect(card.bounds, view.frame) && !view.hidden && !CGRectIsEmpty(view.frame));
-            [shown addObject:view];
+            HARNESS_CHECK(CGRectGetMinX(view.frame) == 14 && CGRectGetMaxX(view.frame) == CGRectGetWidth(card.bounds) - 14);
+            HARNESS_CHECK(!view.userInteractionEnabled && view.accessibilityElementsHidden);
+            [shown addObject:(UILabel *)view];
         }
-        HARNESS_CHECK([[shown valueForKey:@"text"] isEqual:(expected ?: lines)]);
-        return shown;
+        NSArray *actual = [shown valueForKey:@"text"];
+        if (![actual isEqual:expected]) HARNESS_FAIL(@"Classic caption %@, expected %@ for %@", actual, expected, [native valueForKey:@"text"]);
+        UILabel *lead = shown.firstObject;
+        HARNESS_CHECK(lead.numberOfLines == (shown.count == 1 ? 2 : 1) && [lead.textColor isEqual:SGRPrimary()]);
+        HARNESS_CHECK([lead.font isEqual:SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge)]);
+        if (shown.count == 2) {
+            UILabel *detail = shown.lastObject;
+            HARNESS_CHECK(detail.numberOfLines == 1 && [detail.textColor isEqual:SGRSecondary()]);
+            HARNESS_CHECK([detail.font isEqual:SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge)]);
+            HARNESS_CHECK(CGRectGetMinY(detail.frame) == CGRectGetMaxY(lead.frame) + 2);
+        }
+        CGFloat top = CGRectGetMaxY(harnessTopPicksCopy(card).frame);
+        CGFloat above = CGRectGetMinY(lead.frame) - top, below = CGRectGetHeight(card.bounds) - CGRectGetMaxY(shown.lastObject.frame);
+        if (above < 0 || fabs(above - below) > 1)
+            HARNESS_FAIL(@"Classic caption %@ has %.1fpt above and %.1fpt below in %@", actual, above, below, NSStringFromCGRect(card.bounds));
+    };
+    void (^show)(NSArray<NSString *> *, NSArray<NSString *> *) = ^(NSArray<NSString *> *lines, NSArray<NSString *> *caption) {
+        for (NSUInteger i = 0; i < native.count; i++) native[i].text = i < lines.count ? lines[i] : nil;
+        if (!SGRHomeStyleLargeCard(card)) HARNESS_FAIL(@"Classic rejected %@ card for %@", NSStringFromCGSize(card.bounds.size), lines);
+        for (UILabel *label in native) HARNESS_CHECK(label.alpha == (label.text.length ? 0 : 1));
+        expected = caption ?: lines;
+        expectClassicCover(card, source, harnessTopPicksCopy(card));
+        checkCaption();
     };
     extern __weak UIImage *harnessPaletteImage;
-    source.image = artwork(UIColor.redColor, CGSizeMake(200, 200));
-    harnessPaletteImage = source.image;
-    NSArray<UILabel *> *album = show(@[@"Night", @"Album • Dawn"], nil);
-    UIImageView *copy = harnessTopPicksCopy(card);
-    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192 && CGRectGetMinY(album.firstObject.frame) >= 192);
-    HARNESS_CHECK(album.firstObject.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold);
-    waitFor(@"the red cover's palette", ^BOOL {
-        CGFloat r, g, b, alpha;
-        if (![card.subviews.firstObject.backgroundColor getRed:&r green:&g blue:&b alpha:&alpha] || r <= g || r <= b) return NO;
-        HARNESS_CHECK(alpha == 1 && r < 0.5);
-        return YES;
-    });
-    show(@[@"Dawn"], nil);
-    NSArray *ordinary = @[@"Album", @"Night", @"Dawn"];
-    NSArray<UILabel *> *standard = show(ordinary, @[@"Night", @"Album • Dawn"]);
-    HARNESS_CHECK(CGRectGetMinY(standard.firstObject.frame) >= 192 && (standard.firstObject.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold));
-    UIImage *square = source.image;
-    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
-    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192 && CGRectGetMinY(standard.firstObject.frame) >= 192);
+    UIImage *square = artwork(UIColor.redColor, CGSizeMake(200, 200));
     source.image = square;
+    harnessPaletteImage = square;
+    show(@[@"Night", @"Album • Dawn"], nil);
+    UIImageView *copy = harnessTopPicksCopy(card);
+    UIView *surface = card.subviews.firstObject;
+    HARNESS_CHECK([card.accessibilityLabel isEqual:@"Mix"] && [card hitTest:copy.center withEvent:nil] == card);
+    UIColor *neutral = SGRElevated(UIColor.blackColor);
+    waitFor(@"the red cover's palette", ^BOOL { return ![surface.backgroundColor isEqual:neutral]; });
+    // Strong red at the palette's 0.04 relative luminance cap, with saturation capped at 0.85 before darkening.
+    expectOpaqueRGB(surface.backgroundColor, 0.456, 0.044, 0.044, @"Classic strong red palette");
+
+    // The image observer must update the existing copy immediately, without a new layout or new caption.
+    void (^replaceArt)(UIImage *) = ^(UIImage *image) {
+        source.image = image;
+        expectClassicCover(card, source, copy);
+        checkCaption();
+    };
+    show(@[@"Dawn"], nil);
+    show(@[@"Album", @"Night", @"Dawn"], @[@"Album", @"Night – Dawn"]);
+    replaceArt(artwork(UIColor.whiteColor, CGSizeMake(320, 180)));
+    replaceArt(square);
     native[2].accessibilityIdentifier = @"description";
-    NSArray<UILabel *> *playlist = show(@[@"Featured", @"Late Shift", @"After dark selections"], nil);
-    HARNESS_CHECK(CGRectGetMinY(playlist.firstObject.frame) >= 192);
-    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
-    HARNESS_CHECK(CGRectEqualToRect(copy.frame, card.bounds) && CGRectGetMaxY(playlist.firstObject.frame) < 48);
-    NSUInteger shades = 0;
-    for (CALayer *layer in copy.layer.sublayers) {
-        if (![layer isKindOfClass:CAGradientLayer.class] || layer.hidden) continue;
-        HARNESS_CHECK(!CGRectContainsPoint(layer.frame, CGPointMake(96, 134)));
-        shades++;
-    }
-    HARNESS_CHECK(shades == 2);
+    show(@[@"Featured", @"Late Shift", @"After dark selections"], @[@"Featured", @"Late Shift – After dark selections"]);
+    replaceArt(artwork(UIColor.whiteColor, CGSizeMake(320, 180)));
     native[2].accessibilityIdentifier = nil;
     native[1].accessibilityIdentifier = @"description";
-    NSArray<UILabel *> *noBadge = show(@[@"Late Shift", @"After dark selections"], nil);
-    HARNESS_CHECK(CGRectEqualToRect(copy.frame, card.bounds) && CGRectGetMinY(noBadge.firstObject.frame) > 134);
-    NSUInteger lower = 0;
-    for (CALayer *layer in copy.layer.sublayers) {
-        if (![layer isKindOfClass:CAGradientLayer.class] || layer.hidden) continue;
-        HARNESS_CHECK(CGRectGetMinY(layer.frame) > 134);
-        lower++;
-    }
-    HARNESS_CHECK(lower == 1);
-    source.image = artwork(UIColor.blueColor, CGSizeMake(40, 20));
-    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192);
-    source.image = nil;
-    HARNESS_CHECK(!copy.image && CGColorGetAlpha(card.subviews.firstObject.backgroundColor.CGColor) == 1);
-    source.image = artwork(UIColor.whiteColor, CGSizeMake(320, 180));
+    show(@[@"Late Shift", @"After dark selections"], nil);
+    replaceArt(artwork(UIColor.blueColor, CGSizeMake(40, 20)));
+    drainMainQueue();
+    expectOpaqueRGB(surface.backgroundColor, 0, 0, 1, @"the latest blue thumbnail after earlier samples returned");
+    replaceArt(nil);
+    HARNESS_CHECK(!copy.image && [surface.backgroundColor isEqual:neutral]);
+    replaceArt(artwork(UIColor.whiteColor, CGSizeMake(320, 180)));
     native[1].accessibilityIdentifier = nil;
+    native[2].accessibilityIdentifier = @"Encore.SponsoredLabel-internal";
+    show(@[@"Radio", @"Podcast • Dawn", @"Limited ads"], @[@"Radio", @"Podcast • Dawn"]);
+    native[2].accessibilityIdentifier = nil;
     show(@[@"Radio", @"Podcast • Dawn"], nil);
-    HARNESS_CHECK(CGRectGetHeight(copy.frame) == 192);
-    for (CALayer *layer in copy.layer.sublayers) if ([layer isKindOfClass:CAGradientLayer.class]) HARNESS_CHECK(layer.hidden);
+
+    // Spotify reuses the button outside the marked shelf. Changing its identifier alone does not change membership.
+    HARNESS_CHECK(card.superview == shelf && SGRHomeInTopPicks(card));
+    UIView *shortcuts = [UIView new];
+    [shortcuts addSubview:card];
+    HARNESS_CHECK(!SGRHomeInTopPicks(card));
     card.accessibilityIdentifier = @"Shortcut.Card.Home";
-    HARNESS_CHECK(!SGRHomeStyleLargeCard(card) && !copy.superview && source.superview.alpha == 1 && native.firstObject.alpha == 1);
+    card.frame = CGRectMake(0, 0, kTileWidth, kTileHeight);
+    [card layoutSubviews];
+    HARNESS_CHECK(!copy.superview && !surface.superview && source.superview.alpha == 1);
+    for (UILabel *label in native) HARNESS_CHECK(label.alpha == 1);
+    HARNESS_CHECK(!SGRHomeStyleLargeCard(card));
+    source.image = picture(UIColor.greenColor);
+    HARNESS_CHECK(harnessTinted(card) == source.image && copy.image != source.image);
 }
 
 static void checkFieldSwitch(void) {
     HarnessHomePage *page = openPage(kPortrait, NO);
     UICollectionView *shelf = (id)harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
-    ((UICollectionViewFlowLayout *)shelf.collectionViewLayout).itemSize = CGSizeMake(192, 268);
+    CGRect frame = {CGPointZero, classicCardSize(kClassicMinimum)};
+    ((UICollectionViewFlowLayout *)shelf.collectionViewLayout).itemSize = frame.size;
     [shelf registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"cell"];
     HarnessFeedList *items = [HarnessFeedList new];
     UIImageView *art = [UIImageView new];
     items.items = @[^ (UIView *content) {
-        addCard(content, @"Components.UI.HomeCard", @"Mix", CGRectMake(0, 0, 192, 268), art);
+        addCard(content, @"Components.UI.HomeCard", @"Mix", frame, art);
     }];
     shelf.dataSource = items;
     arrive(page, @[^ (UIView *content) { [content addSubview:shelf]; [shelf layoutIfNeeded]; }]);
-    UIView *card = art.superview.superview;
-    HARNESS_CHECK(card && SGRHomeStyleLargeCard(card));
+    UIButton *card = (id)art.superview.superview;
+    if (!card || !CGRectEqualToRect(card.frame, card.superview.bounds) || !SGRHomeStyleLargeCard(card))
+        HARNESS_FAIL(@"The first Classic card %@ did not fit its cell %@", card, NSStringFromCGRect(card.superview.bounds));
+    expectClassicCover(card, art, harnessTopPicksCopy(card));
     CAGradientLayer *field = (id)((UIView *)objc_getAssociatedObject(page.feed.view, &kTintKey)).layer;
     waitFor(@"the initial black field", ^BOOL { return ((CAGradientLayer *)field.presentationLayer).colors.count == 4; });
     SGRHomePageTint *all = SGRHomeTintForList(page.feedList);
@@ -1459,26 +1526,32 @@ static void checkFieldSwitch(void) {
     HARNESS_CHECK(oldSamples.count == 1);
     music.selected = YES;
     [page viewDidLayoutSubviews];
+    SGRHomePageTint *musicTint = SGRHomeTintForList(page.feedList);
+    HARNESS_CHECK(musicTint != all && [musicTint.filter isEqual:music.accessibilityIdentifier]);
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
     oldSamples.firstObject();
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    HARNESS_CHECK(!musicTint.color && !all.color);
+    expectOpaqueRGB(card.subviews.firstObject.backgroundColor, 1, 0, 0, @"the late red sample on the original card");
     HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
     art.image = picture(UIColor.greenColor);
     drainMainQueue();
-    HARNESS_CHECK(fabs(hueOf([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject]) - kGreenHue) < kHueTolerance);
+    expectOpaqueRGB([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject], 0, 1, 0, @"Music field");
     music.selected = NO;
     [page viewDidLayoutSubviews];
+    SGRHomePageTint *before = SGRHomeTintForList(page.feedList);
+    HARNESS_CHECK(before != all && before != musicTint && [before.filter isEqual:kDefaultChip]);
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
     HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
     art.image = picture(UIColor.blueColor);
     drainMainQueue();
-    HARNESS_CHECK(fabs(hueOf([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject]) - kBlueHue) < kHueTolerance);
-    SGRHomePageTint *before = SGRHomeTintForList(page.feedList);
+    expectOpaqueRGB([UIColor colorWithCGColor:(__bridge CGColorRef)field.colors.firstObject], 0, 0, 1, @"All field");
     before.color = UIColor.orangeColor;
     [page replaceListWithItems:@[]];
     [page viewDidLayoutSubviews];
     before.color = UIColor.redColor;
     HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
+    HARNESS_CHECK(shelf.dataSource == items);
     closePage(page);
 }
 
@@ -1495,15 +1568,18 @@ static void checkFridayCoverShared(BOOL colours) {
     UIImageView *cover = [UIImageView new];
     arrive(page, @[cardShelf(kFridayHeading, kKoreanNMFCard, kLargeCardWidth, YES, cover)]);
     expectRing(page, pinkHue(), [setting stringByAppendingString:@": a large Friday card in Top picks before its cover lands"]);
-    UIView *card = cover.superview.superview;
+    UIButton *card = (id)cover.superview.superview;
     UIImageView *copy = harnessTopPicksCopy(card);
     if (!copy || cover.superview.alpha != 0) HARNESS_FAIL(@"%@: Top picks drew no copy over the large card's cover", setting);
+    expectClassicCover(card, cover, copy);
 
     cover.image = picture(UIColor.greenColor);
     expectRing(page, kGreenHue, [setting stringByAppendingString:@": the large Friday card's cover landing after the last pass"]);
     UIColor *surface = card.subviews.firstObject.backgroundColor;
-    if (copy.image != cover.image || (fabs(hueOf(surface) - kGreenHue) < kHueTolerance) != colours)
-        HARNESS_FAIL(@"%@: Top picks' watcher left the copy %@ and the card tinted with %@ for the cover's %@", setting, copy.image, surface, cover.image);
+    expectClassicCover(card, cover, copy);
+    if (colours) expectOpaqueRGB(surface, 0, 1, 0, setting);
+    else if (![surface isEqual:SGRElevated(UIColor.blackColor)])
+        HARNESS_FAIL(@"%@: expected the default card surface, got %@", setting, surface);
     sg_checks++;
 
     __block NSUInteger told = 0;

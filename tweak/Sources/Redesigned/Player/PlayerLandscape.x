@@ -32,6 +32,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerCoverCD.h"
@@ -105,7 +106,7 @@ typedef NS_ENUM(NSUInteger, LandscapeScrub) {
     BOOL _railMeasured, _railRTL;
     NSTimer *_clockTimer, *_progressTimer;
     NSInteger _elapsedSecond, _remainingSecond;
-    BOOL _progressActive, _hasPosition;
+    BOOL _progressActive, _hasPosition, _advancing;
     LandscapeScrub _scrub;
     BOOL _visible, _closing, _cinema, _right, _lyricsFirst, _tapOnly, _awake;
     SGRPlayerCoverCDView *_cd;
@@ -298,6 +299,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGRLyricsHoldAwake(self, NO);
 }
 
+- (void)syncArtworkMotion:(BOOL)advancing withoutClip:(BOOL)withoutClip {
+    _advancing = advancing;
+    _field.motionHeld = !advancing || _backdrop || (withoutClip && SGRPlayerNoClipHoldEnabled());
+    if (_cd) _cd.playbackVisible = advancing && SGFlag(SGRKeyPlayerCoverCD, NO);
+}
+
 - (void)syncBackground:(SPTPlayerState *)state {
     SGRPlayerBackgroundKind kind = SGRPlayerBackground();
     if (kind != _background) {
@@ -313,7 +320,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     }
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
-    _field.motionHeld = !state.isPlaying || state.isPaused || _backdrop || (withoutClip && SGRPlayerNoClipHoldEnabled());
+    [self syncArtworkMotion:SGPlayerClockRate(state) > 0 withoutClip:withoutClip];
 }
 
 - (void)landscapeSettingsChanged {
@@ -457,8 +464,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         }
         [_cd placeBehindSleeve:_cover inSlot:_cover.frame];
         _cd.artwork = _cover.image;
-        SPTPlayerState *state = SGPlayerState();
-        _cd.playbackVisible = state.isPlaying && !state.isPaused;
+        _cd.playbackVisible = _advancing;
     }
     _laidOutSize = self.view.bounds.size;
 }
@@ -566,7 +572,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     [self syncBackground:state];
-    if (_cd) _cd.playbackVisible = SGFlag(SGRKeyPlayerCoverCD, NO) && state.isPlaying && !state.isPaused;
     NSString *track = SGURIString(state.track.URI);
     if (track != _track && ![track isEqualToString:_track]) {
         if (_scrub == LandscapeScrubDragging) _scrub = LandscapeScrubInterrupted;
@@ -645,7 +650,15 @@ static NSString *timeLabel(double seconds) {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!_progressActive || _scrub != LandscapeScrubIdle || _closing) return;
+    if (_closing) return;
+    // A buffer can clear on a report alone, even with the slider hidden or
+    // under the finger. A seek can also change position while the timer rests.
+    BOOL advancing = SGPlayerClockRate(state) > 0;
+    if (advancing != _advancing) {
+        [self syncArtworkMotion:advancing withoutClip:SGRPlayerTrackHasNoClip()];
+        [self syncProgressTimer];
+    }
+    if (!_progressActive || _scrub != LandscapeScrubIdle) return;
     double duration = state.duration;
     BOOL enabled = isfinite(duration) && duration > 0 && duration < (double)NSIntegerMax;
     if (_progress.enabled != enabled) _progress.enabled = enabled;
@@ -720,10 +733,15 @@ static NSString *timeLabel(double seconds) {
     _progressActive = active && !_progress.hidden && !_shield.superview;
     if (!_progressActive) _scrub = LandscapeScrubIdle;
     else [self playerStateDidReport:state];
-    if (!playing || !_progressActive) {
+    [self syncProgressTimer];
+}
+
+- (void)syncProgressTimer {
+    if (!_advancing || !_progressActive) {
         [_progressTimer invalidate];
         _progressTimer = nil;
     } else if (!_progressTimer) {
+        __weak SGRLandscapeLyricsController *weakSelf = self;
         _progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
             [weakSelf playerStateDidReport:SGPlayerState()];
         }];

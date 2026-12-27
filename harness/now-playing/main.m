@@ -61,7 +61,7 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqual:SGKeyArtistBlock]) return artistBlockOn;
     if ([key isEqual:SGKeyArtistBlockFeatured]) return featured;
     if ([key isEqual:SGKeyLiveActivity]) return harnessActivityOn;
-    if ([key isEqual:SGKeyLiveActivityArtwork]) {
+    if ([key isEqual:SGKeyLiveActivityArtwork] || [key isEqual:SGKeyLiveActivityProgressBar]) {
         id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
         return value ? [value boolValue] : fallback;
     }

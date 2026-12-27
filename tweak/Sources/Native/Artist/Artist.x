@@ -55,6 +55,7 @@ static UIView *actionHolding(UIView *button, UIView *header) {
 @interface SGArtistHeart : UIImageView
 @property (nonatomic, weak) UIView *button;
 @property (nonatomic, strong) CALayer *originalMask;
+@property (nonatomic) BOOL following;
 @end
 
 @implementation SGArtistHeart
@@ -95,9 +96,15 @@ static void applyHeart(UIView *header, UIView *button) {
         ]];
         objc_setAssociatedObject(header, &heartKey, heart, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIImage *icon = [[UIImage systemImageNamed:SGArtistFollowSymbol(YES, following)] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
-    if (![heart.image isEqual:icon]) heart.image = icon;
-    heart.tintColor = following ? SGColorRGB(SGAccentRGB()) : UIColor.secondaryLabelColor;
+    // UIImageView can return a configured variant of the assigned symbol.
+    // Keep the collection state on this overlay and retry a missing image.
+    BOOL redraw = !heart.image || heart.following != following;
+    if (redraw) {
+        heart.following = following;
+        heart.image = [[UIImage systemImageNamed:SGArtistFollowSymbol(YES, following)] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
+    }
+    UIColor *tint = following ? SGColorRGB(SGAccentRGB()) : UIColor.secondaryLabelColor;
+    if (redraw || ![heart.tintColor isEqual:tint]) heart.tintColor = tint;
 }
 
 static void applyHeader(UIView *header) {

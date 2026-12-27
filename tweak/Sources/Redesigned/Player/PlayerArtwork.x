@@ -18,6 +18,7 @@
 // AutoMix leases the cover slot above the pager during a mix. Native art shows once neither owner hides it.
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
+#import "Shared/Player/SGPlayerClock.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Gestures/GestureHold.h"
@@ -613,7 +614,7 @@ void SGRPlayerRefreshCoverSpin(void) {
     UIApplication *app = UIApplication.sharedApplication;
     if (!sg_cdEnabled || sg_artworkInactive || (app && app.applicationState != UIApplicationStateActive)) return;
     SPTPlayerState *state = SGPlayerState();
-    BOOL showing = !sg_coverKeptHidden && !SGRPlayerCoverHidden() && state.isPlaying && !state.isPaused && SGRPlayerIsVisible();
+    BOOL showing = !sg_coverKeptHidden && !SGRPlayerCoverHidden() && SGPlayerClockRate(state) > 0 && SGRPlayerIsVisible();
     sg_lease.disc.playbackVisible = showing;
     for (UIView *tilt in sg_tilts) {
         SGRPlayerCoverCDView *cd = cdIn(tilt);
@@ -1132,7 +1133,7 @@ SGRArtworkLease *SGRPlayerAcquireArtwork(SGRMixPage *page, UIView *stage) {
             [lease.disc removeFromSuperview];
             return nil;
         }
-        lease.disc.playbackVisible = YES;
+        lease.disc.playbackVisible = SGPlayerClockRate(SGPlayerState()) > 0;
     }
     placeLease(lease, page.cell, objc_getAssociatedObject(page.cell, &kPageGeometry));
     stage.frame = lease.plate.bounds;

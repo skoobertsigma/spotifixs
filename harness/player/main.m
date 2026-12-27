@@ -203,6 +203,7 @@ BOOL SGRHarnessLookupReady(NSString *uri);
 void SGRHarnessDeliverLookups(NSString *uri);
 void SGRHarnessClearTrack(void);
 void SGRHarnessReportAlbum(NSString *uri);
+void SGRHarnessReportOnly(void);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 #import "../tabbar/touch.h"
 extern UICollectionViewCell *SGHarnessSelectableCover(UICollectionView *covers, Class cellClass);
@@ -3589,6 +3590,16 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
             HARNESS_CHECK(timer.valid && timer.timeInterval >= 1.0 / 6 && timer.tolerance > 0);
             [timer fire];
             HARNESS_CHECK([motionView() valueForKey:@"_liveItem"] == held.currentItem);
+            [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            HARNESS_CHECK(held.rate == 0 && !timer.valid && ![motionView() valueForKey:@"_liveTimer"]);
+            HARNESS_CHECK(![motionView() valueForKey:@"_liveItem"] && ![motionView() valueForKey:@"_liveOutput"]);
+            [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            timer = [motionView() valueForKey:@"_liveTimer"];
+            HARNESS_CHECK(player() == held && held.rate > 0 && timer.valid);
+            SGRHarnessReportOnly();
+            HARNESS_CHECK(timer == [motionView() valueForKey:@"_liveTimer"]);
             // With no decoded frame to show, the deadline must span uninterrupted visible time.
             waitingLayer = [motionView() valueForKey:@"_clip"];
             waitingLayer.player = nil;
@@ -4930,6 +4941,11 @@ static void checkPlayerSearch(void) {
         SGSetEnabled(SGRKeyPlayerHoldNoClip, NO);
         if (hold.changed) hold.changed(NO);
         BOOL resumed = !field.motionHeld;
+        [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+        SGRHarnessReportOnly();
+        HARNESS_CHECK(demo() && !field.motionHeld);
+        [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+        SGRHarnessReportOnly();
         choose(@"Visualizer");
         [self expect:offered && held && resumed && !pathOf(hold)
                 step:@"Fluid can hold and release live; Visualizer has no still switch" detail:cardState()];
@@ -5177,6 +5193,14 @@ static void checkPlayerSearch(void) {
         pick(SGRPlayerBackgroundStill);
         pick(SGRPlayerBackgroundFluid);
         [self expect:bothFluid() step:@"Animated with Colors to Still to Fluid restores both Fluid fields" detail:cardState()];
+        SGRArtworkField *live = SGRPlayerField(), *preview = previewField();
+        HARNESS_CHECK(!demo() && !live.motionHeld && !preview.motionHeld);
+        [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+        SGRHarnessReportOnly();
+        HARNESS_CHECK(live.motionHeld && preview.motionHeld);
+        [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+        SGRHarnessReportOnly();
+        HARNESS_CHECK(!live.motionHeld && !preview.motionHeld && SGRPlayerField() == live && previewField() == preview);
         pick(SGRPlayerBackgroundAnimated);
     }, ^{ return [NSString stringWithFormat:@"waiting for confirmed miss: trackMiss=%d holdEnabled=%d playerFieldHeld=%d; %@",
                     SGRPlayerTrackHasNoClip(), SGRPlayerNoClipHoldEnabled(), SGRPlayerField().motionHeld, cardState()]; }]];

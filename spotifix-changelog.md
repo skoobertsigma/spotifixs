@@ -19,14 +19,14 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Lyric timing follows speed changes, seeks and per-song delays, even when you pause or switch tracks.
 * Changing accounts or replacing a cover no longer lets an older artwork request overwrite the new selection.
-* When you leave the player after closing landscape, you can rotate to use it again the next time you open the player.
+* Closing the landscape player no longer stops it from reopening when you return and rotate your phone.
 
 ### Performance
 
-* Lyrics and podcast transcripts wake at the next line or cue. The player stops updating hidden lyrics when you open the queue or switch to landscape.
+* Lyrics and podcast transcripts update at the next line or cue. Opening the queue or landscape player stops updates to hidden lyrics. Animated covers and lyric effects pause during buffering.
 * Animated lyric backgrounds draw fewer pixels. The mini player does less work when you swipe through a long queue or leave the controls idle.
 * Settings search builds results as you type. Appearance and Modes load nearby thumbnails first, and browsing pages share artwork requests.
-* Offline stems uses less memory during separation and responds to cancellation while loading the model.
+* Splitting a song with Offline stems uses less memory. You can cancel while the model is loading.
 
 ## 1.5.2 (2026-12-27)
 

@@ -167,7 +167,7 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || vars.SPOTIFIX_AUTO_BUILD == 'true'
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -218,8 +218,12 @@ jobs:
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
             "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC" \
             "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" \
-            "Now playing bar text" "Update offline" || failed=1
+            "Now playing bar text" "Update offline" "Home header" "Now playing" \
+            "Player motion lifecycle" || failed=1
           OUT="$RUNNER_TEMP/lock-screen-check" sh harness/now-playing/build.sh --clover || failed=1
+          python3 -B harness/live-activity/check.py || failed=1
+          SG_LYRICS_CLOCK_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
+          SG_LYRICS_TIMED_IDLE_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
           exit "$failed"
 
       - name: Prepare stem tools

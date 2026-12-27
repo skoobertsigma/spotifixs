@@ -79,7 +79,10 @@ NSString *SGRHomeTopPicksFrom(void) { return nil; }
 void SGRHomeMeasureAgain(UIView *view) {}
 id SGRHomeFeedReceipt(UICollectionView *list) { return nil; }
 NSArray *SGRHomeFeedModel(UICollectionView *list) { return nil; }
-UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
+// The Focus fixture puts its named shelf directly in the list, then moves it back out on reuse.
+UICollectionView *SGRHomeShelfList(UIView *shelf) {
+    return harnessShelfIdentity && [shelf.superview isKindOfClass:UICollectionView.class] ? (id)shelf.superview : nil;
+}
 NSArray *SGRHomeHiddenShelves(void) { return @[]; }
 void SGRHomeSelectShelf(NSString *identity) {}
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {}
@@ -153,7 +156,8 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
     UIColor *color = nil;
     if (image.CGImage) {
         unsigned char pixel[4] = {0};
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        // Match the palette's sRGB samples regardless of the Mac's display profile.
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
         CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
         CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), image.CGImage);
         CGContextRelease(context);

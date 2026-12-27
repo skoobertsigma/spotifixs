@@ -129,12 +129,16 @@ void SGRHarnessClearTrack(void) {
     for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) [observer playerStateDidChange:nil];
 }
 
+void SGRHarnessReportOnly(void) {
+    for (id<SGPlayerStateObserver> observer in sg_observers.allObjects)
+        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:sg_state];
+}
+
 void SGRHarnessReportAlbum(NSString *uri) {
     NSMutableDictionary *metadata = sg_state.track.metadata.mutableCopy;
     metadata[@"album_uri"] = uri;
     [sg_state.track setValue:metadata forKey:@"metadata"];
-    for (id<SGPlayerStateObserver> observer in sg_observers.allObjects)
-        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:sg_state];
+    SGRHarnessReportOnly();
 }
 
 static id<SGPlayerStateObserver> firstTrackObserver;

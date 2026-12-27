@@ -209,11 +209,14 @@ UIViewController *SGTopController(void) {
 
 static NSArray<SGKaraokeLine *> *sg_lines;
 static double sg_from = -1, sg_rate = 1, sg_pauseAt = -1, sg_holdFor = 0;
+static double sg_reportedRate = 1;
+static BOOL sg_loading, sg_buffering;
 static CFTimeInterval sg_since, sg_heldAt;
 
 void SGHarnessStartClock(double at, double rate, double pauseAt, double holdFor) {
     sg_from = at;
-    sg_rate = rate;
+    sg_rate = sg_reportedRate = rate;
+    sg_loading = sg_buffering = NO;
     sg_pauseAt = pauseAt;
     sg_holdFor = holdFor;
     sg_since = CACurrentMediaTime();
@@ -240,7 +243,9 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.kept";
 - (SGHarnessTrack *)track { return [SGHarnessTrack new]; }
 - (double)position { return SGKaraokePositionMs() / 1000.; }
 - (BOOL)isPlaying { return !self.isPaused; }
-- (double)playbackSpeed { return sg_rate; }
+- (double)playbackSpeed { return sg_reportedRate; }
+- (BOOL)isLoading { return sg_loading; }
+- (BOOL)isBuffering { return sg_buffering; }
 @end
 static __weak id sg_listener;
 static SGHarnessPlayback *sg_playback;
@@ -258,12 +263,20 @@ void SGHarnessPause(BOOL paused) {
     state.isPaused = paused;
     [sg_listener performSelector:@selector(playerStateDidChange:) withObject:state];
 }
-void SGHarnessStall(BOOL stalled) {
+// The media position can be fixed while the player still advertises 1x or an invalid speed.
+void SGHarnessReportClock(double actualRate, double reportedRate, BOOL loading, BOOL buffering) {
     double at = SGKaraokePositionMs();
-    SGHarnessStartClock(at, stalled ? 0 : 1, -1, 0);
+    SGHarnessStartClock(at, actualRate, -1, 0);
+    sg_reportedRate = reportedRate;
+    sg_loading = loading;
+    sg_buffering = buffering;
     SGHarnessPlayback *state = SGPlayerState();
+    state.isPaused = NO;
     state.positionAsOfTimestamp = at / 1000.;
     [sg_listener performSelector:@selector(playerStateDidReport:) withObject:state];
+}
+void SGHarnessStall(BOOL stalled) {
+    SGHarnessReportClock(stalled ? 0 : 1, stalled ? 0 : 1, NO, NO);
 }
 NSInteger SGKaraokeDelayMs(void) {
     NSInteger delay = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay];
