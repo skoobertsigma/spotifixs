@@ -55,9 +55,9 @@ UIViewController *SGRAlbumSettingsPage(void);
 // moved up beside the title; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumHideTrackArtists @"spotifyglass.redesign.album.hide.trackArtists"
 #define SGRKeyAlbumTrackNumbers @"spotifyglass.redesign.album.trackNumbers"
-// The album's artist as the header of the page `view` is on shows it, for the rows to compare theirs with. A
-// change lays the page's track rows out again; the same artist again is a no-op.
-void SGRAlbumSetArtist(UIView *view, NSString *artist);
+// Pass the header’s page directly, even before it has an accessibility identifier.
+// A change lays out track rows again so they can compare their artist to the album’s.
+void SGRAlbumSetArtist(UIView *page, NSString *artist);
 // AlbumHeader.x: capture this once at menu opening; nil means no choice menu.
 NSString *SGRAlbumCoverURI(UIView *hero);
 // AlbumCoverMenu.m. The menu a hold on the cover opens for the album `albumURI` (Automatic, Other editions…, Choose
@@ -100,9 +100,8 @@ SGRAlbumPlayCountsPlace SGRAlbumPlayCountsWhere(void);
 void SGRAlbumPlaysMarkMenu(NSString *album, NSString *title);
 // AlbumRows.x and AlbumPlaysMenu.x. "12 plays", the count in the locale's grouping; nil for none.
 NSString *SGRAlbumPlaysText(NSUInteger plays);
-// The album's title as the header of the page `view` is on shows it, for the rows to match their plays by. A
-// change lays the page's track rows out again; the same title again is a no-op.
-void SGRAlbumSetTitle(UIView *view, NSString *title);
+// The header supplies its page and title for track numbering and play counts.
+void SGRAlbumSetTitle(UIView *page, NSString *title);
 // AlbumPlays.m. The plays in Listening stats of the track `title` on the album `album`, matched folded and
 // trimmed; 0 for none, and until the log has been read. The first call starts reading it.
 NSUInteger SGRAlbumPlayCount(NSString *album, NSString *title);

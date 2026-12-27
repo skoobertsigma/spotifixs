@@ -210,7 +210,8 @@ static void check(UIView *page) {
     UILabel *number = find(row, ordinal);
     if (numbers) {
         HARNESS_CHECK(number);
-        HARNESS_CHECK([number.text isEqual:@"1"] && number.frame.origin.x == 16 && number.frame.size.width == 14);
+        HARNESS_CHECK([number.text isEqual:@"1"]);
+        HARNESS_CHECK(number.frame.origin.x == 16 && number.frame.size.width == 14);
     } else HARNESS_CHECK(!number);
     UILabel *count = nil;
     for (UILabel *v in row.subviews)
@@ -482,6 +483,9 @@ static void check(UIView *page) {
     host.traitOverrides.displayScale = 2;
     host.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
     UIView *page = child(host.view, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class, CGRectMake(0, 0, 390, 300), nil);
+    // The header can arrive before the template gets its identifier. The
+    // track index and play counts must survive without a second header pass.
+    HARNESS_CHECK(!SGRAlbumPageOf(page));
     SGRAlbumSetTitle(page, @"Album");
     if (!SGFlag(SGRKeyAlbumTrackNumbers, NO)) dispatch_async(dispatch_get_main_queue(), ^{ check(page); });
     else [SGRAlbumSpotifyCountsStore() loadTrackIndex:[SGAlbumQueuePage albumURI:host] completion:^(SGRAlbumTrackIndex *index) {

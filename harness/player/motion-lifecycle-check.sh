@@ -30,7 +30,7 @@ def one(pattern, source, what):
 # Only the extracted visibility checks see the simulated window. UIKit needs
 # the real UIView.window when the live teardown path removes a clip.
 def fixture_windows(source):
-    source = re.sub(r"\b(view|sg_field|SGRPlayerField\(\))\.window\b", r"fixtureWindow(\1)", source)
+    source = re.sub(r"\b(view|field|sg_field|SGRPlayerField\(\))\.window\b", r"fixtureWindow(\1)", source)
     return source.replace("SGRVisibleRectInWindow(", "fixtureVisibleRect(")
 
 restyle = (pathlib.Path(sys.argv[1]).parent.parent / "Kit/SGRRestyle.h").read_text()
@@ -117,6 +117,8 @@ for pattern, what in (
         (r"^void SGRPlayerBackgroundDidChange\(void\) \{\n.*?^\}\n", "SGRPlayerBackgroundDidChange"),
         (r"^static BOOL beginTrack\(NSString \*track\) \{\n.*?^\}\n", "beginTrack")):
     body = one(pattern, motion, what)
+    if what in ("seen", "consumerVisible", "brieflyUnseen") and re.search(r"\.window\b", fixture_windows(body)):
+        raise SystemExit(f"PlayerMotion.x: {what} still reads a detached UIKit window")
     if what == "clear":
         body = body.replace("{\n", "{\n    clears++;\n    lastClearAnimated = animated;\n", 1)
     parts.append(body)

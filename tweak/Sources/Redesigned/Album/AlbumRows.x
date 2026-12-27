@@ -429,8 +429,9 @@ static void offerMotionRow(UICollectionViewCell *cell, UIView *row, UIView *page
         objc_setAssociatedObject(page, &kMotionRowKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
-void SGRAlbumSetArtist(UIView *view, NSString *artist) {
-    UIView *page = SGRAlbumPageOf(view);
+// The header already knows its page. Spotify can supply the artist and title
+// before assigning the identifier used to find the page from a track cell.
+void SGRAlbumSetArtist(UIView *page, NSString *artist) {
     NSString *known = objc_getAssociatedObject(page, &kArtistKey);
     if (!page || known == artist || [known isEqualToString:artist]) return;
     objc_setAssociatedObject(page, &kArtistKey, artist, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -688,8 +689,7 @@ static void followTrackIndex(UIView *page) {
     }];
 }
 
-void SGRAlbumSetTitle(UIView *view, NSString *title) {
-    UIView *page = SGRAlbumPageOf(view);
+void SGRAlbumSetTitle(UIView *page, NSString *title) {
     if (sg_trackNumbers && page) followTrackIndex(page);
     if (page && countsPlace() != SGRAlbumPlayCountsOff && SGRAlbumUsesSpotifyCounts()) {
         spotifyCountsForPage(page);
