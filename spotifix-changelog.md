@@ -25,6 +25,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Lyrics and podcast transcripts update at the next line or cue. Opening the queue or landscape player stops updates to hidden lyrics. Animated covers and lyric effects pause during buffering.
 * Animated lyric backgrounds draw fewer pixels. The mini player does less work when you swipe through a long queue or leave the controls idle.
+* Album pages update individual rows as song titles arrive and keep your place when tracks change height.
 * Settings search builds results as you type. Appearance and Modes load nearby thumbnails first, and browsing pages share artwork requests.
 * Splitting a song with Offline stems uses less memory. You can cancel while the model is loading.
 

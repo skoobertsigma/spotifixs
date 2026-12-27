@@ -6,6 +6,7 @@
 @property (nonatomic) CGFloat width;
 @property (nonatomic, copy) NSString *category;
 @property (nonatomic) BOOL preparing;
+@property (nonatomic) BOOL needsReplay;
 @property (nonatomic) CGFloat contentHeight;
 @end
 
@@ -26,10 +27,16 @@ static inline NSIndexPath *SGRFirstChangedItem(NSArray<UICollectionViewUpdateIte
 }
 
 static inline void SGRFitHeight(UICollectionViewLayout *layout, NSIndexPath *path, CGFloat height) {
-    NSMutableDictionary *heights = SGRPageMeasurements(layout).sgr_pageRowHeights;
+    SGRPageRowSizes *rows = SGRPageMeasurements(layout);
+    NSMutableDictionary *heights = rows.sgr_pageRowHeights;
     if ([heights[path] doubleValue] != height || !heights[path]) heights[path] = @(height);
     UICollectionViewLayoutAttributes *old = [layout layoutAttributesForItemAtIndexPath:path];
-    if (!old || fabs(old.size.height - height) < 0.5) return;
+    if (!old || old.size.height == height) return;
+    // Looking up an estimate can synchronously replace a placeholder or reload
+    // the section. Never apply the old answer to the replacement cell.
+    if (rows && (SGRPageMeasurements(layout) != rows || !heights[path] || [heights[path] doubleValue] != height)) return;
+    CGFloat scale = rows ? (layout.collectionView.traitCollection.displayScale ?: 1) : 1;
+    if (fabs(old.size.height - height) < 0.5 / scale) return;
     UICollectionViewLayoutAttributes *next = [old copy];
     next.size = CGSizeMake(old.size.width, height);
     if ([layout shouldInvalidateLayoutForPreferredLayoutAttributes:next withOriginalAttributes:old])

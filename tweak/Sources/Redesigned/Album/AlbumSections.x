@@ -300,12 +300,40 @@ static NSMutableSet<NSString *> *sg_loggedMessages;
     return result;
 }
 
-// The cell's own passes size the content to the cell again.
+// Spotify can replace a footer with a track in place, without a reuse or
+// fitting pass. Never pin the incoming content to the old footer's height.
 - (void)layoutSubviews {
     %orig;
-    SGRAlbumNotesObserveCell((UICollectionViewCell *)self);
-    NSArray *settled = objc_getAssociatedObject(self, &kSettledKey);
-    if (settled) settle((UICollectionViewCell *)self, [settled[0] doubleValue], [settled[1] doubleValue],
+    UICollectionViewCell *cell = (id)self;
+    NSArray *settled = objc_getAssociatedObject(cell, &kSettledKey);
+    if (settled && (!SGRAlbumFooterContent(cell.contentView.subviews.firstObject) || !SGRAlbumPageOf(cell))) {
+        SGRAlbumNotesForgetFooter(cell);
+        SGRRestoreCell(cell, &kSettledKey);
+        settled = nil;
+        UIView *parent = cell.superview;
+        while (parent && ![parent isKindOfClass:UICollectionView.class]) parent = parent.superview;
+        UICollectionView *list = (id)parent;
+        NSIndexPath *path = [list indexPathForCell:cell];
+        if (path) {
+            forgetFooterItems(list, @[path], NO);
+            // A dropped footer can still have a cached height of zero. Wait for
+            // the native pass to finish and refit only this binding if it survived.
+            __weak UICollectionViewCell *weakCell = cell;
+            __weak UICollectionView *weakList = list;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UICollectionViewCell *current = weakCell;
+                UICollectionView *owner = weakList;
+                if (!current || !owner || ![current isDescendantOfView:owner] ||
+                    ![[owner indexPathForCell:current] isEqual:path] || objc_getAssociatedObject(current, &kSettledKey) ||
+                    ![owner.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class] ||
+                    !SGRAlbumPageOf(current) || path.section >= owner.numberOfSections ||
+                    path.item >= [owner numberOfItemsInSection:path.section]) return;
+                SGRRefitItems(owner, @[path]);
+            });
+        }
+    }
+    SGRAlbumNotesObserveCell(cell);
+    if (settled) settle(cell, [settled[0] doubleValue], [settled[1] doubleValue],
                         [settled[2] doubleValue], (NSString *)settled[3]);
 }
 

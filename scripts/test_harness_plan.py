@@ -209,8 +209,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 152
-        for tier, count in (("full", 144), ("weekly", registered)):
+        registered = 154
+        for tier, count in (("full", 146), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -234,6 +234,20 @@ class BuildInputSelection(unittest.TestCase):
             with self.subTest(source=source):
                 selected, _, _ = planner.plan(self.index, ["tweak/Sources/" + source], False, tier="fast")
                 self.assertTrue(names <= {entry["name"] for entry in selected})
+
+    def test_album_loading_and_artist_providers_select_host_checks(self):
+        for source, name in (
+            ("Redesigned/Album/AlbumSections.x", "Album notes"),
+            ("Redesigned/Album/AlbumRows.x", "Album ordinal layout"),
+            ("Redesigned/Kit/SGRPageLayout.x", "Album page layout"),
+            ("Redesigned/Kit/SGRRefit.h", "Album page layout"),
+            ("Shared/AnimatedArtwork/SGMarkApple.m", "Artist artwork providers"),
+            ("Shared/AnimatedArtwork/SGMarkWiki.m", "Artist artwork providers"),
+            ("Shared/AnimatedArtwork/SGMarkCatalog.m", "Artist artwork providers"),
+        ):
+            with self.subTest(source=source):
+                selected, _, _ = planner.plan(self.index, ["tweak/Sources/" + source], False, tier="fast")
+                self.assertIn(name, {entry["name"] for entry in selected})
 
     def test_bulk_translation_session_and_page_layout_select_host_check(self):
         for source in ("Redesigned/BulkTranslation/BulkSession.m", "Redesigned/BulkTranslation/BulkTracks.m",

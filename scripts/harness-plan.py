@@ -83,6 +83,8 @@ HARNESSES = [
      "run": "sh harness/album/cover-check.sh"},
     {"name": "Album ordinal layout", "dir": "album", "theos": True,
      "run": "sh harness/album/ordinal-check.sh"},
+    {"name": "Album page layout", "dir": "album", "theos": True,
+     "run": "sh harness/album/page-layout-check.sh"},
     {"name": "Detail large titles", "dir": "action-row", "theos": True,
      "run": "sh harness/action-row/large-title-check.sh"},
     {"name": "Album cover menu", "dir": "album-cover-menu",

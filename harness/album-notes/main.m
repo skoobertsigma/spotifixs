@@ -23,9 +23,7 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts]; }
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
 BOOL SGClassIs(Class cls, NSString *name) { return [NSStringFromClass(cls) isEqualToString:name]; }
-void SGRRestoreCell(UICollectionViewCell *cell, const void *key) {
-    objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
+#include "restore-cell.inc"
 void SGPresentDark(UIViewController *controller) {}
 @interface PresentRecorder : UIViewController
 @property (nonatomic, strong) UIViewController *shown;
@@ -512,6 +510,56 @@ static void checkFooterHeadingReload(void) {
     }
 }
 
+// Reconfigure a hidden footer without a fitting or reuse callback. Spotify
+// first attaches a loading row, then supplies real titles in the same cells.
+static void checkDelayedTrackRows(void) {
+    FooterLayout *layout = [[FooterLayout alloc] initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
+        return nil;
+    }];
+    NotesCollection *list = [[NotesCollection alloc] initWithFrame:CGRectMake(0, 0, 390, 400) collectionViewLayout:layout];
+    list.snapshotCounts = @[@4];
+    NotesCell *first = nil;
+    NSMutableArray<NotesCell *> *tracks = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 4; i++) {
+        NotesCell *cell = [[NotesCell alloc] initWithFrame:CGRectMake(0, 56 * i, 390, 56)];
+        cell.trackPath = [NSIndexPath indexPathForItem:i inSection:0];
+        [list addSubview:cell];
+        [tracks addObject:cell];
+        UIView *footer = [deviceClass(@"MockAlbum_PageImpl20FooterStructuredData", UIView.class) new];
+        [cell.contentView addSubview:footer];
+        CHECK(footerHeight(cell) == 0);
+        CHECK(cell.contentView.hidden && cell.accessibilityElementsHidden);
+        [footer removeFromSuperview];
+        UIView *pending = [MockRetrievalListStructuredDataView new];
+        [cell.contentView addSubview:pending];
+        UIView *row = [UIView new];
+        row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI";
+        [pending addSubview:row];
+        [cell layoutSubviews];
+        CHECK(!cell.contentView.hidden && !cell.accessibilityElementsHidden);
+        CHECK(CGRectEqualToRect(cell.contentView.frame, cell.bounds));
+        CHECK(cell.contentView.autoresizingMask & UIViewAutoresizingFlexibleHeight);
+        if (!first) first = cell;
+    }
+    // Two rows change identity before the refit and another leaves the list.
+    tracks[1].trackPath = [NSIndexPath indexPathForItem:0 inSection:1];
+    tracks[2].trackPath = nil;
+    [tracks[3] removeFromSuperview];
+    layout.invalidated = nil;
+    showTrack(first, 0, @"First song", nil);
+    __block BOOL drained = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+    CatalogWait(^BOOL { return drained; });
+    CHECK([layout.invalidated isEqual:@[first.trackPath]]);
+    layout.invalidated = nil;
+    for (NSUInteger i = 0; i < 8; ++i) [first layoutSubviews];
+    CHECK(!first.contentView.hidden && !first.accessibilityElementsHidden && footerHeight(first) == 56);
+    dispatch_async(dispatch_get_main_queue(), ^{ drained = NO; });
+    CatalogWait(^BOOL { return !drained; });
+    CHECK(!layout.invalidated);
+    puts("album rows: in-place footer to placeholder to song, stale callbacks and repeated layout passed");
+}
+
 static UIView *loadedTitleView(void) {
     return [deviceClass(@"_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView", UIView.class) new];
 }
@@ -943,6 +991,7 @@ int main(int argc, const char **argv) {
             return NO;
         });
         checkFooterHeadingReload();
+        checkDelayedTrackRows();
         CatalogFinish();
         puts("album notes: insertion shifts, multi-disc gaps, same-count reload/batch and changed-title snapshot invalidation passed");
         puts("album notes: 30 tracks / 8 recycled cells become clean; offscreen explicit persists; 100 unchanged layouts / 0 recomputations passed");

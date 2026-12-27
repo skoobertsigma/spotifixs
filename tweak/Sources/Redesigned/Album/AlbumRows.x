@@ -80,6 +80,12 @@ static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kAgeBadgeKey,
 static char kAlbumKey, kMenuKey, kCountKey, kCountChangeKey, kAlbumRowActive;
 static NSMutableSet<NSString *> *sg_loggedMenus;
 
+// nil off album tracks, @NO on an empty skeleton and @YES on a styled row.
+static BOOL waitingForTrack(UIView *cell) {
+    NSNumber *active = objc_getAssociatedObject(cell, &kAlbumRowActive);
+    return active && !active.boolValue;
+}
+
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
@@ -240,6 +246,8 @@ static char kBadgeVisibility, kTitleLayout, kLabelFrames, kEncoreLayout;
 @interface SGRAlbumLabelFrame : NSObject
 @property (nonatomic) CGRect natural, settled;
 @property (nonatomic) BOOL wrapped;
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic, strong) UIFont *font;
 @property (nonatomic, copy) NSParagraphStyle *sourceParagraph, *alignedParagraph;
 @end
 @implementation SGRAlbumLabelFrame @end
@@ -1034,17 +1042,6 @@ static void setTitleGeometry(UILabel *title, SGRTitleGeometry geometry) {
     }];
 }
 
-static SGRAlbumFrames *beginLabelLayout(UIView *cell) {
-    SGRAlbumFrames *frames = objc_getAssociatedObject(cell, &kLabelFrames);
-    for (UILabel *label in frames.keyEnumerator.allObjects) {
-        SGRAlbumLabelFrame *frame = [frames objectForKey:label];
-        CGRect current = layoutFrame(label);
-        if (!CGRectEqualToRect(current, frame.settled)) frame.natural = current;
-        frame.settled = frame.natural;
-    }
-    return frames ?: [NSMapTable weakToStrongObjectsMapTable];
-}
-
 static void alignContinuation(UILabel *label, SGRAlbumLabelFrame *frame, BOOL align) {
     if (!align && !frame.alignedParagraph) return;
     NSAttributedString *text = label.attributedText;
@@ -1069,16 +1066,56 @@ static void alignContinuation(UILabel *label, SGRAlbumLabelFrame *frame, BOOL al
     }
 }
 
+static BOOL labelChanged(UILabel *label, SGRAlbumLabelFrame *frame) {
+    UIFont *font = label.font;
+    NSString *text = label.text;
+    return (font != frame.font && ![font isEqual:frame.font]) || (text != frame.text && ![text isEqual:frame.text]);
+}
+
+// Encore can remeasure our multiline label while the menu, badges and count settle.
+// Keep its new horizontal constraints, but never charge the wrapped height to the
+// single line it replaces. The title's vertical translation belongs to us too.
+static CGRect naturalLabelFrame(UILabel *label, SGRAlbumLabelFrame *frame) {
+    CGRect current = layoutFrame(label), settled = frame.settled;
+    if (CGRectEqualToRect(current, settled)) return frame.natural;
+    if (!frame.wrapped) return current;
+    CGRect natural = frame.natural;
+    if (current.origin.x == settled.origin.x) current.origin.x = natural.origin.x;
+    if (current.size.width == settled.size.width) current.size.width = natural.size.width;
+    if (current.origin.y == settled.origin.y) current.origin.y = natural.origin.y;
+    if (current.size.height == settled.size.height ||
+        (label.numberOfLines == kTrackLines && current.size.height > natural.size.height)) {
+        current.origin.y = natural.origin.y;
+        current.size.height = natural.size.height;
+    }
+    return current;
+}
+
+static SGRAlbumFrames *beginLabelLayout(UIView *cell) {
+    SGRAlbumFrames *frames = objc_getAssociatedObject(cell, &kLabelFrames);
+    for (UILabel *label in frames) {
+        SGRAlbumLabelFrame *frame = [frames objectForKey:label];
+        frame.natural = naturalLabelFrame(label, frame);
+        frame.settled = frame.natural;
+        if (frame.wrapped && labelChanged(label, frame)) {
+            alignContinuation(label, frame, NO);
+            if (label.numberOfLines == kTrackLines) label.numberOfLines = 1;
+        }
+    }
+    return frames ?: [NSMapTable weakToStrongObjectsMapTable];
+}
+
 static void restoreLabels(UIView *cell) {
     SGRAlbumFrames *frames = objc_getAssociatedObject(cell, &kLabelFrames);
     for (UILabel *label in frames) {
         SGRAlbumLabelFrame *frame = [frames objectForKey:label];
+        CGRect natural = naturalLabelFrame(label, frame);
         alignContinuation(label, frame, NO);
         if (frame.wrapped && label.numberOfLines == kTrackLines) label.numberOfLines = 1;
-        if (CGRectEqualToRect(layoutFrame(label), frame.settled)) {
+        if (!CGRectEqualToRect(layoutFrame(label), natural)) {
             CGRect bounds = label.bounds;
-            bounds.size = frame.natural.size;
-            setTitleGeometry(label, (SGRTitleGeometry){CGPointMake(CGRectGetMidX(frame.natural), CGRectGetMidY(frame.natural)), bounds});
+            bounds.size = natural.size;
+            setTitleGeometry(label, (SGRTitleGeometry){CGPointMake(CGRectGetMidX(natural), CGRectGetMidY(natural)), bounds});
         }
     }
     objc_setAssociatedObject(cell, &kLabelFrames, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1086,9 +1123,10 @@ static void restoreLabels(UIView *cell) {
 
 // Encore solves the label's constraints independently of the cell. Keep the final
 // geometry after all decorators, whether or not the row has an ordinal.
-static void keepLabelLayout(UIView *cell, UILabel *title, CGRect frame, NSMutableArray<dispatch_block_t> *checks) {
+static void keepLabelLayout(UIView *cell, UILabel *title, SGRAlbumLabelFrame *saved, NSMutableArray<dispatch_block_t> *checks) {
     UIView *owner = title.superview;
     if (!owner) return;
+    CGRect frame = saved.settled;
     __weak UILabel *weakTitle = title;
     __weak UIView *weakCell = cell, *weakOwner = owner;
     CGSize size = owner.bounds.size;
@@ -1097,10 +1135,12 @@ static void keepLabelLayout(UIView *cell, UILabel *title, CGRect frame, NSMutabl
     settled.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     if (!hasTitleGeometry(title, settled)) setTitleGeometry(title, settled);
     if (!checks) return;
+    saved.text = title.text;
+    saved.font = title.font;
     [checks addObject:^{
         UILabel *label = weakTitle;
         if (!label || label.superview != weakOwner) return;
-        if (!CGSizeEqualToSize(weakOwner.bounds.size, size)) [weakCell setNeedsLayout];
+        if (!CGSizeEqualToSize(weakOwner.bounds.size, size) || labelChanged(label, saved)) [weakCell setNeedsLayout];
         else if (!hasTitleGeometry(label, settled)) setTitleGeometry(label, settled);
     }];
     // A shared owner has one observer even when it lays out several labels.
@@ -1538,11 +1578,46 @@ static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange
     return CGRectGetMaxY([cell convertRect:cell.bounds toView:row]);
 }
 
+// A loading row can still hold our own count and number after an in-place
+// reconfiguration. Only Spotify's labels can establish that content arrived.
+static BOOL rowHasText(UIView *cell, UIView *row) {
+    UILabel *count = objc_getAssociatedObject(cell, &kCountKey);
+    UILabel *number = objc_getAssociatedObject(cell, &kOrdinal);
+    return SGFirstView(row, ^BOOL(UIView *view) {
+        if (view == count || view == number || ![view isKindOfClass:UILabel.class]) return NO;
+        return [((UILabel *)view).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
+    }) != nil;
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
-    if (!row) {
+    // Child layouts during this solve see restored badges, not a change to a settled row.
+    if (row) {
+        objc_setAssociatedObject(row, &kRowSizeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
+    }
+    UILabel *title = titleOf(row);
+    BOOL waiting = waitingForTrack(cell);
+    if (!title && (!row || !rowHasText(cell, row))) {
+        [((CALayer *)objc_getAssociatedObject(row, &kLineKey)) removeFromSuperlayer];
+        if (waiting) return;
+        objc_setAssociatedObject(cell, &kAlbumRowActive, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
         restoreTrackFit((id)cell);
+        if (fit && fit.height != fit.natural.height) {
+            __weak UICollectionViewCell *weakCell = (id)cell;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UICollectionViewCell *current = weakCell;
+                if (!waitingForTrack(current)) return;
+                UICollectionView *list = (id)current.superview;
+                if (![list isKindOfClass:UICollectionView.class] || current.contentView.subviews.firstObject != fit.content) return;
+                if (![list.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class]) return;
+                NSIndexPath *path = [list indexPathForCell:current];
+                if (path && path.section < list.numberOfSections && path.item < [list numberOfItemsInSection:path.section])
+                    SGRRefitItems(list, @[path]);
+            });
+        }
         restoreLabels(cell);
         restoreOrdinal(cell);
         forgetOrdinalCell(cell);
@@ -1551,6 +1626,7 @@ static void applyRow(UIView *cell, UIView *page) {
         restoreMore(cell);
         return;
     }
+    if (waiting) objc_setAssociatedObject(cell, &kAlbumRowActive, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The row, and every box the element framework wraps it in on the way back up to the cell.
     for (UIView *v = row; v; v = v.superview) {
         clearSurface(v);
@@ -1558,11 +1634,8 @@ static void applyRow(UIView *cell, UIView *page) {
     }
 
     offerMotionRow((UICollectionViewCell *)cell, row, page);
-    // Child layouts during this solve see restored badges, not a change to a settled row.
-    objc_setAssociatedObject(row, &kRowSizeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRWatchBarsRow(cell, SGRBarsAlbum);
     BOOL bars = SGRPlayingBarsEnabled() && cell.window && [row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI_Loaded"];
-    [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
     UIView *container = subtitleOf(row);
     UIView *subtitle = [container.accessibilityIdentifier isEqual:@"EncoreConsumerMobile.View.Granular.Subtitle"] ? container
         : SGRFindByIdentifier(container ?: row, @"RetrievalRowElementUI.Subtitle.Label", &kSubtitleLabelKey);
@@ -1573,7 +1646,6 @@ static void applyRow(UIView *cell, UIView *page) {
             label.lineBreakMode = NSLineBreakByTruncatingTail;
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
-    UILabel *title = titleOf(row);
     if (title.numberOfLines == 1 && title.lineBreakMode != NSLineBreakByTruncatingTail)
         title.lineBreakMode = NSLineBreakByTruncatingTail;
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -1610,7 +1682,7 @@ static void applyRow(UIView *cell, UIView *page) {
             if (!wrapped && frame.wrapped && label.numberOfLines == kTrackLines) label.numberOfLines = 1;
             frame.wrapped = wrapped;
             BOOL restored = CGRectEqualToRect(frame.natural, frame.settled);
-            keepLabelLayout(cell, label, frame.settled, restored ? nil : checks);
+            keepLabelLayout(cell, label, frame, restored ? nil : checks);
             if (restored) [frames removeObjectForKey:label];
         }
         objc_setAssociatedObject(cell, &kLabelFrames, frames, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1645,7 +1717,11 @@ static void rowLaidOut(UIView *view) {
     Class cellClass = %c(_TtC12Element_List18CollectionViewCell);
     NSValue *was;
     while (row && !(was = objc_getAssociatedObject(row, &kRowSizeKey))) {
-        if ([row isKindOfClass:cellClass]) return;
+        if ([row isKindOfClass:cellClass]) {
+            // A placeholder can become a song on the row's own pass, without cell reuse.
+            if (waitingForTrack(row) && titleOf(view)) [row setNeedsLayout];
+            return;
+        }
         row = row.superview;
     }
     if (!row) return;
@@ -1873,7 +1949,10 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
             %orig;
         }];
         for (dispatch_block_t check in checks) check();
-    } else %orig;
+    } else {
+        %orig;
+        if (waitingForTrack(cell) && onlyLabel((UIView *)self)) [cell setNeedsLayout];
+    }
 }
 %end
 %hook _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView
