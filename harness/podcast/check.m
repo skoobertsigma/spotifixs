@@ -344,6 +344,23 @@ static NSTimer *sheetClock(UIViewController *sheet) {
     return [sheet valueForKey:@"clock"];
 }
 
+extern void harnessEpisodeSpeed(float multiplier);
+
+static void checkEffectiveSpeed(UIViewController *sheet) {
+    UIButton *speed = speedButton(sheet);
+    NSTimer *original = sheetClock(sheet);
+    HARNESS_CHECK(original.valid && snapshot.position == 14.5 && snapshot.playbackSpeed == 1.25);
+    // Only the effective multiplier changes. Spotify sends no report or transport change.
+    harnessEpisodeSpeed(2);
+    NSTimer *faster = sheetClock(sheet);
+    HARNESS_CHECK(!original.valid && faster.valid && snapshot.playbackSpeed == 2);
+    HARNESS_CHECK(fabs(faster.fireDate.timeIntervalSinceNow - 4.25) < .25);
+    HARNESS_CHECK([speed.currentTitle isEqual:@"1×"] && [speed.accessibilityValue isEqual:@"1×"] && !player.requested);
+    HARNESS_CHECK(preset(speed, @"1×").state == UIMenuElementStateOn && preset(speed, @"2×").state == UIMenuElementStateOff);
+    harnessEpisodeSpeed(1.25f);
+    HARNESS_CHECK(!faster.valid && fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 6.8) < .25);
+}
+
 static void checkStalledClock(UIViewController *sheet, UITableView *list) {
     id<SGPlayerStateObserver> observer = (id)sheet;
     UIButton *speed = speedButton(sheet);
@@ -442,6 +459,7 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
     [observer playerStateDidReport:SGPlayerState()];
     HARNESS_CHECK(sheetClock(sheet).valid);
     checkStalledClock(sheet, list);
+    checkEffectiveSpeed(sheet);
     snapshot.playbackSpeed = 2;
     publish();
     HARNESS_CHECK(fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 3.4) < .25);
@@ -455,12 +473,14 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
     snapshot.position = 0;
     sheet.view.hidden = YES;
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    harnessEpisodeSpeed(2);
     HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
     sheet.view.hidden = NO;
     [sheet viewDidAppear:NO];
     NSTimer *visible = sheetClock(sheet);
-    HARNESS_CHECK(visible.valid);
+    HARNESS_CHECK(visible.valid && fabs(visible.fireDate.timeIntervalSinceNow - 7.25) < .25);
     [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+    harnessEpisodeSpeed(1.25f);
     HARNESS_CHECK(!visible.valid && !sheetClock(sheet));
     snapshot.position = 14.5;
     [center postNotificationName:UIApplicationWillResignActiveNotification object:app];

@@ -224,6 +224,7 @@ jobs:
           python3 -B harness/live-activity/check.py || failed=1
           SG_LYRICS_CLOCK_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
           SG_LYRICS_TIMED_IDLE_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
+          sh harness/song-audio/restore-check.sh --clock-only || failed=1
           exit "$failed"
 
       - name: Prepare stem tools

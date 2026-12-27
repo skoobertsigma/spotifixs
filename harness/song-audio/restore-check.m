@@ -51,6 +51,7 @@ static SPTPlayerState *state;
 static BOOL remotePlayback;
 BOOL SGPlayerPlaybackIsRemote(void) { return remotePlayback; }
 NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"fixture.playbackLocation";
+BOOL SGPlayerSeeksThroughIngested(void) { return NO; }
 static NSString *uri;
 static BOOL follows = YES;
 static float reverb;
@@ -668,6 +669,57 @@ static void notificationCase(void) {
     HARNESS_CHECK(fabs(crossings*sampleRate/(96*1024) - 2*tone) < 2);
 }
 
+static void reportLocation(BOOL remote) {
+    remotePlayback = remote;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerPlaybackLocationDidChangeNotification object:nil];
+}
+
+// Connect can move the same song without publishing another state. No hardware output or render is needed.
+static void clockCase(void) {
+    for (NSNumber *value in @[@1, @0.5, @2]) {
+        float rate = value.floatValue;
+        HARNESS_CHECK(SGTrySetPlayerSpeed(rate));
+        expect(rate, 0);
+        SGTimePitch *unit = sg_dspUnit;
+        __block NSUInteger changes = 0;
+        id listener = [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) {
+                HARNESS_CHECK(NSThread.isMainThread);
+                HARNESS_CHECK(os_unfair_lock_trylock(&sg_clockLock));
+                os_unfair_lock_unlock(&sg_clockLock);
+                HARNESS_CHECK(state.playbackSpeed == (remotePlayback ? 1 : rate));
+                HARNESS_CHECK(SGPlayerNativePlaybackSpeed(state) == 1 && state.position == trackPosition);
+                HARNESS_CHECK(SGPlayerSpeed() == rate && loadFloat(&sg_speedBits) == rate && sg_dspUnit == unit);
+                ++changes;
+            }];
+        NSUInteger expected = rate == 1 ? 0 : 1;
+        reportLocation(YES);
+        HARNESS_CHECK(changes == expected && state.playbackSpeed == 1);
+        reportLocation(YES);
+        HARNESS_CHECK(changes == expected);
+        reportLocation(NO);
+        HARNESS_CHECK(changes == 2 * expected && state.playbackSpeed == rate);
+        reportLocation(NO);
+        drainMain();
+        HARNESS_CHECK(changes == 2 * expected);
+        if (rate == 2) {
+            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+                reportLocation(YES);
+                dispatch_semaphore_signal(done);
+            });
+            waitSignal(done);
+            HARNESS_CHECK(changes == 2 && state.playbackSpeed == 1);
+            drainMain();
+            HARNESS_CHECK(changes == 3);
+            reportLocation(NO);
+            HARNESS_CHECK(changes == 4);
+        }
+        [NSNotificationCenter.defaultCenter removeObserver:listener];
+        expect(rate, 0);
+    }
+}
+
 static void directContinuityCase(void) {
     remoteComponent = AudioComponentInstanceGetComponent(outputUnit);
     sg_startOutput = sg_stopOutput = deviceOK;
@@ -712,8 +764,7 @@ static void directContinuityCase(void) {
     outputUnit = NULL;
     drainMain();
     HARNESS_CHECK(fabs(state.position-audible) < .00001);
-    remotePlayback = YES;
-    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerPlaybackLocationDidChangeNotification object:nil];
+    reportLocation(YES);
     trackPosition += .25;
     HARNESS_CHECK(state.position == trackPosition);
     trackPosition += .5;
@@ -898,6 +949,7 @@ int main(int argc, char **argv) {
                 else if ([scenario isEqual:@"anchor"]) anchorCases();
                 else if ([scenario isEqual:@"continuity"]) continuityCases();
                 else if ([scenario isEqual:@"notification"]) notificationCase();
+                else if ([scenario isEqual:@"clock"]) clockCase();
                 else if ([scenario isEqual:@"direct"]) directContinuityCase();
                 else if ([scenario isEqual:@"reconnect"]) reconnectCase();
                 else if ([scenario isEqual:@"commit-generation"]) commitGenerationCase(d);

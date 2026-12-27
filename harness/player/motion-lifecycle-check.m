@@ -60,7 +60,10 @@ static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
 - (id)windowScene { return self; }
 @end
 static MotionScreen *screen;
-static BOOL inScreen;   // set once the hierarchy is built: UIKit's own addSubview: asks the real window
+static BOOL inScreen;
+static UIWindow *fixtureWindow(UIView *view) {
+    return view && inScreen ? (UIWindow *)screen : nil;
+}
 // Each change of what the field draws (flows, fluid) is counted: one is a blur or palette read again.
 static int redraws, holdWrites;
 @interface SGRArtworkField : UIView
@@ -70,7 +73,6 @@ static int redraws, holdWrites;
 @end
 @implementation SGRArtworkField
 - (void)setMotionHeld:(BOOL)held { holdWrites++; _motionHeld = held; }
-- (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
 - (CGRect)convertRect:(CGRect)rect toView:(UIView *)view { return screen.bounds; }
 - (void)setFlows:(BOOL)flows {
     if (flows != _flows) redraws++;
@@ -102,7 +104,6 @@ static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 @end
 @implementation SGRPlayerMotionView
-- (UIWindow *)window { return (UIWindow *)screen; }
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {}
 - (void)showStill:(UIImage *)cover { self.stillImage = cover; }
 - (void)handover {}
@@ -572,7 +573,7 @@ static void coveredInk(void) {
     sg_field.artworkMoving = NO;
     SGRPlayerHoldField();
     HARNESS_CHECK(!inkMoving);
-    coveredWindow = sg_field.window;
+    coveredWindow = fixtureWindow(sg_field);
     post(SGRPlayerVisibilityDidChangeNotification);
     HARNESS_CHECK(posts == 1 && !inkSource && sg_field.offscreen);
     post(UIApplicationWillResignActiveNotification);
@@ -598,11 +599,15 @@ static void closeEndedByCoordinator(void) {
 }
 
 static void coveredSkip(void) {
-    seat();
-    coveredWindow = sg_field.window;
+    SGRPlayerMotionView *outgoing = seat();
+    UIView *host = [UIView new];
+    [host addSubview:outgoing];
+    HARNESS_CHECK(outgoing.superview == host && !outgoing.window && !sg_field.window);
+    coveredWindow = fixtureWindow(sg_field);
     post(SGRPlayerVisibilityDidChangeNotification);
     harnessPlayingURI = @"spotify:track:covered-skip";
     HARNESS_CHECK(!beginTrack(harnessPlayingURI));
+    HARNESS_CHECK(outgoing.stopped && !outgoing.superview && !host.subviews.count);
     sg_follower.walks = YES;
     coveredWindow = nil;
     int before = sg_follower.restarts;

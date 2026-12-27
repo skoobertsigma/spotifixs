@@ -40,6 +40,7 @@ static BOOL reduced;
 @end
 
 void checkBackdropSampling(UIView *source);
+NSTimer *holdMovingInkTimer(void);
 CFTimeInterval startPausedInkBlend(NSTimeInterval duration, dispatch_block_t change);
 void resumePausedInkBlend(void);
 
@@ -467,10 +468,17 @@ static void scriptedFrames(UIWindow *window) {
     };
 
     SGRBackdropInkSetSource(sg_source, YES);
+    NSTimer *moving = holdMovingInkTimer();
     nextDraw(sg_source, YES, @"moving source draws a committed frame");
+    check(!sg_source.lastUpdates, @"moving capture does not wait for presentation");
     check(CGSizeEqualToSize(sg_source.snapshotSize, CGSizeMake(kInkColumns, kInkRows)),
           @"moving source snapshots only at the ink grid resolution");
     checkGray(sg_source, 0, @"committed black");
+    NSUInteger initial = sg_source.snapshots;
+    [moving fire];
+    check(moving.valid && sg_source.snapshots == initial + 1 && !sg_source.lastUpdates,
+          @"the repeating timer draws exactly one further committed frame");
+    check(reports == 1, @"a repeated black frame does not publish the same ink twice");
     check(!inkChanges, @"hidden observers receive no ink changes");
     observer.hidden = NO;
     check(inkChanges == 1, @"unhiding replays the missed ink reading");
@@ -485,9 +493,9 @@ static void scriptedFrames(UIWindow *window) {
     row.alpha = 0;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification
                                                      object:UIApplication.sharedApplication];
-    check(!sg_source.lastUpdates, @"moving capture does not wait for presentation");
     int before = reports;
     SGRBackdropInkSetSource(sg_source, NO);
+    check(!moving.valid, @"the static handoff invalidates the moving timer");
     pending = [UIColor colorWithWhite:184 / 255.0 alpha:1];
     SGRBackdropInkFollow(0);
     nextDraw(sg_source, YES, @"static handoff draws");

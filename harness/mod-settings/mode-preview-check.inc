@@ -161,8 +161,9 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
               !CGRectIntersectsRect(art.frame, track.frame) && !CGRectIntersectsRect(art.frame, artist.frame) &&
               CGRectGetMaxY(artist.frame) < CGRectGetMinY(rail.frame) && CGRectGetMaxY(rail.frame) < CGRectGetMinY(keys.frame),
               @"small RTL player fits artwork, large type, rail and keys");
+        UIColor *playerInk = mode == SGModeBubbles ? SGColorRGB(0xF3FEFF) : SGRModeRailInk(mode);
         check(rail.mask && rail.bounds.size.height == SGRModeRailHeight(mode) &&
-              CGColorEqualToColor(fill.backgroundColor, SGRModeRailInk(mode).CGColor) &&
+              CGColorEqualToColor(fill.backgroundColor, playerInk.CGColor) &&
               fabs(CGRectGetMaxX(fill.frame) - rail.bounds.size.width) < .01 && fill.frame.origin.x > 0,
               @"selected player rail fills from the right");
         check(previewKeysMatch(keys, mode) && [keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
@@ -170,6 +171,16 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         if (SGInt(SGKeyAppFont, -1) == -1) {
             UIFont *expected = SGRModeLabelFontFor(mode, [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], UIFontWeightSemibold);
             check([track.font.familyName isEqual:expected.familyName], @"draft mode sets the player typeface");
+        }
+        if (mode == SGModeBubbles) {
+            UIColor *trackColor = [UIColor colorWithWhite:1 alpha:.28];
+            show(0);
+            CALayer *miniRail = [sample valueForKey:@"rail"];
+            check(!mini.hidden && keys.hidden && CGColorEqualToColor(rail.backgroundColor, trackColor.CGColor) &&
+                  CGColorEqualToColor(miniRail.backgroundColor, trackColor.CGColor) &&
+                  CGColorEqualToColor(miniRail.sublayers.firstObject.backgroundColor, SGColorRGB(0x8DEEDC).CGColor),
+                  @"Bubbles restores mint on Home and keeps the unplayed track on both surfaces");
+            show(1);
         }
         if (mode == SGModeLunaXP) {
             UISlider *strength = [picker valueForKey:@"strength"];

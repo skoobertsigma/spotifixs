@@ -138,6 +138,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     preferredWidth.active = YES;
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(speedChanged:) name:SGPlayerSpeedDidChangeNotification object:nil];
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
                              UIApplicationDidBecomeActiveNotification, UISceneWillDeactivateNotification,
                              UISceneDidEnterBackgroundNotification, UISceneDidActivateNotification])
@@ -296,6 +297,11 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (self.viewIfLoaded.window) [self sync];
+}
+
+// Speed and pitch can change the live clock without a new Spotify report.
+- (void)speedChanged:(NSNotification *)notification {
+    if (_phase == SGREpisodeSheetVisible) [self sync];
 }
 
 // A seek need not change the player's identity. Ignore ordinary reports between cue boundaries

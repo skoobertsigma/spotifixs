@@ -15,8 +15,13 @@ mkdir -p "$APP/Contents/MacOS"
 static atomic_bool sg_remoteClock;
 static float sg_speedBits = 1.25f;
 static float loadFloat(float *value) { return *value; }
+void harnessEpisodeSpeed(float multiplier) {
+    sg_speedBits = multiplier;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+}
 CLOCK
-    sed -n '/^#pragma mark - Spotify.s clock$/,/^- (double)position {/ { /^- (double)position {/!p; }' "$SRC/Shared/Player/SpeedPitch.x"
+    sed -n -e '/^NSNotificationName const SGPlayerSpeedDidChangeNotification = /p' \
+        -e '/^#pragma mark - Spotify.s clock$/,/^- (double)position {/ { /^- (double)position {/!p; }' "$SRC/Shared/Player/SpeedPitch.x"
     printf '%%end\n%%ctor { %%init(SPTPlayerState = NSClassFromString(@"TestSnapshot")); }\n'
 } > "$OUT/Clock.x"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$OUT/Clock.x" > "$OUT/Clock.m"

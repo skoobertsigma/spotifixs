@@ -509,6 +509,18 @@ static void checkDeallocation(SGPortShader *shader) {
     motionItem = nil;
 }
 
+static void checkHDRPixels(TestLayer *layer, SGPortRenderer *renderer) {
+    HARNESS_CHECK(layer.texture.pixelFormat == MTLPixelFormatRGBA16Float && layer.texture.width >= 2);
+    __fp16 pixels[8] = {0};
+    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    // The first pixel is premultiplied red. Gray is below the gain threshold.
+    double mid = 128.0 / 255.0, gray = pow((mid + .055) / 1.055, 2.4);
+    check(renderer.headroom == 3 && fabs(pixels[0] - 3 * mid) < .01 && fabs(pixels[3] - mid) < .005 &&
+          fabs(pixels[4] - gray) < .005 && pixels[7] == 1,
+          [NSString stringWithFormat:@"HDR at %.2fx, red %.5f alpha %.5f, gray %.5f alpha %.5f",
+           renderer.headroom, (double)pixels[0], (double)pixels[3], (double)pixels[4], (double)pixels[7]]);
+}
+
 static void checkHDR(void) {
     NSInteger originalPosition = SGKaraokePositionMs();
     harnessPosition(1000);
@@ -524,7 +536,9 @@ static void checkHDR(void) {
         "if (min(cloverLyricsTexture.get_width(),min(cloverTextTexture.get_width(),cloverArtworkTexture.get_width())) < 2"
         " || min(min(cloverImage0.get_width(),cloverImage1.get_width()),"
         "min(cloverImage2.get_width(),cloverImage3.get_width())) < 2) return float4(0);"
-        "return p.x < 1 ? float4(.5,0,0,.5) : float4(.5,.5,.5,1);}";
+        // Use the center of an 8-bit quantization bin, clear of the 127/128 tie.
+        "constexpr float mid = 128.0f/255.0f;"
+        "return p.x < 1 ? float4(mid,0,0,mid) : float4(mid,mid,mid,1);}";
     NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
     format.scale = 1;
@@ -544,6 +558,19 @@ static void checkHDR(void) {
     HARNESS_AWAIT(layer.texture || shader.problem);
     HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:file error:nil]);
     HARNESS_CHECK(!shader.problem && layer.texture.pixelFormat == MTLPixelFormatBGRA8Unorm && !layer.wantsExtendedDynamicRangeContent);
+    SGPortRenderer *renderer = [view valueForKey:@"renderer"];
+    NSArray *keys = @[@"lyrics", @"artwork", @"text"];
+    NSDictionary *inputs = [renderer dictionaryWithValuesForKeys:keys];
+    for (NSString *key in keys) {
+        id<MTLTexture> texture = [renderer valueForKey:key];
+        check(texture.width >= 2, [NSString stringWithFormat:@"SDR %@ texture width %lu", key, (unsigned long)texture.width]);
+    }
+    uint8_t sdr[8] = {0};
+    HARNESS_CHECK(layer.texture.width >= 2);
+    [layer.texture getBytes:sdr bytesPerRow:sizeof(sdr) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    check(!memcmp(sdr, (uint8_t[]){0,0,128,128,128,128,128,255}, sizeof(sdr)),
+          [NSString stringWithFormat:@"SDR BGRA samples %u,%u,%u,%u and %u,%u,%u,%u",
+           sdr[0], sdr[1], sdr[2], sdr[3], sdr[4], sdr[5], sdr[6], sdr[7]]);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     NSInteger requests = drawableRequests;
     NSUInteger frames = submissions;
@@ -564,13 +591,8 @@ static void checkHDR(void) {
     HARNESS_CHECK(SGPortCompilation().mainCompiles == before.mainCompiles);
     HARNESS_CHECK(layer.wantsExtendedDynamicRangeContent && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
     HARNESS_CHECK(CFEqual(CGColorSpaceGetName(layer.colorspace), kCGColorSpaceExtendedLinearSRGB));
-    __fp16 pixels[8];
-    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
-    HARNESS_CHECK(fabs(pixels[0]-1.5) < .01 && fabs(pixels[3]-.5) < .01 && fabs(pixels[4]-.216) < .005 && pixels[7] == 1);
-    SGPortRenderer *renderer = drawnRenderer;
-    NSArray *keys = @[@"lyrics", @"artwork", @"text"];
-    NSDictionary *inputs = [renderer dictionaryWithValuesForKeys:keys];
-    HARNESS_CHECK(![inputs.allValues containsObject:NSNull.null]);
+    checkHDRPixels(layer, renderer);
+    HARNESS_CHECK(renderer == drawnRenderer && [inputs isEqual:[renderer dictionaryWithValuesForKeys:keys]]);
     HARNESS_CHECK([renderer valueForKey:@"scene"]);
     [center postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     HARNESS_CHECK(![renderer valueForKey:@"scene"] && !view.hidden);
@@ -578,8 +600,7 @@ static void checkHDR(void) {
     [view requestFrame];
     drainMain();
     HARNESS_CHECK([renderer valueForKey:@"scene"]);
-    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
-    HARNESS_CHECK(pixels[7] == 1);
+    checkHDRPixels(layer, renderer);
     for (NSString *event in @[UIApplicationDidEnterBackgroundNotification, UISceneDidEnterBackgroundNotification]) {
         BOOL scene = [event isEqual:UISceneDidEnterBackgroundNotification];
         [center postNotificationName:event object:scene ? view.display : nil];
@@ -591,8 +612,7 @@ static void checkHDR(void) {
         HARNESS_AWAIT([renderer valueForKey:@"scene"] && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
         HARNESS_CHECK(!view.hidden && [renderer valueForKey:@"scene"] && layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
         HARNESS_CHECK([inputs isEqual:[renderer dictionaryWithValuesForKeys:keys]]);
-        [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
-        HARNESS_CHECK(pixels[7] == 1);
+        checkHDRPixels(layer, renderer);
     }
     for (NSString *name in @[UIScreenBrightnessDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                               UIAccessibilityReduceTransparencyStatusDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {

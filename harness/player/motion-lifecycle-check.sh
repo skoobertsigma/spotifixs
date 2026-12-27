@@ -27,6 +27,15 @@ def one(pattern, source, what):
         raise SystemExit(f"expected one {what}, found {len(found)}")
     return found[0]
 
+# Only the extracted visibility checks see the simulated window. UIKit needs
+# the real UIView.window when the live teardown path removes a clip.
+def fixture_windows(source):
+    source = re.sub(r"\b(view|sg_field|SGRPlayerField\(\))\.window\b", r"fixtureWindow(\1)", source)
+    return source.replace("SGRVisibleRectInWindow(", "fixtureVisibleRect(")
+
+restyle = (pathlib.Path(sys.argv[1]).parent.parent / "Kit/SGRRestyle.h").read_text()
+viewport = one(r"^static inline CGRect SGRVisibleRectInWindow\(UIView \*view\) \{\n.*?^\}\n", restyle, "viewport")
+
 # The visibility state, up to the morph's coverage hooks (Logos).
 start = field.index("static __weak SGRArtworkField *sg_field;")
 end = field.index("\n}", field.index("SGRArtworkField *SGRPlayerField(void)")) + 2
@@ -68,7 +77,8 @@ hold = one(r"^static BOOL sg_fieldAdvancing;.*?^static BOOL fieldHeld\(BOOL with
 hold += one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHoldField")
 report = one(r"^- \(void\)playerStateDidReport:\(SPTPlayerState \*\)state \{\n(.*?)^\}\n", field, "cover watcher report")
 hold += "static void field_report(SPTPlayerState *state) {\n" + report + "}\n"
-(out / "field.inc").write_text((region + "\n" + "\n".join(hooks) + "\n" + configure + hold).replace(STATE, "harnessAppState"))
+field_code = viewport + "\n" + region + "\n" + "\n".join(hooks) + "\n" + configure + hold
+(out / "field.inc").write_text(fixture_windows(field_code).replace(STATE, "harnessAppState"))
 
 parts = []
 parts.append(one(r"^static BOOL sg_stageTakesCover;.*?^BOOL SGRPlayerCoverHidden\(void\) \{\n.*?^\}\n",
@@ -104,7 +114,7 @@ for name in ("UIApplicationWillResignActiveNotification", "UIApplicationDidBecom
         raise SystemExit(f"PlayerMotion.x: the lifecycle observers lack {name}")
 power = one(r"^    __block BOOL allowed = motionAllowed\(\).*?^    \}\n", motion, "motion eligibility observers")
 parts.append("static void motion_observe(void) {\n" + loop + power + "}\n")
-(out / "motion.inc").write_text("\n".join(parts).replace(STATE, "harnessAppState")
+(out / "motion.inc").write_text(fixture_windows("\n".join(parts)).replace(STATE, "harnessAppState")
                                .replace("SGURIString(SGPlayerState().track.URI)", "harnessPlayingURI"))
 
 events_start = events.index("NSString *const SGPlayerTransitionNotification")

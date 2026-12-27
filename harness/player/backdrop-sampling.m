@@ -39,6 +39,17 @@ void resumePausedInkBlend(void) {
     clockLimit = 0;
 }
 
+// A busy run loop can deliver the initial read and the first 250 ms tick
+// together before CFRunLoopStop returns. Keep the real repeating timer
+// installed so the first read still sees a moving source, then fire it separately.
+NSTimer *holdMovingInkTimer(void) {
+    HARNESS_CHECK(sg_inkFollowTimer.valid && sg_inkFollowTimer.fireDate.timeIntervalSinceNow <= .001);
+    HARNESS_CHECK(sg_inkTimer.valid && sg_inkTimer.timeInterval == kInkEvery);
+    HARNESS_CHECK(CFRunLoopContainsTimer(CFRunLoopGetMain(), (__bridge CFRunLoopTimerRef)sg_inkTimer, kCFRunLoopDefaultMode));
+    sg_inkTimer.fireDate = NSDate.distantFuture;
+    return sg_inkTimer;
+}
+
 void checkBackdropSampling(UIView *source) {
     SGRBackdropInkSetSource(source, YES);
     NSTimer *normal = sg_inkTimer;

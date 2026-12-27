@@ -639,9 +639,17 @@ BOOL SGPlayerSpeedAllowed(void) {
 
 #import "Shared/Player/SpeedPitchClock.inc"
 
+static void notifySpeedChange(void) {
+    dispatch_block_t notify = ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+    };
+    if (NSThread.isMainThread) notify();
+    else dispatch_async(dispatch_get_main_queue(), notify);
+}
+
 static void speedChanged(void) {
     SGMixerLimitSetSpeed(loadFloat(&sg_speedBits));
-    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+    notifySpeedChange();
 }
 
 static BOOL sg_rateNoticePending;
@@ -1123,13 +1131,17 @@ double SGPlayerNativePlaybackSpeed(SPTPlayerState *state) {
     NSNotificationName const *location = SGClockPublication(SGPlayerPlaybackLocationDidChangeNotification);
     BOOL (*isRemote)(void) = SGClockPublication(SGPlayerPlaybackIsRemote);
     if (location && isRemote) [NSNotificationCenter.defaultCenter addObserverForName:*location object:nil queue:nil usingBlock:^(NSNotification *note) {
-        BOOL remote = isRemote();
+        BOOL remote = isRemote(), rateChanged = NO;
         os_unfair_lock_lock(&sg_clockLock);
         if (remote != sg_remoteClock) {
+            float rate = loadFloat(&sg_speedBits);
+            rateChanged = rate > 0 && rate != 1;
             atomic_store(&sg_remoteClock, remote);
             rearmClockLocked();
         }
         os_unfair_lock_unlock(&sg_clockLock);
+        // Connect can change playbackSpeed without another state report. Keep the local mixer as it was.
+        if (rateChanged) notifySpeedChange();
     }];
     rebind();
     %init;

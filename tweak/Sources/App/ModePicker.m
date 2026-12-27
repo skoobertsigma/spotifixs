@@ -175,6 +175,8 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     _rail = SGRModeMakeRail(mode);
     [_panel.layer addSublayer:_rail];
     if (player) {
+        // The resting portrait wave uses the Bubbles primary ink. The mini keeps its mint accent.
+        if (mode == SGModeBubbles) _rail.sublayers.firstObject.backgroundColor = SGColorRGB(0xF3FEFF).CGColor;
         [self prepareTransport];
         _track.textColor = UIColor.whiteColor;
         _artist.textColor = mode == SGModeTokyoStereo ? SGColorRGB(0x99F3D7) : SGColorRGB(0xE0E4EA);
