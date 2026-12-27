@@ -37,7 +37,7 @@ sed -n -e '/^static void placeGlyph(/,/^}/p' -e '/^void SGRPlayerPlaceGlyph(/,/^
     "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/bar-colors.inc"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Library/LibraryRows.x" > "$OUT/LibraryRows.gen.m"
 sed -n -e '/^static NSString \*const kSortID =/p' -e '/^static NSString \*const kViewID =/p' -e '/^static NSString \*const kChipsID =/p' \
-    -e '/^static NSString \*const kClearChipMarker =/p' \
+    -e '/^static NSString \*const kCardID =/p' -e '/^static NSString \*const kClearChipMarker =/p' \
     -e '/^static UICollectionView \*chipsIn(/,/^}/p' -e '/^static UIView \*liveIn(/,/^}/p' \
     -e '/^static BOOL selectedChip(/,/^static BOOL filterOn(/{ /^static BOOL filterOn(/!p; }' \
     "$SRC/Redesigned/Library/LibraryMenu.m" > "$OUT/library-layers.inc"
@@ -48,7 +48,7 @@ sed -n -e '/^static void paintHeaderLayers(/,/^static void reconcileLibraryInset
 sed -n -e '/^static BOOL isHomeCardLabel(UIView \*label);/p' -e '/^static BOOL isHomeCardLabel(UIView \*label) {/,/^}/p' \
     -e '/^static void themeShelfLabels(/,/^}/p' \
     "$SRC/Redesigned/Home/HomeCards.x" > "$OUT/home-labels.inc"
-sed -n -e '/^#import /p' -e '/^static const CGFloat kCardShare =/p' -e '/^static const CGFloat kFooter/p' \
+sed -n -e '/^#import /p' -e '/^static const CGFloat kLargeCard =/p' -e '/^static const CGFloat kMat =/p' \
     -e '/^static __weak UICollectionView \*sg_largeShelf;/p' \
     -e '/^static char kPartsKey,/,/^BOOL SGRHomeInTopPicks(/{ /^BOOL SGRHomeInTopPicks(/!p; }' \
     "$SRC/Redesigned/Home/HomeTopPicks.x" > "$OUT/LargeCard.m"
@@ -85,8 +85,13 @@ bundle="$APP/Contents/Resources/Retrine.bundle"
 mkdir -p "$bundle"
 cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle/"{Info.plist,ModePhotos.plist,Modes,CinemaCards} "$bundle/"
 codesign -f -s - "$APP"
+failed=0
 for mode in {1..28}; do
-    sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: visual mode launch and reuse passed' --args "mode=$mode"
+    if ! sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: visual mode launch and reuse passed' --args "mode=$mode"; then
+        echo "Theme mode $mode failed" >&2
+        failed=1
+    fi
 done
-sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch
-sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: bright, dark, saturated, coverless, cleared and stale artwork passed'
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch || failed=1
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: bright, dark, saturated, coverless, cleared and stale artwork passed' || failed=1
+exit "$failed"

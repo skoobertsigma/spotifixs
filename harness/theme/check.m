@@ -41,6 +41,11 @@
 
 @interface HomeHeaderView : UIView @end
 @implementation HomeHeaderView @end
+// The theme fixture provides the mark directly, without a Spotify playlist data source.
+@interface SGLikedTracks : NSObject @end
+@implementation SGLikedTracks
++ (NSArray *)playlistRowsIn:(id)controller source:(id)source { return @[]; }
+@end
 @interface _TtC11Home_UIImpl14HomeHeaderView : UIView @end
 @implementation _TtC11Home_UIImpl14HomeHeaderView @end
 @interface _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView : UIView @end
@@ -214,6 +219,7 @@ NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
 void SGRHomeNoteShelf(NSString *identity) {}
 void SGRInstallHomeThemeAppearance(void) {}
 static __weak UIView *featuredCard;
+BOOL SGRHomeShowcase(void) { return NO; }
 BOOL SGRHomeInTopPicks(UIView *view) { return view == featuredCard; }
 SGRHomePageTint *SGRHomeTintForList(UICollectionView *list) { return nil; }
 void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor *color)) {
@@ -1581,7 +1587,8 @@ static void checkHomeReset(UIView *home) {
     HARNESS_CHECK(glass.palette && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
     HARNESS_CHECK(CGColorGetAlpha(glass.contentView.backgroundColor.CGColor) > 0);
     [control removeFromSuperview];
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0,0,192,268)];
+    CGFloat side = 208;
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0,0,side,side + 76)];
     card.traitOverrides.displayScale = 2;
     featuredCard = card;
     card.accessibilityIdentifier = @"Components.UI.HomeCard";
@@ -1591,12 +1598,16 @@ static void checkHomeReset(UIView *home) {
     [card addSubview:holder];
     NSInteger index = 0;
     for (NSString *text in @[@"Featured", @"Radio", @"Station"]) {
-        UILabel *line = [[UILabel alloc] initWithFrame:CGRectMake(0,192 + 20 * index++,192,20)];
+        UILabel *line = [[UILabel alloc] initWithFrame:CGRectMake(0,side + 20 * index++,side,20)];
         line.text = text;
         if ([text isEqual:@"Station"]) line.accessibilityIdentifier = @"Card.Description";
         [card addSubview:line];
     }
     [home addSubview:card];
+    CGRect full = card.frame;
+    card.frame = CGRectMake(0, 0, 192, 268);
+    HARNESS_CHECK(!SGRHomeStyleLargeCard(card));
+    card.frame = full;
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
     UIView *surface = card.subviews.firstObject;
     UILabel *title = headingText(card, @"Radio"), *eyebrow = headingText(card, @"Featured"), *detail = headingText(card, @"Station");

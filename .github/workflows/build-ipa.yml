@@ -236,7 +236,7 @@ jobs:
             "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
             "Player title notification" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
-            "Mode preview" "Playlist header and rows" "Local files and LRC"
+            "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC"
 
       # Never build against an iOS SDK older than the one the code is known to build with (Xcode 26.6's): if an
       # image ever ships an older newest Xcode, this stops here and says so instead of failing on a missing API.

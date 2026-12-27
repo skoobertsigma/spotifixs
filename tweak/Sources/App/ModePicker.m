@@ -16,6 +16,7 @@ typedef NS_ENUM(NSInteger, SGModeSampleSurface) {
 };
 
 static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
+static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
 
 // One opening snapshot for the entire comparison. The preview never starts
 // an artwork fetch or talks to the transport, even while a song is playing.
@@ -327,6 +328,8 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     SGVisualMode _lastChoice[2];
     NSOperation *_thumbnails[SGModeCount];
     CGRect _preparedStrip;
+    CGSize _stripSize;
+    BOOL _stripRTL;
     NSArray<UIButton *> *_chips;
     UILabel *_name, *_detail, *_credit, *_amount, *_hint;
     UIStackView *_adjustment;
@@ -489,12 +492,9 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         chip.layer.borderColor = UIColor.whiteColor.CGColor;
         chip.backgroundColor = UIColor.secondarySystemBackgroundColor;
         chip.tintColor = UIColor.whiteColor;
-        NSLayoutConstraint *chipWidth = [chip.widthAnchor constraintEqualToConstant:54];
-        chipWidth.priority = 999; // The hidden collection collapses in the stack.
-        chipWidth.active = YES;
-        [chip.heightAnchor constraintEqualToConstant:80].active = YES;
         [chip addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
         [chips addObject:chip];
+        [_strip addSubview:chip];
         if (mode == SGModeNormal) {
             [chip setImage:[UIImage systemImageNamed:@"circle.lefthalf.filled"] forState:UIControlStateNormal];
             chip.imageView.contentMode = UIViewContentModeCenter;
@@ -504,19 +504,6 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         chip.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
     }
     _chips = [chips copy];
-    UIStackView *items = [[UIStackView alloc] initWithArrangedSubviews:_chips];
-    items.alignment = UIStackViewAlignmentCenter;
-    items.spacing = 10;
-    items.translatesAutoresizingMaskIntoConstraints = NO;
-    [_strip addSubview:items];
-    UILayoutGuide *content = _strip.contentLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [items.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [items.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [items.topAnchor constraintEqualToAnchor:content.topAnchor],
-        [items.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
-        [items.heightAnchor constraintEqualToAnchor:_strip.frameLayoutGuide.heightAnchor],
-    ]];
 }
 
 - (void)changeCollection {
@@ -529,9 +516,33 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         if (chip.hidden) continue;
         chip.accessibilityLabel = group ? film->film : self.names[mode];
     }
-    _preparedStrip = CGRectNull;
+    _stripSize = CGSizeZero;
     _frameChoice.selectedSegmentIndex = 0;
     [self selectMode:_lastChoice[group]];
+}
+
+// A collection change can expose twenty buttons before a horizontal stack
+// has moved them out of the same collapsed frame. Place the fixed-size cells
+// before revealing a selection or deciding which photos to decode.
+- (void)layoutStrip {
+    CGSize size = _strip.bounds.size;
+    BOOL rtl = _strip.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (_stripRTL == rtl && CGSizeEqualToSize(size, _stripSize)) return;
+    _stripSize = size;
+    _stripRTL = rtl;
+    _reveal = YES;
+    _preparedStrip = CGRectNull;
+    NSUInteger count = 0;
+    for (UIButton *chip in _chips) if (!chip.hidden) ++count;
+    CGFloat stride = kChipWidth + kChipGap;
+    CGFloat width = MAX(size.width, stride * count - kChipGap);
+    CGFloat x = rtl ? width - kChipWidth : 0, y = floor((size.height - kChipHeight) / 2);
+    for (UIButton *chip in _chips) {
+        if (chip.hidden) continue;
+        chip.frame = CGRectMake(x, y, kChipWidth, kChipHeight);
+        x += rtl ? -stride : stride;
+    }
+    _strip.contentSize = CGSizeMake(width, size.height);
 }
 
 // Prepare the visible strip and its neighbours. A fast swipe can skip whole
@@ -545,7 +556,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         SGVisualMode mode = (SGVisualMode)chip.tag;
         if (!mode || chip.currentImage) continue;
         NSOperation *pending = _thumbnails[mode];
-        if (chip.hidden || !CGRectIntersectsRect(nearby, [chip convertRect:chip.bounds toView:_strip])) {
+        if (chip.hidden || !CGRectIntersectsRect(nearby, chip.frame)) {
             if (pending && !pending.executing) {
                 [pending cancel];
                 _thumbnails[mode] = nil;
@@ -595,10 +606,11 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
             }
         }
     }
-    if (!_strip.bounds.size.width) return;
+    if (CGRectIsEmpty(_strip.bounds)) return;
+    [self layoutStrip];
     if (_reveal) {
         UIButton *chip = _chips[_choice];
-        [_strip scrollRectToVisible:CGRectInset([chip convertRect:chip.bounds toView:_strip], -8, 0) animated:NO];
+        [_strip scrollRectToVisible:CGRectInset(chip.frame, -8, 0) animated:NO];
         _reveal = NO;
     }
     [self prepareThumbnails];

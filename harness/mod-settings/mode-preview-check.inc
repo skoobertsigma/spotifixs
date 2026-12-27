@@ -19,6 +19,44 @@ static BOOL previewKeysMatch(UIView *row, SGVisualMode mode) {
     return YES;
 }
 
+static void checkCinemaStrip(UIViewController *picker, NSDictionary<NSNumber *, UIButton *> *chips,
+                             NSOperationQueue *photos, void (^check)(BOOL, NSString *)) {
+    UIScrollView *strip = [picker valueForKey:@"strip"];
+    for (NSNumber *reverse in @[@NO, @YES]) {
+        BOOL rtl = reverse.boolValue;
+        strip.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft
+                                             : UISemanticContentAttributeForceLeftToRight;
+        [picker.view setNeedsLayout];
+        [picker.view layoutIfNeeded];
+        NSUInteger nearby = 0, visible = 0, total = 0;
+        for (NSOperation *request in photos.operations)
+            if (!request.cancelled && request.queuePriority == NSOperationQueuePriorityNormal) ++nearby;
+        CGRect previous = CGRectNull;
+        BOOL spaced = YES, selected = NO;
+        for (NSInteger i = 0; i < SGModeCount; ++i) {
+            UIButton *chip = chips[@(i)];
+            if (chip.hidden) continue;
+            ++total;
+            CGRect frame = [chip convertRect:chip.bounds toView:strip];
+            if (!CGRectIsNull(previous))
+                spaced &= rtl ? CGRectGetMaxX(frame) < CGRectGetMinX(previous) : CGRectGetMinX(frame) > CGRectGetMaxX(previous);
+            previous = frame;
+            if (CGRectIntersectsRect(frame, strip.bounds)) {
+                ++visible;
+                selected |= (chip.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
+            }
+        }
+        check(total == 20 && visible > 0 && visible < 8 && spaced && selected,
+              [NSString stringWithFormat:@"Cinema strip RTL %d, %lu of %lu visible, spaced %d selected %d in %@",
+               rtl, (unsigned long)visible, (unsigned long)total, spaced, selected, NSStringFromCGRect(strip.bounds)]);
+        check(nearby < 12, [NSString stringWithFormat:@"Cinema strip RTL %d scheduled %lu thumbnails",
+                           rtl, (unsigned long)nearby]);
+    }
+    strip.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    [picker.view setNeedsLayout];
+    [picker.view layoutIfNeeded];
+}
+
 // Exercise the real draft picker with the harness's no-track snapshot. Keep
 // the photo queue suspended so switching frames also tests a pending decode.
 static void checkModePreview(UIViewController *picker, UISegmentedControl *frame,
@@ -91,10 +129,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
             collection.selectedSegmentIndex = 1;
             [collection sendActionsForControlEvents:UIControlEventValueChanged];
             show(1);
-            NSUInteger nearby = 0;
-            for (NSOperation *operation in photos.operations)
-                if (!operation.cancelled && operation.queuePriority == NSOperationQueuePriorityNormal) ++nearby;
-            check(nearby < 12, @"entering Cinema does not schedule its entire strip");
+            checkCinemaStrip(picker, chips, photos, check);
         }
         [chips[@(mode)] sendActionsForControlEvents:UIControlEventTouchUpInside];
         layout();
