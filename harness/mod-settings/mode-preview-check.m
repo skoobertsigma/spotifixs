@@ -21,13 +21,17 @@ void SGOfferRestart(NSString *message) { HARNESS_FAIL(@"Preview offered a restar
     NSMutableArray *names = [NSMutableArray array];
     for (SGVisualMode mode = SGModeNormal; mode < SGModeCount; ++mode)
         [names addObject:SGModePhotoKey(mode) ?: @"Normal"];
-    __block NSUInteger checks = 0;
+    __block NSUInteger checks = 0, failures = 0;
     checkModeDraft(^{
         return SGModePicker(names, names);
     }, ^(BOOL ok, NSString *what) {
-        if (!ok) HARNESS_FAIL(@"%@", what);
+        if (!ok) {
+            fprintf(stderr, "Mode preview check %lu: %s\n", (unsigned long)checks + 1, what.UTF8String);
+            ++failures;
+        }
         ++checks;
     });
+    if (failures) HARNESS_FAIL(@"%lu of %lu mode preview checks failed", (unsigned long)failures, (unsigned long)checks);
     printf("PASS mode preview: %ld modes, %lu checks\n", (long)SGModeCount, (unsigned long)checks);
     exit(0);
 }

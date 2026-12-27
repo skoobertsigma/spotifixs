@@ -191,9 +191,12 @@ void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {
 
 void SGPresentDark(UIViewController *controller) {
     controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, macCatalyst 17.0, *)) {
         controller.presentationController.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
-    } else {
+    }
+#if __IPHONE_OS_VERSION_MIN_REQUIRED < 170000
+    else {
         controller.presentationController.overrideTraitCollection = [UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark];
     }
+#endif
 }

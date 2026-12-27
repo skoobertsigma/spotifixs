@@ -267,6 +267,11 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
     if (_playlist && !_playlist.hidden) {
         _panel.frame = CGRectMake(0, kSampleToolbarHeight, self.bounds.size.width,
                                   MAX(0, self.bounds.size.height - kSampleToolbarHeight));
+        // Resolve direction once on the same host as the mini and full player.
+        // UIKit may lay out this nested preview before its traits propagate.
+        UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceRightToLeft
+                                                   : UISemanticContentAttributeForceLeftToRight;
+        if (_playlist.semanticContentAttribute != direction) _playlist.semanticContentAttribute = direction;
         _playlist.frame = _panel.bounds;
         [_playlist setNeedsLayout];
         return;
@@ -576,7 +581,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     [super viewDidLayoutSubviews];
     // Keep translated names intact on narrow phones and in split view.
     CGFloat width = _sample.bounds.size.width;
-    BOOL icons = width - 72 < _frameTextWidth;
+    BOOL icons = width - 72 < MAX(156, _frameTextWidth);
     if (width > 0 && icons != _frameIcons) {
         _frameIcons = icons;
         NSArray *symbols = @[@"house.fill", @"play.rectangle.fill", @"music.note.list"];

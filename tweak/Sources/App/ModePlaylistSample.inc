@@ -107,7 +107,7 @@
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
     if (w < 188 || h < 180) return;
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL rtl = self.semanticContentAttribute == UISemanticContentAttributeForceRightToLeft;
     BOOL leading = SGRModePlaylistLeading(_mode);
     CGFloat inset = round(w * .065), content = w - 2 * inset;
     CGFloat first = ceil(_song.font.lineHeight), second = ceil(_artist.font.lineHeight);

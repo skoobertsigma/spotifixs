@@ -133,17 +133,29 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
               (cover.hidden || (CGRectContainsRect(playlist.bounds, cover.frame) && CGRectGetMaxY(cover.frame) < CGRectGetMinY(heading.frame))) &&
               CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame) &&
               !CGRectIntersectsRect(thumb.frame, song.frame), @"compact playlist keeps large text clear of controls and art");
-        check(heading.textAlignment == (SGRModePlaylistLeading(mode) ? NSTextAlignmentRight : NSTextAlignmentCenter) &&
-              (SGRModePlaylistLeading(mode) ? CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame)
-                                            : CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame)) &&
-              CGRectGetMinX(thumb.frame) > CGRectGetMaxX(song.frame),
-              @"playlist heading and track follow the mode and right-to-left direction");
+        check(heading.textAlignment == (SGRModePlaylistLeading(mode) ? NSTextAlignmentRight : NSTextAlignmentCenter),
+              [NSString stringWithFormat:@"mode %ld playlist heading alignment %ld", (long)mode, (long)heading.textAlignment]);
+        check(SGRModePlaylistLeading(mode) ? CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame)
+                                          : CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame),
+              [NSString stringWithFormat:@"mode %ld right-to-left action order %@", (long)mode, NSStringFromCGRect(shuffle.frame)]);
+        check(CGRectGetMinX(thumb.frame) > CGRectGetMaxX(song.frame),
+              [NSString stringWithFormat:@"mode %ld RTL thumb %@ and song %@", (long)mode,
+               NSStringFromCGRect(thumb.frame), NSStringFromCGRect(song.frame)]);
         check([row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && line.sublayers.count == 1 &&
               line.sublayers.firstObject.transform.m11 < 0 &&
               [actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] == !SGFlag(SGRKeyFlatHeaderButtons, NO),
               @"playlist has one playing row, one rail mark and the configured action strip");
         if (mode == SGModeLunaXP) check(scene.alpha == 0, @"playlist keeps the draft photo strength");
         if (mode == SGModeDigitalRain) {
+            sample.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+            [sample setNeedsLayout];
+            layout();
+            [playlist layoutIfNeeded];
+            check(heading.textAlignment == NSTextAlignmentLeft && CGRectGetMaxX(thumb.frame) < CGRectGetMinX(song.frame) &&
+                  CGRectGetMaxX(shuffle.frame) < CGRectGetMinX(more.frame) && line.sublayers.firstObject.transform.m11 > 0,
+                  @"a visible playlist can return to left-to-right without reselecting a mode");
+            sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+            [sample setNeedsLayout];
             for (NSNumber *width in @[@224, @390, @320]) {
                 picker.view.frame = CGRectMake(0, 0, width.doubleValue, 568);
                 layout();
