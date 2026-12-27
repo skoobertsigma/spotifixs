@@ -77,7 +77,7 @@ CGFloat SGMotionPixels(void);
 void SGMotionSongsWithISRC(NSString *isrc, void (^done)(NSArray *songs));
 
 // Where moving artwork comes from (MotionSources.m): the keys that are on, in the order they are asked,
-// Spotify's Canvas then Apple Music's animated cover unless the user changed it.
+// Apple Music's animated cover then Spotify's Canvas unless the user changed it.
 NSArray<NSString *> *SGMotionSourceOrder(void);
 BOOL SGMotionAppleMusicOn(void);
 // The redesign moves a track's canvas.* metadata keys under this prefix, so Spotify's player makes no Canvas cell.
@@ -139,10 +139,9 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
                                            NSString *albumURI, CGFloat pixels, void (^done)(NSURL *file, NSString *source));
 
 // Follows the player for one user of moving artwork, the lock screen or the redesign's player
-// (SGMotionFollower.m). Each track's sources are walked once, and again when its Canvas turns up in a later
-// state, as it does on a skip, where Spotify reports the track before its extended metadata, unless the clip
-// showing came from a source above Canvas. `begin` runs as a walk starts, to take the last clip off, and
-// says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
+// (SGMotionFollower.m). A late Canvas supplies the fallback for a pending Apple-first lookup. Otherwise
+// it starts a new lookup only if it outranks the current result. `begin` retires the last clip and decides
+// whether to look up the next. `found` gets the walk's clip, nil for none, and never runs for a walk a newer
 // one overtook. The next track's clip follows queue changes independently of the current walk. Main queue.
 @class SPTPlayerState, SPTPlayerTrack;
 @interface SGMotionFollower : NSObject

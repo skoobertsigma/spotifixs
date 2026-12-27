@@ -26,12 +26,15 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPageTitle.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/AlbumQueue/AlbumPage.h"
 #import "Album.h"
 
 static char kFieldKey;
 
 #include "AlbumPlace.inc"
+#include "AlbumScroll.inc"
 
 #pragma mark - the page's field
 
@@ -73,6 +76,7 @@ SGRArtworkField *SGRAlbumField(UIView *view) {
     sgr_albumRoot = page;
     SGRPageFieldIn(page, &kFieldKey, @"album");
     SGRClearPageNavigationBar(page);
+    albumScrollPageDidLayout(page);
 }
 %end
 
@@ -105,8 +109,10 @@ void SGRClearPageNavigationBar(UIView *view) {
 - (void)layoutSubviews {
     %orig;
     UIView *list = (UIView *)self;
-    if (!SGRAlbumPageOf(list)) return;
+    UIView *page = SGRAlbumPageOf(list);
+    if (!page) return;
     wakeUnnamedAlbumRows(list);
+    albumScrollPageDidLayout(page);
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
     for (UIView *sub in list.subviews) {
         if (sub.backgroundColor && SGIsBaseSurface(sub.backgroundColor.CGColor)) sub.backgroundColor = UIColor.clearColor;
@@ -134,8 +140,13 @@ static void clearCards(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    if (isPageCell(cell)) SGRClearCellPaint(cell);
-    if (SGRAlbumPageOf(cell)) clearCards(cell);
+    BOOL pageCell = isPageCell(cell);
+    if (pageCell) SGRClearCellPaint(cell);
+    UIView *page = SGRAlbumPageOf(cell);
+    if (page) {
+        clearCards(cell);
+        if (pageCell) followAlbumFooter(page, (id)cell);
+    }
 }
 %end
 

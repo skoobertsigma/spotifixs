@@ -76,6 +76,8 @@ int main(void) {
         checkTint(SGRModeTint(), 0xFFA3DF, .25);
         HARNESS_CHECK([SGRTransportPlaySymbol(YES) isEqual:@"play.fill"]);
         HARNESS_CHECK([SGRTransportPlaySymbol(NO) isEqual:@"pause.fill"]);
+        HARNESS_CHECK(SGRTransportPlayPoints(64) == 44 && SGRTransportPlayPoints(44) == 30);
+        HARNESS_CHECK(SGRTransportPlayOffset(NO, 64) == 0 && SGRTransportPlayOffset(YES, 64) == 2);
         HARNESS_CHECK([SGRTransportSkipSymbol(NO) isEqual:@"backward.fill"]);
         HARNESS_CHECK([SGRTransportSkipSymbol(YES) isEqual:@"forward.fill"]);
         for (NSString *symbol in @[SGRTransportPlaySymbol(YES), SGRTransportPlaySymbol(NO),

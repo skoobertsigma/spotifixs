@@ -1,6 +1,10 @@
 #import "../shared/redesigned-page-stubs.m"
 #import "../shared/mode-color.h"
 
+// The album harness runs outside the tab and mini-player containers.
+CGRect SGRTabBarGlassRow(UIView *view) { return CGRectNull; }
+CGRect SGRLegacyNowPlayingTouchRect(UIView *view) { return CGRectNull; }
+
 #import "motion-player-double.h"
 @interface _TtC19LegacyUI_ECMCoreKit12HeaderLayout : UIView @end
 @implementation _TtC19LegacyUI_ECMCoreKit12HeaderLayout @end

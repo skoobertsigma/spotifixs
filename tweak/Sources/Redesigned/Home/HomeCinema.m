@@ -5,6 +5,7 @@
 #import "Core/SGCinemaBar.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGViewTree.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRRestyle.h"
@@ -64,26 +65,40 @@ typedef NS_ENUM(NSUInteger, HomeFinish) {
 // Compact artwork always wins over type. Spotify usually identifies an album
 // or playlist in the detail. A mix often has only a list of artists, with the
 // title and number already printed on the image. Never guess from its name.
-static HomeFinish shelfKind(UIView *card, UIView *art) {
-    if (art.bounds.size.width < 120) return HomeCompact;
+static HomeFinish shelfKind(UIView *card, UIView *art, CGRect *caption) {
+    BOOL compact = art.bounds.size.width < 120;
+    if (compact && !caption) return HomeCompact;
     __block NSString *type = nil;
     __block NSUInteger lines = 0;
     SGForEachView(card, ^(UIView *view) {
-        if (type || ![view isKindOfClass:UILabel.class] || [view isDescendantOfView:art]) return;
+        if ((!caption && type) || ![view isKindOfClass:UILabel.class] || [view isDescendantOfView:art]) return;
         NSString *text = ((UILabel *)view).text;
         if (!text.length || !SGShownUnder(view, card) ||
             [view.accessibilityIdentifier containsString:@"SponsoredLabel"]) return;
+        if (caption && !CGRectIsEmpty(view.bounds))
+            *caption = CGRectUnion(*caption, [view convertRect:view.bounds toView:card]);
+        if (compact || type) return;
         lines++;
         NSRange dot = [text rangeOfString:@" • "];
         NSString *prefix = dot.location == NSNotFound ? text : [text substringToIndex:dot.location];
         if (SGRHomeIsMediaType(prefix)) type = prefix.lowercaseString;
     });
+    if (compact) return HomeCompact;
     if (type && ([type isEqual:@"playlist"] || [type isEqual:SGL(@"settings.pixie.category.playlist", @"Playlist").lowercaseString]))
         return HomePlaylist;
     return !type && lines == 1 ? HomeMix : HomeAlbum;
 }
 
 static char finishKey;
+
+// A plain canvas already has enough contrast. Scene strength is a preference
+// read, so check it on attachment and background changes only.
+static BOOL pictureBehindShelf(void) {
+    SGBackgroundMode mode = SGBackgroundEffectiveMode();
+    return mode == SGBackgroundPhoto || mode == SGBackgroundArtwork ||
+        (mode == SGBackgroundScene && SGModePhotoStrength(SGCurrentVisualMode()) > 0);
+}
+
 static const UIControlEvents press = UIControlEventTouchDown | UIControlEventTouchDragEnter;
 static const UIControlEvents releasePress = UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
                                              UIControlEventTouchCancel | UIControlEventTouchDragExit;
@@ -97,8 +112,9 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
 @property(nonatomic,strong) CAGradientLayer *caption;
 @property(nonatomic) HomeFinish kind;
 @property(nonatomic) CGFloat originalRadius, radius;
-@property(nonatomic) BOOL originalClip, waiting, solid;
+@property(nonatomic) BOOL originalClip, waiting, solid, picture;
 @property(nonatomic,copy) CALayerCornerCurve originalCurve;
+- (void)clearCaption;
 - (void)detach;
 @end
 
@@ -108,6 +124,7 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
         dispatch_async(dispatch_get_main_queue(), ^{ [self refresh:nil]; });
         return;
     }
+    if (_kind != HomePanel) _picture = pictureBehindShelf();
     [self.card setNeedsLayout];
 }
 
@@ -132,6 +149,15 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
     }
 }
 
+- (void)clearCaption {
+    if (_source) SGRObserveImageForKey(_source, (__bridge const void *)self, nil);
+    _source = nil;
+    _sample = nil;
+    _tint = nil;
+    [_caption removeFromSuperlayer];
+    _caption = nil;
+}
+
 - (void)detach {
     UIView *host = _host;
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -139,10 +165,7 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
         [host.layer removeObserver:self forKeyPath:@"bounds"];
         _waiting = NO;
     }
-    if (_source) {
-        SGRObserveImageForKey(_source, (__bridge const void *)self, nil);
-        _source = nil;
-    }
+    [self clearCaption];
     if (_kind != HomePanel && _radius && host.layer.cornerRadius == _radius) {
         host.layer.cornerRadius = _originalRadius;
         host.layer.cornerCurve = _originalCurve;
@@ -153,7 +176,6 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
         [(UIControl *)_card removeTarget:self action:@selector(up) forControlEvents:releasePress];
     }
     [_light removeFromSuperlayer];
-    [_caption removeFromSuperlayer];
 }
 - (void)dealloc {
     // A bitmap can move to another card before its original button goes away.
@@ -196,6 +218,11 @@ static SGRHomeCinemaFinish *finishFor(UIView *card, UIView *host, HomeFinish kin
         }
     }
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    if (kind != HomePanel) {
+        finish.picture = pictureBehindShelf();
+        [center addObserver:finish selector:@selector(refresh:) name:SGAppBackgroundChanged object:nil];
+        [center addObserver:finish selector:@selector(refresh:) name:SGModeStrengthDidChange object:nil];
+    }
     [center addObserver:finish selector:@selector(refresh:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [center addObserver:finish selector:@selector(refresh:) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     objc_setAssociatedObject(card, &finishKey, finish, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -219,16 +246,24 @@ void SGRHomeCinemaPanel(UIView *card, UIView *surface, CGFloat radius, UIColor *
     [CATransaction commit];
 }
 
+// One soft falloff in both axes. Playlist artwork supplies its hue.
+static void captionTint(SGRHomeCinemaFinish *finish, UIColor *tint) {
+    finish.tint = tint;
+    UIColor *color = tint ?: SGRHomeCinemaFill();
+    id shade = (id)[color colorWithAlphaComponent:.16].CGColor;
+    finish.caption.colors = @[shade, shade, (id)[color colorWithAlphaComponent:0].CGColor];
+}
+
 // Let playlist artwork colour the support below it. A late bitmap or an
 // asynchronous swatch must still belong to this exact card and image.
 static void updateTint(SGRHomeCinemaFinish *finish) {
     UIImageView *source = finish.source;
     UIImage *image = source.image;
-    if (image == finish.sample && (image || !finish.caption.backgroundColor)) return;
+    if (image == finish.sample && (image || !finish.tint)) return;
     finish.sample = image;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    finish.caption.backgroundColor = NULL;
+    if (finish.tint) captionTint(finish, nil);
     [CATransaction commit];
     if (!image || image.isSymbolImage || image.images.count) return;
     __weak SGRHomeCinemaFinish *weakFinish = finish;
@@ -238,37 +273,47 @@ static void updateTint(SGRHomeCinemaFinish *finish) {
             ![current.source isDescendantOfView:current.host] || ![current.host isDescendantOfView:current.card]) return;
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
-        current.caption.backgroundColor = [color colorWithAlphaComponent:.65].CGColor;
+        captionTint(current, color);
         [CATransaction commit];
     });
 }
 
-static void captionUnder(SGRHomeCinemaFinish *finish) {
+static void captionUnder(SGRHomeCinemaFinish *finish, CGRect text) {
     UIView *card = finish.card, *art = finish.host;
+    if (!finish.picture || CGRectIsEmpty(text)) {
+        if (finish.caption) [finish clearCaption];
+        return;
+    }
     CGRect rect = [art convertRect:art.bounds toView:card];
     CGFloat height = CGRectGetMaxY(card.bounds) - CGRectGetMaxY(rect);
-    if (height < 12 || !isfinite(height)) {
-        finish.caption.hidden = YES;
+    // Stay inside this card even while a carousel is scrolled halfway between
+    // cells. Leave the native labels, their baselines and their tap area alone.
+    CGRect space = CGRectMake(CGRectGetMinX(card.bounds), CGRectGetMaxY(rect), CGRectGetWidth(card.bounds), height);
+    CGRect frame = CGRectIntersection(space, CGRectInset(text, -7, -5));
+    if (height < 12 || !isfinite(height) || CGRectIsEmpty(frame) || !CGRectIntersectsRect(space, text)) {
+        if (finish.caption) [finish clearCaption];
         return;
     }
     CAGradientLayer *caption = finish.caption;
     if (!caption) {
         finish.caption = caption = [CAGradientLayer layer];
         if (finish.solid) {
-            caption.backgroundColor = [UIColor colorWithWhite:.09 alpha:1].CGColor;
+            caption.backgroundColor = SGRHomeCinemaFill().CGColor;
+            caption.cornerCurve = kCACornerCurveContinuous;
         } else {
-            id clear = (id)UIColor.clearColor.CGColor;
-            id shade = (id)[UIColor colorWithWhite:.025 alpha:finish.kind == HomeCompact ? .28 : .46].CGColor;
-            caption.colors = @[clear, shade, shade, clear];
-            caption.locations = @[@0, @.21, @.84, @1];
+            caption.type = kCAGradientLayerRadial;
+            caption.startPoint = CGPointMake(.5, .5);
+            caption.endPoint = CGPointMake(1, 1);
+            caption.locations = @[@0, @.35, @1];
+            captionTint(finish, nil);
         }
-        caption.cornerRadius = 5;
-        caption.cornerCurve = kCACornerCurveContinuous;
         [card.layer insertSublayer:caption atIndex:0];
     }
-    caption.hidden = NO;
-    CGRect frame = CGRectMake(rect.origin.x, CGRectGetMaxY(rect), rect.size.width, height);
-    if (!CGRectEqualToRect(caption.frame, frame)) caption.frame = frame;
+    if (caption.hidden) caption.hidden = NO;
+    if (!CGRectEqualToRect(caption.frame, frame)) {
+        caption.frame = frame;
+        if (finish.solid) caption.cornerRadius = MIN(10, CGRectGetHeight(frame) / 3);
+    }
     if (finish.kind != HomePlaylist || finish.solid) return;
     static char bitmapKey;
     UIImageView *source = (id)SGFindRemembered(art, &bitmapKey, ^BOOL(UIView *view) {
@@ -309,7 +354,11 @@ void SGRHomeCinemaShelf(UIView *card, UIView *art) {
         SGRHomeCinemaClear(card);
         return;
     }
-    HomeFinish kind = shelfKind(card, art);
+    SGRHomeCinemaFinish *previous = objc_getAssociatedObject(card, &finishKey);
+    BOOL needsCaption = (!previous || previous.kind == HomePanel || previous.picture) &&
+        (!card.layer.backgroundColor || CGColorGetAlpha(card.layer.backgroundColor) < .99);
+    CGRect text = CGRectNull;
+    HomeFinish kind = shelfKind(card, art, needsCaption ? &text : NULL);
     SGRHomeCinemaFinish *finish = finishFor(card, art, kind);
     CALayer *light = finish.light;
     CGFloat radius = SGRCinemaCoverRadius(side);
@@ -337,6 +386,6 @@ void SGRHomeCinemaShelf(UIView *card, UIView *art) {
             light.shadowOffset = CGSizeMake(0, kind == HomeCompact ? 1 : 2);
         }
     }
-    captionUnder(finish);
+    captionUnder(finish, text);
     [CATransaction commit];
 }

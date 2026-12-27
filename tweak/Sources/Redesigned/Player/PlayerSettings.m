@@ -46,6 +46,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Redesigned/Kit/SGRFluidGPU.h"
@@ -346,6 +347,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _previous = glyphView(SGRTransportSkipSymbol(NO), kSkipGlyph, UIImageSymbolWeightRegular);
     _play = glyphView(SGRTransportPlaySymbol(YES), SGRFocus() ? 34 : kPlayGlyph, UIImageSymbolWeightRegular);
     _next = glyphView(SGRTransportSkipSymbol(YES), kSkipGlyph, UIImageSymbolWeightRegular);
+    if (SGCurrentVisualMode()) _previous.tintColor = _play.tintColor = _next.tintColor = SGRModeTint();
     _repeat = glyphView(@"repeat", kSideGlyph, UIImageSymbolWeightSemibold);
     for (UIView *glyph in @[_shuffle, _previous, _play, _next, _repeat]) [_canvas addSubview:glyph];
 

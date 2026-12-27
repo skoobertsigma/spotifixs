@@ -534,8 +534,8 @@ NSString *SGSingModelSizeText(void) { return @""; }
 void SGSingDownloadModel(void) {}
 void SGSingCancelModelDownload(void) {}
 
-// MotionSources.m: the default order, Canvas then Apple Music, over the catalog the harness builds. No
-// Canvas service: a track whose metadata names no Canvas goes to Apple Music.
+// This fixture models a saved Canvas-first order. Without a Canvas service,
+// a track with no Canvas in its metadata falls back to Apple Music.
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 NSArray<NSString *> *SGMotionSourceOrder(void) { return @[@"canvas", @"applemusic"]; }
 NSURL *SGMotionCanvasIn(NSDictionary *metadata) {

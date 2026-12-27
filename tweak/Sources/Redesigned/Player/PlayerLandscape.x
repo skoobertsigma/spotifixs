@@ -12,7 +12,6 @@
 // -application:supportedInterfaceOrientationsForWindow: in its place where there is one. So the delegate
 // answers landscape for this screen's own window and portrait for every other, and the scene is asked to
 // turn while the window is up. Spotify's own windows never turn.
-#import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
@@ -429,11 +428,6 @@ static CGFloat landscapePlayPoints(void) {
         _artist.frame = CGRectMake(left, CGRectGetMaxY(_title.frame), info - kControlSide, artistHeight);
     }
     _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + gap, controlsWidth, controlsHeight);
-    if (mode) {
-        [_controls layoutIfNeeded];
-        static char glassKey;
-        SGRPlaybackGlassInside(_play, &glassKey, CGSizeMake(kControlSide, kControlSide));
-    }
     CGFloat linesLeft = _right && !_cinema ? CGRectGetMinX(safe) : left + info + kSide;
     CGFloat linesRight = _right && !_cinema ? left - kSide : CGRectGetMaxX(safe);
     if (!_bare) _stage.frame = CGRectMake(linesLeft, CGRectGetMinY(safe), linesRight - linesLeft, safe.size.height);

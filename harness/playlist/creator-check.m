@@ -99,6 +99,99 @@ static void checkCollapsingCover(void) {
 
 #ifdef SGR_PLAYLIST_DETAIL
 #import "../album/detail-style-check.h"
+#import "Redesigned/Kit/SGRPlaybackGlass.h"
+
+@interface PlaylistLightPalette : NSObject @end
+@implementation PlaylistLightPalette
+- (UIUserInterfaceStyle)style { return UIUserInterfaceStyleLight; }
+@end
+
+static void checkLikedHeader(void) {
+    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    UIView *layout = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 238)];
+    [page addSubview:layout];
+    SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:layout.bounds];
+    [layout addSubview:info];
+    SGRPlayCapsule *play = [info valueForKey:@"play"];
+    SGRLikedBackdrop *backdrop = likedBackdrop(page, YES);
+    info.likedBackdrop = backdrop;
+    if (!SGCurrentVisualMode()) HARNESS_CHECK(!play.glassFill && [play.fillColor isEqual:UIColor.whiteColor]);
+    SGVisualMode mode = SGCurrentVisualMode() ?: SGModeAurora;
+    UIColor *shade = SGRModePlaylistFillFor(mode);
+    [info usePlaylistGlassWithTint:SGRModeTintFor(mode) accent:SGRModeAccentFor(mode) fill:shade];
+    info.likedBackdrop = likedBackdrop(page, YES);
+    UIButton *source = [UIButton new];
+    source.accessibilityLabel = @"Play";
+    [info showShuffle:nil play:source trailing:nil trailingFallback:nil playColor:nil];
+    [info layoutIfNeeded];
+    [play layoutIfNeeded];
+    HARNESS_CHECK(play.source == source && [play.accessibilityLabel isEqual:source.accessibilityLabel] && !play.fillColor);
+    UIColor *tint = play.glassFill;
+    HARNESS_CHECK(tint && CGColorGetAlpha(tint.CGColor) > 0 && CGColorGetAlpha(tint.CGColor) < .25);
+    HARNESS_CHECK([[tint colorWithAlphaComponent:1] isEqual:[shade colorWithAlphaComponent:1]]);
+    BOOL opaque = SGRReduceTransparency() || SGRIncreaseContrast() ||
+                  play.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
+    UIView *pane = play.subviews.firstObject;
+    UIColor *expected = opaque ? [shade colorWithAlphaComponent:1] : tint;
+    HARNESS_CHECK(SGRIsGlassShape(pane) && [SGRPlaylistPlaySurface(pane).backgroundColor isEqual:expected]);
+    play.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
+    [play updateTraitsIfNeeded];
+    [play setNeedsLayout];
+    [play layoutIfNeeded];
+    HARNESS_CHECK([SGRPlaylistPlaySurface(play.subviews.firstObject).backgroundColor isEqual:[shade colorWithAlphaComponent:1]]);
+    [play.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
+    [play updateTraitsIfNeeded];
+    [play setNeedsLayout];
+    [play layoutIfNeeded];
+    HARNESS_CHECK([SGRPlaylistPlaySurface(play.subviews.firstObject).backgroundColor isEqual:expected]);
+    SGRSetTokenTheme(@{@"detail":(id)[PlaylistLightPalette new]});
+    [info sgr_refreshTheme];
+    HARNESS_CHECK([play.glassFill isEqual:shade]);
+    SGRSetTokenTheme(nil);
+    [info sgr_refreshTheme];
+    HARNESS_CHECK([play.glassFill isEqual:tint]);
+
+    CAGradientLayer *wash = (id)backdrop.layer, *fade = (id)wash.mask;
+    HARNESS_CHECK(!backdrop.userInteractionEnabled && [fade isKindOfClass:CAGradientLayer.class]);
+    HARNESS_CHECK(fade.startPoint.x == fade.endPoint.x && wash.startPoint.x != wash.endPoint.x);
+    HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)fade.colors.firstObject) == 1 &&
+                  CGColorGetAlpha((__bridge CGColorRef)fade.colors.lastObject) == 0);
+    for (NSNumber *offset in @[@0, @78, @(-42), @300, @0]) {
+        layout.frame = CGRectMake(0, -offset.doubleValue, 390, 238);
+        [info clipUnderTopBar];
+        HARNESS_CHECK(CGRectEqualToRect(fade.frame, CGRectMake(0, 0, 390, MAX(0, 238 - offset.doubleValue))));
+    }
+    page.frame = CGRectMake(0, 0, 844, 390);
+    layout.frame = CGRectMake(0, 0, 844, 196);
+    info.frame = layout.bounds;
+    [info clipUnderTopBar];
+    HARNESS_CHECK(CGRectEqualToRect(fade.frame, layout.frame));
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGRKeyLikedStyle];
+    [defaults setInteger:0 forKey:SGRKeyLikedStyle];
+    SGRFollowLikedStyle(wash);
+    NSArray *original = wash.colors;
+    [defaults setInteger:3 forKey:SGRKeyLikedStyle];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+    HARNESS_CHECK(![wash.colors isEqual:original] && wash.mask == fade);
+    [defaults setObject:saved forKey:SGRKeyLikedStyle];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
+    info.likedBackdrop = likedBackdrop(page, NO);
+    HARNESS_CHECK(!backdrop.superview && [play.glassFill isEqual:shade]);
+
+    UINavigationItem *item = [UINavigationItem new];
+    UIBarButtonItem *select = [UIBarButtonItem new], *native = [UIBarButtonItem new];
+    objc_setAssociatedObject(item, SGLikedBarButtonsKey(), @[select], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // The below-26 fixture exercises the glass directly with the navigation hook off.
+    NSArray *expectedItems = SGRedesignedUI() ? @[native, select] : @[native];
+    [item setRightBarButtonItems:@[native] animated:YES];
+    HARNESS_CHECK([item.rightBarButtonItems isEqual:expectedItems]);
+    [item setRightBarButtonItems:nil animated:NO];
+    HARNESS_CHECK(SGRedesignedUI() ? [item.rightBarButtonItems isEqual:@[select]] : !item.rightBarButtonItems.count);
+    objc_setAssociatedObject(item, SGLikedBarButtonsKey(), nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [item setRightBarButtonItems:nil animated:NO];
+    HARNESS_CHECK(!item.rightBarButtonItems.count);
+}
 
 static void checkPlaylistActions(void) {
     setMaterial(NO);
@@ -620,6 +713,7 @@ static void checkPlaylistCard(void) {
 void checkPlaylistDetails(void) {
     checkFindPills();
     checkPlaylistActions();
+    checkLikedHeader();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
     checkPlaylistCard();
     SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];

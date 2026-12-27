@@ -352,6 +352,8 @@ HARNESSES = [
      "run": "sh harness/spicy-lyrics/build.sh"},
     {"name": "SponsorBlock", "dir": "sponsorblock",
      "run": "sh harness/sponsorblock/build.sh"},
+    {"name": "Release notes layout", "dir": "onboarding",
+     "run": "sh harness/onboarding/whatsnew-layout-check.sh"},
     {"name": "SponsorBlock screens", "dir": "onboarding", "weight": 12, "simulator": True,
      "run": "sh harness/onboarding/sponsorblock-check.sh"},
     {"name": "UI refinements album menu", "dir": "ui-refinements", "theos": True,
@@ -1455,6 +1457,8 @@ def runner_domains(script):
         "harness/player/fluid-fragment-check.sh": {"check", "com.retrine.player.fluidink"},
         "harness/prefs/last-track-check.sh": set(),
         "harness/prefs/mode-source.sh": set(),
+        # A multiline awk program that writes an Objective-C header only.
+        "scripts/whats-new.sh": set(),
     }
     if script in special:
         return special[script]

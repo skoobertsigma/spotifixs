@@ -9,14 +9,17 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Compare the mini player, full player and a playlist while choosing a mode. Try different looks without changing the music or saving your edits.
-* All 28 modes keep your usual Canvas or cover art and add a subtle tint to the player and Liquid Glass playlist controls.
+* Preview the mini player, full player and a playlist together without interrupting playback.
+* All 28 modes add a subtle tint to the player and Liquid Glass playlist controls. Artist pages keep the artist’s own backdrop.
+* Animated artwork now tries Apple Music first, then Spotify Canvas, on the player and Lock Screen. Your saved artwork choices still come first.
+* Artist logos appear automatically when available. Touch and hold a name or logo to choose your own.
 * Turn Lyrics Line on or off from the player menu. The change takes effect immediately.
 * With VoiceOver, use Move Up and Move Down to reorder songs in your queue. You’ll hear each song’s new position.
 * Preview your tabs and mini player when choosing an app layout. Settings search shows recent destinations as soon as you open it.
 
 ### Fixes
 
+* Song titles and artist names stay readable when you switch tracks or reopen the player.
 * Lyric timing follows speed changes, seeks and per-song delays, even when you pause or switch tracks.
 * Changing accounts or replacing a cover no longer lets an older artwork request overwrite the new selection.
 * Closing the landscape player no longer stops it from reopening when you return and rotate your phone.

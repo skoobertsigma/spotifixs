@@ -10,6 +10,10 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Home.h"
 #import "../album/motion-player-double.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
+
+SGBackgroundMode SGBackgroundEffectiveMode(void) { return SGBackgroundDefault; }
+NSNotificationName const SGAppBackgroundChanged = @"SGAppBackgroundChanged";
 
 // The hooks install: this is the redesign.
 BOOL SGRedesignedUI(void) { return YES; }

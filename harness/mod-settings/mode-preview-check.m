@@ -69,8 +69,9 @@ static void checkPlayingCover(NSArray *names, void (^check)(BOOL, NSString *)) {
     UIButton *play = [sample valueForKey:@"play"];
     check(art.image == cover && [title.text isEqual:playing.trackTitle] && [artist.text isEqual:playing.artistName] &&
           scene.hidden && ![picker valueForKey:@"requestedPoster"] && play.imageEdgeInsets.left == 0 &&
+          previewKeysMatch([sample valueForKey:@"transport"], play, SGModeArrakis, NO) &&
           rail.bounds.size.width > 0 && fabs(rail.sublayers.firstObject.bounds.size.width - rail.bounds.size.width / 4) < .01,
-          @"a playing track keeps its artwork, centered Pause and one quarter progress");
+          @"a playing track keeps its artwork, plain centered Pause and one quarter progress");
     SGSetInt(SGKeyModePlayerBackground, SGRPlayerBackgroundScene);
     refresh();
     NSOperation *poster = [picker valueForKey:@"requestedPoster"];

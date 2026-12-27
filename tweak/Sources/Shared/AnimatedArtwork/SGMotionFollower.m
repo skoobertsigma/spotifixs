@@ -32,7 +32,7 @@ static NSString *songArtists(SPTPlayerTrack *track, NSDictionary *metadata) {
     NSString *_track;    // the URI walked last
     NSString *_album;
     BOOL _walked;        // whether `begin` let it be walked
-    NSURL *_canvas;      // the Canvas its metadata named as the walk began, nil for none
+    NSURL *_canvas;      // the Canvas supplied to this walk, including a late fallback
     NSString *_source;   // where the clip found came from, nil for none or not found yet
     NSUInteger _walk;    // counts the walks, so an overtaken one is told from the newest
     NSString *_ahead;    // the next track whose clip was fetched ahead
@@ -123,13 +123,23 @@ static BOOL loadAheadStored(void) {
     NSURL *canvas = SGMotionCanvasIn(state.track.metadata);
     NSString *albumURI = SGTrackAlbumURI(state.track);
     if (sameTrack) {
-        if (albumURI != _album && ![albumURI isEqual:_album] &&
-            (SGAlbumCoverChoice(albumURI, nil) || SGAlbumCoverChoice(_album, nil))) {
-            [self walk:state uri:uri canvas:canvas];
-            return;
+        if (albumURI != _album && ![albumURI isEqual:_album]) {
+            if (SGAlbumCoverChoice(albumURI, nil) || SGAlbumCoverChoice(_album, nil)) {
+                [self walk:state uri:uri canvas:canvas];
+                return;
+            }
+            _currentTicket.acceptLateCanvas = nil;
         }
         _album = albumURI;
-        if (_currentTicket.selectedCover || _canvas || !canvas || !SGMotionCanvasOutranks(SGMotionSourceOrder(), _source)) return;
+        if (_currentTicket.selectedCover || _canvas || !canvas) return;
+        NSArray *order = SGMotionSourceOrder();
+        if (!SGMotionCanvasOutranks(order, _source)) return;
+        if (_currentTicket.acceptLateCanvas && [order.firstObject isEqual:SGArtworkApple]) {
+            _canvas = canvas;
+            _currentTicket.acceptLateCanvas(canvas);
+            _currentTicket.acceptLateCanvas = nil;
+            return;
+        }
         SGLog(@"motion: the Canvas of %@ came after the track, asked again", uri);
     }
     [self walk:state uri:uri canvas:canvas];

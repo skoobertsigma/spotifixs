@@ -112,6 +112,8 @@
 @end
 @interface _TtC21NowPlaying_ScrollImpl23NPVScrollViewController : UIViewController @end
 @implementation _TtC21NowPlaying_ScrollImpl23NPVScrollViewController @end
+@interface _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController : UIViewController @end
+@implementation _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController @end
 @interface SGRLandscapeLyricsController : UIViewController @end
 @implementation SGRLandscapeLyricsController @end
 @interface _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController : UIViewController @end
@@ -2734,6 +2736,13 @@ static void checkPlayerMedia(UIWindow *window, UIImage *image) {
     [owner.view removeFromSuperview];
 }
 
+static void checkPlayerTapTarget(UIView *target) {
+    HARNESS_CHECK(target.window && SGRThemeForView(target) == SGRThemeForPage(@"player"));
+    HARNESS_CHECK(!objc_getAssociatedObject(target, SGBackgroundCanvasKey()));
+    HARNESS_CHECK(!target.backgroundColor || CGColorGetAlpha(target.backgroundColor.CGColor) == 0);
+    HARNESS_CHECK(!target.layer.backgroundColor || CGColorGetAlpha(target.layer.backgroundColor) == 0);
+}
+
 static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
     // The landscape controller has its own window, outside Spotify’s portrait
     // player tree. Light browsing palettes must not bleed into its transport.
@@ -2744,12 +2753,28 @@ static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
     SGRThemePalette *palette = SGRThemeForView(play);
     HARNESS_CHECK(palette == SGRThemeForPage(@"player"));
     HARNESS_CHECK(brightness(SGRModeTint()) / brightness(palette.glass) >= 4.5);
-    static char transportKey;
-    UIView *surface = SGRPlaybackGlassInside(play, &transportKey, play.bounds.size);
-    HARNESS_CHECK(surface && surface.superview == play);
+    SGRGlyphView *pause = [[SGRGlyphView alloc] initWithSymbol:SGRTransportPlaySymbol(NO)
+                                                  pointSize:SGRTransportPlayPoints(play.bounds.size.width)
+                                                     weight:UIImageSymbolWeightRegular];
+    SGRPlayerPlaceGlyph(pause, play, 0);
+    HARNESS_CHECK([pause.tintColor isEqual:SGRModeTint()] && pause.image.isSymbolImage);
+    HARNESS_CHECK(play.subviews.lastObject == pause && CGPointEqualToPoint(pause.center, CGPointMake(32, 32)));
     [landscape.view removeFromSuperview];
     UIViewController *player = [_TtC21NowPlaying_ScrollImpl23NPVScrollViewController new];
     [window addSubview:player.view];
+    // On a real player the tap target sits over the bottom of the footer, on
+    // both artwork and Canvas. Reattaching it must not leave a solid strip.
+    UIViewController *tap = [_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController new];
+    [player addChildViewController:tap];
+    tap.view.frame = CGRectMake(8, 796, 374, 49);
+    tap.view.backgroundColor = UIColor.clearColor;
+    tap.view.userInteractionEnabled = NO;
+    [player.view addSubview:tap.view];
+    [tap didMoveToParentViewController:player];
+    checkPlayerTapTarget(tap.view);
+    [tap.view removeFromSuperview];
+    [player.view addSubview:tap.view];
+    checkPlayerTapTarget(tap.view);
     NSMutableArray *glyphs = [NSMutableArray array];
     NSArray *ids = @[@"SPTNowPlayingPreviousTrackButton", @"SPTNowPlayingPlayButton", @"SPTNowPlayingNextTrackButton"];
     for (NSString *symbol in @[SGRTransportSkipSymbol(NO), SGRTransportPlaySymbol(NO), SGRTransportSkipSymbol(YES)]) {
@@ -2765,6 +2790,7 @@ static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
     NSInteger canvas = rgb(SGRThemeForPage(@"home").canvas);
     NSString *key = SGRThemeDuplicate(SGRThemeLight, @"Saved preset");
     HARNESS_CHECK(key && SGRThemeSetColor(key, @"player", @"canvas", @0x101123));
+    checkPlayerTapTarget(tap.view);
     HARNESS_CHECK(SGRThemePreview(@"home").style == UIUserInterfaceStyleLight);
     HARNESS_CHECK(SGRThemePreview(@"home").requested[@"canvas"].integerValue == 0xF2F4F8);
     HARNESS_CHECK(SGRThemePreview(@"player").requested[@"canvas"].integerValue == 0x101123);

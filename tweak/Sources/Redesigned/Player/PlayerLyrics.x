@@ -1624,12 +1624,8 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
     }
     if (row && element.bounds.size.width > 0) {
         objc_setAssociatedObject(host, &kTitlePassesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        // Where Spotify put the title, the slide this file gives it beside the thumbnail left out.
-        CGRect placed = CGRectMake(element.center.x - element.bounds.size.width / 2, 0, element.bounds.size.width, 0);
-        CGRect inRow = [element.superview convertRect:placed toView:row];
         BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        CGFloat inset = rtl ? CGRectGetMaxX(row.bounds) - CGRectGetMaxX(inRow) : CGRectGetMinX(inRow) - CGRectGetMinX(row.bounds);
-        SGRPlayerHoldMargin(row, inset - SGRShownTitleInset(element.superview));
+        SGRPlayerHoldMargin(row, SGRShownTitleContentInset(row, element, rtl));
     }
     if (element && sg_titleElement != element) {
         sg_titleElement = element;

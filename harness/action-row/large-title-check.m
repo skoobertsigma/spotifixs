@@ -19,6 +19,8 @@ SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key) { return nil; }
 UIColor *SGRNeutralField(void) { return nil; }
 BOOL SGRPageFullCover(NSString *key) { return NO; }
 void SGRClearCellPaint(UIView *view) {}
+CGRect SGRTabBarGlassRow(UIView *view) { return CGRectNull; }
+CGRect SGRLegacyNowPlayingTouchRect(UIView *view) { return CGRectNull; }
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cacheKey) { return nil; }
 
 @implementation SGAlbumQueuePage

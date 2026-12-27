@@ -155,8 +155,11 @@ ThemeClass(pageHostingClass, "_TtC33Navigation_PageAPIIntegrationImpl35Identifie
 // These anchors scope ink without giving a header, shelf or track row an opaque background.
 static NSString *headerPage(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
-    if ([identifier isEqual:SGRPlayerTitleID] ||
-        [view.nextResponder isKindOfClass:controlsClass()]) return @"player";
+    // Spotify lays the transparent tap-to-scroll target over the footer.
+    // It inherits the player's ink, but must never paint a canvas over the controls.
+    UIResponder *owner = view.nextResponder;
+    if ([identifier isEqual:SGRPlayerTitleID] || [owner isKindOfClass:controlsClass()] ||
+        [owner isKindOfClass:tapScrollClass()]) return @"player";
     if ([identifier isEqual:@"Components.UI.SectionHeadingHome"] || SGClassNamed(view.class, @"HomeHeaderView")) return @"home";
     if ([identifier isEqual:@"SearchToolBar.Header"] || SGClassEndsWith(view.class, @"SearchHeaderView") ||
         [identifier hasSuffix:@"RowSearch"] || [identifier hasPrefix:@"SearchBarSearch"]) return @"";
@@ -195,8 +198,8 @@ static NSString *rootPage(UIView *view) {
     if (lyricsPreview(view)) return @"";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
-    if ([owner isKindOfClass:scrollClass()] || [owner isKindOfClass:tapScrollClass()] ||
-        [owner isKindOfClass:playerBackgroundClass()] || [owner isKindOfClass:landscapeLyricsClass()]) return @"player";
+    if ([owner isKindOfClass:scrollClass()] || [owner isKindOfClass:playerBackgroundClass()] ||
+        [owner isKindOfClass:landscapeLyricsClass()]) return @"player";
     if ([owner isKindOfClass:searchHeaderClass()] || [owner isKindOfClass:settingsClass()]) return @"";
     return nil;
 }

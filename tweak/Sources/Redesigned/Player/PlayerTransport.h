@@ -17,5 +17,6 @@ static inline CGFloat SGRTransportPlayOffset(BOOL paused, CGFloat diameter) {
 }
 
 static inline CGFloat SGRTransportPlayPoints(CGFloat diameter) {
-    return round(diameter * 0.47);
+    // Standalone symbol at 44pt in the main 64pt control and 30pt in landscape.
+    return round(diameter * 0.69);
 }

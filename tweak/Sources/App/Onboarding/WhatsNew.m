@@ -92,6 +92,10 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     }
     UILabel *dot = label(@"•", UIFontTextStyleBody, UIFontWeightBold, UIColor.secondaryLabelColor);
     dot.isAccessibilityElement = NO;
+    // Two wrapping labels can split a horizontal stack evenly. Let only
+    // the note wrap and keep the marker at its Dynamic Type glyph width.
+    dot.numberOfLines = 1;
+    [dot setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [dot setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, UIColor.whiteColor);
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
@@ -135,6 +139,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 
     UIScrollView *scroll = [UIScrollView new];
     scroll.alwaysBounceVertical = YES;
+    scroll.clipsToBounds = YES;
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     [scroll addSubview:column];
     [self.view addSubview:scroll];
@@ -155,9 +160,9 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
         [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:done.topAnchor constant:-12],
+        [scroll.bottomAnchor constraintEqualToAnchor:done.topAnchor constant:-16],
         [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:40],
-        [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-16],
+        [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
         [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
         [column.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
         width, [column.widthAnchor constraintLessThanOrEqualToConstant:560],

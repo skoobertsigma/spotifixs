@@ -20,14 +20,15 @@ static NSArray<SGSource *> *allSources(BOOL artist) {
         [SGSource sourceWithKey:SGArtworkApple name:@"Apple Music" detail:SGL(@"settings.artwork.artist.apple", @"The artist’s Apple Music photo")],
     ];
     return @[
-        [SGSource sourceWithKey:SGArtworkCanvas name:SGL(@"settings.artwork.source.canvas.name", @"Spotify Canvas") detail:SGL(@"settings.artwork.source.canvas.detail", @"The track's own looping video")],
         [SGSource sourceWithKey:SGArtworkApple name:@"Apple Music" detail:SGL(@"settings.artwork.source.applemusic.detail", @"The album's animated cover")],
+        [SGSource sourceWithKey:SGArtworkCanvas name:SGL(@"settings.artwork.source.canvas.name", @"Spotify Canvas") detail:SGL(@"settings.artwork.source.canvas.detail", @"The track's own looping video")],
     ];
 }
 
 NSArray<NSString *> *SGMotionSourceOrder(void) {
     NSArray *stored = [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyMotionSources];
-    return SGArtworkOrder(stored ?: @[SGArtworkCanvas, SGArtworkApple], SGArtworkCanvas);
+    // An empty saved order means Off. Only an unset order gets the default.
+    return stored ? SGArtworkOrder(stored, SGArtworkCanvas) : @[SGArtworkApple, SGArtworkCanvas];
 }
 
 BOOL SGMotionAppleMusicOn(void) {
@@ -195,6 +196,7 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
     if (chosen) { chosen.selectedCover = YES; return chosen; }
     SGMotionTicket *ticket = [SGMotionTicket new];
     NSArray<NSString *> *order = SGMotionSourceOrder();
+    __block NSURL *trackCanvas = canvas;
     // The walk holds itself until it ends, when it lets go.
     __block void (^ask)(NSUInteger) = nil;
     ticket.onCancel = ^{ ask = nil; };
@@ -214,17 +216,24 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
         NSString *source = order[index];
         void (^next)(NSURL *) = ^(NSURL *file) {
             if (ticket.cancelled) return;
+            ticket.acceptLateCanvas = nil;
             if (file) finish(file, source);
             else ask(index + 1);
         };
         if ([source isEqualToString:SGArtworkCanvas]) {
-            if (canvas) ticket.child = SGMotionRequestFile(canvas, next);
+            if (trackCanvas) ticket.child = SGMotionRequestFile(trackCanvas, next);
             else canvasFromService(uri, ticket, ^(NSURL *found) {
                 if (ticket.cancelled) return;
                 if (found) ticket.child = SGMotionRequestFile(found, next);
                 else next(nil);
             });
         } else {
+            // Spotify can publish the Canvas after the track. Keep the Apple request
+            // running and use the URL directly if that album has no playable cover.
+            // A sparse first report still needs a fresh lookup when the album details arrive.
+            if (!trackCanvas && index + 1 < order.count && [order[index + 1] isEqual:SGArtworkCanvas] &&
+                [artist isKindOfClass:NSString.class] && artist.length && [album isKindOfClass:NSString.class] && album.length)
+                ticket.acceptLateCanvas = ^(NSURL *late) { trackCanvas = late; };
             ticket.child = SGMotionRequestSongCover(artist, album, song, albumURI, uri, pixels, next);
         }
     };

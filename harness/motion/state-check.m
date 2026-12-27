@@ -423,7 +423,11 @@ BOOL SGOptionalWorkMayRun(BOOL expensive) { return advanceAllowed; }
 static NSMutableArray<NSString *> *requested;
 static NSMutableDictionary<NSString *, SGMotionTicket *> *tickets;
 static NSString *pendingChoiceTrack, *expiredMediaPath;
-NSArray *SGMotionSourceOrder(void) { return @[@"canvas", @"applemusic"]; }
+// build.sh links the real resolver under these names alongside the isolated follower fixture.
+extern __typeof__(SGMotionRequestAlbumSongClip) walkAlbumSongClip;
+extern __typeof__(SGMotionSourceOrder) walkOrder;
+static BOOL useResolver;
+NSArray *SGMotionSourceOrder(void) { return useResolver ? walkOrder() : @[@"canvas", @"applemusic"]; }
 CGFloat SGMotionPixels(void) { return 720; }
 NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
     NSString *address = metadata[@"canvas.url"];
@@ -433,9 +437,11 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
                      CGFloat pixels, void (^done)(NSURL *, NSString *)) {
     walkCanvas = canvas;
     walkEvidence = @[artist ?: @"", album ?: @"", song ?: @"", albumURI ?: @""];
-    SGMotionTicket *ticket = [SGMotionTicket new];
     [requested addObject:uri];
+    SGMotionTicket *ticket = useResolver ? walkAlbumSongClip(uri, canvas, artist, album, song, albumURI, pixels, done)
+                                         : [SGMotionTicket new];
     tickets[uri] = ticket;
+    if (useResolver) return ticket;
     if ([uri isEqual:pendingChoiceTrack]) { ticket.selectedCover = YES; return ticket; }
     done(canvas, canvas ? @"canvas" : nil);
     return ticket;
@@ -975,7 +981,7 @@ static void clearCatalog(void) {
     SGMotionCacheClear(^(BOOL complete) { cleared = YES; });
     waitFor(^BOOL { return cleared; });
 }
-static void checkCachedMissWalk(void) {
+static void checkCachedMissWalk(SGMotionFollower *follower) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     NSDictionary *prior = [prefs volatileDomainForName:NSArgumentDomain];
     [prefs setVolatileDomain:@{SGKeyMotionSources:@[@"canvas", @"applemusic"]} forName:NSArgumentDomain];
@@ -995,6 +1001,44 @@ static void checkCachedMissWalk(void) {
     [walk cancel];
     CHECK(pendingCanvas.cancelled);
     pendingCanvas = nil;
+    // The real follower gets a Canvas-only report before the cached Apple answer returns.
+    // Keep the same lookup for a hit and a miss, with no Canvas service request on either.
+    useResolver = YES;
+    state.future = @[];
+    for (NSString *album in @[@"Saved", @"Cached Still"]) {
+        NSString *expected = [album isEqual:@"Saved"] ? SGArtworkApple : SGArtworkCanvas;
+        SPTPlayerTrack *track = [SPTPlayerTrack new];
+        track.URI = [@"spotify:track:late-" stringByAppendingString:expected];
+        track.artistName = @"Artist";
+        track.metadata = @{@"album_title":album};
+        state.track = track;
+        NSUInteger before = requested.count;
+        publish(state);
+        SGMotionTicket *original = tickets[track.URI];
+        CHECK(original.acceptLateCanvas && !follower.foundSource);
+        track.metadata = @{@"album_title":album, @"canvas.url":@"https://fixture.invalid/late.mp4"};
+        publish(state);
+        publish(state);
+        CHECK(!original.acceptLateCanvas && !original.cancelled);
+        waitFor(^BOOL { return follower.foundSource != nil; });
+        publish(state);
+        CHECK([follower.foundSource isEqual:expected] && requested.count == before + 1 && tickets[track.URI] == original);
+    }
+    // With no album title yet, the late report supplies the evidence for an Apple lookup too.
+    state.track = [SPTPlayerTrack new];
+    state.track.URI = @"spotify:track:late-album";
+    state.track.artistName = @"Artist";
+    state.track.metadata = @{};
+    NSUInteger before = requested.count;
+    publish(state);
+    SGMotionTicket *incomplete = tickets[state.track.URI];
+    CHECK(incomplete && !incomplete.acceptLateCanvas);
+    state.track.metadata = @{@"album_title":@"Saved", @"canvas.url":@"https://fixture.invalid/late.mp4"};
+    publish(state);
+    CHECK(incomplete.cancelled && requested.count == before + 2);
+    waitFor(^BOOL { return follower.foundSource != nil; });
+    CHECK([follower.foundSource isEqual:SGArtworkApple]);
+    useResolver = NO;
     [prefs setVolatileDomain:prior forName:NSArgumentDomain];
 }
 static NSURL *playerCover(NSString *artist, NSString *album, NSString *song, NSString *uri, NSString *track) {
@@ -2367,7 +2411,7 @@ int main(int argc, char **argv) {
             CHECK([NSFileManager.defaultManager removeItemAtURL:root error:nil]);
             return 0;
         }
-        checkCachedMissWalk();
+        checkCachedMissWalk(follower);
         CHECK(!SGMotionPageArtwork(@"spotify:album:0000000000000000000812", @"Artist", @"Malformed", YES, 720));
         CHECK(album(@"Malformed"));
         __block BOOL recovered = NO;

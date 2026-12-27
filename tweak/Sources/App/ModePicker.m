@@ -278,10 +278,9 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
         [_play setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points
             weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
     }
-    // Move the play triangle optically without shifting the glass or the pause symbol.
+    // All three controls are bare symbols. Only the triangle needs optical centering.
     CGFloat offset = _mode ? SGRTransportPlayOffset(_paused, play) : 0;
     if (_play.imageView.transform.tx != offset) _play.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
-    sampleGlass(_play, _mode != SGModeNormal, NO);
 
     CGFloat title = ceil(_track.font.lineHeight), artist = _artist.text.length ? ceil(_artist.font.lineHeight) : 0;
     CGFloat lines = title + (artist ? artist + 2 : 0);

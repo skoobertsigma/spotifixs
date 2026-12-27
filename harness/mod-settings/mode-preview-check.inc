@@ -3,6 +3,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 
 static UIView *previewPane(UIView *host) {
     for (UIView *view in host.subviews)
@@ -20,15 +21,30 @@ static BOOL previewGlass(UIView *host, BOOL flat) {
     return pane && !pane.userInteractionEnabled && CGRectEqualToRect(pane.frame, host.bounds);
 }
 
-static BOOL previewKeysMatch(UIView *row, UIButton *play, SGVisualMode mode) {
-    if (row.subviews.count != 3 || [row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class]) return NO;
+static BOOL previewKeysMatch(UIView *row, UIButton *play, SGVisualMode mode, BOOL paused) {
+    if (row.subviews.count != 3 || play.superview != row || [row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class]) return NO;
+    CGFloat side = CGRectGetHeight(play.bounds);
+    CGFloat offset = mode ? SGRTransportPlayOffset(paused, side) : 0;
+    if (fabs(play.center.x - CGRectGetMidX(row.bounds)) > .01 ||
+        fabs(play.imageView.transform.tx - offset) > .01 || play.imageView.transform.ty != 0) return NO;
+    UIColor *ink = mode ? SGRModeTintFor(mode) : UIColor.whiteColor;
+    CGFloat balance = 0;
     for (UIButton *key in row.subviews) {
-        if (!key.currentImage || key.userInteractionEnabled || key.isAccessibilityElement || key.allTargets.count) return NO;
-        if (mode && key == play ? !previewGlass(key, NO) : previewPane(key) != nil) return NO;
+        if (![key isKindOfClass:UIButton.class] || !key.currentImage || key.userInteractionEnabled ||
+            key.isAccessibilityElement || key.allTargets.count || ![key.tintColor isEqual:ink]) return NO;
+        if (previewPane(key) || key.currentBackgroundImage || key.layer.borderWidth ||
+            (key.backgroundColor && CGColorGetAlpha(key.backgroundColor.CGColor) > 0)) return NO;
+        if (fabs(key.center.y - CGRectGetMidY(row.bounds)) > .01 ||
+            (key != play && CGRectIntersectsRect(key.frame, play.frame))) return NO;
+        balance += key.center.x - play.center.x;
+        CGFloat points = key != play ? 24 : mode ? SGRTransportPlayPoints(side) : MIN(38, side * .7);
+        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:points weight:UIImageSymbolWeightRegular];
+        if (![[key preferredSymbolConfigurationForImageInState:UIControlStateNormal] isEqualToConfiguration:size]) return NO;
         for (CALayer *layer in key.layer.sublayers)
-            if (!layer.delegate && (layer.contents || [layer isKindOfClass:CAShapeLayer.class])) return NO;
+            if (!layer.delegate && (layer.contents || [layer isKindOfClass:CAShapeLayer.class] ||
+                [layer isKindOfClass:CAGradientLayer.class] || (layer.backgroundColor && CGColorGetAlpha(layer.backgroundColor) > 0))) return NO;
     }
-    return YES;
+    return fabs(balance) < .01;
 }
 
 static CGFloat previewBrightness(UIColor *color) {
@@ -146,14 +162,14 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     SGSetEnabled(SGRKeyPlayerHeaderGlass, NO);
     [sample setNeedsLayout];
     layout();
-    check(previewGlass(play, NO) && !favorite.hidden && !other.hidden && favorite.currentImage && other.currentImage &&
+    check(previewKeysMatch(keys, play, SGModeAeroDay, YES) && !favorite.hidden && !other.hidden && favorite.currentImage && other.currentImage &&
           !previewPane(favorite) && !previewPane(other) && [favorite.backgroundColor isEqual:UIColor.clearColor] &&
-          [other.backgroundColor isEqual:UIColor.clearColor], @"Header glass off keeps both glyphs and the separate Play glass");
+          [other.backgroundColor isEqual:UIColor.clearColor], @"Header glass off keeps plain title and playback glyphs");
     SGSetEnabled(SGRKeyPlayerHeaderGlass, YES);
     [sample setNeedsLayout];
     layout();
-    check(previewGlass(favorite, NO) && previewGlass(other, NO) && previewGlass(play, NO),
-          @"Header glass returns on the existing player sample");
+    check(previewGlass(favorite, NO) && previewGlass(other, NO) && previewKeysMatch(keys, play, SGModeAeroDay, YES),
+          @"Header glass returns only to the title buttons");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     check(panel.hidden && scene.alpha == 1 && !frame.hidden, @"photo only hides the entire player");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -212,10 +228,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
               CGColorEqualToColor(fill.backgroundColor, playerInk.CGColor) &&
               fabs(CGRectGetMaxX(fill.frame) - rail.bounds.size.width) < .01 && fill.frame.origin.x > 0,
               @"a single straight player rail fills from the right");
-        check(previewKeysMatch(keys, play, mode) && [play.tintColor isEqual:playerInk] &&
+        check(previewKeysMatch(keys, play, mode, YES) &&
               !favorite.hidden && !other.hidden && previewGlass(favorite, NO) && previewGlass(other, NO) &&
               CGRectGetMinX(favorite.frame) > CGRectGetMaxX(track.frame) && CGRectGetMaxX(other.frame) < CGRectGetMinX(track.frame),
-              @"glass Play, plain skips and mirrored side controls");
+              @"plain tinted Play sits centered between both skips with mirrored title controls");
         check([track.font.familyName isEqual:[UIFont systemFontOfSize:20 weight:UIFontWeightSemibold].familyName] &&
               track.textAlignment == NSTextAlignmentCenter && artist.textAlignment == NSTextAlignmentCenter &&
               CGRectGetMidX(track.frame) == CGRectGetMidX(panel.bounds) && CGRectGetMidX(artist.frame) == CGRectGetMidX(panel.bounds),
@@ -375,7 +391,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     [chips[@(SGModeNormal)] sendActionsForControlEvents:UIControlEventTouchUpInside];
     layout();
     CALayer *plain = [sample valueForKey:@"rail"];
-    check(!plain.mask && previewKeysMatch(keys, play, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+    check(!plain.mask && previewKeysMatch(keys, play, SGModeNormal, YES) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           !keys.hidden && play.currentImage && !scene.image && eye.hidden && favorite.hidden && other.hidden,
           @"Normal keeps plain transport glyphs without the mode's side buttons");
     show(2);

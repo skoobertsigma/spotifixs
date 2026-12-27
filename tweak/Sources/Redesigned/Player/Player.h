@@ -219,6 +219,18 @@ static inline CGFloat SGRShownTitleInset(UIView *row) {
 // The lyrics came or went (SGRPlayerLyricsChanged): the two labels take the type for it, 17 over 17 beside the
 // lyrics' thumbnail, 20 over 20 otherwise.
 void SGRShownTitleRestyle(void);
+// The outer information row can measure while a new stack margin is still
+// pending. Use the original leading edge saved on the title element in that
+// case. Neither a page slide nor the last requested margin belongs to Spotify.
+static inline CGFloat SGRShownTitleContentInset(UIView *row, UIView *element, BOOL rtl) {
+    UIView *stack = element.superview;
+    NSNumber *native = objc_getAssociatedObject(element, (const void *)SGRShownTitleRestyle);
+    CGFloat x;
+    if (native) x = rtl ? CGRectGetMaxX(stack.bounds) - native.doubleValue : CGRectGetMinX(stack.bounds) + native.doubleValue;
+    else x = element.center.x + (rtl ? 1 : -1) * (element.bounds.size.width / 2 + SGRShownTitleInset(stack));
+    if (stack != row) x = [stack convertPoint:CGPointMake(x, 0) toView:row].x;
+    return rtl ? CGRectGetMaxX(row.bounds) - x : x - CGRectGetMinX(row.bounds);
+}
 // The lyrics slide the title's arranged view `slide` points toward the row's trailing controls, 0 when they do not
 // (PlayerLyrics.x): the title, and its explicit mark, then end that much and a gap sooner.
 void SGRShownTitleSlide(CGFloat slide);

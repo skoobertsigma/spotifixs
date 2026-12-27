@@ -2,7 +2,7 @@
 // probe counts offscreen attribute reads separately from UIKit's own fitting.
 #import <UIKit/UIKit.h>
 #import "SGRRefit.h"
-#import "../harness-fail.h"
+#import "../harness-wait.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
@@ -351,10 +351,13 @@ static void check(CGFloat scale) {
     HARNESS_CHECK(!SGRPageMeasurements(layout));
 }
 
+#import "single-scroll-check.h"
+
 int main(void) {
     @autoreleasepool {
         check(2);
         check(3);
+        checkSingleScroll();
         puts("PASS album measurement, collapsed rows, reset, mixed batches, late sections and reentrant replacement");
     }
     return 0;

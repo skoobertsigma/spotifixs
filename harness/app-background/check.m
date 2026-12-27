@@ -1,3 +1,4 @@
+#import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundView.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Shared/AppBackground/SGAppBackgroundPhoto.h"
@@ -5,6 +6,7 @@
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Native/Appearance/Appearance.h"
 #import "Native/Album/Album.h"
+#import "Redesigned/Kit/SGRRepaint.h"
 #import "Core/SGBackdrop.h"
 #import "../album-covers/automatic-stills.h"
 #import "../harness-wait.h"
@@ -50,9 +52,18 @@ void SGPresentDark(UIViewController *controller) { HARNESS_FAIL(@"Unexpected pre
 void SGPickColor(NSString *name, NSInteger initial, void (^picked)(NSInteger)) { HARNESS_FAIL(@"Unexpected picker"); }
 
 id<SGPageTheme> SGPageColors;
-BOOL SGNativeUI(void) { return YES; }
-BOOL SGRedesignedUI(void) { return NO; }
-NSBundle *SGResourceBundle(void) { return nil; }
+BOOL SGRedesignedUI(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"artist"]; }
+BOOL SGNativeUI(void) { return !SGRedesignedUI(); }
+BOOL SGRedesignAvailable(void) { return YES; }
+NSBundle *SGResourceBundle(void) { return SGRedesignedUI() ? NSBundle.mainBundle : nil; }
+@interface BackgroundLaunchDefaults : NSObject @end
+@implementation BackgroundLaunchDefaults
++ (void)load {
+    if (SGRedesignedUI())
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyVisualMode:@(SGModeNightCity)} forName:NSArgumentDomain];
+}
+@end
+
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyAmoled] || [key isEqual:SGKeyAlbumBackdrop] || fallback; }
 BOOL SGHidden(NSString *key) { return NO; }
 void SGObserveNativePreferences(dispatch_block_t refresh) { refresh(); }
@@ -103,6 +114,12 @@ NSNotificationName const SGLocalFileEditsDidChangeNotification = @"local-edit";
 @implementation SGRSearchCardPlate @end
 @interface _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView : UIView @end
 @implementation _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView @end
+@interface _TtC32CreativeWorkPlatform_TemplateKit12TemplateView : UIView @end
+@implementation _TtC32CreativeWorkPlatform_TemplateKit12TemplateView @end
+@interface SGRArtworkField : UIView
+@property (nonatomic, weak) UIView *accentPage;
+@end
+@implementation SGRArtworkField @end
 @interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell @end
 @implementation _TtC12Element_List18CollectionViewCell @end
 @interface AlbumHeaderView : UIView @end
@@ -409,6 +426,105 @@ static void checkNativeAlbum(UIWindow *window) {
     puts("background: Native album installed late artwork above custom background and retained it on Default");
 }
 
+static void checkArtist(UIView *home) {
+    HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundScene);
+    UIImage *wallpaper = SGModeWallpaper();
+    SGAppBackgroundView *back = SGBackgroundForRoot(home);
+    HARNESS_CHECK(wallpaper.CGImage && back.layer.sublayers.firstObject.contents == (__bridge id)wallpaper.CGImage);
+    UIView *page = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:home.bounds];
+    UIColor *canvas = SGColorRGB(0x130D1D);
+    objc_setAssociatedObject((__bridge id)canvas.CGColor, SGBackgroundCanvasKey(), @0.15, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    page.backgroundColor = canvas;
+    SGRArtworkField *field = [[SGRArtworkField alloc] initWithFrame:page.bounds];
+    field.accentPage = page;
+    [page addSubview:field];
+    UIImage *image = [UIImage imageWithContentsOfFile:fixture(CGSizeMake(8, 8), @"artist.png", 8).path];
+    UIImageView *cover = [[UIImageView alloc] initWithImage:image], *logo = [[UIImageView alloc] initWithImage:image];
+    UIButton *play = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 140, 44)];
+    play.backgroundColor = canvas;
+    UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:nil];
+    glass.frame = play.bounds;
+    UIView *plate = [[UIView alloc] initWithFrame:glass.bounds];
+    plate.backgroundColor = canvas;
+    [glass.contentView addSubview:plate];
+    UILabel *ink = [[UILabel alloc] initWithFrame:play.bounds];
+    ink.textColor = UIColor.whiteColor;
+    UIView *row = [[UIView alloc] initWithFrame:play.bounds];
+    row.accessibilityIdentifier = @"Encore.ListRow";
+    row.backgroundColor = canvas;
+    for (UIView *view in @[cover, logo, play, glass, ink, row]) [page addSubview:view];
+
+    // The identifier can arrive after a generic detail already owns a picture.
+    [home.window addSubview:page];
+    HARNESS_CHECK(SGBackgroundForRoot(page) && field.hidden && !row.layer.backgroundColor);
+    page.accessibilityIdentifier = @"creator-page";
+    sgr_artistRoot = page;
+    HARNESS_CHECK([SGBrowsingPage(page) isEqual:@"detail"] && !SGBackgroundForRoot(page) && !field.hidden);
+    HARNESS_CHECK(CGColorEqualToColor(page.layer.backgroundColor, canvas.CGColor));
+    HARNESS_CHECK(CGColorEqualToColor(row.layer.backgroundColor, canvas.CGColor));
+    UIView *late = [[_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView alloc] initWithFrame:page.bounds];
+    [page addSubview:late];
+    HARNESS_CHECK(!SGBackgroundForRoot(late));
+    [NSUserDefaults.standardUserDefaults setObject:@{SGModePhotoKey(SGModeNightCity):@0} forKey:SGKeyModeStrengths];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGModeStrengthDidChange object:nil];
+    HARNESS_CHECK(!back.layer.sublayers.firstObject.contents && !SGBackgroundForRoot(page));
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyModeStrengths];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGModeStrengthDidChange object:nil];
+    HARNESS_CHECK(back.layer.sublayers.firstObject.contents == (__bridge id)wallpaper.CGImage);
+    HARNESS_CHECK(!SGBackgroundForRoot(page) && !SGBackgroundSceneIn(row));
+    page.accessibilityIdentifier = nil;
+    HARNESS_CHECK(SGBackgroundForRoot(page) && field.hidden && !row.layer.backgroundColor);
+    [page removeFromSuperview];
+
+    // The page can also inherit an outer Home host. Keep that host for Back,
+    // including through a complete theme rescan and subsequent layer writes.
+    page.accessibilityIdentifier = @"creator-page";
+    [home addSubview:page];
+    HARNESS_CHECK(back == SGBackgroundForRoot(home) && !SGBackgroundForRoot(page) && !field.hidden);
+    page.accessibilityIdentifier = nil;
+    HARNESS_CHECK(!SGBackgroundForRoot(page) && field.hidden && !page.layer.backgroundColor);
+    page.accessibilityIdentifier = @"creator-page";
+    HARNESS_CHECK(!field.hidden && CGColorEqualToColor(page.layer.backgroundColor, canvas.CGColor));
+    [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundThemeWillChange object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    row.layer.backgroundColor = canvas.CGColor;
+    HARNESS_CHECK(!SGBackgroundForRoot(late) && !field.hidden && !SGBackgroundSceneIn(row));
+    HARNESS_CHECK(CGColorEqualToColor(page.layer.backgroundColor, canvas.CGColor));
+    HARNESS_CHECK(CGColorEqualToColor(row.layer.backgroundColor, canvas.CGColor));
+    [page removeFromSuperview];
+    HARNESS_CHECK(SGBackgroundSceneIn(home).sublayers.firstObject.contents == (__bridge id)wallpaper.CGImage);
+    [home.window addSubview:page];
+
+    SGBackgroundSelect(SGBackgroundSolid);
+    HARNESS_CHECK(SGBackgroundForRoot(page) && field.hidden && !SGBackgroundForRoot(late));
+    HARNESS_CHECK(CGColorEqualToColor(plate.layer.backgroundColor, canvas.CGColor));
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK(!SGBackgroundForRoot(page) && !field.hidden);
+    playing = [TestTrack new];
+    playing.URI = @"track:artist";
+    SGEnablePlayingArtwork(YES);
+    SGBackgroundSelect(SGBackgroundArtwork);
+    SGOfferPlayingArtwork(image, playing.URI, SGArtworkQualityHigh);
+    HARNESS_CHECK(SGBackgroundForRoot(page).layer.sublayers.firstObject.contents == (__bridge id)image.CGImage && field.hidden);
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK(!SGBackgroundForRoot(page) && !field.hidden);
+    SGBackgroundSelect(SGBackgroundPhoto);
+    if (!SGBackgroundPhotoImage())
+        HARNESS_CHECK(SGBackgroundEffectiveMode() == SGBackgroundScene && !SGBackgroundForRoot(page) && !field.hidden);
+    HarnessWhen(@"explicit artist background", ^BOOL { return SGBackgroundEffectiveMode() == SGBackgroundPhoto; }, ^{
+        HARNESS_CHECK(SGBackgroundForRoot(page).layer.sublayers.firstObject.contents == (__bridge id)SGBackgroundPhotoImage().CGImage);
+        SGBackgroundSelect(SGBackgroundDefault);
+        HARNESS_CHECK(!SGBackgroundForRoot(page) && !SGBackgroundForRoot(late) && !field.hidden);
+        HARNESS_CHECK(cover.image == image && logo.image == image && !cover.hidden && !logo.hidden);
+        HARNESS_CHECK(!play.hidden && play.enabled && CGColorEqualToColor(play.layer.backgroundColor, canvas.CGColor));
+        HARNESS_CHECK([ink.textColor isEqual:UIColor.whiteColor]);
+        [page removeFromSuperview];
+        HARNESS_CHECK(SGBackgroundForRoot(home).layer.sublayers.firstObject.contents == (__bridge id)wallpaper.CGImage);
+        puts("background: artist canvas, template reuse and explicit backgrounds passed");
+        exit(0);
+    });
+}
+
 static void check(UIView *home) {
     home.accessibilityIdentifier = @"HomePageView";
     home.backgroundColor = UIColor.blackColor;
@@ -502,9 +618,11 @@ static void check(UIView *home) {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.rootViewController = [UIViewController new];
     self.window.rootViewController.traitOverrides.displayScale = 1;
+    if (SGRedesignedUI()) self.window.rootViewController.view.accessibilityIdentifier = @"HomePageView";
     [self.window makeKeyAndVisible];
     HarnessWhen(@"active app", ^BOOL{ return UIApplication.sharedApplication.applicationState == UIApplicationStateActive; }, ^{
-        check(self.window.rootViewController.view);
+        if (SGRedesignedUI()) checkArtist(self.window.rootViewController.view);
+        else check(self.window.rootViewController.view);
     });
 }
 @end

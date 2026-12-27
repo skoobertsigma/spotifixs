@@ -6182,7 +6182,7 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
 
     pass();
     // Exercise the live button replacement as well as the placement helper.
-    // PLAYER_TEST_MODE=8 runs this same scenario with Aurora's glass.
+    // PLAYER_TEST_MODE=8 runs this same scenario with Aurora's tint.
     SGRGlyphView *glyph = (id)firstOfClass(native, @"SGRGlyphView");
     SGRGlyphView *back = (id)firstOfClass(previous, @"SGRGlyphView");
     SGRGlyphView *forward = (id)firstOfClass(next, @"SGRGlyphView");
@@ -6192,18 +6192,19 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
     HARNESS_CHECK([native.accessibilityLabel isEqual:@"Play or pause"] && [native hitTest:CGPointMake(8, 32) withEvent:nil] == native);
     BOOL paused = SGPlayerState().isPaused;
     HARNESS_CHECK([glyph.symbol isEqual:paused ? @"play.fill" : @"pause.fill"]);
-    UIView *glass = native.subviews.firstObject;
-    HARNESS_CHECK(SGRIsGlassShape(glass) == (SGCurrentVisualMode() != SGModeNormal));
+    for (UIView *layer in native.subviews) HARNESS_CHECK(!SGRIsGlassShape(layer));
     if (SGCurrentVisualMode()) {
-        HARNESS_CHECK(CGRectEqualToRect(glass.frame, native.bounds) && !glass.userInteractionEnabled);
         HARNESS_CHECK([glyph.tintColor isEqual:SGRModeTint()] && [back.tintColor isEqual:SGRModeTint()]);
-        HARNESS_CHECK(CGPointEqualToPoint(glyph.center, glass.center) && glyph.bounds.size.height == 40);
+        CGPoint middle = CGPointMake(CGRectGetMidX(native.bounds), CGRectGetMidY(native.bounds));
+        HARNESS_CHECK(CGPointEqualToPoint(glyph.center, middle) && glyph.bounds.size.height == 56);
+        HARNESS_CHECK(CGRectContainsRect(native.bounds, glyph.frame));
     }
     [playView uiButtonTapped];
     HARNESS_CHECK([glyph.symbol isEqual:paused ? @"pause.fill" : @"play.fill"]);
     if (SGCurrentVisualMode()) HARNESS_CHECK(fabs(CGRectGetMidX(glyph.frame) - 32 - (paused ? 0 : 2)) < 0.01);
     pass();
-    HARNESS_CHECK(firstOfClass(native, @"SGRGlyphView") == glyph && native.subviews.firstObject == glass);
+    HARNESS_CHECK(firstOfClass(native, @"SGRGlyphView") == glyph && !disc.alpha);
+    for (UIView *layer in native.subviews) HARNESS_CHECK(!SGRIsGlassShape(layer));
     [playView uiButtonTapped];
     HARNESS_CHECK([glyph.symbol isEqual:paused ? @"play.fill" : @"pause.fill"]);
     seen = state(&right, YES);

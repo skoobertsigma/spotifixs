@@ -74,7 +74,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 @property (nonatomic, strong) SGLikedSearch *search;
 @property (nonatomic) BOOL artistBindingPending;
 @property (nonatomic, strong) UIBarButtonItem *selectButton, *cancelButton, *actions;
-@property (nonatomic) BOOL supplementsBack;
+@property (nonatomic) BOOL supplementsBack, trailingButtons;
 @property (nonatomic, strong) SGLikedMarks *choices;
 @property (nonatomic, readonly) NSMutableOrderedSet<NSString *> *selected;
 @property (nonatomic, strong) NSHashTable<SGLikedMark *> *marks;
@@ -140,15 +140,25 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 - (void)showButtons:(NSArray<UIBarButtonItem *> *)buttons {
     UINavigationItem *item = self.navigation;
-    NSMutableArray *left = [NSMutableArray array];
-    for (UIBarButtonItem *existing in item.leftBarButtonItems) {
+    if (!item) return;
+    NSArray *current = self.trailingButtons ? item.rightBarButtonItems : item.leftBarButtonItems;
+    NSMutableArray *native = [NSMutableArray array];
+    for (UIBarButtonItem *existing in current) {
         if (existing != self.selectButton && existing != self.cancelButton && existing != self.actions)
-            [left addObject:existing];
+            [native addObject:existing];
     }
-    BOOL supplement = self.supplementsBack || (buttons.count && !left.count);
+    if (self.trailingButtons) {
+        // Let UIKit mirror the group with Back. Right items run from the outside in.
+        NSArray *trailing = buttons.reverseObjectEnumerator.allObjects;
+        objc_setAssociatedObject(item, SGLikedBarButtonsKey(), trailing.count ? trailing : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSArray *right = SGLikedKeepBarButtons(item, native);
+        if (![right isEqualToArray:current]) item.rightBarButtonItems = right.count ? right : nil;
+        return;
+    }
+    BOOL supplement = self.supplementsBack || (buttons.count && !native.count);
     if (item.leftItemsSupplementBackButton != supplement) item.leftItemsSupplementBackButton = supplement;
-    [left addObjectsFromArray:buttons];
-    if (![left isEqualToArray:item.leftBarButtonItems]) item.leftBarButtonItems = left.count ? left : nil;
+    [native addObjectsFromArray:buttons];
+    if (![native isEqualToArray:current]) item.leftBarButtonItems = native.count ? native : nil;
 }
 
 - (void)install {
@@ -377,6 +387,7 @@ static void attach(UIViewController *page, BOOL artist) {
         if (selection.navigation) [selection showButtons:@[]];
         selection.selectButton = nil;
         selection.navigation = item;
+        selection.trailingButtons = !artist && SGRedesignedUI();
     }
     [selection install];
 }

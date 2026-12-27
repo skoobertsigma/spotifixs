@@ -431,6 +431,25 @@ static void checkShowcaseReuse(BOOL measured) {
 }
 @end
 
+static CAGradientLayer *checkShelfCaption(UIControl *card, UIView *art, CGRect labels) {
+    CAGradientLayer *shade = (id)card.layer.sublayers.firstObject;
+    HARNESS_CHECK([shade isKindOfClass:CAGradientLayer.class] && !shade.hidden);
+    HARNESS_CHECK(CGRectContainsRect(card.bounds, shade.frame) && !CGRectIntersectsRect(art.frame, shade.frame));
+    HARNESS_CHECK(CGRectContainsRect(shade.frame, labels));
+    HARNESS_CHECK(CGRectGetMinX(shade.frame) < CGRectGetMinX(labels) && CGRectGetMaxX(shade.frame) > CGRectGetMaxX(labels));
+    HARNESS_CHECK(CGRectGetMinY(shade.frame) < CGRectGetMinY(labels) && CGRectGetMaxY(shade.frame) > CGRectGetMaxY(labels));
+    if (SGRHomeSolidGlass()) {
+        HARNESS_CHECK(shade.cornerRadius > 0 && shade.backgroundColor && CGColorGetAlpha(shade.backgroundColor) == 1);
+    } else {
+        HARNESS_CHECK(!shade.backgroundColor && [shade.type isEqual:kCAGradientLayerRadial]);
+        HARNESS_CHECK(CGPointEqualToPoint(shade.startPoint, CGPointMake(.5, .5)) && CGPointEqualToPoint(shade.endPoint, CGPointMake(1, 1)));
+        HARNESS_CHECK(shade.colors.count == 3 && CGColorGetAlpha((__bridge CGColorRef)shade.colors.lastObject) == 0);
+        CGFloat alpha = CGColorGetAlpha((__bridge CGColorRef)shade.colors.firstObject);
+        HARNESS_CHECK(alpha > 0 && alpha <= .18);
+    }
+    return shade;
+}
+
 static void checkCinema(void) {
     HARNESS_CHECK(SGRHomeCinema() && SGCurrentVisualMode() == SGModeArrakis);
     NSUInteger films = 0;
@@ -452,6 +471,7 @@ static void checkCinema(void) {
     HARNESS_CHECK(films == 20);
 
     // Each cell has one original image, with no effect over its contents.
+    backgroundMode = SGBackgroundPhoto;
     UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, 149, 195)];
     UIView *holder = [UIView new];
     holder.layer.cornerRadius = 3;
@@ -480,28 +500,107 @@ static void checkCinema(void) {
     HARNESS_CHECK(edge.opacity == resting);
     SGRHomeCinemaShelf(card, holder);
     HARNESS_CHECK(card.layer.sublayers.count == count + 2 && edge.superlayer == card.layer);
+    checkShelfCaption(card, holder, detail.frame);
 
     detail.text = @"Playlist • Spotify";
     SGRHomeCinemaShelf(card, holder);
-    CALayer *caption = card.layer.sublayers.firstObject;
-    HARNESS_CHECK(!edge.superlayer && CGRectGetMinY(caption.frame) == CGRectGetMaxY(holder.frame));
+    CAGradientLayer *caption = checkShelfCaption(card, holder, detail.frame);
+    HARNESS_CHECK(!edge.superlayer && CGRectEqualToRect(caption.frame, CGRectMake(0, 149, 149, 44)));
     if (!SGRHomeSolidGlass()) {
-        HARNESS_CHECK(caption.backgroundColor);
+        CGColorRef tint = (__bridge CGColorRef)caption.colors.firstObject;
+        HARNESS_CHECK(CGColorEqualToColor(tint, [strongTint() colorWithAlphaComponent:.16].CGColor));
+        UIColor *saved = [UIColor colorWithCGColor:tint];
         bitmap.image = nil;
-        HARNESS_CHECK(!caption.backgroundColor);
+        HARNESS_CHECK(!CGColorEqualToColor((__bridge CGColorRef)caption.colors.firstObject, saved.CGColor));
         bitmap.image = greenCover();
-        HARNESS_CHECK(caption.backgroundColor);
+        HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)caption.colors.firstObject, saved.CGColor));
     }
+    // A three-line card can become a two-line playlist, including a literal
+    // one-character name. Keep the exact label and cover geometry in either direction.
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(2, 153, 145, 17)];
+    [card addSubview:title];
+    UILabel *type = [[UILabel alloc] initWithFrame:CGRectMake(2, 153, 145, 17)];
+    [card addSubview:type];
+    type.text = @"Playlist";
+    title.text = @"Deftones Trance";
+    detail.text = @"Akxne";
+    title.frame = CGRectMake(2, 171, 145, 17);
+    detail.frame = CGRectMake(2, 189, 145, 17);
+    card.frame = CGRectMake(-47, 0, 149, 220);
+    SGRHomeCinemaShelf(card, holder);
+    HARNESS_CHECK(checkShelfCaption(card, holder, CGRectUnion(detail.frame, type.frame)) == caption);
+    HARNESS_CHECK(CGRectEqualToRect(caption.frame, CGRectMake(0, 148, 149, 63)));
+    [type removeFromSuperview];
+    card.frame = CGRectMake(0, 0, 149, 195);
+    title.frame = CGRectMake(2, 153, 145, 17);
+    detail.text = @"Playlist • Spotify";
+    detail.frame = CGRectMake(2, 171, 145, 17);
+    UIImage *original = bitmap.image;
+    for (NSString *name in @[@"I", @"ð", @"ś"]) {
+        title.text = name;
+        card.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        SGRHomeCinemaShelf(card, holder);
+        HARNESS_CHECK(checkShelfCaption(card, holder, CGRectUnion(detail.frame, title.frame)) == caption);
+        HARNESS_CHECK([title.text isEqual:name] && CGRectEqualToRect(title.frame, CGRectMake(2, 153, 145, 17)) &&
+                      bitmap.image == original && CGRectEqualToRect(bitmap.frame, holder.bounds));
+    }
+    title.hidden = YES;
+    SGRHomeCinemaShelf(card, holder);
+    HARNESS_CHECK(checkShelfCaption(card, holder, detail.frame) == caption && CGRectGetMinY(caption.frame) == 166);
+    detail.hidden = YES;
+    SGRHomeCinemaShelf(card, holder);
+    HARNESS_CHECK(!caption.superlayer && card.layer.sublayers.count == count + 2); // title + cover light
+    [title removeFromSuperview];
+    detail.hidden = NO;
+    detail.frame = CGRectMake(2, 154, 145, 34);
+    card.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    SGRHomeCinemaShelf(card, holder);
+    caption = checkShelfCaption(card, holder, detail.frame);
+    for (NSNumber *value in @[@(SGBackgroundSolid), @(SGBackgroundDefault), @(SGBackgroundScene), @(SGBackgroundArtwork)]) {
+        backgroundMode = value.integerValue;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAppBackgroundChanged object:nil];
+        SGRHomeCinemaShelf(card, holder);
+        if (backgroundMode == SGBackgroundDefault || backgroundMode == SGBackgroundSolid) {
+            HARNESS_CHECK(!caption.superlayer && card.layer.sublayers.count == count + 1);
+        } else {
+            caption = checkShelfCaption(card, holder, detail.frame);
+        }
+        if (backgroundMode == SGBackgroundScene) {
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            id saved = [defaults objectForKey:SGKeyModeStrengths];
+            [defaults setObject:@{SGModePhotoKey(SGCurrentVisualMode()):@0} forKey:SGKeyModeStrengths];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGModeStrengthDidChange object:nil];
+            SGRHomeCinemaShelf(card, holder);
+            HARNESS_CHECK(!caption.superlayer && card.layer.sublayers.count == count + 1);
+            if (saved) [defaults setObject:saved forKey:SGKeyModeStrengths];
+            else [defaults removeObjectForKey:SGKeyModeStrengths];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGModeStrengthDidChange object:nil];
+            SGRHomeCinemaShelf(card, holder);
+            caption = checkShelfCaption(card, holder, detail.frame);
+        }
+    }
+    card.backgroundColor = UIColor.blackColor;
+    SGRHomeCinemaShelf(card, holder);
+    HARNESS_CHECK(!caption.superlayer && card.layer.sublayers.count == count + 1);
+    card.backgroundColor = UIColor.clearColor;
+    SGRHomeCinemaShelf(card, holder);
+    caption = checkShelfCaption(card, holder, detail.frame);
     detail.text = @"Album • Artist";
     SGRHomeCinemaShelf(card, holder);
     HARNESS_CHECK(!caption.superlayer && card.layer.sublayers.count == count + 2);
+    checkShelfCaption(card, holder, detail.frame);
+    card.frame = CGRectMake(-53, 0, 95, 138);
     holder.frame = CGRectMake(2, 0, 91, 91);
+    detail.frame = CGRectMake(2, 99, 91, 34);
     SGRHomeCinemaShelf(card, holder);
+    checkShelfCaption(card, holder, detail.frame);
     index = [card.layer.sublayers indexOfObject:holder.layer];
     HARNESS_CHECK(!card.layer.sublayers[index - 1].contents && fabs(holder.layer.cornerRadius - 91 * .06) < .01);
     holder.frame = CGRectMake(2, 0, 91, 60);
     SGRHomeCinemaShelf(card, holder);
     HARNESS_CHECK(card.layer.sublayers.count == count && holder.layer.cornerRadius == 3 && !holder.clipsToBounds);
+    backgroundMode = SGBackgroundDefault;
+    NSLog(@"[harness] PASS Home shelf caption bounds, title preservation, tint, background changes and reuse");
 
     Tile tile = makeTile([[UIControl alloc] initWithFrame:CGRectMake(0, 0, 181, 48)]);
     tile.cover.image = greenCover();

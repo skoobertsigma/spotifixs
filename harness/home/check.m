@@ -5,7 +5,11 @@
 #import "harness-fail.h"
 #import "../shared/mode-color.h"
 #import "Settings/SGModPage.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 #include "rows.inc"
+
+SGBackgroundMode SGBackgroundEffectiveMode(void) { return SGBackgroundDefault; }
+NSNotificationName const SGAppBackgroundChanged = @"SGAppBackgroundChanged";
 
 UIViewController *SGTopController(void) { return nil; }
 UIViewController *SGRHomeSettingsPage(void) { return nil; }

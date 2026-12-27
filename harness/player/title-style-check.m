@@ -25,6 +25,7 @@ SGAppFont SGAppFontDrawn(void) { return drawn; }
 BOOL SGRStarAddOn(void) { return starAdd; }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 static NSInteger badgeStyle = -1;
 static NSUInteger badgeReads;
 NSInteger SGInt(NSString *key, NSInteger fallback) {
@@ -101,7 +102,7 @@ static CGFloat heightFor(NSString *text, UIFont *font) {
 // title marquee over a stack of badges leading the artist marquee 8 pt after it, the two explicit marks each in a
 // 12 pt holder Spotify hides or shows.
 typedef struct {
-    UIView *unit, *thumb, *element, *container, *more, *ageHolder, *explicitHolder, *speed, *addSlot, *pill;
+    UIView *unit, *thumb, *element, *container, *more, *ageHolder, *explicitHolder, *speed, *addSlot, *banSlot, *pill;
     UIStackView *row, *badges;
     MarqueeMock *title, *artist;
 } Row;
@@ -171,7 +172,7 @@ static Row buildRow(UIWindow *window, NSString *title, BOOL rtl, RowShape shape,
     r.element = [UIView new];
     [r.element setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [r.element setContentCompressionResistancePriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
-    UIView *banSlot = [UIView new];
+    UIView *banSlot = r.banSlot = [UIView new];
     r.addSlot = [UIView new];
     [banSlot.widthAnchor constraintEqualToConstant:24].active = YES;
     [r.addSlot.widthAnchor constraintEqualToConstant:48].active = YES;
@@ -878,9 +879,139 @@ static CGFloat textCenter(Row r, MarqueeMock *line) {
     return [line convertPoint:center toView:r.row].x;
 }
 
+static BOOL hitAction(Row r, UIView *button) {
+    CGRect frame = inRow(r, button);
+    UIView *hit = [r.row hitTest:CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame)) withEvent:nil];
+    return hit == button || [hit isDescendantOfView:button];
+}
+
+// A phone row with both actions trailing. The 24 pt X is transparent but
+// remains arranged. Its frame can be in transit while its layout width and
+// both actions are already correct. Feeding that x back into the title gap
+// used to collapse a 161 pt viewport to 40 pt on the next pass.
+static void checkModeRelayout(UIWindow *window, BOOL rtl) {
+    starAdd = YES;
+    Row r = buildRow(window, @"Is It a Crime", rtl, RowStar, @"Sade");
+    r.unit.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    r.unit.frame = CGRectMake(0, 200, 393, 64);
+    r.row.frame = CGRectMake(20, 8, 353, 48);
+    r.row.insetsLayoutMarginsFromSafeArea = NO;
+    r.row.layoutMarginsRelativeArrangement = YES;
+    r.row.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 12, 0, 0);
+    r.more.frame = CGRectMake(rtl ? 0 : 305, 0, 48, 48);
+    [r.more removeFromSuperview];
+    r.banSlot.alpha = 1;
+    [r.row layoutIfNeeded];
+    SGRShownTitleWatch(r.unit);
+    settle();
+    CGFloat pending = SGRShownTitleInset(r.row);
+    CGPoint initial = r.element.center;
+    r.element.center = CGPointMake(initial.x + (rtl ? pending : -pending), initial.y);
+    check(pending > 0 && SGRShownTitleContentInset(r.row, r.element, rtl) == 12,
+          @"the native inset is known before More replaces the X");
+    r.element.center = initial;
+    r.banSlot.alpha = 0;
+    r.banSlot.transform = CGAffineTransformMakeTranslation(rtl ? -121 : 121, 0);
+    [r.row addSubview:r.more];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:r.row];
+    settle();
+    CGFloat middle = CGRectGetMidX(r.row.bounds);
+    CGRect slot = inRow(r, r.element);
+    check(fabs(slot.size.width - 161) < 0.5 && fabs(CGRectGetMidX(slot) - middle) < 0.5 &&
+          fabs(textCenter(r, r.title) - middle) < 0.5 && fabs(textCenter(r, r.artist) - middle) < 0.5 &&
+          !r.title.layer.mask && !CGRectIntersectsRect(slot, r.addSlot.frame),
+          @"the first presentation keeps the full title and artist beside two trailing actions");
+    CGPoint center = r.element.center;
+    r.element.center = CGPointMake(center.x + (rtl ? 84 : -84), center.y);
+    check(SGRShownTitleInset(r.row) == 84 && SGRShownTitleContentInset(r.row, r.element, rtl) == 12 &&
+          SGRShownTitleContentInset(r.unit, r.element, rtl) == 32,
+          @"a pending 84 pt margin never turns the native 12 pt inset into a negative outer margin");
+    SGRShownTitleRestyle();
+    check(SGRShownTitleInset(r.row) == 84 && [r.row customSpacingAfterView:r.element] == -36,
+          @"the pending element frame cannot feed back into the stack margins or spacing");
+    r.element.center = center;
+
+    UILabel *lyrics = [[UILabel alloc] initWithFrame:CGRectMake(20, 0, 353, 48)];
+    lyrics.numberOfLines = 2;
+    lyrics.text = @"First line\nSecond line";
+    [r.unit addSubview:lyrics];
+    r.unit.frame = CGRectMake(0, 152, 393, 112);
+    r.row.frame = CGRectOffset(r.row.frame, 0, 48);
+    for (int pass = 0; pass < 6; pass++) {
+        r.banSlot.transform = pass % 2 ? CGAffineTransformMakeTranslation(rtl ? -121 : 121, 0) : CGAffineTransformIdentity;
+        SGRShownTitleRestyle();
+    }
+    settle();
+    check(CGRectEqualToRect(slot, inRow(r, r.element)) && fabs(textCenter(r, r.title) - middle) < 0.5 &&
+          fabs(textCenter(r, r.artist) - middle) < 0.5, @"two-line lyrics and repeated layout preserve the centered metadata");
+    slideRow(r, kLyricsSlide);
+    check(!SGRShownTitleInset(r.row) && fabs(r.title.bounds.size.width - 145) < 0.5 &&
+          !CGRectIntersectsRect(inRow(r, r.element), r.addSlot.frame), @"the open lyrics page reserves only the thumbnail and gap");
+    slideRow(r, 0);
+    check(CGRectEqualToRect(slot, inRow(r, r.element)), @"closing the page restores the full title on the first pass");
+    check(fabs(CGRectGetMinX(inRow(r, r.addSlot)) - (rtl ? 48 : 257)) < 0.5 &&
+          fabs(CGRectGetMinX(inRow(r, r.more)) - (rtl ? 0 : 305)) < 0.5 &&
+          hitAction(r, r.addSlot) && hitAction(r, r.more), @"Star and More keep both trailing hit targets through relayout");
+
+    r.explicitHolder.hidden = NO;
+    r.title.label.text = @"One Weak";
+    r.artist.label.text = @"Deftones";
+    [r.title setNeedsLayout];
+    [r.artist setNeedsLayout];
+    settle();
+    UIView *mark = drawnMark(r);
+    check(marksSeen(r) == 1 && mark && shownWhole(mark) && !r.title.layer.mask && r.title.bounds.size.width > 120 &&
+          fabs(textCenter(r, r.artist) - middle) < 0.5 && !CGRectIntersectsRect(inRow(r, mark), r.addSlot.frame),
+          @"an explicit track reserves the glyph once and keeps the artist centered");
+    CGFloat width = r.title.bounds.size.width;
+    r.title.label.text = @"RELATIONSHIP (Extended Version)";
+    [r.title setNeedsLayout];
+    settle();
+    checkTrailingFade(r, rtl);
+    check(fabs(r.title.bounds.size.width - width) < 0.5 && marksSeen(r) == 1 && shownWhole(mark),
+          @"only genuinely long titles scroll in the full remaining viewport");
+
+    // Both players can be alive together. The second player's marquee
+    // wrappers mount before their drawing labels, without a second watch.
+    starAdd = NO;
+    Row incoming = buildRow(window, @"Swerve City", rtl, RowAddSlot, @"Deftones");
+    [incoming.title.label removeFromSuperview];
+    [incoming.artist.label removeFromSuperview];
+    SGRShownTitleWatch(incoming.unit);
+    settle();
+    check(!incoming.title.layer.mask && r.title.layer.mask, @"an empty incoming marquee never measures the outgoing label");
+    [incoming.title addSubview:incoming.title.label];
+    [incoming.title setNeedsLayout];
+    settle();
+    middle = CGRectGetMidX(incoming.row.bounds);
+    check(!incoming.title.layer.mask && fabs(textCenter(incoming, incoming.title) - middle) < 0.5,
+          @"a late title centers without another information unit layout");
+    [incoming.artist addSubview:incoming.artist.label];
+    [incoming.artist setNeedsLayout];
+    settle();
+    check(fabs(textCenter(incoming, incoming.artist) - middle) < 0.5,
+          @"a separately arriving artist centers in the same row");
+    [incoming.title.label removeFromSuperview];
+    settle();
+    check(CATransform3DIsIdentity(incoming.title.layer.sublayerTransform), @"removing the centered label clears its marquee offset");
+    incoming.title.label.text = r.title.label.text;
+    [incoming.title addSubview:incoming.title.label];
+    [incoming.title setNeedsLayout];
+    settle();
+    checkTrailingFade(incoming, rtl);
+    incoming.title.label.text = @"Swerve City";
+    [incoming.title setNeedsLayout];
+    settle();
+    check(!incoming.title.layer.mask && fabs(textCenter(incoming, incoming.title) - middle) < 0.5,
+          @"a reused marquee tracks its own text and removes the overflow fade");
+    [incoming.unit removeFromSuperview];
+    [r.unit removeFromSuperview];
+}
+
 static void runModeRows(UIWindow *window) {
     HARNESS_CHECK(SGCurrentVisualMode() == SGModeAurora);
     for (int rtl = 0; rtl <= 1; ++rtl) {
+        checkModeRelayout(window, rtl);
         for (int style = 0; style < 3; ++style) {
             starAdd = style != 0;
             Row r = buildRow(window, @"Is It a Crime", rtl, style == 1 ? RowStar : RowAddSlot, @"Sade");

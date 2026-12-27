@@ -11,7 +11,8 @@ static NSMapTable<UIView *, SGAppBackgroundView *> *hosts;
 static NSMapTable<UIView *, id> *fills;
 static NSHashTable<UIView *> *decorations;
 static BOOL updating;
-static BOOL solid;
+static SGBackgroundMode appliedMode;
+static NSString *const artistIdentifier = @"creator-page";
 static char drawerBackgroundKey;
 
 @interface SGBackgroundSizing : NSObject
@@ -58,6 +59,9 @@ static BOOL excluded(UIView *view) {
         [view isKindOfClass:SGAppBackgroundView.class] || [view isKindOfClass:UINavigationBar.class] ||
         [view isKindOfClass:UITabBar.class] || [view isKindOfClass:UISearchBar.class]) return YES;
     NSString *identifier = view.accessibilityIdentifier;
+    // An artist is still a Detail page for ink. Keep its own canvas and
+    // artwork field opaque even when a browsing host sits above it in the tree.
+    if (appliedMode == SGBackgroundScene && [identifier isEqual:artistIdentifier]) return YES;
     if (([view isKindOfClass:UIControl.class] && !libraryCard(identifier)) ||
         [identifier isEqual:@"Components.UI.CardLibrary.Artwork"] || [identifier isEqual:@"Artwork.Row.Library"]) return YES;
     if ([identifier isEqual:@"sheet-view"] || [identifier isEqual:@"SPTNowPlayingBar"] ||
@@ -66,7 +70,7 @@ static BOOL excluded(UIView *view) {
     if (![owner isKindOfClass:UIViewController.class]) return NO;
     // Keep the playlist's cover and its own color field. Stop at the page
     // boundary before installing a picture, clearing rows or hiding the field.
-    if (!solid && SGBackgroundPlaylistOwner(owner)) return YES;
+    if (appliedMode != SGBackgroundSolid && SGBackgroundPlaylistOwner(owner)) return YES;
     if ([owner isKindOfClass:objc_lookUpClass("SGPage")] || [owner isKindOfClass:UIAlertController.class] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")]) return YES;
     Class cls = owner.class;
@@ -193,6 +197,8 @@ SGAppBackgroundView *SGBackgroundForRoot(UIView *root) {
 CALayer *SGBackgroundSceneIn(UIView *container) {
     UIWindow *window = container.window;
     if (!window || SGBackgroundEffectiveMode() != SGBackgroundScene) return nil;
+    for (UIView *v = container; v; v = v.superview)
+        if ([v.accessibilityIdentifier isEqual:artistIdentifier]) return nil;
     // The previous page can remain mounted behind a horizontal push.
     SGAppBackgroundView *page = nil;
     CGFloat largest = 0;
@@ -280,6 +286,27 @@ static UIView *attachingDrawer;
 %end
 %end
 
+// TemplateKit can identify an already mounted detail as an artist. Undo
+// both its own host and any clearing inherited from an outer browsing page.
+%group SGArtistBackgroundAttachments
+%hook _TtC32CreativeWorkPlatform_TemplateKit12TemplateView
+- (void)setAccessibilityIdentifier:(NSString *)identifier {
+    UIView *page = (UIView *)self;
+    BOOL watching = SGBackgroundPaint && !updating && appliedMode == SGBackgroundScene &&
+                    NSThread.isMainThread && page.window;
+    BOOL wasArtist = watching && [page.accessibilityIdentifier isEqual:artistIdentifier];
+    %orig;
+    if (!watching || !page.window || wasArtist == [page.accessibilityIdentifier isEqual:artistIdentifier]) return;
+    if (wasArtist) moved(page);
+    else {
+        updating = YES;
+        SGForEachView(page, ^(UIView *view) { restore(view); });
+        updating = NO;
+    }
+}
+%end
+%end
+
 // A drawer list can move from a page with a stationary background to a
 // window of its own. Check after UICollectionView has finished changing
 // its backgroundView. The UIView callback can run before that handoff.
@@ -321,12 +348,14 @@ static void reconcile(void) {
         if (SGBackgroundPaint) stop();
         return;
     }
-    // Only a switch to or from an explicit solid color changes which pages
-    // participate. A playlist can stay mounted while settings are open.
-    BOOL wasSolid = solid;
-    solid = mode == SGBackgroundSolid;
-    if (SGBackgroundPaint && solid != wasSolid && SGFirstView(SGAppWindow(), ^BOOL(UIView *view) {
-        return SGBackgroundPlaylistOwner(view.nextResponder);
+    // Pages stay mounted under Settings. Rebuild only when a mounted page
+    // starts or stops participating, including a missing photo falling back to a scene.
+    BOOL playlistsChanged = (appliedMode == SGBackgroundSolid) != (mode == SGBackgroundSolid);
+    BOOL artistsChanged = (appliedMode == SGBackgroundScene) != (mode == SGBackgroundScene);
+    appliedMode = mode;
+    if (SGBackgroundPaint && (playlistsChanged || artistsChanged) && SGFirstView(SGAppWindow(), ^BOOL(UIView *view) {
+        return (playlistsChanged && SGBackgroundPlaylistOwner(view.nextResponder)) ||
+               (artistsChanged && [view.accessibilityIdentifier isEqual:artistIdentifier]);
     })) stop();
     if (SGBackgroundPaint) { refreshAll(); return; }
     if (!hosts) {
@@ -337,6 +366,7 @@ static void reconcile(void) {
         sizing = [SGBackgroundSizing new];
         %init(SGBackgroundAttachments);
         if (SGCurrentVisualMode()) {
+            %init(SGArtistBackgroundAttachments);
             %init(SGDrawerAttachments);
         }
     }

@@ -1092,6 +1092,45 @@ static void waitDismissed(UIView *view) {
     waitFor(^BOOL { return view && !view.window; }, @"search left the window");
 }
 
+static void checkLikedBar(UIViewController *page, NSString *track) {
+    front = page; // Enable the redesigned profile for this fixture only.
+    UINavigationBar *bar = page.navigationController.navigationBar;
+    UINavigationItem *item = bar.topItem;
+    UIBarButtonItem *left = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSearch target:bar action:@selector(setNeedsLayout)];
+    UIBarButtonItem *right = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:bar action:@selector(setNeedsLayout)];
+    for (int rtl = 0; rtl <= 1; ++rtl) {
+        bar.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        item.leftBarButtonItem = rtl ? left : nil;
+        item.leftItemsSupplementBackButton = rtl;
+        item.rightBarButtonItem = nil;
+        attach(page, NO);
+        SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+        UIBarButtonItem *select = selection.selectButton;
+        expect(select && [select.accessibilityLabel isEqual:@"Select"] && !select.hidden &&
+               [item.rightBarButtonItems isEqual:@[select]], @"Select occupies the trailing slot opposite Back");
+        item.rightBarButtonItems = SGLikedKeepBarButtons(item, @[right]);
+        attach(page, NO);
+        expect([item.rightBarButtonItems isEqual:@[right, select]], @"late native items survive repeated attachment");
+        expect([UIApplication.sharedApplication sendAction:select.action to:select.target from:select forEvent:nil], @"Select fires");
+        UIBarButtonItem *close = selection.cancelButton, *count = selection.actions;
+        [selection.choices selectAll:@[track]];
+        expect(close && count.menu && [count.accessibilityLabel isEqual:@"Selected: 1"] &&
+               [item.rightBarButtonItems isEqual:@[right, count, close]], @"selection exposes its count, menu and Close");
+        expect([SGLikedKeepBarButtons(item, nil) isEqual:@[count, close]] &&
+               [SGLikedKeepBarButtons(item, item.rightBarButtonItems) isEqual:item.rightBarButtonItems],
+               @"bar Play removal retains selection exactly once");
+        expect([UIApplication.sharedApplication sendAction:close.action to:close.target from:close forEvent:nil] &&
+               !selection.selected && [item.rightBarButtonItems isEqual:@[right, select]], @"Close restores Select");
+        expect(item.leftBarButtonItem == (rtl ? left : nil) && item.leftItemsSupplementBackButton == rtl &&
+               !right.hidden && right.enabled && [UIApplication.sharedApplication sendAction:right.action to:right.target from:right forEvent:nil],
+               @"native bar actions and back behavior stay intact");
+        detach(page);
+        expect([item.rightBarButtonItems isEqual:@[right]] && !SGLikedKeepBarButtons(item, nil),
+               @"leaving removes only the selection controls and releases the bar");
+    }
+    front = nil;
+}
+
 static void checkPull(UIWindowScene *scene) {
     NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
                       [NSURL URLWithString:@"spotify:track:2222222222222222222222"],
@@ -1116,6 +1155,8 @@ static void checkPull(UIWindowScene *scene) {
     expect(source != nil, @"FTP source");
     attach(page, NO);
     expect(list.window == window && list.pull.receiver, @"validated playlist attached in window");
+    expect([page.navigationItem.leftBarButtonItem.accessibilityLabel isEqual:@"Select"] &&
+           !page.navigationItem.rightBarButtonItems.count, @"native Liked Songs keeps its leading Select");
     UISearchTextField *(^pull)(CGFloat) = ^UISearchTextField *(CGFloat distance) {
         list.contentOffset = CGPointMake(0, -207 - distance);
         if (list.pull.receiver) [UIApplication.sharedApplication sendAction:list.pull.action to:list.pull.receiver from:list.pull forEvent:nil];
@@ -1211,6 +1252,7 @@ static void checkPull(UIWindowScene *scene) {
     detach(page);
     waitDismissed(field);
     expect(!pull(80), @"disappear cleans up");
+    checkLikedBar(page, [urls.firstObject absoluteString]);
     window.hidden = YES;
 }
 

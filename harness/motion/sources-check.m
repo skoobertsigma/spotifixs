@@ -27,7 +27,7 @@ SGMotionTicket *SGAlbumCoverResolve(NSString *uri, CGFloat pixels, void (^done)(
     return ticket;
 }
 static SGMotionTicket *fileTicket;
-static NSUInteger fileRequests;
+static NSUInteger fileRequests, albumRequests;
 static BOOL allowAlbum;
 SGMotionTicket *SGMotionRequestFile(NSURL *remote, void (^done)(NSURL *)) {
     fileRequests++;
@@ -38,9 +38,10 @@ SGMotionTicket *SGMotionRequestFile(NSURL *remote, void (^done)(NSURL *)) {
 }
 SGMotionTicket *SGMotionRequestSongCover(NSString *artist, NSString *album, NSString *song, NSString *albumURI, NSString *trackURI, CGFloat pixels, void (^done)(NSURL *)) {
     CHECK(allowAlbum);
+    albumRequests++;
     SGMotionTicket *ticket = [SGMotionTicket new];
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!ticket.cancelled) done([NSURL URLWithString:@"https://fixture.invalid/album.mp4"]);
+        if (!ticket.cancelled) done([album isEqual:@"Still"] ? nil : [NSURL URLWithString:@"https://fixture.invalid/album.mp4"]);
     });
     return ticket;
 }
@@ -72,10 +73,38 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 }
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) { return row; }
 static void (^saveOrder)(NSArray *);
+static NSArray *listed, *enabled;
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray *all,
                                    NSArray *(^order)(void), void (^setOrder)(NSArray *), NSArray *actions) {
     saveOrder = [setOrder copy];
+    listed = [all valueForKey:@"key"];
+    enabled = order();
     return nil;
+}
+
+static void waitFor(BOOL (^ready)(void));
+
+// The real resolver and a known Canvas. Only the two media providers are fakes.
+static void checkClip(NSString *album, NSString *expected, NSUInteger appleCalls, BOOL late) {
+    NSUInteger albums = albumRequests, files = fileRequests;
+    NSURL *canvas = [NSURL URLWithString:@"https://fixture.invalid/canvas.mp4"];
+    allowAlbum = appleCalls > 0;
+    __block BOOL delivered = NO;
+    SGMotionTicket *walk = SGMotionRequestClip(@"spotify:track:priority", late ? nil : canvas, @"Artist", album, 720,
+        ^(NSURL *file, NSString *source) {
+            CHECK(!delivered && (expected ? [source isEqual:expected] : !source));
+            if ([expected isEqual:SGArtworkApple]) CHECK([file.lastPathComponent isEqual:@"album.mp4"]);
+            else CHECK(expected ? [file isEqual:canvas] : !file);
+            delivered = YES;
+        });
+    if (late) {
+        CHECK(walk.acceptLateCanvas && !delivered);
+        walk.acceptLateCanvas(canvas);
+    }
+    waitFor(^BOOL { return delivered; });
+    CHECK(!walk.acceptLateCanvas && albumRequests == albums + appleCalls);
+    CHECK(fileRequests == files + [expected isEqual:SGArtworkCanvas]);
+    allowAlbum = NO;
 }
 
 static void checkIndependentOrders(void) {
@@ -86,14 +115,44 @@ static void checkIndependentOrders(void) {
         saved[key] = [prefs objectForKey:key];
         [prefs removeObjectForKey:key];
     }
-    CHECK([SGArtistSourceOrder() isEqual:@[@"spotify"]]);
+    SGModPage *page = (id)SGMotionSourcesRow().page();
+    NSArray<SGModRow *> *rows = page.sections.firstObject.rows;
+    CHECK(rows.count == 2);
+    rows[0].page();
+    NSArray *defaults = @[@"applemusic", @"canvas"];
+    CHECK([enabled isEqual:defaults] && [listed isEqual:defaults] && [rows[0].value() isEqual:@"Apple Music +1"]);
+    CHECK([SGArtistSourceOrder() isEqual:@[@"spotify"]] && ![prefs objectForKey:SGKeyArtistPhotoSources]);
+    checkClip(@"Moving", SGArtworkApple, 1, NO);
+    checkClip(@"Still", SGArtworkCanvas, 1, NO);
+    checkClip(@"Moving", SGArtworkApple, 1, YES);
+    checkClip(@"Still", SGArtworkCanvas, 1, YES);
+    CHECK(![prefs objectForKey:SGKeyMotionSources]);
+    allowAlbum = YES;
+    NSUInteger before = fileRequests;
+    SGMotionTicket *cancelled = SGMotionRequestClip(@"spotify:track:cancel-early", nil, @"Artist", @"Still", 720,
+        ^(NSURL *file, NSString *source) { CHECK(NO); });
+    CHECK(cancelled.acceptLateCanvas);
+    SGMotionTicket *child = cancelled.child;
+    [cancelled cancel];
+    CHECK(!cancelled.acceptLateCanvas && child.cancelled);
+    [prefs setObject:@"malformed" forKey:SGKeyMotionSources];
+    CHECK([SGMotionSourceOrder() isEqual:defaults]);
+    [prefs setObject:@[@"applemusic", @7, @"unknown", @"applemusic", @"canvas"] forKey:SGKeyMotionSources];
+    CHECK([SGMotionSourceOrder() isEqual:defaults]);
+    checkClip(@"Still", SGArtworkCanvas, 1, NO);
+    CHECK(fileRequests == before + 1);
+    [prefs setObject:@[@"canvas", @"applemusic"] forKey:SGKeyMotionSources];
+    CHECK([rows[0].value() isEqual:@"Canvas +1"]);
+    checkClip(@"Moving", SGArtworkCanvas, 0, NO);
+    [prefs setObject:@[@"applemusic"] forKey:SGKeyMotionSources];
+    checkClip(@"Still", nil, 1, NO);
+    [prefs setObject:@[] forKey:SGKeyMotionSources];
+    CHECK([rows[0].value() isEqual:@"Off"]);
+    checkClip(@"Moving", nil, 0, NO);
     [prefs setObject:@[@"canvas"] forKey:SGKeyMotionSources];
     [prefs setBool:YES forKey:SGRKeyArtistMotion];
     CHECK([SGArtistSourceOrder() isEqual:@[@"spotify"]]);
     CHECK([[prefs objectForKey:SGRKeyArtistMotion] isEqual:@NO]);
-    SGModPage *page = (id)SGMotionSourcesRow().page();
-    NSArray<SGModRow *> *rows = page.sections.firstObject.rows;
-    CHECK(rows.count == 2);
     rows[1].page();
     saveOrder(@[@"spotify", @"applemusic"]);
     CHECK(!SGMotionAppleMusicOn() && ![prefs boolForKey:SGRKeyArtistMotion]);
@@ -111,7 +170,7 @@ static void checkIndependentOrders(void) {
         if (saved[key]) [prefs setObject:saved[key] forKey:key];
         else [prefs removeObjectForKey:key];
     }
-    puts("sources: independent artist photo and album cover order, legacy and off");
+    puts("sources: Apple first, Canvas fallback, saved orders, independent artist photos and off");
 }
 
 static BOOL revised;
@@ -206,8 +265,6 @@ static NSURL *lookup(NSString *uri) {
 }
 int main(void) {
     @autoreleasepool {
-        checkIndependentOrders();
-        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyMotionSources: @[@"canvas"]} forName:NSArgumentDomain];
         CHECK([NSURLProtocol registerClass:CanvasProtocol.class]);
         NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         configuration.protocolClasses = @[CanvasProtocol.class];
@@ -218,6 +275,8 @@ int main(void) {
         Method shared = class_getClassMethod(NSURLSession.class, @selector(sharedSession));
         Method fixture = class_getClassMethod(NSURLSession.class, @selector(canvasSession));
         method_exchangeImplementations(shared, fixture);
+        checkIndependentOrders();
+        NSUInteger orderFiles = fileRequests;
         headerWaiters = [NSMutableArray array];
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyMotionSources: @[@"canvas", @"applemusic"]} forName:NSArgumentDomain];
         allowAlbum = YES;
@@ -254,7 +313,7 @@ int main(void) {
         ask(@"spotify:track:async-current", asyncAnswer);
         ask(@"spotify:track:async-current", asyncAnswer);
         [stale cancel]; // Removing one consumer must leave the shared live consumers registered.
-        CHECK(asyncDelivered == 0 && fileRequests == 0);
+        CHECK(asyncDelivered == 0 && fileRequests == orderFiles);
         NSArray *waiting = headerWaiters;
         headerWaiters = nil;
         for (void (^deliver)(NSDictionary *) in waiting) deliver(@{@"Authorization": @"fixture"});
@@ -262,7 +321,7 @@ int main(void) {
         // A late provider reply cannot revive the expired walk or cache its failure as "no Canvas".
         CHECK(lookup(@"spotify:track:no-headers") != nil);
         CHECK(fallbackDelivered == 1);
-        CHECK(fileRequests == 3);
+        CHECK(fileRequests == orderFiles + 3);
         CHECK([lookup(@"spotify:track:positive").absoluteString isEqual:@"https://fixture.invalid/first.mp4"]);
         CHECK(lookup(@"spotify:track:negative") == nil);
         revised = YES;
@@ -305,12 +364,13 @@ int main(void) {
         [walk cancel];
         lookup(@"spotify:track:barrier");
         CHECK(fileRequests == before + 1);
-        for (NSArray *order in @[@[], @[@"canvas", @"applemusic"]]) {
+        for (NSArray *order in @[@[], @[@"canvas", @"applemusic"], @[@"applemusic", @"canvas"]]) {
             [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyMotionSources:order} forName:NSArgumentDomain];
             chosen = order.count ? nil : [NSURL fileURLWithPath:@"/fixture.mp4"];
             __block BOOL answered = NO;
             SGMotionRequestAlbumSongClip(@"spotify:track:selection", [NSURL URLWithString:@"https://fixture.invalid/canvas.mp4"],
                 nil, nil, nil, @"spotify:album:0000000000000000000001", 720, ^(NSURL *file, NSString *source) {
+                    CHECK([source isEqual:SGAlbumCoverSource]);
                     CHECK(chosen ? [file isEqual:chosen] : !file);
                     answered = YES;
                 });

@@ -1,4 +1,4 @@
-// Player redesign: native Music symbols, with a glass play button in visual modes. Shuffle and
+// Player redesign: standalone Music symbols in every visual mode. Shuffle and
 // repeat left out on request, and the timestamps under the slider in digits of one width, so they stop
 // twitching every second, their changed characters rolling into place unless Rolling time digits is off
 // (SGRRefinements.h).
@@ -18,7 +18,6 @@
 // id=now-playing-time-take-label and id=now-playing-time-remaning-label, SPTEncoreLabels whose UILabel
 // is id=...-internal (:227). The sticky header has a play button of its own (:492), which a search
 // inside the unit's view never reaches.
-#import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -345,7 +344,7 @@ static void alignPlayGlyph(SGRGlyphView *glyph) {
     CGFloat diameter = playDiameter(glyph.superview);
     // Both symbols use the same box. Keep its anchor on the button centre
     // so the press platter stays concentric while only the triangle moves.
-    CGFloat side = ceil(diameter * 0.625);
+    CGFloat side = ceil(diameter * 0.875);
     CGRect bounds = CGRectMake(0, 0, side, side);
     if (!CGRectEqualToRect(glyph.bounds, bounds)) glyph.bounds = bounds;
     BOOL paused = [glyph.symbol isEqualToString:SGRTransportPlaySymbol(YES)];
@@ -426,11 +425,9 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
 
     // Inside the button, over the disc it replaces, so it follows the button's own press.
     CGFloat diameter = SGCurrentVisualMode() ? playDiameter(button) : 0;
-    if (diameter) {
-        static char glassKey;
-        SGRPlaybackGlassInside(button, &glassKey, CGSizeMake(diameter, diameter));
-    }
-    CGFloat points = diameter ? SGRTransportPlayPoints(diameter) : playPointSize(host);
+    // A mode tints the symbol only. The native button still owns its full hit area.
+    CGFloat points = playPointSize(host);
+    if (diameter) points = MIN(points, SGRTransportPlayPoints(diameter));
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
     SGRPlayerPlaceGlyph(glyph, button, 0);
     alignPlayGlyph(glyph); // Also while waiting for a tap's confirming state.

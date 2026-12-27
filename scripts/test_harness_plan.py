@@ -192,6 +192,12 @@ class BuildInputSelection(unittest.TestCase):
         self.assertTrue(deferred.isdisjoint(names))
         self.assertFalse(any(shard["simulator"] for shard in matrix))
 
+    def test_fast_release_notes_layout(self):
+        for path in ("tweak/Sources/App/Onboarding/WhatsNew.m", "harness/onboarding/whatsnew-layout-check.inc"):
+            with self.subTest(path=path):
+                fast, _, _ = planner.plan(self.index, [path], False, tier="fast")
+                self.assertIn("Release notes layout", [h["name"] for h in fast])
+
     def test_fast_covers_direct_sing_changes(self):
         paths = ["tweak/Sources/Shared/Sing/SGSingEngine.m"]
         full, _, _ = planner.plan(self.index, paths, False, tier="full")
@@ -209,8 +215,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 154
-        for tier, count in (("full", 146), ("weekly", registered)):
+        registered = 155
+        for tier, count in (("full", 147), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"

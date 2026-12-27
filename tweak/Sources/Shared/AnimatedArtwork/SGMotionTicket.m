@@ -11,6 +11,7 @@ dispatch_queue_t SGMotionStoreQueue(void) {
 - (void)cancel {
     if (_cancelled) return;
     _cancelled = YES;
+    _acceptLateCanvas = nil;
     [_child cancel];
     _child = nil;
     dispatch_block_t cancel = _onCancel;

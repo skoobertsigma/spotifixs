@@ -339,6 +339,8 @@ static void checkLayoutChoice(UIViewController *home) {
     });
 }
 
+#import "whatsnew-layout-check.inc"
+
 static void checkWhatsNew(UIViewController *home) {
     HARNESS_CHECK(SGWhatsNewChanges().count);
     SGShowWhatsNew();
@@ -346,32 +348,13 @@ static void checkWhatsNew(UIViewController *home) {
         return home.presentedViewController.viewIfLoaded.window && !home.presentedViewController.transitionCoordinator;
     }, ^{
         UIView *sheet = home.presentedViewController.view;
-        [sheet layoutIfNeeded];
-        UIScrollView *scroll = nil;
-        UIButton *done = nil;
-        for (UIView *view in sheet.subviews) {
-            if ([view isKindOfClass:UIScrollView.class]) scroll = (id)view;
-            if ([view isKindOfClass:UIButton.class]) done = (id)view;
-        }
-        HARNESS_CHECK(scroll && done && done.enabled && done.bounds.size.height >= 44);
-        HARNESS_CHECK(CGRectGetMaxY(scroll.frame) <= CGRectGetMinY(done.frame));
-        UIStackView *column = nil;
-        for (UIView *view in scroll.subviews) if ([view isKindOfClass:UIStackView.class]) column = (id)view;
-        HARNESS_CHECK(column && column.bounds.size.width <= 560 && column.bounds.size.width == done.bounds.size.width);
-        HARNESS_CHECK(column.arrangedSubviews.firstObject.accessibilityTraits & UIAccessibilityTraitHeader);
-        NSUInteger headings = 0, bullets = 0;
-        for (UIView *view in column.arrangedSubviews) {
-            if (![view isKindOfClass:UIStackView.class]) continue;
-            NSArray<UIView *> *parts = ((UIStackView *)view).arrangedSubviews;
-            HARNESS_CHECK(parts.count == 2 && !parts.firstObject.isAccessibilityElement);
-            UILabel *words = (id)parts.lastObject;
-            HARNESS_CHECK([words isKindOfClass:UILabel.class] && words.text.length);
-            if ([parts.firstObject isKindOfClass:UIImageView.class]) {
-                HARNESS_CHECK(words.accessibilityTraits & UIAccessibilityTraitHeader);
-                ++headings;
-            } else ++bullets;
-        }
-        HARNESS_CHECK(headings > 0 && bullets == SGWhatsNewChanges().count);
+        UIButton *done = checkWhatsNewLayout(sheet, 0);
+        // Narrow the real sheet's safe area, then change direction and text size in place.
+        CGFloat available = sheet.safeAreaLayoutGuide.layoutFrame.size.width;
+        CGFloat narrow = MIN(320, available);
+        CGFloat inset = (available - narrow) / 2;
+        home.presentedViewController.additionalSafeAreaInsets = UIEdgeInsetsMake(0, inset, 0, inset);
+        HARNESS_CHECK(checkWhatsNewLayout(sheet, narrow) == done);
         [done sendActionsForControlEvents:UIControlEventTouchUpInside];
         HarnessWhen(@"release sheet dismissed", ^BOOL { return !home.presentedViewController; }, ^{
             puts("PASS release notes and pinned Done");

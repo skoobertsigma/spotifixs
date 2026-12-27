@@ -31,9 +31,11 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/ContextMenu/PageURI.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/LikedSongs/LikedMarks.h"
 #import "Redesigned/Kit/SGRCoverViewer.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
@@ -138,7 +140,7 @@ static void bindBarPlay(UIView *page) {
 %hook UINavigationItem
 - (void)setRightBarButtonItems:(NSArray<UIBarButtonItem *> *)items animated:(BOOL)animated {
     if (items.count && ownsPlaylistItem(self)) concealBarPlay(items);
-    %orig;
+    %orig(SGLikedKeepBarButtons(self, items), animated);
 }
 %end
 
@@ -159,6 +161,7 @@ static void bindBarPlay(UIView *page) {
 @property(nonatomic, strong) SGRPlaylistDescription *descriptionTarget;
 @property(nonatomic) BOOL playlistCard;
 @property(nonatomic, weak) CALayer *likedBadge;
+@property(nonatomic, weak) UIView *likedBackdrop;
 - (void)fitSquare:(UIView *)cover;
 @end
 
@@ -865,6 +868,8 @@ static NSString *artistTitle(UIView *block) {
     __weak UIView *_square;
     CATransform3D _nativeContents, _fittedContents;
     id _squareShadow;
+    __weak SGRPlayCapsule *_likedPlay;
+    UIColor *_playlistPlayFill;
 }
 
 // HeaderContentLayout owns the square's constraints. Scale only the ShadowContainer's
@@ -924,11 +929,50 @@ static NSString *artistTitle(UIView *block) {
     [self addSubview:_descriptionTarget];
     return self;
 }
+- (void)sgr_updateLikedGlass {
+    if (!_likedBackdrop && !_playlistPlayFill) return;
+    if (!_likedPlay) _likedPlay = (id)firstOfClass(self, SGRPlayCapsule.class);
+    SGRPlayCapsule *play = _likedPlay;
+    if (!play.glassFill) return;
+    // On this dark wash Play can use the same glass as Shuffle and Download.
+    // Keep the original RGB for the capsule's opaque accessibility fallback,
+    // and the full shade for light palettes where the lettering needs it.
+    BOOL subtle = _likedBackdrop && SGRThemeForPage(@"detail").style != UIUserInterfaceStyleLight;
+    if (subtle == (_playlistPlayFill != nil)) return;
+    if (subtle) {
+        _playlistPlayFill = play.glassFill;
+        play.glassFill = [_playlistPlayFill colorWithAlphaComponent:0.12];
+    } else {
+        play.glassFill = _playlistPlayFill;
+        _playlistPlayFill = nil;
+    }
+    [play refreshInk];
+}
+- (void)setLikedBackdrop:(UIView *)backdrop {
+    _likedBackdrop = backdrop;
+    [self sgr_updateLikedGlass];
+}
+- (void)sgr_refreshTheme {
+    [self sgr_updateLikedGlass];
+    [super sgr_refreshTheme];
+    // Reduce Transparency can replace the glass pane without changing its tint.
+    if (_likedBackdrop) [_likedPlay setNeedsLayout];
+}
 - (void)clipUnderTopBar {
     [super clipUnderTopBar];
-    if (!_likedBadge) return;
+    UIView *backdrop = _likedBackdrop;
+    if (!backdrop && !_likedBadge) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (backdrop) {
+        // The header and list move independently. Fade by the bottom of the
+        // actual content layout, including when a pull hides the heart.
+        CGRect frame = backdrop.bounds;
+        CGFloat bottom = [self convertPoint:CGPointMake(0, CGRectGetMaxY(self.bounds)) toView:backdrop].y;
+        frame.size.height = MAX(0, MIN(frame.size.height, bottom - CGRectGetMinY(frame)));
+        CALayer *fade = backdrop.layer.mask;
+        if (!CGRectEqualToRect(fade.frame, frame)) fade.frame = frame;
+    }
     _likedBadge.hidden = self.compactTitle.alpha > 0;
     [CATransaction commit];
 }
@@ -1354,12 +1398,17 @@ static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
         wash.locations = @[@0, @0.38, @1];
         wash.startPoint = CGPointMake(0.2, 0);
         wash.endPoint = CGPointMake(0.5, 0.92);
+        // Artwork preferences repaint the diagonal wash live. Scale the Kit's
+        // dissolve separately so the last third fades into the actual field.
+        CAGradientLayer *fade = [CAGradientLayer layer];
+        SGRHeroDissolve(fade, CGRectMake(0, 0, 1, 1), 1.0 / 3);
+        wash.mask = fade;
     }
     return self;
 }
 @end
 
-static void likedBackdrop(UIView *page, BOOL enabled) {
+static SGRLikedBackdrop *likedBackdrop(UIView *page, BOOL enabled) {
     static char key;
     SGRLikedBackdrop *backdrop = objc_getAssociatedObject(page, &key);
     if (!enabled) {
@@ -1367,14 +1416,15 @@ static void likedBackdrop(UIView *page, BOOL enabled) {
             [backdrop removeFromSuperview];
             objc_setAssociatedObject(page, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        return;
+        return nil;
     }
-    if (!page || backdrop) return;
+    if (!page || backdrop) return backdrop;
     backdrop = [[SGRLikedBackdrop alloc] initWithFrame:page.bounds];
     // The field may be installed after the header. It always takes index zero.
     UIView *first = page.subviews.firstObject;
     [page insertSubview:backdrop atIndex:[first isKindOfClass:SGRArtworkField.class] ? 1 : 0];
     objc_setAssociatedObject(page, &key, backdrop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return backdrop;
 }
 
 static void applyHeader(UIView *layout) {
@@ -1456,7 +1506,7 @@ static void applyHeader(UIView *layout) {
     }
     CGSize resting = CGSizeMake(stacked.size.width, stackedHeight(info, block, rest, stacked.size.width));
     CGFloat reach = [info stackedPlacementForSize:resting pinnedTop:info.pinnedTop].titleTop + SGRHeaderInfoTitleRise;
-    likedBackdrop(page, needsFallback);
+    info.likedBackdrop = likedBackdrop(page, needsFallback);
     CGRect badge = CGRectZero;
     if (needsFallback) {
         // The native stack changes its bounds independently during collapse. Anchor to the title instead.

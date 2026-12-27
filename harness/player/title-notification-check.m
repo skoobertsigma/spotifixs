@@ -216,12 +216,8 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
     for (UIButton *button in controls.arrangedSubviews) {
         HARNESS_CHECK(button.bounds.size.width >= 44 && button.bounds.size.height >= 44);
         HARNESS_CHECK(button.currentImage.isSymbolImage && !button.layer.mask);
-        UIView *glass = button.subviews.firstObject;
-        BOOL backed = [glass.accessibilityIdentifier isEqual:@"fixture.player.glass"];
-        HARNESS_CHECK(backed == (SGCurrentVisualMode() != SGModeNormal && button == play));
-        if (backed) {
-            HARNESS_CHECK(CGSizeEqualToSize(glass.bounds.size, CGSizeMake(44, 44)));
-            HARNESS_CHECK(CGPointEqualToPoint(glass.center, CGPointMake(22, 22)) && !glass.userInteractionEnabled);
+        for (UIView *layer in button.subviews) {
+            HARNESS_CHECK(![layer.accessibilityIdentifier isEqual:@"fixture.player.glass"]);
         }
     }
     HARNESS_CHECK(![progress thumbImageForState:UIControlStateNormal] && !progress.layer.mask);
