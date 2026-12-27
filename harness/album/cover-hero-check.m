@@ -519,6 +519,13 @@ static const CGFloat kUnsettledRow = 150, kSettledRow = 60;
     UIView *content = [SettlingRetrievalListStructuredData new];
     UIView *row = [[_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow alloc] initWithFrame:CGRectMake(0, 0, kWidth, kUnsettledRow)];
     row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
+    // A loaded row without native text is still a placeholder and has no separator.
+    UIView *title = [[_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView alloc]
+        initWithFrame:CGRectMake(16, 19, kWidth - 32, 22)];
+    UILabel *label = [[UILabel alloc] initWithFrame:title.bounds];
+    label.text = @"First track";
+    [title addSubview:label];
+    [row addSubview:title];
     [cell.contentView addSubview:content];
     [content addSubview:row];
     content.translatesAutoresizingMaskIntoConstraints = NO;

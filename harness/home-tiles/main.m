@@ -446,6 +446,19 @@ static CAGradientLayer *checkShelfCaption(UIControl *card, UIView *art, CGRect l
         HARNESS_CHECK(shade.colors.count == 3 && CGColorGetAlpha((__bridge CGColorRef)shade.colors.lastObject) == 0);
         CGFloat alpha = CGColorGetAlpha((__bridge CGColorRef)shade.colors.firstObject);
         HARNESS_CHECK(alpha > 0 && alpha <= .18);
+        // Transparent endpoints alone allow a dark middle stop or a hard edge.
+        // The outer half of each radius must fade continuously to the wallpaper.
+        CGFloat middle = CGColorGetAlpha((__bridge CGColorRef)shade.colors[1]);
+        NSArray<NSNumber *> *stops = shade.locations;
+        HARNESS_CHECK(middle > 0 && middle <= alpha && stops.count == 3);
+        HARNESS_CHECK(stops.firstObject.doubleValue == 0 && stops[1].doubleValue > 0 &&
+                      stops[1].doubleValue <= .5 && stops.lastObject.doubleValue == 1);
+        // A separate rectangular fill behind the labels would defeat that fade.
+        HARNESS_CHECK(!shade.sublayers.count && (!card.layer.backgroundColor || CGColorGetAlpha(card.layer.backgroundColor) == 0));
+        for (CALayer *layer in card.layer.sublayers) {
+            if (layer == shade || layer.hidden || !CGRectIntersectsRect(layer.frame, labels)) continue;
+            HARNESS_CHECK(!layer.backgroundColor || CGColorGetAlpha(layer.backgroundColor) == 0);
+        }
     }
     return shade;
 }

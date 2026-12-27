@@ -216,7 +216,8 @@ jobs:
           THEOS: ${{ github.workspace }}/theos
         run: |
           failed=0
-          python3 -B scripts/harness-plan.py run --jobs 2 --names \
+          # Use the planner’s CPU limit and shared-resource locks for parallel checks.
+          python3 -B scripts/harness-plan.py run --names \
             "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
             "Player title notification" "Player title style" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \

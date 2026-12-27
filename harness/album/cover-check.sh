@@ -41,8 +41,7 @@ hero() {
 <key>CFBundleIdentifier</key><string>app.retrine.harness.album-cover-hero</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>LSRequiresIPhoneOS</key><true/>
-<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
     # The redesign's AMOLED rule (SGRAmoled.x) paints the page as the phone does: a low grey field shows black.

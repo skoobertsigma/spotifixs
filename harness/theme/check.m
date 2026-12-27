@@ -2736,7 +2736,29 @@ static void checkPlayerMedia(UIWindow *window, UIImage *image) {
     [owner.view removeFromSuperview];
 }
 
+// Sample the composited layer, including descendants that can obscure
+// the artwork even when both backgroundColor properties are clear.
+static NSUInteger footerPixels(CALayer *layer) {
+    size_t width = ceil(layer.bounds.size.width), height = ceil(layer.bounds.size.height);
+    HARNESS_CHECK(width > 0 && height > 0);
+    NSMutableData *rgba = [NSMutableData dataWithLength:width * height * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(rgba.mutableBytes, width, height, 8, width * 4, space,
+                                                kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(context);
+    [layer renderInContext:context];
+    CGContextRelease(context);
+    const uint8_t *pixels = rgba.bytes;
+    NSUInteger painted = 0;
+    for (size_t i = 3; i < rgba.length; i += 4) if (pixels[i]) ++painted;
+    return painted;
+}
+
 static void checkPlayerTapTarget(UIView *target) {
+    [target layoutIfNeeded];
+    NSUInteger painted = footerPixels(target.layer);
+    if (painted) HARNESS_FAIL(@"Player footer covered %lu artwork pixels", (unsigned long)painted);
     HARNESS_CHECK(target.window && SGRThemeForView(target) == SGRThemeForPage(@"player"));
     HARNESS_CHECK(!objc_getAssociatedObject(target, SGBackgroundCanvasKey()));
     HARNESS_CHECK(!target.backgroundColor || CGColorGetAlpha(target.backgroundColor.CGColor) == 0);
@@ -2767,6 +2789,11 @@ static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
     UIViewController *tap = [_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController new];
     [player addChildViewController:tap];
     tap.view.frame = CGRectMake(8, 796, 374, 49);
+    // Reproduce the screenshot's opaque strip as a positive control for the renderer.
+    CALayer *blocked = [CALayer layer];
+    blocked.frame = tap.view.bounds;
+    blocked.backgroundColor = UIColor.blackColor.CGColor;
+    HARNESS_CHECK(footerPixels(blocked) == 374 * 49);
     tap.view.backgroundColor = UIColor.clearColor;
     tap.view.userInteractionEnabled = NO;
     [player.view addSubview:tap.view];

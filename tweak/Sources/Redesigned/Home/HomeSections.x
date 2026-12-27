@@ -633,8 +633,7 @@ static SGRHomeKind kindForEntry(id entry, NSString **shelfName) {
         NSArray *heading = entry[1];
         if (heading.count != 2) return SGRHomeKindPending;
         NSString *identity = SGRHomeShelfIdentityFrom(heading[0], heading[1]);
-        *shelfName = identity;
-        SGRHomeNoteShelf(identity);
+        *shelfName = identity; // classifyModel records all named shelves in one defaults write.
         return SGRHomeShelfHidden(identity) ? SGRHomeKindDrop : SGRHomeKindKeep;
     }
     return SGRHomeKindPending;

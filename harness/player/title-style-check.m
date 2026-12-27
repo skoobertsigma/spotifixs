@@ -249,6 +249,63 @@ static UIView *drawnMark(Row r) {
     return nil;
 }
 
+// Catalyst resolves a symbol's traits when it enters an image view. Compare
+// the resolved outlines at the same size and tint, as in artist-profile/native.m.
+static NSData *markAlpha(UIImageView *view) {
+    if (!view.image.isSymbolImage || !view.preferredSymbolConfiguration) return nil;
+    UIImage *glyph = [view.image imageByApplyingSymbolConfiguration:view.preferredSymbolConfiguration] ?: view.image;
+    glyph = [glyph imageWithTintColor:UIColor.blackColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGSize box = view.bounds.size;
+    if (box.width < 4 || box.height < 4 || glyph.size.width <= 0 || glyph.size.height <= 0) return nil;
+    CGFloat fit = MIN(box.width / glyph.size.width, box.height / glyph.size.height);
+    CGSize size = CGSizeMake(glyph.size.width * fit, glyph.size.height * fit);
+    size_t width = ceil(box.width * 2), height = ceil(box.height * 2);
+    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space,
+                                                kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(context);
+    CGContextTranslateCTM(context, 0, height);
+    CGContextScaleCTM(context, 2, -2);
+    UIGraphicsPushContext(context);
+    [glyph drawInRect:CGRectMake((box.width - size.width) / 2, (box.height - size.height) / 2, size.width, size.height)];
+    UIGraphicsPopContext();
+    CGContextRelease(context);
+    uint8_t *rgba = pixels.mutableBytes;
+    for (size_t i = 0; i < width * height; i++) rgba[i] = rgba[4 * i + 3];
+    pixels.length = width * height;
+    return pixels;
+}
+
+static BOOL markMatches(UIView *mark, NSString *symbol) {
+    if (![mark isKindOfClass:UIImageView.class] || !mark.window) return NO;
+    UIImageView *icon = (UIImageView *)mark;
+    NSData *actual = markAlpha(icon);
+    UIImageView *reference = [[UIImageView alloc] initWithFrame:icon.bounds];
+    reference.contentMode = icon.contentMode;
+    reference.preferredSymbolConfiguration = icon.preferredSymbolConfiguration;
+    [icon addSubview:reference];
+    reference.image = [UIImage systemImageNamed:symbol];
+    NSData *expected = markAlpha(reference);
+    reference.image = [UIImage systemImageNamed:[symbol isEqual:@"19.circle.fill"] ? @"e.square.fill" : @"19.circle.fill"];
+    NSData *other = markAlpha(reference);
+    [reference removeFromSuperview];
+    if (!actual.length || actual.length != expected.length || actual.length != other.length) return NO;
+    // Bound antialiasing differences by the separation of these two glyphs on this host.
+    const uint8_t *a = actual.bytes, *b = expected.bytes, *c = other.bytes;
+    double ink = 0, wanted = 0, alternate = 0, error = 0, separation = 0;
+    for (NSUInteger i = 0; i < actual.length; i++) {
+        ink += a[i];
+        wanted += b[i];
+        alternate += c[i];
+        error += abs(a[i] - b[i]);
+        separation += abs(b[i] - c[i]);
+    }
+    return ink > 0 && wanted > 0 && alternate > 0 && separation > 0 &&
+           fabs(ink - wanted) <= separation / 10 && error <= separation / 3;
+}
+
 static NSUInteger marksSeen(Row r) {
     NSUInteger seen = 0;
     for (UIView *view in allViews(r.container)) {
@@ -439,7 +496,7 @@ static void runRow(UIWindow *window) {
     check(marksSeen(r) == 1 && mark && !mark.hidden, [NSString stringWithFormat:@"an explicit song shows one mark (%lu)", (unsigned long)marksSeen(r)]);
     check(r.ageHolder.hidden && r.explicitHolder.hidden, @"Spotify's two marks before the artist are gone");
     check([mark.accessibilityLabel isEqualToString:@"19"] && mark.isAccessibilityElement, @"VoiceOver reads the mark as Spotify's");
-    check([((UIImageView *)mark).image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && [mark.tintColor isEqual:SGRSecondary()],
+    check(markMatches(mark, @"19.circle.fill") && [mark.tintColor isEqual:SGRSecondary()],
           @"the mark is the circled 19 in the secondary color");
     UIImageView *picture = (UIImageView *)mark;
     selectBadge(SGRExplicitBadgeE);
@@ -455,13 +512,13 @@ static void runRow(UIWindow *window) {
     checkQuietFade(r.ageHolder, @[@0.6, @0.011]);
     r.ageHolder.alpha = 0.01;
     settle();
-    check(!mark.hidden && [picture.image isEqual:[UIImage systemImageNamed:@"e.square.fill"]] &&
+    check(!mark.hidden && markMatches(picture, @"e.square.fill") &&
           mark.isAccessibilityElement && [mark.accessibilityLabel isEqual:@"Explicit"],
           @"changing only the age holder's opacity switches both the symbol and VoiceOver source to E");
     checkQuietFade(r.ageHolder, @[@0.005, @0]);
     r.ageHolder.alpha = 1;
     settle();
-    check([picture.image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && [mark.accessibilityLabel isEqual:@"19"],
+    check(markMatches(picture, @"19.circle.fill") && [mark.accessibilityLabel isEqual:@"19"],
           @"restoring the age holder's opacity restores its symbol and VoiceOver label");
     for (NSNumber *choice in @[@(SGRExplicitBadgeE), @(SGRExplicitBadge19)]) {
         age.hidden = YES;
@@ -487,7 +544,7 @@ static void runRow(UIWindow *window) {
     selectBadge(SGRExplicitBadgeHidden);
     check(!picture.image && mark.isAccessibilityElement && [mark.accessibilityLabel isEqual:@"19"], @"Hidden removes the drawing and keeps its VoiceOver label");
     selectBadge(SGRExplicitBadgeSpotify);
-    check([picture.image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]], @"Spotify's symbol returns immediately");
+    check(markMatches(picture, @"19.circle.fill"), @"Spotify's symbol returns immediately");
     CGRect title = [r.title.superview convertRect:r.title.frame toView:r.container];
     CGFloat textEnd = CGRectGetMinX(title) + r.title.label.intrinsicContentSize.width;
     CGFloat side = mark.frame.size.width, gap = CGRectGetMinX(mark.frame) - textEnd;
@@ -543,7 +600,7 @@ static void runRow(UIWindow *window) {
     settle();
     mark = drawnMark(r);
     CGRect markInRow = inRow(r, mark), marqueeInRow = inRow(r, r.title);
-    check(marksSeen(r) == 1 && [((UIImageView *)mark).image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && shownWhole(mark)
+    check(marksSeen(r) == 1 && markMatches(mark, @"19.circle.fill") && shownWhole(mark)
           && CGRectGetMaxX(markInRow) <= CGRectGetMinX(r.more.frame) + 0.5 && CGRectGetMaxX(markInRow) > CGRectGetMinX(r.more.frame) - 1
           && fabs(CGRectGetMinX(markInRow) - CGRectGetMaxX(marqueeInRow) - mark.frame.size.width / 2) < 0.5,
           [NSString stringWithFormat:@"a long title with both of Spotify's marks ends before one circled mark, the mark before the ⋯ (marquee to %.1f, mark %.1f-%.1f, ⋯ at %.1f)",
@@ -554,7 +611,7 @@ static void runRow(UIWindow *window) {
     markInRow = inRow(r, mark);
     marqueeInRow = inRow(r, r.title);
     CGFloat stop = CGRectGetMinX(r.more.frame) - 12;
-    check(marksSeen(r) == 1 && [((UIImageView *)mark).image isEqual:[UIImage systemImageNamed:@"19.circle.fill"]] && shownWhole(mark)
+    check(marksSeen(r) == 1 && markMatches(mark, @"19.circle.fill") && shownWhole(mark)
           && CGRectGetMaxX(markInRow) <= stop + 0.5 && CGRectGetMaxX(markInRow) > stop - 1
           && fabs(CGRectGetMinX(markInRow) - CGRectGetMaxX(marqueeInRow) - mark.frame.size.width / 2) < 0.5,
           [NSString stringWithFormat:@"with the lyrics open the long title ends before the one circled mark, whole and short of the ⋯ (marquee to %.1f, mark %.1f-%.1f, ⋯ at %.1f)",
@@ -885,6 +942,34 @@ static BOOL hitAction(Row r, UIView *button) {
     return hit == button || [hit isDescendantOfView:button];
 }
 
+// Draw the composed stack, including the marquee's clipping, mask and content
+// offset. Read only this line between the two 96 pt gutters, never the buttons.
+static CGFloat visibleTextWidth(Row r, MarqueeMock *line) {
+    CGRect strip = CGRectIntersection(inRow(r, line), CGRectInset(r.row.bounds, 96, 0));
+    if (line.layer.mask) strip = CGRectIntersection(strip, [line convertRect:line.layer.mask.frame toView:r.row]);
+    if (CGRectIsEmpty(strip)) return 0;
+    size_t width = ceil(strip.size.width * 2), height = ceil(strip.size.height * 2);
+    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space,
+                                                kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(context);
+    CGContextTranslateCTM(context, 0, height);
+    CGContextScaleCTM(context, 2, -2);
+    CGContextTranslateCTM(context, -strip.origin.x, -strip.origin.y);
+    [r.row.layer renderInContext:context];
+    CGContextRelease(context);
+    const uint8_t *rgba = pixels.bytes;
+    size_t first = width, end = 0;
+    for (size_t y = 0; y < height; y++) for (size_t x = 0; x < width; x++) {
+        if (rgba[4 * (y * width + x) + 3] < 24) continue;
+        first = MIN(first, x);
+        end = MAX(end, x + 1);
+    }
+    return end > first ? (end - first) / 2.0 : 0;
+}
+
 // A phone row with both actions trailing. The 24 pt X is transparent but
 // remains arranged. Its frame can be in transit while its layout width and
 // both actions are already correct. Feeding that x back into the title gap
@@ -1005,6 +1090,43 @@ static void checkModeRelayout(UIWindow *window, BOOL rtl) {
     check(!incoming.title.layer.mask && fabs(textCenter(incoming, incoming.title) - middle) < 0.5,
           @"a reused marquee tracks its own text and removes the overflow fade");
     [incoming.unit removeFromSuperview];
+
+    // Return to the first player at 390 pt. Its 158 pt title used to shrink
+    // to 40 pt whenever the invisible X still carried its transition offset.
+    starAdd = YES;
+    lyrics.numberOfLines = 1;
+    lyrics.text = @"Single line";
+    r.unit.frame = CGRectMake(0, 152, 390, 112);
+    r.row.frame = CGRectMake(20, 56, 350, 48);
+    r.more.frame = CGRectMake(rtl ? 0 : 302, 0, 48, 48);
+    r.explicitHolder.hidden = YES;
+    [r.row layoutIfNeeded];
+    SGRShownTitleWatch(r.unit);
+    for (int pass = 0; pass < 5; pass++) {
+        BOOL longTitle = pass % 2 == 0;
+        r.banSlot.transform = longTitle ? CGAffineTransformMakeTranslation(rtl ? -118 : 118, 0) : CGAffineTransformIdentity;
+        r.title.label.text = longTitle ? @"This Place Is Death" : @"One Weak";
+        r.artist.label.text = @"Deftones";
+        [r.title setNeedsLayout];
+        [r.artist setNeedsLayout];
+        SGRShownTitleRestyle();
+        settle();
+        CGFloat titleInk = visibleTextWidth(r, r.title), artistInk = visibleTextWidth(r, r.artist);
+        check(titleInk > (longTitle ? 115 : 75) && artistInk > 48,
+              [NSString stringWithFormat:@"390 pt %@ pass %d draws %@ and Deftones (%.1f and %.1f pt of ink)",
+               rtl ? @"RTL" : @"LTR", pass, r.title.label.text, titleInk, artistInk]);
+    }
+    CALayer *fade = r.title.layer.mask, *clip = [CALayer layer];
+    clip.backgroundColor = UIColor.blackColor.CGColor;
+    clip.frame = CGRectMake(0, 0, 40, r.title.bounds.size.height);
+    r.title.layer.mask = clip;
+    CGFloat fragment = visibleTextWidth(r, r.title);
+    r.title.layer.mask = fade;
+    r.title.label.hidden = YES;
+    CGFloat blank = visibleTextWidth(r, r.title);
+    r.title.label.hidden = NO;
+    check(blank == 0 && fragment > 0 && fragment <= 40 && visibleTextWidth(r, r.title) > 115,
+          @"the same full-width marquee distinguishes hidden, 40 pt clipped and visible title ink");
     [r.unit removeFromSuperview];
 }
 
