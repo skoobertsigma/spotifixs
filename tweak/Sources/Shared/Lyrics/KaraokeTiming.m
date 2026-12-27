@@ -1,4 +1,5 @@
 #import "KaraokeTiming.h"
+#import "KaraokeTimeline.h"
 #import <objc/runtime.h>
 #import "Shared/AdBlock/Protobuf.h"
 #import <math.h>
@@ -465,7 +466,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeStaticLines(NSArray<NSString *> *texts) {
 
 SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) {
     SGKaraokeTiming finest = SGKaraokeTimingNone;
-    for (SGKaraokeLine *line in lines) finest = MIN(finest, line.timing);
+    for (SGKaraokeLine *line in lines) {
+        finest = MIN(finest, line.timing);
+        if (finest == SGKaraokeTimingWords) break;
+    }
     return finest;
 }
 
@@ -480,19 +484,60 @@ SGKaraokeTiming SGKaraokePublishedTiming(NSArray<SGKaraokeLine *> *lines) {
     return cached.integerValue;
 }
 
-NSInteger SGKaraokePublishedLead(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger *msToChange) {
-    static NSArray *source;
-    static NSInteger from, until, index;
-    if (!lines.count) { *msToChange = -1; return -1; }
-    if (lines != source || position < from || position >= until) {
-        source = lines;
-        from = position;
-        index = SGKaraokeLeadLine(lines, position);
-        NSInteger ms = SGKaraokeMsToChange(lines, position, -1);
-        until = ms > 0 ? position + ms : NSIntegerMax;
+// Each published sheet owns just its timestamps. A replacement, a preview
+// and the playing track can coexist without evicting one another's clocks.
+SGKaraokeLeadInterval SGKaraokePublishedInterval(NSArray<SGKaraokeLine *> *lines, NSInteger position) {
+    NSUInteger count = lines.count;
+    if (!count) return (SGKaraokeLeadInterval){-1, NSIntegerMin, NSIntegerMax};
+    static char key;
+    NSData *data = objc_getAssociatedObject(lines, &key);
+    if (!data || data.length / sizeof(intptr_t) != count) {
+        NSMutableData *building = [NSMutableData dataWithLength:count * sizeof(intptr_t)];
+        intptr_t *onsets = building.mutableBytes;
+        intptr_t previous = INTPTR_MIN;
+        NSUInteger i = 0;
+        for (SGKaraokeLine *line in lines)
+            previous = SGKaraokeRecordLead(&onsets[i++], previous, line.start, SGKaraokeSungEnd(line));
+        data = building;
+        objc_setAssociatedObject(lines, &key, data, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    *msToChange = until == NSIntegerMax ? -1 : until - position;
-    return index;
+    const intptr_t *onsets = data.bytes;
+    NSUInteger after = SGKaraokeAfter(onsets, count, position);
+    return (SGKaraokeLeadInterval){(NSInteger)after - 1, after ? onsets[after - 1] : NSIntegerMin,
+                                    after < count ? onsets[after] : NSIntegerMax};
+}
+
+// Only clients that follow instrumental breaks need the additional deadlines.
+static int compareMilestones(const void *a, const void *b) {
+    intptr_t x = *(const intptr_t *)a, y = *(const intptr_t *)b;
+    return (x > y) - (x < y);
+}
+
+NSInteger SGKaraokePublishedLead(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger *msToChange) {
+    if (!lines.count) { *msToChange = -1; return -1; }
+    static char key;
+    NSData *data = objc_getAssociatedObject(lines, &key);
+    if (!data || data.length / (5 * sizeof(intptr_t)) != lines.count) {
+        NSMutableData *building = [NSMutableData dataWithLength:lines.count * 5 * sizeof(intptr_t)];
+        intptr_t *times = building.mutableBytes;
+        NSUInteger i = 0;
+        for (SGKaraokeLine *line in lines) {
+            NSInteger sungEnd = SGKaraokeSungEnd(line);
+            times[i++] = line.start;
+            times[i++] = line.start - SGKaraokeBreakMs;
+            times[i++] = sungEnd;
+            times[i++] = line.end + SGKaraokeBreakMs + 1;
+            times[i++] = sungEnd + SGKaraokeBreakMs + 1;
+        }
+        qsort(times, i, sizeof(*times), compareMilestones);
+        data = building;
+        objc_setAssociatedObject(lines, &key, data, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    const intptr_t *times = data.bytes;
+    NSUInteger count = data.length / sizeof(*times);
+    NSUInteger after = SGKaraokeAfter(times, count, position);
+    *msToChange = after < count ? times[after] - position : -1;
+    return SGKaraokePublishedInterval(lines, position).index;
 }
 
 NSString *SGKaraokeTimingName(NSArray<SGKaraokeLine *> *lines) {

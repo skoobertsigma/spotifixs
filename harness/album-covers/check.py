@@ -30,6 +30,8 @@ def main(out):
           "-iframework", sdk + "/System/iOSSupport/System/Library/Frameworks", "-fobjc-arc",
           "-Wno-deprecated-declarations", "-I", src]
     run(*cc, "-Drename=fixtureRename", "-Dlink=fixtureLink", "-DSGCoverEncode=fixtureEncode", "-DsharedSession=fixtureSession",
+        "-Dfdopendir=fixtureOpenDirectory", "-Dclosedir=fixtureCloseDirectory", "-Dlstat=fixtureLstat",
+        "-DSGListCoverPublish=fixturePublish",
         "-c", art/"SGAlbumCovers.m", "-o", out/"store.o")
     run(*cc, "-DCGImageDestinationCreateWithData=fixtureDestination", "-DCGImageDestinationFinalize=fixtureFinalize",
         "-DCGImageSourceCreateWithURL=fixtureReadPartial", "-c", art/"SGCoverMedia.m", "-o", out/"media.o")
@@ -67,6 +69,7 @@ def main(out):
         "-tag:v", "hvc1", out/"hdr.mp4")
     home = out/"home"
     home.mkdir()
+    run(exe, out/"empty", "empty", image)
     for source, w, h, seconds in [(image, 48, 96, 3), (out/"rotated.mp4", 64, 128, 30), (out/"hdr.mp4", 8, 128, 1)]:
         result = out/(source.stem + "-result.mp4")
         run(exe, home, "encode", source, result)
@@ -115,6 +118,26 @@ def main(out):
     original = current(folder)
     if plistlib.loads((folder/"choices.plist").read_bytes())[key] != {"kind":"photo", "revision":original}:
         raise ValueError("imported choice is not readable by the two-field reader")
+    startup = out/"startup"/"Covers"
+    startup.mkdir(parents=True)
+    records = {}
+    for index in range(1, 36):
+        revision = str(uuid.uuid4()).upper()
+        records[f"spotify:album:{index:022d}"] = dict(kind="photo", revision=revision, spotifyImages=[f"{index:024x}"])
+        path = startup/(revision + ".still.jpg")
+        if index <= 32:
+            shutil.copyfile(folder/(original+".still.jpg"), path)
+        elif index == 33:
+            path.symlink_to(image)
+        elif index == 34:
+            path.mkdir()
+    (startup/"choices.plist").write_bytes(plistlib.dumps(records))
+    missing = out/"startup-missing"/"Covers"
+    missing.mkdir(parents=True)
+    shutil.copyfile(startup/"choices.plist", missing/"choices.plist")
+    run(exe, missing.parent, "startup-missing", image)
+    run(exe, startup.parent, "startup", image)
+    assert len(plistlib.loads((startup/"choices.plist").read_bytes())) == 34
     for count in (1, 2):
         base = out / ("identities-" + str(count)) / "Covers"
         shutil.copytree(folder, base)

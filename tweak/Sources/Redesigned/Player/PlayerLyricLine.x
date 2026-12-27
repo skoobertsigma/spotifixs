@@ -33,6 +33,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Redesigned/Lyrics/AutoTranslation.h"
 #import "Redesigned/Lyrics/LyricsText.h"
@@ -61,6 +62,7 @@ static void placeLine(void);
 
 static char kLineKey, kStackKey, kTitleKey, kHostPlaceRefreshKey, kPreviewMarginRefreshKey;
 static __weak UIView *sg_host;              // SPTNowPlayingView
+static NSHashTable<UIView *> *sg_lineHosts; // A dismissed player may be retained for reuse.
 static BOOL lineActiveFor(UIView *view) {
     return SGViewForegroundActive(view);
 }
@@ -84,10 +86,7 @@ static void refreshFloatingHost(void);
 static void scheduleFloatingHostRefresh(void);
 
 BOOL SGRPlayerLyricLineOn(void) {
-    static BOOL on;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ on = SGHidden(SGRKeyPlayerLyricLine); });
-    return on;
+    return SGHidden(SGRKeyPlayerLyricLine);
 }
 
 #import "Redesigned/Player/PlayerLyricLineView.inc"
@@ -269,6 +268,8 @@ static void placeLine(void) {
     if (!line) {
         line = [[SGRLyricLineView alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(host, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!sg_lineHosts) sg_lineHosts = [NSHashTable weakObjectsHashTable];
+        [sg_lineHosts addObject:host];
         SGLog(@"redesign player: lyric line goes into %@", NSStringFromClass(host.class));
     }
     if (line.superview != host) [host addSubview:line];
@@ -347,7 +348,7 @@ static void placeLine(void) {
     // which source the clock must show (or clear) on this layout pass.
     UIView *covers = SGRPlayerCoverList();
     if (line.running) [line watchCovers:covers];
-    BOOL obscured = SGRPlayerPageOpen() || (covers && covers.alpha <= 0.01);
+    BOOL obscured = [line obscuredByPlayer];
     if (fits != line.fits || changed || obscured != line.obscured || reservedCover != (line.normalSide > 0) ||
         priorWidth != line.slot.size.width || priorRows != [line lyricRows]) {
         line.fits = fits;
@@ -978,6 +979,21 @@ static void installPrimarySwitchHooks(void) {
     sg_floatingTrackObserver = [SGRFloatingTrackObserver new];
     SGAddPlayerStateObserver(sg_floatingTrackObserver);
     SGRPlayerTitleSetFloatingObserver(^{ refreshFloatingHost(); });
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerLyricLineChangedNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            if (!SGRPlayerLyricLineOn()) {
+                BOOL overClip = NO;
+                for (UIView *host in sg_lineHosts.allObjects) {
+                    SGRLyricLineView *line = objc_getAssociatedObject(host, &kLineKey);
+                    objc_setAssociatedObject(host, &kLineKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    [line removeFromSuperview];
+                    overClip |= line.overClip;
+                }
+                sg_lineHosts = nil;
+                if (overClip) SGRPlayerMotionLineMoved();
+            }
+            if (sg_host) refreshFloatingHost();
+        }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerContextChangedNotification object:nil queue:NSOperationQueue.mainQueue
         usingBlock:^(NSNotification *note) { refreshFloatingHost(); }];
     [NSNotificationCenter.defaultCenter addObserverForName:@"SGRTitleVideoSwitchDidLeaveWindow" object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1000,12 +1016,10 @@ static void installPrimarySwitchHooks(void) {
         }
     }];
     %init(SGRLyricPreviewLayout);
-    if (SGRPlayerLyricLineOn()) {
 #if SG_DRIVER
-        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
-            usingBlock:^(NSNotification *note) { flushChip(YES); }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { if (SGRPlayerLyricLineOn()) flushChip(YES); }];
 #endif
-    }
     %init;
     installPrimarySwitchHooks();
     if (NSClassFromString(@"_TtC21NowPlaying_ScrollImpl23NPVScrollViewController")) {

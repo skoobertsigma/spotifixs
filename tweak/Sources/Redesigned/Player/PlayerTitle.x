@@ -250,8 +250,9 @@ static UIFont *shownFont(BOOL title, UIFont *given) {
     if (SGRFocus() && !lyrics && !title) style = UIFontTextStyleSubheadline;
     UIFontWeight weight = title ? (SGRFocus() && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
     UIFont *system = SGCategoryCappedFont(style, weight, UIContentSizeCategoryExtraExtraExtraLarge);
-    if (SGCurrentVisualMode() == SGModeTokyoStereo && SGInt(SGKeyAppFont, -1) == -1)
-        return SGRModeLabelFontFor(SGModeTokyoStereo, system, weight);
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (mode && SGInt(SGKeyAppFont, -1) == -1)
+        return SGRModeLabelFontFor(mode, system, weight);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{

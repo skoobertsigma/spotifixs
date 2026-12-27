@@ -94,7 +94,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     UIColor *accent = SGGreen();
     bar.tintColor = accent;
     bar.searchTextField.tintColor = accent;
-    _clear.tintColor = accent;
+    _clear.tintColor = SGAccentText();
     ((UILabel *)_none.subviews.firstObject).textColor = SGGrey();
 }
 
@@ -105,7 +105,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     NSDictionary<NSString *, id> *current = retrinePrefsSnapshot();
     if ([current isEqualToDictionary:_prefsSnapshot]) return;
     _prefsSnapshot = current;
-    if (self.keysUp) [self readPages];
+    if (self.keysUp) [self readPagesWithPreferences:current];
     else _prefsDirty = YES;
 }
 
@@ -113,7 +113,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     [super viewWillAppear:animated];
     if (_prefsDirty && _index) {
         _prefsDirty = NO;
-        [self readPages];
+        [self readPagesWithPreferences:_prefsSnapshot];
     }
 }
 
@@ -141,11 +141,12 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     search.showsSearchResultsController = YES;
     NSString *query = [SGSearchFold(search.searchBar.text) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     _query = [query copy];
-    // A field nobody typed in reads the pages only when it has stored places to find among them; a typed query
-    // matches the pages read before it as they are, and the pages still to be read join them.
-    if ((!_index || _prefsDirty) && (query.length || SGSearchRecents().count)) {
-        _prefsDirty = NO;
-        [self readPages];
+    // UIKit also sends empty updates when attaching or dismissing the field. Only a presented field needs
+    // recents. Once a full index exists it can serve the cleared field without rebuilding its pages.
+    if (!query.length && !search.active && !self.owner.refreshPaused && !_index) return;
+    if ((query.length && _index.recentsOnly) ||
+        ((!_index || _prefsDirty) && (query.length || SGSearchRecents().count))) {
+        [self readPagesWithPreferences:_prefsSnapshot];
     } else {
         [self showResults];
     }
@@ -177,16 +178,23 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 
 // The pages are read again from the page itself, which is what a changed setting needs: a row whose switch was
 // flipped elsewhere comes or goes. What is read stays shown while it is read again.
-- (void)readPages {
+- (void)stopReading {
     [_index stop];
+    _index = nil;
     _reloadScheduled = NO;
     _reloadToken++;
     _prefsDirty = NO;
-    _prefsSnapshot = retrinePrefsSnapshot();
+    _prefsSnapshot = nil;
+}
+
+- (void)readPagesWithPreferences:(NSDictionary *)preferences {
+    NSDictionary *snapshot = preferences ?: retrinePrefsSnapshot();
+    [self stopReading];
+    _prefsSnapshot = snapshot;
     _index = [SGSettingsIndex new];
     __weak typeof(self) weakSelf = self;
     _index.grew = ^{ [weakSelf scheduleShowResults]; };
-    [_index startWithRoot:self.owner];
+    [_index startWithRoot:self.owner recentsOnly:!_query.length];
     [self showResults];
     [_index scheduleStep];
 }
@@ -288,6 +296,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 
 - (void)clearRecents {
     SGSearchForgetRecents();
+    if (_index.recentsOnly) [self stopReading];
     [self showResults];
 }
 
@@ -296,13 +305,14 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     NSArray<SGSettingsHit *> *hits = path.section == 0 ? _recents : _hits;
     SGSettingsHit *hit = hits[(NSUInteger)path.row];
     UITableViewCell *cell = SGDequeueCell(table, @"hit");
-    NSString *where = hit.trail.count ? [hit.trail componentsJoinedByString:@" › "] : hit.subtitle;
-    SGFillCell(cell, hit.title, where, nil, nil);
-    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    BOOL rtl = table.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    NSString *where = hit.trail.count ? [hit.trail componentsJoinedByString:rtl ? @" ‹ " : @" › "] : hit.subtitle;
+    UIListContentConfiguration *content = SGPrepareCell(cell, hit.title, where, nil, nil);
     SGApplyTile(content, hit.symbol, hit.tileGlyph, hit.tint);
     cell.contentConfiguration = content;
     cell.separatorInset = UIEdgeInsetsMake(0, content.image ? SGTileRowInset : 16, 0, 0);
-    cell.accessoryView = nil;
+    cell.accessibilityTraits = UIAccessibilityTraitButton;
+    cell.accessoryView = SGChevronView();
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
 }
@@ -324,6 +334,9 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     [self styleSearch:nil];
     _selection = nil;
     self.owner.banner.hidden = YES;
+    self.owner.refreshPaused = YES;
+    // UIKit can send the initial empty update before it marks the field active.
+    if (!_index) [self updateSearchResultsForSearchController:search];
 }
 
 - (void)willDismissSearchController:(UISearchController *)search {
@@ -334,16 +347,17 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     SGSettingsHit *hit = _selection;
     _selection = nil;
     if (!search.active) {
-        [_index stop];
-        _index = nil;
+        [self stopReading];
+        _query = nil;
         _shownQuery = nil;
-        _prefsSnapshot = nil;
-        _prefsDirty = NO;
-        _reloadScheduled = NO;
-        _reloadToken++;
+        // Release the last results' destination blocks even when the owner stays on the navigation stack.
+        if (self.isViewLoaded) [self showResults];
     }
     SGModPage *owner = self.owner;
-    if (!search.active) owner.banner.hidden = NO;
+    if (!search.active) {
+        owner.banner.hidden = NO;
+        owner.refreshPaused = NO;
+    }
     UINavigationController *nav = owner.navigationController;
     if (!hit || search.active || (nav ? nav.topViewController != owner : !owner.viewIfLoaded.window)) return;
     UIViewController *page = hit.open ? hit.open() : nil;

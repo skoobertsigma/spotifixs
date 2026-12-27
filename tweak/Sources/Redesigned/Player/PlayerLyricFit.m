@@ -1,13 +1,11 @@
 // Player redesign: the line under the cover's fit and clock (PlayerLyricFit.h). A line is measured once for the width
 // it has, its portions kept, so a tick that finds the same line and width measures nothing.
 #import "PlayerLyricFit.h"
-#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import <math.h>
 
 const CGFloat SGRLyricMinScale = 0.85;
 const NSTimeInterval SGRLyricMinWait = 0.02;
-const NSTimeInterval SGRLyricMaxWait = 0.5;
-const NSTimeInterval SGRLyricMaxTolerance = 0.1;
 
 UIFont *SGRLyricFontAtScale(UIFont *font, CGFloat scale) {
     return scale >= 0.999 ? font : [font fontWithSize:font.pointSize * scale];
@@ -290,11 +288,7 @@ NSInteger SGRLyricPortionAt(NSArray<SGRLyricPortion *> *portions, NSInteger ms) 
     return index;
 }
 
-static SGRLyricWait fallbackWait(void) {
-    return (SGRLyricWait){.wait = SGRLyricMaxWait, .tolerance = SGRLyricMaxTolerance};
-}
-
-const NSInteger SGRLyricReportSlack = 500;
+const NSInteger SGRLyricReportSlack = 100;
 
 BOOL SGRLyricRearmNeeded(NSInteger armedMs, double armedRate, NSInteger reportedMs, double reportedRate,
                          NSTimeInterval elapsed) {
@@ -309,37 +303,24 @@ BOOL SGRLyricRearmNeeded(NSInteger armedMs, double armedRate, NSInteger reported
     return fabs((double)reportedMs - expected) > (double)SGRLyricReportSlack;
 }
 
-SGRLyricWait SGRLyricLineWait(NSArray<SGKaraokeLine *> *ordered, NSInteger positionMs, NSInteger delayMs,
-                              CGFloat width, UIFont *font, double rate) {
-    return SGRLyricLineWaitInRows(ordered, positionMs, delayMs, width, font, rate, 2);
-}
-SGRLyricWait SGRLyricLineWaitInRows(NSArray<SGKaraokeLine *> *ordered, NSInteger positionMs, NSInteger delayMs,
-                                    CGFloat width, UIFont *font, double rate, NSInteger rows) {
-    // A position not known yet, or a paused song (rate 0), has nothing to aim at: no boundary is nearer than that.
-    if (!ordered.count || positionMs < 0 || !(rate > 0)) return fallbackWait();
-    NSInteger position = positionMs - delayMs;
-    NSInteger index = SGKaraokeLeadLine(ordered, position);
-    // The earliest transition still to come, from whichever line turns over: every line's start, end and sung end,
-    // and the portions of the line being sung. The retained line's own end counts here, as with overlapping lines it
-    // can be later than the next line's start, which the lead line has already passed.
-    NSInteger boundary = NSIntegerMax;
-    for (NSUInteger i = 0; i < ordered.count; i++) {
-        SGKaraokeLine *line = ordered[i];
-        NSInteger ends[] = {line.start, line.end, SGKaraokeSungEnd(line)};
-        for (size_t e = 0; e < sizeof ends / sizeof *ends; e++) {
-            if (ends[e] > position && ends[e] < boundary) boundary = ends[e];
-        }
-        if (index >= 0 && (NSInteger)i == index) {
-            NSArray<SGRLyricPortion *> *portions = SGRLyricPortionsInRows(line, width, font, rows);
-            for (SGRLyricPortion *portion in portions) {
-                if (portion.start > position && portion.start < boundary) boundary = portion.start;
-            }
+NSInteger SGRLyricLineAt(NSArray<SGKaraokeLine *> *ordered, NSInteger position, BOOL compact, NSInteger *boundary) {
+    SGKaraokeLeadInterval lead = SGKaraokePublishedInterval(ordered, position);
+    *boundary = lead.until;
+    if (lead.index < 0) return NSNotFound;
+    if (compact) {
+        SGKaraokeLine *line = ordered[(NSUInteger)lead.index];
+        NSInteger end = SGKaraokeSungEnd(line);
+        // A line without a usable end stays until its successor. For a real
+        // end, clear even after the final line, then sleep through the gap.
+        if (end > line.start) {
+            if (end <= position) return NSNotFound;
+            *boundary = MIN(*boundary, end);
         }
     }
-    // Only a transition still to come is aimed at; one already reached would wake at the floor over and over.
-    if (boundary == NSIntegerMax || boundary <= position) return fallbackWait();
-    // Song time to wall time: at 2x a boundary 400 ms off arrives in 200 ms.
-    NSTimeInterval wait = (boundary - position) / 1000.0 / rate;
-    if (wait >= SGRLyricMaxWait) return fallbackWait();
-    return (SGRLyricWait){.wait = MAX(wait, SGRLyricMinWait), .tolerance = 0};
+    return lead.index;
+}
+
+NSTimeInterval SGRLyricLineWait(NSInteger boundary, NSInteger positionMs, NSInteger delayMs, double rate) {
+    if (boundary == NSIntegerMax || positionMs < 0 || !(rate > 0) || !isfinite(rate)) return 0;
+    return MAX(((double)boundary + delayMs - positionMs) / (1000.0 * rate), SGRLyricMinWait);
 }

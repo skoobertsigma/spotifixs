@@ -174,7 +174,7 @@ void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
 static NSArray *defaultOrder(NSString *layoutKey) {
     if (!SGMenuHasMore(layoutKey)) return @[@"spotify"];
     if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
-    return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
+    return @[@"save", @"hide", @"chapters", @"lyricsLine", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
              @"lyricsPiP", @"queue", @"autoMixTransition", @"dj", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"];
 }
 

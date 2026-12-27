@@ -2,6 +2,7 @@
 #import "Core/SGDataRoot.h"
 #import "Shared/AnimatedArtwork/SGCoverMedia.h"
 #import "Shared/LocalFiles/LocalFiles.h"
+#import <sys/stat.h>
 #import <unistd.h>
 
 NSString *SGCustomVideoKey(NSString *uri) {
@@ -34,6 +35,19 @@ static BOOL discard(NSURL *file) {
     return NO;
 }
 
+// Reopening a store can race the interval between a move and its main-thread
+// manifest swap. Order cleanup and moves together, protecting that interval.
+static NSMutableSet<NSString *> *staged;
+static dispatch_queue_t fileQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("app.retrine.custom-video.files", DISPATCH_QUEUE_SERIAL);
+        staged = [NSMutableSet set];
+    });
+    return queue;
+}
+
 @implementation SGCustomVideoStore {
     NSURL *_folder, *_manifest;
     NSDictionary<NSString *, NSString *> *_files;
@@ -43,27 +57,46 @@ static BOOL discard(NSURL *file) {
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _folder = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"CustomVideo" isDirectory:YES];
-    if (!_folder || ![NSFileManager.defaultManager createDirectoryAtURL:_folder withIntermediateDirectories:YES attributes:nil error:nil] ||
-        ![_folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return nil;
+    if (!_folder) return nil;
     _pending = [NSMutableDictionary dictionary];
     _manifest = [_folder URLByAppendingPathComponent:@"manifest.json" isDirectory:NO];
+    return [self openFolder:NO] ? self : nil;
+}
+
+- (BOOL)openFolder:(BOOL)create {
+    struct stat st;
+    BOOL existing = !lstat(_folder.fileSystemRepresentation, &st);
+    if (!existing) {
+        if (errno != ENOENT) return NO;
+        if (!create) return YES;
+        if (![NSFileManager.defaultManager createDirectoryAtURL:_folder withIntermediateDirectories:YES attributes:nil error:nil] ||
+            lstat(_folder.fileSystemRepresentation, &st)) return NO;
+    }
+    if (!S_ISDIR(st.st_mode) || ![_folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return NO;
     NSError *error = nil;
     NSData *data = [NSData dataWithContentsOfURL:_manifest options:0 error:&error];
-    if (!data && error.code != NSFileReadNoSuchFileError) return nil;
+    if (!data && error.code != NSFileReadNoSuchFileError) return NO;
     id stored = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : @{};
-    if (![stored isKindOfClass:NSDictionary.class]) return nil;
-    _files = stored;
+    if (![stored isKindOfClass:NSDictionary.class]) return NO;
     NSMutableSet *referenced = [NSMutableSet set];
-    for (NSString *key in _files) {
-        NSString *name = _files[key];
-        if (![SGCustomVideoKey(key) isEqual:key] || !ownedName(name) || [referenced containsObject:name]) return nil;
+    for (NSString *key in stored) {
+        NSString *name = stored[key];
+        if (![SGCustomVideoKey(key) isEqual:key] || !ownedName(name) || [referenced containsObject:name]) return NO;
         [referenced addObject:name];
     }
-    // A terminated import can leave a file on either side of the atomic manifest swap.
-    for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:_folder includingPropertiesForKeys:nil options:0 error:nil]) {
-        if (ownedName(file.lastPathComponent) && ![referenced containsObject:file.lastPathComponent]) discard(file);
-    }
-    return self;
+    _files = stored;
+    if (!existing && !data) return YES;
+    NSURL *folder = _folder;
+    dispatch_async(fileQueue(), ^{
+        struct stat current;
+        if (lstat(folder.fileSystemRepresentation, &current) || current.st_dev != st.st_dev || current.st_ino != st.st_ino) return;
+        for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+            NSString *name = file.lastPathComponent;
+            if ([referenced containsObject:name] || [staged containsObject:name] || !ownedName(name)) continue;
+            if (!lstat(file.fileSystemRepresentation, &current) && S_ISREG(current.st_mode)) discard(file);
+        }
+    });
+    return YES;
 }
 
 - (NSURL *)fileForTrack:(NSString *)uri {
@@ -101,7 +134,7 @@ static BOOL discard(NSURL *file) {
             return;
         }
         NSString *ext = copy.pathExtension.lowercaseString;
-        if (!key || ![SGCustomVideoExtensions() containsObject:ext]) {
+        if (!key || ![SGCustomVideoExtensions() containsObject:ext] || (!self->_files && ![self openFolder:YES])) {
             if (key) [self->_pending removeObjectForKey:key];
             discard(copy);
             completion(SGCustomVideoImportFailed);
@@ -110,13 +143,20 @@ static BOOL discard(NSURL *file) {
         NSString *name = [edit.UUIDString stringByAppendingPathExtension:ext];
         NSURL *file = [self->_folder URLByAppendingPathComponent:name isDirectory:NO];
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            BOOL valid = SGCoverPlayable(copy) && [NSFileManager.defaultManager moveItemAtURL:copy toURL:file error:nil];
+            __block BOOL valid = NO;
+            if (SGCoverPlayable(copy)) dispatch_sync(fileQueue(), ^{
+                valid = [NSFileManager.defaultManager moveItemAtURL:copy toURL:file error:nil];
+                if (valid) [staged addObject:name];
+            });
             if (!valid) discard(copy);
             dispatch_async(dispatch_get_main_queue(), ^{
                 BOOL current = self->_pending[key] == edit;
                 if (current) [self->_pending removeObjectForKey:key];
                 BOOL saved = current && valid && [self commit:file key:key];
-                if (!saved) discard(file);
+                if (valid) {
+                    if (!saved) discard(file);
+                    dispatch_async(fileQueue(), ^{ [staged removeObject:name]; });
+                }
                 completion(!current ? SGCustomVideoImportSuperseded : saved ? SGCustomVideoImportSaved : SGCustomVideoImportFailed);
             });
         });

@@ -10,7 +10,11 @@ mkdir -p "$APP/Contents/MacOS"
 export CFFIXED_USER_HOME="$OUT"
 xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -fobjc-arc -Wall \
-    "$HERE/check.m" "$SRC/Shared/CustomVideo/CustomVideoStore.m" "$SRC/Shared/CustomVideo/CustomVideoPlayback.m" \
+    -DcontentsOfDirectoryAtURL=fixtureListAtURL -DmoveItemAtURL=fixtureMoveAtURL \
+    -c "$SRC/Shared/CustomVideo/CustomVideoStore.m" -o "$OUT/store.o"
+xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" \
+    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -fobjc-arc -Wall \
+    "$HERE/check.m" "$OUT/store.o" "$SRC/Shared/CustomVideo/CustomVideoPlayback.m" \
     "$SRC/Shared/CustomVideo/CustomVideo.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGViewTree.m" -framework PhotosUI -framework QuartzCore \
     "$SRC/Shared/LocalFiles/LocalFiles.m" "$SRC/Shared/AnimatedArtwork/SGCoverMedia.m" \
     -framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO -framework UniformTypeIdentifiers \

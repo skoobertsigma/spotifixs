@@ -71,7 +71,9 @@ NSString *SGKaraokePlayingTrack(void) { return gTrack; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return [trackID isEqual:gTrack] ? gLines : nil; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSInteger SGKaraokePositionMs(void) { return gPositionMs; }
-NSInteger SGKaraokeDelayMs(void) { return 0; }
+NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"harness.lyricOffsets";
+static NSInteger gDelayMs;
+NSInteger SGKaraokeDelayMs(void) { return gDelayMs; }
 NSArray<SGKaraokeLine *> *SGRLyricsSampleLines(void) { return nil; }
 NSInteger SGRLyricsSampleLength(void) { return 1; }
 static SGAudioOutputReader outputReader;
@@ -576,6 +578,17 @@ int main(void) {
         readAt(v, 1300);
         HARNESS_CHECK(near(inkAlpha(v, @"run"), 1));
         HARNESS_CHECK(near(inkAlpha(v, @"tonight"), 0.35));
+        gWindow = window;
+        gPaused = YES;
+        [probe playerStateDidChange:SGPlayerState()];
+        gDelayMs = 100;
+        [center postNotificationName:SGLyricsOffsetsDidChangeNotification object:nil];
+        HARNESS_CHECK(near(inkAlpha(v, @"run"), 0.35));
+        gDelayMs = 0;
+        [center postNotificationName:SGLyricsOffsetsDidChangeNotification object:nil];
+        HARNESS_CHECK(near(inkAlpha(v, @"run"), 1));
+        gWindow = nil;
+        gPaused = NO;
         readAt(v, 2699);
         HARNESS_CHECK(near(inkAlpha(v, @"neon"), 1) && near(inkAlpha(v, @"light"), 0.35));
         readAt(v, 2700);

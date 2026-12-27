@@ -1,5 +1,5 @@
-// The default look of every page of the mod's: cards of #1C1C1E on black, 13pt titles over 11pt
-// gray subtitles in Spotify's typeface, 11pt uppercase section headers and notes, a white symbol on a colored
+// The default look of every page of the mod's: cards of #1C1C1E on black, 15pt titles over 13pt
+// gray subtitles in Spotify's typeface, 14pt section headers and 13pt notes, a white symbol on a colored
 // rounded square leading a row, white chevrons, switches in the look's accent color. The text follows Dynamic
 // Type through the accessibility sizes, and the app font of Shared/Fonts.
 #import <UIKit/UIKit.h>
@@ -14,6 +14,7 @@ static inline UIKeyboardAppearance SGPageKeyboard(void) {
 UIColor *SGGrey(void);   // the secondary label's gray
 UIColor *SGGreen(void);
 UIColor *SGOnAccent(void); // black or white text on the accent
+BOOL SGColorReadsOn(UIColor *ink, UIColor *surface, CGFloat minimumContrast);
 UIColor *SGAccentMark(void); // a visible accent mark on a dark card
 // Text in the accent on a dark card (a button-like row, a link, a value): the look's accent where it reads at 4.5:1
 // on the card, else Spotifix's lilac (Core/SGBrand.h), which steps to white under Increase Contrast. Marks, switches
@@ -74,6 +75,8 @@ void SGPositionPinnedPreview(UITableView *table, UIView *header, CGFloat height)
 // 72%. The height grows with that font, and is the same for every header.
 CGFloat SGSectionHeaderHeight(void);
 extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before
+// Configure the content before assigning it once, including any tile, badge or thumbnail.
+UIListContentConfiguration *SGPrepareCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 UIView *SGSectionFooter(UITableView *table, NSString *text);

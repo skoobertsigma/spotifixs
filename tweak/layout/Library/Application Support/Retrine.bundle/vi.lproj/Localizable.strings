@@ -1626,7 +1626,7 @@
 "settings.home.layout.shelf_menu" = "Options for %@";
 "settings.home.layout.showcase" = "Showcase";
 "settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
-"settings.home.layout.title" = "App layout";
+"settings.home.layout.title" = "Bố cục ứng dụng";
 "settings.home.layout.unpin" = "Use Spotify’s order";
 "settings.home.library.denser_rows.title" = "Hàng dày hơn";
 "settings.home.library.header" = "Thư viện";
@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "Phòng thí nghiệm";
 "settings.labs.widget.header" = "Tiện ích màn hình chính";
 
-"settings.layout.later" = "You can change this later in Spotifix → App layout.";
+"settings.layout.later" = "Bạn có thể thay đổi sau trong Spotifix → Giao diện & điều hướng → Bố cục ứng dụng.";
 "settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
 
 "settings.library.compact.note" = "Thư mục vẫn giữ các thẻ lọc. Bất cứ khi nào menu không điều khiển được Spotify, các thẻ lọc sẽ giữ nguyên.";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "Lịch sử";
 "settings.player.queue.jump" = "Đến bài đang phát";
 "settings.player.queue.menu" = "Phát tiếp theo";
+"settings.player.queue.move_down" = "Di chuyển xuống";
+"settings.player.queue.move_up" = "Di chuyển lên";
 "settings.player.queue.no_matches" = "Không tìm thấy bài hát phù hợp.";
 "settings.player.queue.now" = "Đang phát";
 "settings.player.queue.playing_next" = "Phát tiếp theo";
+"settings.player.queue.position" = "Vị trí %ld trên %ld";
 "settings.player.queue.search" = "Tìm trong hàng đợi";
 "settings.player.queue.sleep" = "Hẹn giờ tắt";
 "settings.player.queue.sleep.album" = "Hết album hoặc playlist";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "Quay lại chủ đề tối mặc định";
 "settings.theme.reset_page" = "Đặt lại màu trang";
 "settings.theme.reset_template" = "Khôi phục màu gốc của chủ đề";
+"settings.theme.saved_preview" = "Xem trước chế độ Bình thường";
 "settings.theme.secondary" = "Văn bản phụ";
 "settings.theme.title" = "Chủ đề";
 

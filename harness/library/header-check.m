@@ -40,11 +40,45 @@ void SGRSearchCloseGap(UICollectionView *list) {}
 }
 @end
 
+@interface MediaBranch : UIView
+@property NSUInteger visits;
+@end
+@implementation MediaBranch
+- (NSArray<UIView *> *)subviews {
+    self.visits++;
+    return super.subviews;
+}
+@end
+
 static UIView *button(UIView *row, NSString *name, CGFloat x) {
     UIView *view = [[UIControl alloc] initWithFrame:CGRectMake(x, 0, 48, 48)];
     view.accessibilityIdentifier = name;
     [row addSubview:view];
     return view;
+}
+
+static void menuTraversal(void) {
+    UIView *page = [UIView new], *filters = [UIView new];
+    UICollectionView *chips = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
+    chips.accessibilityIdentifier = @"Layout.CollectionView";
+    [filters addSubview:chips];
+    MediaBranch *row = [MediaBranch new], *card = [MediaBranch new];
+    row.accessibilityIdentifier = @"Album.Row.Library";
+    card.accessibilityIdentifier = @"Components.UI.CardLibrary";
+    [page addSubview:row];
+    [page addSubview:card];
+    UIView *bar = [UIView new];
+    [page addSubview:bar];
+    button(bar, @"YourLibraryContent.sort", 0);
+    button(bar, @"YourLibraryContent.gridToggle", 120);
+    bar.hidden = YES;
+    row.visits = card.visits = 0;
+    HARNESS_CHECK(!SGRLibraryMenuStandsIn(page, filters));
+    HARNESS_CHECK(!row.visits && !card.visits);
+    bar.hidden = NO;
+    row.visits = card.visits = 0;
+    HARNESS_CHECK(SGRLibraryMenuStandsIn(page, filters));
+    HARNESS_CHECK(!row.visits && !card.visits);
 }
 
 static UIView *largeTitle(UIView *header) {
@@ -278,6 +312,7 @@ static void corners(BOOL rtl) {
 
 int main(void) {
     @autoreleasepool {
+        menuTraversal();
         retiredControl();
         for (NSNumber *direction in @[@NO, @YES]) {
             BOOL rtl = direction.boolValue;

@@ -210,9 +210,35 @@ UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weig
     return view;
 }
 
+// Table layout runs while scrolling. Reuse the last measurement until UIKit invalidates the text metrics or
+// the available width changes, including when a live note, the app font or the Dynamic Type size changes.
+@interface SGNoteLabel : UILabel
+- (CGFloat)heightForWidth:(CGFloat)width;
+@end
+
+@implementation SGNoteLabel {
+    CGFloat _fitWidth, _fitHeight;
+}
+- (void)setText:(NSString *)text {
+    _fitWidth = 0;
+    [super setText:text];
+}
+- (void)invalidateIntrinsicContentSize {
+    _fitWidth = 0;
+    [super invalidateIntrinsicContentSize];
+}
+- (CGFloat)heightForWidth:(CGFloat)width {
+    if (_fitWidth != width) {
+        _fitHeight = ceil([self sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+        _fitWidth = width;
+    }
+    return _fitHeight;
+}
+@end
+
 // A gray note in a wrapper view, for the table header and footer.
 UIView *SGNote(NSString *text) {
-    UILabel *label = [UILabel new];
+    UILabel *label = [SGNoteLabel new];
     label.text = text;
     label.font = SGTitleFont();
     label.adjustsFontForContentSizeCategory = YES;
@@ -228,12 +254,16 @@ UIView *SGNote(NSString *text) {
 // loop forever.
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom) {
     UILabel *label = wrapper.subviews.firstObject;
-    label.textColor = SGGrey();
-    label.font = SGSubtitleFont();
+    UIColor *ink = SGGrey();
+    UIFont *font = SGTitleFont();
+    if (![label.textColor isEqual:ink]) label.textColor = ink;
+    if (![label.font isEqual:font]) label.font = font;
     CGFloat inset = table.layoutMargins.left;
     CGFloat width = MAX(1, table.bounds.size.width - inset - table.layoutMargins.right);
-    CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
-    label.frame = CGRectMake(inset, top, width, height);
+    CGFloat height = [label isKindOfClass:SGNoteLabel.class] ? [(SGNoteLabel *)label heightForWidth:width]
+        : ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+    CGRect frame = CGRectMake(inset, top, width, height);
+    if (!CGRectEqualToRect(label.frame, frame)) label.frame = frame;
     CGSize size = CGSizeMake(table.bounds.size.width, top + height + bottom);
     if (CGSizeEqualToSize(wrapper.bounds.size, size)) return;
     wrapper.frame = (CGRect){wrapper.frame.origin, size};
@@ -367,6 +397,11 @@ UIColor *SGOnAccent(void) {
     return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? UIColor.blackColor : UIColor.whiteColor;
 }
 
+BOOL SGColorReadsOn(UIColor *ink, UIColor *surface, CGFloat minimumContrast) {
+    CGFloat a = luminance(ink) + 0.05, b = luminance(surface) + 0.05;
+    return MAX(a, b) / MIN(a, b) >= minimumContrast;
+}
+
 UIColor *SGAccentMark(void) {
     if (SGPageColors) return SGPageColors.accent;
     CGFloat contrast = (luminance(SGGreen()) + 0.05) / (luminance(SGCardBackground()) + 0.05);
@@ -375,8 +410,8 @@ UIColor *SGAccentMark(void) {
 
 // The accent may be darker than the card on a light theme.
 UIColor *SGAccentText(void) {
-    CGFloat ink = luminance(SGGreen()) + 0.05, card = luminance(SGCardBackground()) + 0.05;
-    if (MAX(ink, card) / MIN(ink, card) >= 4.5) return SGGreen();
+    UIColor *ink = SGGreen();
+    if (SGColorReadsOn(ink, SGCardBackground(), 4.5)) return ink;
     return SGPageColors.primary ?: SGBrandAccentText();
 }
 
@@ -473,7 +508,9 @@ UIImageView *SGChevronView(void) {
     UIImageView *chevron = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightBold, 16);
     // Points the way the page goes: to the left in a right-to-left layout.
     chevron.image = chevron.image.imageFlippedForRightToLeftLayoutDirection;
-    chevron.tintColor = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.75 : 0.48];
+    BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
+    chevron.tintColor = (contrast ? SGPageColors.primary : SGPageColors.secondary)
+        ?: [UIColor colorWithWhite:1 alpha:contrast ? 0.75 : 0.48];
     return chevron;
 }
 
@@ -482,7 +519,7 @@ const CGFloat SGSectionGap = 20;
 
 // A 15pt white title over a 13pt gray subtitle in the selected typeface,
 // with an optional symbol in the leading slot.
-void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
+UIListContentConfiguration *SGPrepareCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
     content.text = title;
     content.secondaryText = subtitle;
@@ -499,10 +536,14 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
         content.imageProperties.tintColor = content.textProperties.color;
         content.imageToTextPadding = 13;
     }
-    cell.contentConfiguration = content;
     cell.backgroundColor = SGCardBackground();
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    return content;
+}
+
+void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
+    cell.contentConfiguration = SGPrepareCell(cell, title, subtitle, color, symbolName);
 }
 
 // The words as their owner wrote them, in sentence case: a heading, not a label in capitals.
@@ -546,7 +587,7 @@ UIView *SGSectionFooter(UITableView *table, NSString *text) {
     label.numberOfLines = 0;
     label.frame = CGRectMake(16, kFooterTop, table.bounds.size.width - 32, footerTextHeight(table, text));
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionFooterHeight(table, text))];
+    UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, CGRectGetMaxY(label.frame) + kFooterBottom)];
     [footer addSubview:label];
     return footer;
 }

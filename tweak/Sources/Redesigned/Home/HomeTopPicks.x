@@ -442,8 +442,9 @@ static void feedRead(UICollectionView *list, NSInteger section, NSString *onScre
 // swap brings its cell on screen, and its measuring draws it large.
 static void topFromFeed(UICollectionView *list) {
     SGRHomeShelfPositions *positions = positionsFor(list);
+    if (positions.topIndex != NSIntegerMax) return;
     NSString *from = SGRHomeTopPicksFrom();
-    if (positions.topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
+    if (!from) return;
     NSArray *identities = feed(list);
     if (!identities) return;
     NSUInteger section = [identities indexOfObject:from];
@@ -600,7 +601,7 @@ CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInte
     // A pin on another filter should not take this filter's first shelf away.
     if (SGRFocus() && from && list) {
         NSArray *identities = feed((UICollectionView *)list);
-        if (SGRHomeShelfHidden(from) || (identities && ![identities containsObject:from])) from = nil;
+        if (identities && ![identities containsObject:from]) from = nil;
     }
     BOOL candidate = !SGRHomeShelfHidden(identity) && (!from || [identity isEqualToString:from]);
     // The heading bears the model's top out, or reads otherwise: then that model's answer is not taken again.
@@ -762,6 +763,7 @@ void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
     if (!list.window || !SGRHomeCanEditShelves(list) || SGRHomeShelfHidden(identity)) return;
     if (identity.length) [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
+    SGPrefsChanged();
     sg_pinRevision++;
     sg_feed = nil;
     topLost(list);
@@ -773,8 +775,6 @@ void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidd
     if (!list.window || !SGRHomeCanEditShelves(list) || !identity.length || SGRHomeShelfHidden(identity) == hidden) return;
     SGRHomeNoteShelf(identity);
     SGSetEnabled(SGRHomeShelfHideKey(identity), hidden);
-    if (hidden && [identity isEqualToString:SGRHomeTopPicksFrom()])
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
     SGRHomeRefreshShelves(list);
     if (SGEnabled(SGRKeyHomeTopPicks)) {
         sg_pinRevision++;
@@ -826,12 +826,17 @@ UIMenu *SGRHomeOptionsMenu(UICollectionView *list) {
         UIMenu *pin = SGEnabled(SGRKeyHomeTopPicks) ? pinMenu(list) : nil;
         if (pin) [options addObject:pin];
         NSMutableArray<UIAction *> *hidden = [NSMutableArray array];
+        NSString *saved = SGRHomeTopPicksActive() ? SGString(SGRKeyHomeTopPicksFrom) : nil;
         __weak UICollectionView *weakList = list;
         for (NSString *name in SGRHomeShelvesSeen()) {
             if (!SGRHomeShelfHidden(name)) continue;
-            [hidden addObject:[UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *action) {
+            BOOL pinned = [name isEqual:saved];
+            UIAction *restore = [UIAction actionWithTitle:name image:pinned ? [UIImage systemImageNamed:@"pin.fill"] : nil
+                identifier:nil handler:^(UIAction *action) {
                 SGRHomeSetShelfHidden(weakList, name, NO);
-            }]];
+            }];
+            if (pinned) restore.subtitle = SGL(@"settings.home.layout.pin", @"Keep at the top");
+            [hidden addObject:restore];
         }
         if (hidden.count) [options addObject:[UIMenu menuWithTitle:SGL(@"settings.home.layout.restore", @"Restore shelf")
             image:[UIImage systemImageNamed:@"eye"] identifier:nil options:0 children:hidden]];

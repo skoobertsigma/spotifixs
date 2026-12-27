@@ -2,6 +2,7 @@
 // the settings page, the probes and the digits Kit/SGRRestyle.m rolls. The Home look is on, so the pill is laid out.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "../shared/mode-color.h"
 #import "Core/SGUIMode.h"
 #import "Core/SGViewTree.h"
 #import "Settings/SGPageStyle.h"

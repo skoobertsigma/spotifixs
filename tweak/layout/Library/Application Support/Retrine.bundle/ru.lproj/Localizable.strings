@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "Эксперименты";
 "settings.labs.widget.header" = "Виджет на экране «Домой»";
 
-"settings.layout.later" = "Позже можно изменить выбор в Spotifix → Вид приложения.";
+"settings.layout.later" = "Позже можно изменить выбор в Spotifix → Оформление и навигация → Вид приложения.";
 "settings.layout.reopen" = "Когда Spotify закроется, откройте его снова, чтобы применить этот макет.";
 
 "settings.library.compact.note" = "В папках фильтры остаются. Если меню не может обратиться к элементам управления Spotify, фильтры тоже остаются.";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "История";
 "settings.player.queue.jump" = "К текущему треку";
 "settings.player.queue.menu" = "Далее";
+"settings.player.queue.move_down" = "Переместить вниз";
+"settings.player.queue.move_up" = "Переместить вверх";
 "settings.player.queue.no_matches" = "Подходящих треков нет.";
 "settings.player.queue.now" = "Сейчас играет";
 "settings.player.queue.playing_next" = "Далее";
+"settings.player.queue.position" = "Позиция %ld из %ld";
 "settings.player.queue.search" = "Поиск в очереди";
 "settings.player.queue.sleep" = "Таймер сна";
 "settings.player.queue.sleep.album" = "В конце альбома или плейлиста";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "Вернуть стандартную тёмную тему";
 "settings.theme.reset_page" = "Сбросить цвета страницы";
 "settings.theme.reset_template" = "Восстановить исходные цвета темы";
+"settings.theme.saved_preview" = "Предпросмотр обычного режима";
 "settings.theme.secondary" = "Дополнительный текст";
 "settings.theme.title" = "Тема";
 

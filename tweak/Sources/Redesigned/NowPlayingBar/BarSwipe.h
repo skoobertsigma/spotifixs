@@ -3,7 +3,11 @@
 @class SPTPlayerTrack;
 UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX);
 
-@interface SGRBarSwipe : NSObject
+@interface SGRBarSwipe : NSObject {
+@private
+    NSDictionary *_coverMetadata;
+    NSArray<NSString *> *_coverKeys;
+}
 @property(nonatomic, readonly) UIView *preview;
 @property(nonatomic, readonly) UIView *metadataPreview;
 - (void)followPager:(UIScrollView *)pager artwork:(UIView *)artwork;

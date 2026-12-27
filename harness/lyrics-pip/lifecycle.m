@@ -4,11 +4,12 @@
 #import <objc/runtime.h>
 #import "../dispatch-clock.h"
 #import "Shared/LyricsPiP/LyricsPiPText.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 static NSUInteger selections;
-static NSInteger countedLead(NSArray *lines, NSInteger ms) { selections++; return SGKaraokeLeadLine(lines, ms); }
-#define SGKaraokeLeadLine countedLead
+static SGKaraokeLeadInterval countedLead(NSArray *lines, NSInteger ms) { selections++; return SGKaraokePublishedInterval(lines, ms); }
+#define SGKaraokePublishedInterval countedLead
 #import "Shared/LyricsPiP/LyricsPiPText.m"
-#undef SGKaraokeLeadLine
+#undef SGKaraokePublishedInterval
 static NSUInteger timebaseTimeSets, timebaseRateSets;
 static BOOL controlledPiPClock;
 static CMTime controlledPiPTime;
@@ -147,6 +148,7 @@ void SGLyricsOpenCreditLinks(NSArray *links, UIView *from) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"test.lines";
 NSNotificationName const SGKaraokeLookupReadyNotification = @"test.lookupReady";
 NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"test.offset";
+NSNotificationName const SGPlayerSpeedDidChangeNotification = @"test.speed";
 NSNotificationName const SGLyricsDidReloadNotification = @"test.reload";
 NSNotificationName const SGNowPlayingInfoDidChangeNotification = @"test.artwork";
 NSString *SGL(NSString *key, NSString *english) { return english; }
@@ -444,7 +446,7 @@ void SGTestLifecycle(void) {
                  @"small backward seek updates PiP timebase and deadline");
     tbSets = timebaseTimeSets; arms = boundaryArms;
     testSpeed = 2;
-    [engine playerStateDidReport:SGPlayerState()];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
     SGTestAssert(SGTestPump(^BOOL { return timebaseTimeSets == tbSets + 1 && boundaryArms == arms + 1 && CMTimebaseGetRate(engine.clock) == 2; }),
                  @"rate change updates PiP timebase rate and deadline");
     testSpeed = 1;

@@ -35,7 +35,9 @@ typedef NS_ENUM(NSInteger, ThemeSection) { Presets, Manage, Colors, Reset, Secti
     NSInteger _pageIndex;
     SGRThemePalette *_preview;
     UIView *_banner, *_card;
-    UILabel *_name;
+    UILabel *_name, *_saved;
+    CGFloat _textWidth, _titleHeight, _savedHeight;
+    UIContentSizeCategory _sizeCategory;
     UIButton *_scope;
     UIImageView *_symbol;
 }
@@ -51,6 +53,15 @@ typedef NS_ENUM(NSInteger, ThemeSection) { Presets, Manage, Colors, Reset, Secti
     _name = [UILabel new];
     _name.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     _name.adjustsFontForContentSizeCategory = YES;
+    _name.numberOfLines = 2;
+    if (SGCurrentVisualMode()) {
+        _saved = [UILabel new];
+        _saved.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
+        _saved.adjustsFontForContentSizeCategory = YES;
+        _saved.numberOfLines = 2;
+        _saved.text = SGL(@"settings.theme.saved_preview", @"Preview for Normal mode");
+        [_card addSubview:_saved];
+    }
     _scope = [UIButton buttonWithType:UIButtonTypeSystem];
     _scope.showsMenuAsPrimaryAction = YES;
     _scope.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -83,7 +94,12 @@ typedef NS_ENUM(NSInteger, ThemeSection) { Presets, Manage, Colors, Reset, Secti
     _symbol.backgroundColor = _preview.glass;
     _symbol.tintColor = _preview.accent;
     _name.textColor = _preview.primary;
-    _name.text = presetTitle(_active);
+    NSString *title = presetTitle(_active);
+    if (![_name.text isEqual:title]) {
+        _name.text = title;
+        _textWidth = 0;
+    }
+    _saved.textColor = _preview.secondary;
     _scope.tintColor = _preview.secondary;
     [_scope setTitle:pageTitles()[_pageIndex] forState:UIControlStateNormal];
     _scope.enabled = _active[@"name"] != nil;
@@ -109,13 +125,27 @@ typedef NS_ENUM(NSInteger, ThemeSection) { Presets, Manage, Colors, Reset, Secti
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     UITableView *table = self.tableView;
-    CGFloat title = ceil(_name.font.lineHeight), scope = MAX(44, ceil(_scope.titleLabel.font.lineHeight));
-    CGFloat height = title + scope + 16;
-    _card.frame = CGRectMake(table.layoutMargins.left, 8, table.layoutMarginsGuide.layoutFrame.size.width, height);
-    _symbol.frame = CGRectMake(12, (height - 44) / 2, 44, 44);
-    CGFloat width = MAX(0, _card.bounds.size.width - 80);
-    _name.frame = CGRectMake(68, 12, width, title);
-    _scope.frame = CGRectMake(68, 12 + title, width, scope);
+    CGFloat cardWidth = table.layoutMarginsGuide.layoutFrame.size.width;
+    BOOL rtl = table.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL plain = cardWidth < 256 || UIContentSizeCategoryIsAccessibilityCategory(table.traitCollection.preferredContentSizeCategory);
+    CGFloat width = MAX(1, cardWidth - (plain ? 24 : 80)), x = plain || rtl ? 12 : 68;
+    UIContentSizeCategory category = table.traitCollection.preferredContentSizeCategory;
+    if (_textWidth != width || ![_sizeCategory isEqual:category]) {
+        _textWidth = width;
+        _sizeCategory = category;
+        _titleHeight = ceil([_name sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+        _savedHeight = _saved ? ceil([_saved sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height) + 3 : 0;
+    }
+    CGFloat title = _titleHeight, saved = _savedHeight;
+    CGFloat scope = MAX(44, ceil(_scope.titleLabel.font.lineHeight));
+    CGFloat height = saved + title + scope + 16;
+    _card.frame = CGRectMake(table.layoutMargins.left, 8, cardWidth, height);
+    _symbol.hidden = plain;
+    _symbol.frame = CGRectMake(rtl ? cardWidth-56 : 12, (height - 44) / 2, 44, 44);
+    _saved.textAlignment = _name.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    _saved.frame = CGRectMake(x, 12, width, MAX(0, saved - 3));
+    _name.frame = CGRectMake(x, 12 + saved, width, title);
+    _scope.frame = CGRectMake(x, 12 + title + saved, width, scope);
     SGPositionPinnedPreview(table, _banner, height + 16);
     SGInsetForBars(table);
 }

@@ -634,7 +634,7 @@ static void checkHookPins(void) {
 static NSUserDefaults *sg_testDefaults;
 static NSString *sg_testSuite;
 static NSString *sg_testStore;
-static NSUInteger sg_defaultsReads;
+static _Atomic(NSUInteger) sg_defaultsReads;
 static id fakeDefaults(id self, SEL selector) { sg_defaultsReads++; return sg_testDefaults; }
 static void removeTestDefaults(void) {
     [sg_testDefaults removePersistentDomainForName:sg_testSuite];
@@ -7615,6 +7615,159 @@ static void checkAlsongPins(void) {
 
 #include "state-cache-check.inc"
 
+static IMP originalOffsetDictionary;
+static NSDictionary *reportedTrackOffsets;
+static id observeOffsetDictionary(id defaults, SEL selector, NSString *key) {
+    id map = ((id (*)(id, SEL, id))originalOffsetDictionary)(defaults, selector, key);
+    if (defaults == sg_testDefaults && NSThread.isMainThread && [key isEqual:SGKeyLyricsTrackOffsets])
+        reportedTrackOffsets = map;
+    return map;
+}
+
+// Called with the full 500-song store, 250 ms global delay and a -300 ms Bluetooth adjustment.
+static void checkOffsetPublication(NSUserDefaults *defaults) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    NSDictionary *tracks = [defaults dictionaryForKey:SGKeyLyricsTrackOffsets];
+    NSDictionary *routes = [defaults dictionaryForKey:SGKeyLyricsRouteOffsets];
+    Method dictionary = class_getInstanceMethod(object_getClass(defaults), @selector(dictionaryForKey:));
+    originalOffsetDictionary = method_getImplementation(dictionary);
+    method_setImplementation(dictionary, (IMP)observeOffsetDictionary);
+    for (NSUInteger i = 0; i < 32; i++) {
+        reportedTrackOffsets = nil;
+        [center postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+        // Compare against this read, even on platforms that return a fresh immutable map each time.
+        CHECK(reportedTrackOffsets.count == 500 && sg_trackOffsets == reportedTrackOffsets);
+    }
+    method_setImplementation(dictionary, originalOffsetDictionary);
+    reportedTrackOffsets = nil;
+
+    NSMutableArray *published = [NSMutableArray array];
+    id token = [center addObserverForName:SGLyricsOffsetsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        CHECK(NSThread.isMainThread);
+        [published addObject:@(SGKaraokeDelayMs())];
+    }];
+    [defaults setObject:@{@"song":@100, @"alternate":@(-200), @"bad":@"45", @"":@1, @"loud":@6001}
+                 forKey:SGKeyLyricsTrackOffsets];
+    CHECK(SGKaraokeDelayMs() == 50 && !SGLyricsTrackOffsetMs(@"bad") && !SGLyricsTrackOffsetMs(@""));
+    CHECK(SGLyricsTrackOffsetMs(@"loud") == 5000);
+    [defaults setObject:@{@"headphones-one":@(-400), @"other":@"bad"} forKey:SGKeyLyricsRouteOffsets];
+    CHECK(SGLyricsRouteOffsetMs() == -400 && SGKaraokeDelayMs() == -50);
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    state.track = listTrack(@"alternate", @"Alternate");
+    SPTPlayerTrack *previous = sg_lastSeen;
+    NSDictionary *seenBefore = [sg_seenTracks copy];
+    seen((id)state);
+    CHECK(SGKaraokeDelayMs() == -350);
+    seen(nil);
+    CHECK(SGKaraokeDelayMs() == -150);
+    @synchronized (sg_seenTracks) {
+        [sg_seenTracks setDictionary:seenBefore];
+        sg_lastSeen = previous;
+        setSeenTrackID(@"song");
+    }
+    CHECK(SGKaraokeDelayMs() == -50 && !published.count);
+
+    NSUInteger reads = sg_defaultsReads;
+    // A frame must not wait for a player report or a defaults write in progress.
+    dispatch_group_t reader = dispatch_group_create();
+    @synchronized (sg_seenTracks) {
+        @synchronized (sg_offsetsLock) {
+            dispatch_group_async(reader, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                CHECK(SGKaraokeDelayMs() == -50);
+            });
+            CHECK(dispatch_group_wait(reader, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0);
+        }
+    }
+    dispatch_apply(1000, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+        if (i % 8 == 0) {
+            @synchronized (sg_seenTracks) { setSeenTrackID(i % 16 ? @"alternate" : @"song"); }
+        }
+        NSInteger delay = SGKaraokeDelayMs();
+        CHECK(delay == -50 || delay == -350);
+    });
+    CHECK(sg_defaultsReads == reads);
+    @synchronized (sg_seenTracks) { setSeenTrackID(@"song"); }
+    SGLyricsSetTrackOffsetMs(@"song", 150);
+    NSDictionary *clean = [defaults dictionaryForKey:SGKeyLyricsTrackOffsets];
+    CHECK(clean.count == 3 && [clean[@"loud"] isEqual:@5000]);
+    SGLyricsSetRouteOffsetMs(-300);
+    CHECK(([published isEqual:@[@0, @100]]));
+    CHECK([defaults dictionaryForKey:SGKeyLyricsRouteOffsets].count == 1);
+    [defaults removeObjectForKey:SGKeyLyricsTrackOffsets];
+    CHECK(SGKaraokeDelayMs() == -50 && !SGLyricsTrackOffsetMs(@"song"));
+    [defaults removeObjectForKey:SGKeyLyricsRouteOffsets];
+    CHECK(SGKaraokeDelayMs() == 250 && !SGLyricsRouteOffsetMs() && published.count == 2);
+    __block BOOL finished = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        SGSetInt(SGKeyLyricsDelay, 375);
+        CHECK(SGKaraokeDelayMs() == 375);
+        dispatch_async(dispatch_get_main_queue(), ^{ finished = YES; });
+    });
+    pumpUntil(^BOOL { return finished; });
+    CHECK(([published isEqual:@[@0, @100, @375]]));
+    [center removeObserver:token];
+    SGSetInt(SGKeyLyricsDelay, 250);
+    NSMutableDictionary *oversized = [tracks mutableCopy];
+    oversized[@"extra"] = @100;
+    [defaults setObject:oversized forKey:SGKeyLyricsTrackOffsets];
+    CHECK(sg_trackOffsets.count == 500);
+    [defaults setObject:tracks forKey:SGKeyLyricsTrackOffsets];
+    [defaults setObject:routes forKey:SGKeyLyricsRouteOffsets];
+    CHECK(SGKaraokeDelayMs() == -50);
+}
+
+// Focused build check. Simulate an observer arming a cached sheet before
+// the lyrics observer learns of each track, with no later state reports.
+static void checkClockHandoffs(NSUserDefaults *defaults) {
+    HarnessPort *port = [HarnessPort new];
+    port.UID = @"headphones-one";
+    port.portName = @"Headphones";
+    port.portType = AVAudioSessionPortBluetoothA2DP;
+    sg_fakeRoute = [HarnessRoute new];
+    sg_fakeRoute.outputs = @[port];
+    Method route = class_getInstanceMethod(AVAudioSession.class, @selector(currentRoute));
+    IMP old = method_setImplementation(route, (IMP)fakeRoute);
+    sg_seenTracks = [NSMutableDictionary dictionary];
+    sg_lastSeenID = @"song";
+    sg_ownSources = NO;
+    [defaults setInteger:250 forKey:SGKeyLyricsDelay];
+    [defaults setObject:@{port.UID:@(-300)} forKey:SGKeyLyricsRouteOffsets];
+    NSMutableDictionary *tracks = [NSMutableDictionary dictionary];
+    for (int i = 0; i < 500; ++i) tracks[@(i).stringValue] = @12;
+    [defaults setObject:tracks forKey:SGKeyLyricsTrackOffsets];
+    CHECK(SGKaraokeDelayMs() == -50);
+    checkOffsetPublication(defaults);
+
+    [defaults setObject:@{@"song":@5000} forKey:SGKeyLyricsTrackOffsets];
+    [defaults removeObjectForKey:SGKeyLyricsRouteOffsets];
+    SGSetInt(SGKeyLyricsDelay, 0);
+    CHECK(SGKaraokeDelayMs() == 5000);
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    sg_fixtureState = (id)state;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __block NSInteger armed = -1;
+    __block NSUInteger updates = 0;
+    id token = [center addObserverForName:SGLyricsOffsetsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        CHECK(NSThread.isMainThread);
+        armed = 1000 + SGKaraokeDelayMs();
+        ++updates;
+    }];
+    for (int i = 0; i < 4; ++i) {
+        state.isPaused = i >= 2;
+        state.track = listTrack(i % 2 ? @"song" : @"alternate", @"Cached");
+        armed = 1000 + SGKaraokeDelayMs();
+        CHECK(armed == (i % 2 ? 1000 : 6000));
+        seen((id)state);
+        CHECK(updates == (NSUInteger)i);
+        pumpUntil(^BOOL { return updates > (NSUInteger)i; });
+        CHECK(armed == (i % 2 ? 6000 : 1000) && updates == (NSUInteger)i + 1);
+    }
+    [center removeObserver:token];
+    sg_fixtureState = nil;
+    method_setImplementation(route, old);
+    puts("PASS offset snapshots and cached playing/paused handoffs");
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *line = @"<p begin=\"0\" end=\"1\"><span begin=\"0\">verse</span></p>";
@@ -7660,7 +7813,10 @@ int main(void) {
         if (getenv("RETRINE_PIXIE_ONLY")) { checkPixieQueue(); return 0; }
         if (getenv("RETRINE_PIXIE_COLD")) { checkColdQueue(@(getenv("RETRINE_PIXIE_COLD"))); return 0; }
         checkWordSync();
-        if (getenv("RETRINE_WORD_SYNC_ONLY")) return 0;
+        if (getenv("RETRINE_WORD_SYNC_ONLY")) {
+            checkClockHandoffs(defaults);
+            return 0;
+        }
         if (!aheadOnly) {
             checkLanguageStore();
             checkAskModeMigration();
@@ -7787,10 +7943,11 @@ int main(void) {
         pumpUntil(^BOOL { return routeNotes > 1; });
         CHECK(SGLyricsRouteOffsetMs() == -300);
         [NSNotificationCenter.defaultCenter removeObserver:observer];
+        checkOffsetPublication(defaults);
         HarnessPlayer *player = [HarnessPlayer new]; sg_player = player;
         SGKaraokeSeek(-500); CHECK(player.sought == 0);
         method_setImplementation(routeMethod, originalRoute);
-        printf("offsets: clamp, zero removal, 500 tracks, negative total, cached clock, route notification and seek passed\n");
+        printf("offsets: clamps, immutable snapshots, imports, concurrent track changes, route, publication and seek passed\n");
 
         NSDictionary *record = @{@"id": @123, @"syncedLyrics": @"[00:01]Chosen line"};
         SGLyricsPlaybackChanged(@"song");

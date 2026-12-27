@@ -1,5 +1,5 @@
 // Mod Settings' search index (Settings/SGSettingsIndex.m) against pages of plain rows: the whole path a query takes
-// from the page it was typed on to the rows two pages down, and the live field in both looks.
+// from the page it was typed on to the rows three pages down, and the live field in both looks.
 //
 // The pages are the real SGModPage.h row model and the real index; the pages themselves are built by blocks of this
 // check's own that count their builds, so a page built by a pass is told from one built when its row was read.
@@ -8,6 +8,7 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGUIMode.h"
 #import "Settings/SGPageTheme.h"
+#import "Settings/SGPageStyle.h"
 #import "../harness-wait.h"
 #import "Core/SGCounterStore.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
@@ -120,9 +121,90 @@ static void checkEveryHitIsUnique(NSArray<SGSettingsHit *> *hits, NSString *labe
     check(YES, [NSString stringWithFormat:@"%@: every row once", label]);
 }
 
+static void checkRecentPaths(void) {
+    __block NSUInteger factories = 0, visibility = 0, readyRequests = 0;
+    NSMutableArray *pages = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 32; i++) {
+        NSString *title = [NSString stringWithFormat:@"Page %02lu", (unsigned long)i];
+        SGModRow *link = pageRow(title, ^UIViewController *{
+            factories++;
+            return pageOf(title, @[row(@"Gain", nil), row(@"Level", nil)]);
+        });
+        link.visible = ^BOOL { visibility++; return YES; };
+        link.whenPageReady = ^(dispatch_block_t ready) { readyRequests++; ready(); };
+        [pages addObject:link];
+    }
+    SGModSection *tools = SGSection(@"Tools", pages);
+    tools.category = pageRow(@"Tools", nil);
+    SGModPage *root = [[SGModPage alloc] initWithTitle:@"Root" intro:nil sections:@[tools] footer:nil];
+    NSArray *legacy = @[@"old.level"], *level = @[@"row.Page 31", @"row.Level"];
+    SGSettingsIndexMovesWith(root, ^NSArray *(NSArray *place) { return [place isEqual:legacy] ? level : place; });
+    [NSUserDefaults.standardUserDefaults setObject:@[legacy, @[@"row.Page 31", @"row.Gain"], @[@"row.Tools"],
+        @[@"row.Page 31"], @[@"removed"]] forKey:SGKeySearchRecents];
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:root];
+    while (index.running) pass(index);
+    NSArray *expected = titles(index.recentHits);
+    check(factories == 32 && readyRequests == 32 && visibility == 32, @"full query can read all 32 page factories");
+    factories = visibility = readyRequests = 0;
+    [index startWithRoot:root recentsOnly:YES];
+    check(index.recentsOnly && factories == 0 && readyRequests == 1 && visibility == 1,
+          @"recents skip unrelated visibility checks and asynchronous requests");
+    check([titles(index.recentHits) isEqual:@[@"Tools", @"Page 31"]], @"category and page recents are immediate");
+    while (index.running) pass(index);
+    check(factories == 1 && [titles(index.recentHits) isEqual:expected] &&
+          [expected isEqual:@[@"Level", @"Gain", @"Tools", @"Page 31"]],
+          @"one shared branch instead of 32 pages resolves moved and nested recents in order");
+    check([index.recentHits.firstObject.trail isEqual:@[@"Tools", @"Page 31"]], @"the category remains in the displayed trail");
+    ((SGModRow *)pages.lastObject).visible = ^BOOL { return NO; };
+    [index startWithRoot:root recentsOnly:YES];
+    while (index.running) pass(index);
+    check(factories == 1 && [titles(index.recentHits) isEqual:@[@"Tools"]], @"a hidden parent hides all its recent destinations");
+
+    __block dispatch_block_t complete = nil;
+    SGModRow *delayed = pages.lastObject;
+    delayed.visible = nil;
+    delayed.whenPageReady = ^(dispatch_block_t ready) { complete = [ready copy]; };
+    [index startWithRoot:root recentsOnly:YES];
+    pass(index);
+    check(index.running && complete != nil, @"the requested recent can wait for an asynchronous page");
+    [index startWithRoot:pageOf(@"Replacement", @[row(@"Fresh", nil)])];
+    if (complete) complete();
+    while (index.running) pass(index);
+    check(!index.recentsOnly && factories == 1 && !index.recentHits.count && [index hitsForQuery:@"fresh"].count == 1,
+          @"a late recent-page callback cannot change the replacement query");
+    SGSearchForgetRecents();
+}
+
+static void checkIncrementalRanking(void) {
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 70; i++)
+        [rows addObject:row([NSString stringWithFormat:@"Prior %lu", (unsigned long)i], @"Bass")];
+    [rows addObject:pageRow(@"Detail", ^UIViewController *{
+        return pageOf(@"Detail", @[row(@"Deep bass", nil), row(@"Bass boost", nil), row(@"가사 Bass", nil)]);
+    })];
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:pageOf(@"Root", rows)];
+    NSArray *first = [index hitsForQuery:@"bass"];
+    check(first.count == 60 && [index hitsForQuery:@"ＢＡＳＳ"] == first, @"an unchanged folded query reuses its snapshot");
+    pass(index);
+    NSArray<SGSettingsHit *> *next = [index hitsForQuery:@"bass"];
+    check(next.count == 60 && [next[0].title isEqual:@"Bass boost"] && [next[1].title isEqual:@"Deep bass"] &&
+          [next[2].title isEqual:@"가사 Bass"] && [next.lastObject.title isEqual:@"Prior 56"],
+          @"a new page can displace lower-ranked matches after the cap");
+    check([((SGSettingsHit *)first.firstObject).title isEqual:@"Prior 0"] && first.count == 60,
+          @"the previous table snapshot remains unchanged");
+    check([titles([index hitsForQuery:@"ㄱㅅ bass"]) isEqual:@[@"가사 Bass"]], @"mixed initials and text share one query");
+    check([[index hitsForQuery:@"bass"] isEqualToArray:next], @"returning to a query restores its full stable order");
+    [index stop];
+    check(![index hitsForQuery:@"bass"].count, @"stopping drops cached results");
+}
+
 static void runChecks(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySearchRecents];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
+    checkRecentPaths();
+    checkIncrementalRanking();
 
     __block NSUInteger visibilityReads = 0;
     SGModRow *dynamic = row(@"Dynamic option", nil);
@@ -516,6 +598,8 @@ static void checkRebuilds(SGModPage *page, BOOL active) {
     SGSettingsIndexRenamesWith(page, ^{ builds++; });
     search.searchBar.text = @"Conditional";
     [search.searchResultsUpdater updateSearchResultsForSearchController:search];
+    SGSettingsIndex *index = [search.searchResultsController valueForKey:@"index"];
+    HARNESS_CHECK(index && !index.recentsOnly);
     HARNESS_CHECK((table.window != nil) == active);
     HARNESS_CHECK([table numberOfRowsInSection:1] == 0);
     NSUInteger baseline = builds;
@@ -564,6 +648,84 @@ static void checkSearchMargins(SGModPage *page) {
     if (!search.active) HARNESS_CHECK(fabs(CGRectGetMidX(pill) - CGRectGetMidX(table.bounds)) <= 0.5);
 }
 
+// Count actual label measurements as the table lays out repeatedly at the same width.
+@interface SGNoteLabel : UILabel
+@end
+@interface MeasuringNote : SGNoteLabel
+@property (nonatomic) NSUInteger measurements;
+@end
+@implementation MeasuringNote
+- (CGSize)sizeThatFits:(CGSize)size {
+    self.measurements++;
+    return [super sizeThatFits:size];
+}
+@end
+
+static void checkNoteLayout(void) {
+    UITableView *table = [[UITableView alloc] initWithFrame:CGRectMake(0, 0, 360, 480) style:UITableViewStyleInsetGrouped];
+    UIView *wrapper = SGNote(@"A note");
+    HARNESS_CHECK([wrapper.subviews.firstObject isKindOfClass:SGNoteLabel.class]);
+    [wrapper.subviews.firstObject removeFromSuperview];
+    MeasuringNote *label = [MeasuringNote new];
+    label.text = @"A note";
+    label.numberOfLines = 0;
+    [wrapper addSubview:label];
+    table.tableFooterView = wrapper;
+    SGFitNote(table, wrapper, 12, 16);
+    SGFitNote(table, wrapper, 12, 16);
+    NSUInteger measured = label.measurements;
+    CGFloat height = wrapper.bounds.size.height;
+    for (NSUInteger i = 0; i < 120; i++) SGFitNote(table, wrapper, 12, 16);
+    HARNESS_CHECK(measured && label.measurements == measured);
+    label.text = [@"This page has no matching settings. " stringByPaddingToLength:240 withString:@"Try different words. " startingAtIndex:0];
+    SGFitNote(table, wrapper, 12, 16);
+    HARNESS_CHECK(wrapper.bounds.size.height > height);
+    height = wrapper.bounds.size.height;
+    table.frame = CGRectMake(0, 0, 210, 480);
+    SGFitNote(table, wrapper, 12, 16);
+    HARNESS_CHECK(wrapper.bounds.size.height > height);
+}
+
+static void checkLiveRows(UIViewController *host) {
+    __block NSString *current = @"Quiet";
+    __block NSUInteger menuReads = 0, linkReads = 0;
+    SGModRow *gate = SGOptionRow(@"Enable", nil, kGate);
+    SGModRow *menu = SGMenuRow(@"Level", @[@"Quiet", @"Loud"], ^NSString *{ menuReads++; return current; }, nil);
+    menu.waitsOn = kGate;
+    SGModRow *link = SGPageRow(@"Details", ^UIViewController *{ return [UIViewController new]; });
+    link.info = @"About level";
+    link.value = ^NSString *{ linkReads++; return current; };
+    SGModPage *page = pageOf(@"Controls", @[gate, menu, link]);
+    [host addChildViewController:page];
+    UITableView *table = page.tableView;
+    table.frame = host.view.bounds;
+    [host.view addSubview:table];
+    [page didMoveToParentViewController:host];
+    [table reloadData];
+    [table layoutIfNeeded];
+    UITableViewCell *choice = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    UITableViewCell *details = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
+    UIButton *initial = (UIButton *)choice.accessoryView;
+    HARNESS_CHECK(initial && !initial.enabled && [initial.accessibilityValue isEqual:current]);
+    HARNESS_CHECK(details.accessoryView.subviews.count == 2);
+    menuReads = linkReads = 0;
+    [page tick];
+    HARNESS_CHECK(menuReads == 1 && linkReads == 1 && choice.accessoryView == initial);
+    current = @"Loud";
+    [page tick];
+    UIButton *replacement = (UIButton *)choice.accessoryView;
+    HARNESS_CHECK(menuReads == 2 && linkReads == 2 && replacement && replacement != initial);
+    HARNESS_CHECK(!replacement.enabled && !replacement.userInteractionEnabled && [replacement.accessibilityValue isEqual:current]);
+    HARNESS_CHECK(details.accessoryView.subviews.count == 2 && [details.accessoryView.subviews.firstObject isKindOfClass:UIButton.class]);
+    if (!SGAccessibilityTextSize()) {
+        UILabel *value = (id)details.accessoryView.subviews.lastObject.subviews.firstObject;
+        HARNESS_CHECK([value isKindOfClass:UILabel.class] && [value.text isEqual:current]);
+    }
+    [page willMoveToParentViewController:nil];
+    [table removeFromSuperview];
+    [page removeFromParentViewController];
+}
+
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -585,14 +747,17 @@ static void checkSearchMargins(SGModPage *page) {
     [[SGSettingsIndex new] rememberPlace:@[@"row.Example"]];
     SGModPage *cached = searchPage();
     UISearchBar *bar = SGSettingsSearchField(cached).searchBar;
-    UIColor *green = [UIColor colorWithRed:30/255.0 green:215/255.0 blue:96/255.0 alpha:1];
-    HARNESS_CHECK(styled(bar, green, UIUserInterfaceStyleDark));
+    UIColor *initial = redesign ? [UIColor colorWithRed:139/255.0 green:92/255.0 blue:246/255.0 alpha:1]
+        : [UIColor colorWithRed:30/255.0 green:215/255.0 blue:96/255.0 alpha:1];
+    HARNESS_CHECK(styled(bar, initial, UIUserInterfaceStyleDark));
     SGSetInt(key, 0xFF00FF);
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.traitOverrides.displayScale = 2;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:cached];
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
+    checkNoteLayout();
+    checkLiveRows(cached);
     HarnessWhen(@"inactive search preference", ^BOOL {
         return styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
     }, ^{
@@ -607,6 +772,11 @@ static void checkSearchMargins(SGModPage *page) {
         UITableView *results = ((UITableViewController *)search.searchResultsController).tableView;
         HARNESS_CHECK([results numberOfRowsInSection:0] == 1);
         HARNESS_AWAIT(search.active && results.window && !search.transitionCoordinator);
+        SGSettingsIndex *recent = [search.searchResultsController valueForKey:@"index"];
+        HARNESS_CHECK(recent.recentsOnly && page.refreshPaused);
+        NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
+        UITableViewCell *destination = [results.dataSource tableView:results cellForRowAtIndexPath:path];
+        HARNESS_CHECK(destination.accessoryView && (destination.accessibilityTraits & UIAccessibilityTraitButton));
         checkSearchMargins(page);
         HARNESS_AWAIT(clearButton(results) != nil);
         HARNESS_CHECK([clearButton(results).tintColor isEqual:UIColor.magentaColor]);
@@ -616,6 +786,7 @@ static void checkSearchMargins(SGModPage *page) {
                       [clearButton(results).tintColor isEqual:UIColor.cyanColor]);
         SGPageColors = [SearchLightTheme new];
         [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:SGPageColors];
+        HARNESS_CHECK([SGChevronView().tintColor isEqual:UIAccessibilityDarkerSystemColorsEnabled() ? UIColor.blackColor : UIColor.darkGrayColor]);
         HARNESS_CHECK(styled(search.searchBar, UIColor.blueColor, UIUserInterfaceStyleLight));
         HARNESS_CHECK(styled(bar, UIColor.blueColor, UIUserInterfaceStyleLight));
         HARNESS_AWAIT([clearButton(results).tintColor isEqual:UIColor.blueColor]);
@@ -629,6 +800,7 @@ static void checkSearchMargins(SGModPage *page) {
         checkRebuilds(cached, NO);
         search.active = NO;
         HARNESS_AWAIT(!results.window && !search.transitionCoordinator);
+        HARNESS_AWAIT(!page.refreshPaused && ![search.searchResultsController valueForKey:@"index"]);
         checkSearchMargins(page);
         printf("PASS settings search tint: %s, cached and active, preferences and theme, Clear\n", key.UTF8String);
         exit(0);

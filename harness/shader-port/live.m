@@ -36,8 +36,9 @@ static __weak FrameClock *lastClock;
 // Render into a readable Metal texture without a WindowServer drawable. Only presentation
 // and the command-buffer result are controlled by the fixture.
 static NSError *injected;
-static dispatch_block_t deliverFailure;
-static NSUInteger submissions;
+static dispatch_block_t deliverFailure, deliverSuccess;
+static BOOL holdSuccess, denyPermit;
+static NSUInteger submissions, mainPosts;
 static SGPortLineRecord renderedLine;
 @interface OffscreenCommand : NSObject
 @property id<MTLCommandBuffer> buffer;
@@ -53,6 +54,11 @@ static SGPortLineRecord renderedLine;
     [_buffer commit];
     [_buffer waitUntilCompleted];
     HARNESS_CHECK(_buffer.status == MTLCommandBufferStatusCompleted);
+    if (holdSuccess) {
+        holdSuccess = NO;
+        deliverSuccess = ^{ self.reply(self.buffer); };
+        return;
+    }
     if (!injected) { _reply(_buffer); return; }
     self.error = injected;
     injected = nil;
@@ -64,6 +70,10 @@ static __weak SGPortRenderer *drawnRenderer;
 @interface OffscreenRenderer : SGPortRenderer
 @end
 @implementation OffscreenRenderer
+- (BOOL)beginFrame {
+    if (denyPermit) { denyPermit = NO; return NO; }
+    return [super beginFrame];
+}
 - (instancetype)initWithShader:(SGPortShader *)shader job:(NSProgress *)job {
     if (!(self = [super initWithShader:shader job:job])) return nil;
     // Enqueue ahead of the engine's delivery on the same main queue.
@@ -100,6 +110,11 @@ static __weak SGPortRenderer *drawnRenderer;
 @property BOOL render;
 @property id<MTLTexture> texture;
 @end
+static void dispatchForFixture(dispatch_queue_t queue, dispatch_block_t block) {
+    if (queue == dispatch_get_main_queue() && NSThread.isMainThread) mainPosts++;
+    dispatch_async(queue, block);
+}
+#define dispatch_async dispatchForFixture
 #define CAMetalLayer TestLayer
 #define NSProcessInfo Power
 #define UIAccessibilityIsReduceMotionEnabled() reducedMotion
@@ -113,6 +128,7 @@ static __weak SGPortRenderer *drawnRenderer;
 #undef UIAccessibilityIsReduceTransparencyEnabled
 #undef NSProcessInfo
 #undef CAMetalLayer
+#undef dispatch_async
 
 @interface Screen : NSObject
 @property CGRect bounds;
@@ -136,8 +152,9 @@ static __weak SGPortRenderer *drawnRenderer;
 - (id<CAMetalDrawable>)nextDrawable {
     drawableRequests++;
     if (!_render) return nil;
+    CGSize pixels = self.drawableSize;
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self.pixelFormat
-        width:self.bounds.size.width*self.contentsScale height:self.bounds.size.height*self.contentsScale mipmapped:NO];
+        width:pixels.width height:pixels.height mipmapped:NO];
     desc.usage = MTLTextureUsageRenderTarget;
     desc.storageMode = MTLStorageModeShared;
     self.texture = [self.device newTextureWithDescriptor:desc];
@@ -646,6 +663,48 @@ static void checkBackdropRecovery(SGPortShader *line) {
     [defaults removeObjectForKey:SGKeyShaderPortHDR];
 }
 
+static void checkStaticLyrics(NSURL *here) {
+    NSURL *file = [here URLByAppendingPathComponent:@"../../tweak/layout/Library/Application Support/Retrine.bundle/SpotifixLyrics/Trace.json"];
+    SGPortShader *shader = SGShaderPortRead(file, SGShaderPortSpotLyrics);
+    HARNESS_CHECK(shader.backgroundPass && !shader.problem);
+    shader.bundledLyricVisualiser = YES;
+    TestPage *page = [[TestPage alloc] initWithFrame:CGRectMake(0, 0, 160, 240)];
+    TestSurface *view = [page attach:shader];
+    page.shaderCanvas = view;
+    [view layoutSubviews];
+    HARNESS_AWAIT(SGShaderPortFieldCoverage(view) == SGShaderPortFieldOnly || shader.problem);
+    TestLayer *back = [view valueForKey:@"backdrop"];
+    HARNESS_CHECK(!shader.problem && back.texture.width == 64 && back.texture.height == 96);
+    reducedMotion = harnessPlaying = YES;
+    [view playerStateDidChange:SGPlayerState()];
+    HARNESS_CHECK(links == 1 && readers == 0);
+    void (^tick)(void) = ^{
+        [view setValue:@0 forKey:@"lastFrame"];
+        lastClock.targetTimestamp += .1;
+        [view step:lastClock];
+    };
+    tick();
+    id<MTLTexture> held = back.texture;
+    NSInteger requests = drawableRequests;
+    for (int i = 0; i < 10; ++i) tick();
+    HARNESS_CHECK(drawableRequests == requests + 10 && back.texture == held);
+    [page setValue:@24 forKey:@"fontSize"];
+    tick();
+    HARNESS_CHECK(back.texture != held);
+    held = back.texture;
+    [view stateChanged:[NSNotification notificationWithName:SGShaderPortPaletteReadyNotification object:nil]];
+    tick();
+    HARNESS_CHECK(back.texture != held);
+    held = back.texture;
+    reducedMotion = NO;
+    [view stateChanged:[NSNotification notificationWithName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil]];
+    tick();
+    HARNESS_CHECK(readers == 1 && back.texture != held);
+    [view removeFromSuperview];
+    harnessPlaying = NO;
+    HARNESS_CHECK(!links && !readers);
+}
+
 static void checkProfiles(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -719,6 +778,21 @@ static void checkAmbience(void) {
     layer.render = YES;
     HARNESS_AWAIT(layer.texture || view.shader.problem);
     HARNESS_CHECK(!view.shader.problem && !view.hidden && !links && !readers);
+    // A steady-state frame does not enqueue a main-queue completion. A paused
+    // redraw denied the last slot must still be woken by the previous buffer.
+    drainMain();
+    NSUInteger posts = mainPosts, frames = submissions;
+    [view step:nil];
+    HARNESS_CHECK(mainPosts == posts && submissions == frames + 1);
+    holdSuccess = YES;
+    [view step:nil];
+    HARNESS_CHECK(deliverSuccess && submissions == frames + 2);
+    denyPermit = YES;
+    [view step:nil];
+    HARNESS_CHECK(!denyPermit && mainPosts == posts && submissions == frames + 2);
+    deliverSuccess();
+    deliverSuccess = nil;
+    HARNESS_AWAIT(submissions == frames + 3);
     // A real pick animates while paused. Regular layout and player updates
     // don't renew its deadline or acquire the spectrum reader.
     CFTimeInterval tap = CACurrentMediaTime();
@@ -1011,6 +1085,7 @@ void checkSurfaces(void) {
     checkAmbience();
 
     NSURL *here = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];
+    checkStaticLyrics(here);
     SGPortShader *line = SGShaderPortRead([here URLByAppendingPathComponent:@"fixtures/lyrics/line.metal"], SGShaderPortSpotLyrics);
     HARNESS_CHECK(line.linePass && !line.problem);
     checkBackdropRecovery(line);

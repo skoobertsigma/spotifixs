@@ -74,10 +74,7 @@ NSNotificationName const SGTitleTranslationSettingsDidChangeNotification = @"har
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artworkDidChange";
 
 BOOL SGRedesignedUI(void) { return YES; }
-UIColor *SGColorRGB(NSInteger rgb) {
-    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0
-                            blue:(rgb & 255) / 255.0 alpha:1];
-}
+#import "../shared/mode-color.h"
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 void SGPresentDark(UIViewController *controller) {}
 void SGPrefsChanged(void) {}

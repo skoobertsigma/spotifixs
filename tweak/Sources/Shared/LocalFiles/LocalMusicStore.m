@@ -97,8 +97,8 @@ static NSDictionary *readFile(NSURL *url) {
     dispatch_async(_queue, ^{
         NSURL *folder = SGLocalAudioFolder();
         NSArray *names = SGLocalAudioImportedNames(folder, NSUserDefaults.standardUserDefaults);
-        NSMutableDictionary *identities = [NSMutableDictionary dictionary];
-        NSMutableArray *songs = [NSMutableArray array];
+        NSDictionary *mappings = names.count ? SGLocalMusicPlaybackMappings() : nil;
+        NSMutableArray *songs = [NSMutableArray arrayWithCapacity:names.count];
         for (NSString *name in names) {
             @autoreleasepool {
                 NSURL *url = [folder URLByAppendingPathComponent:name];
@@ -108,7 +108,7 @@ static NSDictionary *readFile(NSURL *url) {
                 NSDictionary *file = entry[@"metadata"];
                 NSMutableDictionary *tags = [file[@"tags"] mutableCopy];
                 if (![tags[@"title"] length]) tags[@"title"] = name.lastPathComponent.stringByDeletingPathExtension;
-                NSString *assignedURI = SGLocalMusicVerifiedURI(name, entry[@"identity"]);
+                NSString *assignedURI = SGLocalMusicVerifiedURI(mappings, name, entry[@"identity"]);
                 NSString *uri = assignedURI ?: metadataIdentity(tags);
                 NSDictionary *edit = SGLocalFileEditFor(uri);
                 SGLocalMusicArtworkReference *artwork;
@@ -121,7 +121,6 @@ static NSDictionary *readFile(NSURL *url) {
                     artwork = [[SGLocalMusicArtworkReference alloc] initWithURL:url identity:entry[@"identity"]
                         format:file[@"artFormat"] item:[file[@"artItem"] unsignedIntegerValue] edited:NO];
                 }
-                identities[name] = entry[@"identity"];
                 SGLocalMusicSong *song = [[SGLocalMusicSong alloc] initWithName:name metadataURI:uri tags:tags edit:edit artwork:artwork];
                 song.playbackURI = assignedURI;
                 song.fileIdentity = entry[@"identity"];
@@ -129,11 +128,13 @@ static NSDictionary *readFile(NSURL *url) {
             }
         }
         [self->_cache retainNames:names];
-        NSMutableArray *current = [NSMutableArray array];
+        NSMutableArray *current = [NSMutableArray arrayWithCapacity:songs.count];
         for (SGLocalMusicSong *song in songs) {
-            if ([identities[song.name] isEqual:SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:song.name])])
-                [current addObject:song];
-            else [self->_cache invalidateName:song.name];
+            @autoreleasepool {
+                if ([song.fileIdentity isEqual:SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:song.name])])
+                    [current addObject:song];
+                else [self->_cache invalidateName:song.name];
+            }
         }
         SGLocalMusicIndex *index = [[SGLocalMusicIndex alloc] initWithSongs:current];
         dispatch_async(dispatch_get_main_queue(), ^{

@@ -25,6 +25,7 @@
 #import "PlayerTheme.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRModeRail.h"
+#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Shared/Haptics/Haptics.h"
@@ -141,7 +142,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         if (view != glyph && [view isKindOfClass:icon]) SGRVanish(view);
     });
     SGRPlayerPlaceGlyph(glyph, content, 0);
-    SGRModeControl(content, SGRModeSkip, 48);
+    if (SGCurrentVisualMode()) SGRModePlaceKey(content, SGCurrentVisualMode(), NO, 48, 0);
     // The touches are the button's; the platter goes in with the glyph, under it.
     SGRPressGlyph(button, glyph, content, 2 * points, SGRPressScale | nudge);
 }
@@ -292,9 +293,12 @@ static void quietEnds(UIStackView *row, BOOL quiet) {
 }
 
 static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
-    UIView *play = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey));
-    UIView *previous = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey));
-    UIView *next = slotOf(row, SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey));
+    UIView *playKey = SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey);
+    UIView *previousKey = SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey);
+    UIView *nextKey = SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey);
+    UIView *play = slotOf(row, playKey);
+    UIView *previous = slotOf(row, previousKey);
+    UIView *next = slotOf(row, nextKey);
     // An iPhone in landscape is compact in height.
     BOOL portrait = row.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact;
     CGFloat previousShift = 0, nextShift = 0;
@@ -322,6 +326,7 @@ static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
     }
     if (previous) shiftSlot(row, previous, previousShift);
     if (next) shiftSlot(row, next, nextShift);
+    if (SGCurrentVisualMode()) SGRModeConnectKeys(row, SGCurrentVisualMode(), previousKey, playKey, nextKey, NO);
     quietEnds(row, spread);
     if (previousShift || nextShift) {
         static dispatch_once_t once;
@@ -408,7 +413,7 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     if (SGCurrentVisualMode()) points = round(points * 0.68);
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
     placeGlyph(glyph, button, 0, YES);
-    SGRModeControl(button, SGRModePlay, 64);
+    if (SGCurrentVisualMode()) SGRModePlaceKey(button, SGCurrentVisualMode(), YES, 64, 0);
     SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : round(1.6 * points), SGRPressScale);
     sg_playView = play;
     sg_playButton = button;

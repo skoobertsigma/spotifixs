@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "실험실";
 "settings.labs.widget.header" = "홈 화면 위젯";
 
-"settings.layout.later" = "나중에 Spotifix → 앱 레이아웃에서 변경할 수 있어요.";
+"settings.layout.later" = "나중에 Spotifix → 모양 및 탐색 → 앱 레이아웃에서 변경할 수 있어요.";
 "settings.layout.reopen" = "Spotify가 종료되면 다시 열어 이 레이아웃을 적용하세요.";
 
 "settings.library.compact.note" = "폴더에서는 필터 칩이 유지됩니다. 메뉴가 Spotify 컨트롤에 액세스할 수 없을 때마다 칩이 계속 표시됩니다.";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "최근 재생";
 "settings.player.queue.jump" = "현재 재생 중인 곡으로 이동";
 "settings.player.queue.menu" = "다음 재생";
+"settings.player.queue.move_down" = "아래로 이동";
+"settings.player.queue.move_up" = "위로 이동";
 "settings.player.queue.no_matches" = "검색 결과가 없습니다.";
 "settings.player.queue.now" = "지금 재생 중";
 "settings.player.queue.playing_next" = "다음 재생";
+"settings.player.queue.position" = "%2$ld개 중 %1$ld번째";
 "settings.player.queue.search" = "대기열 검색";
 "settings.player.queue.sleep" = "수면 타이머";
 "settings.player.queue.sleep.album" = "앨범 또는 플레이리스트가 끝나면";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "기본 다크 테마로 돌아가기";
 "settings.theme.reset_page" = "페이지 색상 재설정";
 "settings.theme.reset_template" = "원본 테마 색상으로 복원";
+"settings.theme.saved_preview" = "일반 모드 미리보기";
 "settings.theme.secondary" = "보조 텍스트";
 "settings.theme.title" = "테마";
 

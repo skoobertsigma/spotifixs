@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "Labo";
 "settings.labs.widget.header" = "Widget d'écran d'accueil";
 
-"settings.layout.later" = "Tu peux changer ce réglage dans Spotifix → Disposition de l’app.";
+"settings.layout.later" = "Tu peux changer ce réglage dans Spotifix → Apparence et navigation → Disposition de l’app.";
 "settings.layout.reopen" = "Rouvre Spotify après sa fermeture pour utiliser cette disposition.";
 
 "settings.library.compact.note" = "Les dossiers gardent leurs jetons. Chaque fois que le menu ne peut pas atteindre les commandes de Spotify, les jetons restent.";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "Historique";
 "settings.player.queue.jump" = "Jump to Now Playing";
 "settings.player.queue.menu" = "Lecture suivante";
+"settings.player.queue.move_down" = "Descendre";
+"settings.player.queue.move_up" = "Monter";
 "settings.player.queue.no_matches" = "No matching tracks.";
 "settings.player.queue.now" = "Je joue maintenant";
 "settings.player.queue.playing_next" = "Lecture suivante";
+"settings.player.queue.position" = "Position %ld sur %ld";
 "settings.player.queue.search" = "Search queue";
 "settings.player.queue.sleep" = "Minuterie de sommeil";
 "settings.player.queue.sleep.album" = "Fin de l'album ou de la liste de lecture";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "Return to default dark";
 "settings.theme.reset_page" = "Reset page colors";
 "settings.theme.reset_template" = "Restore original theme colors";
+"settings.theme.saved_preview" = "Aperçu du mode Normal";
 "settings.theme.secondary" = "Secondary text";
 "settings.theme.title" = "Theme";
 

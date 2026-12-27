@@ -2,15 +2,18 @@
 #import "LocalMusicStore.h"
 #import "LocalAudioImport.h"
 #import "Core/SGCore.h"
+#import "Shared/Account/SGAccountScope.h"
 #import "Shared/Player/PlayerState.h"
+#import <stdatomic.h>
 
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"spotifyglass.localFiles.playbackDidChange";
 static NSString *const kIdentitiesKey = @"spotifyglass.localFiles.playbackIdentities";
 static NSTimeInterval const kCommandTimeoutSeconds = 15;
 static BOOL sg_observationAvailable;
-static BOOL supported(void) {
-    return SGLocalMusicSupportsVersion([NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]);
-}
+// The serial observation queue is the only writer. Odd revisions mark a write in progress.
+static _Atomic uint64_t sg_mappingRevision;
+static NSString *spotifyVersion(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; }
+static BOOL supported(void) { return SGLocalMusicSupportsVersion(spotifyVersion()); }
 @interface SPTPlayerContext : NSObject
 + (instancetype)contextWithTracks:(NSArray *)tracks;
 @property (nonatomic, strong) NSURL *URI;
@@ -54,9 +57,11 @@ BOOL SGLocalMusicPlaybackAvailable(void) {
         [NSClassFromString(@"SPTPlayerQueueWrapperImpl") instancesRespondToSelector:@selector(queueMultipleTracks:loggingParams:)] &&
         [NSClassFromString(@"SPTPlayerQueueWrapperImpl") instancesRespondToSelector:@selector(queueTrackPlayNext:)];
 }
-NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity) {
-    if (!supported() || !identity) return nil;
-    NSDictionary *entry = [NSUserDefaults.standardUserDefaults dictionaryForKey:kIdentitiesKey][name];
+NSDictionary *SGLocalMusicPlaybackMappings(void) {
+    return supported() ? [NSUserDefaults.standardUserDefaults dictionaryForKey:kIdentitiesKey] : nil;
+}
+NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity) {
+    NSDictionary *entry = mappings[name];
     if (![entry isKindOfClass:NSDictionary.class] || !SGLocalMusicSupportsVersion(entry[@"version"]) ||
         ![identity isEqual:entry[@"identity"]]) return nil;
     NSString *uri = entry[@"uri"];
@@ -89,20 +94,31 @@ NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity) {
     NSURL *folder = SGLocalAudioFolder();
     NSString *name = path.lastPathComponent;
     if (![[folder URLByAppendingPathComponent:name].path.stringByStandardizingPath isEqual:path]) return;
-    NSDictionary *observation = [_observations captureURI:uri path:path playbackID:state.playbackId
+    SGAccountScope *account = SGAccountScope.current;
+    NSDictionary *observation = [_observations captureURI:uri path:path playbackID:state.playbackId session:account
         readIdentity:^{ return SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]); }];
     if (!observation) return;
+    // The import registry is device-local. Discard pending work if the player session changes.
     dispatch_async(_queue, ^{
-        NSArray *names = SGLocalAudioImportedNames(folder, NSUserDefaults.standardUserDefaults);
+        // A new load can repeat an already verified assignment. Compare on the writer queue
+        // so a preceding load's write is visible, before scanning or pruning the import list.
+        NSString *version = spotifyVersion();
+        if (!SGLocalMusicSupportsVersion(version) || account != SGAccountScope.current) return;
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        NSDictionary *mappings = [defaults dictionaryForKey:kIdentitiesKey];
+        NSDictionary *mapping = @{@"uri": observation[@"uri"], @"identity": observation[@"identity"], @"version": version};
+        if ([mapping isEqual:mappings[name]]) return;
+        NSSet *names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, defaults)];
         if (![names containsObject:name]) return;
         NSArray *identity = SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]);
-        NSDictionary *verified = [self->_observations verifiedObservation:observation currentIdentity:identity];
-        if (!verified) return;
-        NSMutableDictionary *entries = [[NSUserDefaults.standardUserDefaults dictionaryForKey:kIdentitiesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-        for (NSString *old in entries.allKeys) if (![names containsObject:old]) [entries removeObjectForKey:old];
-        entries[name] = @{@"uri": verified[@"uri"], @"identity": verified[@"identity"],
-            @"version": [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]};
-        [NSUserDefaults.standardUserDefaults setObject:entries forKey:kIdentitiesKey];
+        if (![self->_observations verifiedObservation:observation currentIdentity:identity]) return;
+        NSMutableDictionary *entries = [mappings mutableCopy] ?: [NSMutableDictionary dictionary];
+        for (NSString *old in mappings) if (![names containsObject:old]) [entries removeObjectForKey:old];
+        entries[name] = mapping;
+        if (account != SGAccountScope.current) return;
+        atomic_fetch_add(&sg_mappingRevision, 1);
+        [defaults setObject:entries forKey:kIdentitiesKey];
+        atomic_fetch_add(&sg_mappingRevision, 1);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGLog(@"local music: Spotify assigned %@ to %@", uri, name);
             [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicPlaybackDidChangeNotification object:nil];
@@ -148,23 +164,38 @@ static SGLocalMusicCommand *sg_command;
 }
 @end
 
+// Always recheck membership and physical identity for a command, even for a known assignment.
+static BOOL validateSongs(NSArray<SGLocalMusicSong *> *songs, uint64_t *revision) {
+    NSURL *folder = SGLocalAudioFolder();
+    NSSet *names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, NSUserDefaults.standardUserDefaults)];
+    if (!names.count) return NO;
+    *revision = atomic_load(&sg_mappingRevision);
+    if (*revision & 1) return NO;
+    NSDictionary *mappings = SGLocalMusicPlaybackMappings();
+    if (!mappings.count) return NO;
+    for (SGLocalMusicSong *song in songs) {
+        @autoreleasepool {
+            if (![names containsObject:song.name]) return NO;
+            NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:song.name]);
+            if (![identity isEqual:song.fileIdentity] ||
+                ![SGLocalMusicVerifiedURI(mappings, song.name, identity) isEqual:song.playbackURI]) return NO;
+        }
+    }
+    return *revision == atomic_load(&sg_mappingRevision);
+}
+
 static void prepare(NSArray<SGLocalMusicSong *> *songs, void (^done)(NSError *),
                     void (^submit)(SGLocalMusicCommand *, NSArray<SPTPlayerTrack *> *)) {
     if (!songs.count) { done(nil); return; }
     if (sg_command || !SGLocalMusicCanPlaySongs(songs)) { done(unavailable()); return; }
     SGLocalMusicCommand *request = [SGLocalMusicCommand new];
     request.done = done; sg_command = request;
+    SGAccountScope *account = SGAccountScope.current;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *folder = SGLocalAudioFolder();
-        NSSet *names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, NSUserDefaults.standardUserDefaults)];
-        BOOL valid = YES;
-        for (SGLocalMusicSong *song in songs) {
-            NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:song.name]);
-            if (![names containsObject:song.name] || ![identity isEqual:song.fileIdentity] ||
-                ![SGLocalMusicVerifiedURI(song.name, identity) isEqual:song.playbackURI]) { valid = NO; break; }
-        }
+        uint64_t revision = 0;
+        BOOL valid = validateSongs(songs, &revision);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!valid || !SGLocalMusicPlaybackAvailable()) { [request finish:unavailable()]; return; }
+            if (!valid || account != SGAccountScope.current || !SGLocalMusicPlaybackAvailable()) { [request finish:unavailable()]; return; }
             NSMutableArray *tracks = [NSMutableArray array];
             for (SGLocalMusicSong *song in songs) {
                 SPTPlayerTrack *track = [[NSClassFromString(@"SPTPlayerTrack") alloc]
@@ -172,11 +203,16 @@ static void prepare(NSArray<SGLocalMusicSong *> *songs, void (^done)(NSError *),
                 if (!track) { [request finish:unavailable()]; return; }
                 [tracks addObject:track];
             }
+            // A reassignment can also land while the main queue is waiting or building tracks.
+            if (account != SGAccountScope.current || revision != atomic_load(&sg_mappingRevision)) {
+                [request finish:unavailable()]; return;
+            }
+            submit(request, tracks);
+            if (request.finished) return;
             __weak SGLocalMusicCommand *weakRequest = request;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCommandTimeoutSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 [weakRequest finish:unavailable()];
             });
-            submit(request, tracks);
         });
     });
 }

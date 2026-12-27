@@ -416,6 +416,11 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     return SGPortFailurePermanent;
 }
 
+static BOOL bindsArtwork(NSString *name) {
+    return [name hasPrefix:@"art"] || [name hasPrefix:@"base"] || [name hasPrefix:@"photo"] ||
+        [name isEqual:@"clovercovertexture"] || [name isEqual:@"cloverartworktexture"];
+}
+
 @implementation SGPortRenderer {
     id<MTLCommandQueue> _queue;
     SGPortProgram *_program;
@@ -435,7 +440,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     id<MTLTexture> _state, _nextState, _images[4];
     simd_float4 _lyricLines[4], _lyricWords[96];
     float _lyricsTiming, _imageReady[4];
-    BOOL _linePass, _prism, _bar, _barPalette, _needsCover;
+    BOOL _linePass, _prism, _bar, _barPalette, _needsCover, _artworkReady, _directLyricBackdrop;
     uint8_t _barLayers;
     float _textAspect[4];
     NSString *_track;
@@ -486,9 +491,14 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     _samplers = _program->_samplers;
     _wantsSound = _program->_wantsSound;
     _wantsKeys = [_program->_structure memberByName:@"key"] != nil;
-    // Workshop imports may read either row. The shipped Waveform only
-    // samples the signed PCM row, never the frequency bins.
-    _wantsSpectrum = _wantsSound && !(shader.bundledTabEffect && [shader.identifier isEqual:@"spotifix.tab.waveform"]);
+    // Only specialise bundled sources. A Workshop replacement with the
+    // same ID can sample either row of the sound texture.
+    BOOL pcmOnly = (shader.bundledTabEffect && [shader.identifier isEqual:@"spotifix.tab.waveform"]) ||
+        (shader.bundledLyricVisualiser && [shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"]);
+    BOOL binsOnly = shader.bundledLyricVisualiser && ([shader.identifier isEqual:@"workshop:spotifix.lyrics.iris"] ||
+        [shader.identifier isEqual:@"workshop:spotifix.lyrics.levels"]);
+    _wantsSpectrum = _wantsSound && !pcmOnly;
+    _wantsWaveform = _wantsSound && !binsOnly;
     _wantsDetailedAudio = _wantsSound || _wantsKeys;
     _wantsAudio = _program->_wantsAudio || _wantsDetailedAudio;
     _wantsLyrics = _program->_wantsLyrics;
@@ -497,17 +507,19 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     _wantsText = _program->_wantsText;
     _bar = shader.spot == SGShaderPortSpotTabBar;
     _barPalette = _bar && (shader.builtInPrism || shader.bundledTabEffect);
-    _needsCover = _textures.count != 0;
+    // Glyphs, sound and feedback have their own textures. A palette-only
+    // effect needs the ready bit but no cover decode or 512x512 upload.
+    if (shader.linePass) _needsCover = _textures[@4] != nil;
+    else for (NSString *name in _textures.allValues) {
+        if (bindsArtwork(name) || [name isEqual:@"clovercliptexture"]) {
+            _needsCover = YES;
+            break;
+        }
+    }
     if (_bar) {
         // Bar effects use only a static cover and the shared playback feed.
         // In particular, never start video or a lyrics request on every page.
         _wantsClip = _wantsText = _wantsLyrics = _wantsWordAtlas = NO;
-        _needsCover = NO;
-        for (NSString *name in _textures.allValues) {
-            if ([name hasPrefix:@"art"] || [name hasPrefix:@"base"] || [name hasPrefix:@"photo"] ||
-                [@[@"clovercovertexture", @"cloverartworktexture", @"clovercliptexture"] containsObject:name])
-                _needsCover = YES;
-        }
         if (_uniforms && _program->_layout.barLayer.count) {
             for (NSString *layer in shader.manifest[@"layers"]) {
                 if ([layer isEqual:@"behind"]) _barLayers |= 1;
@@ -517,6 +529,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
         }
     }
     _feedback = _program->_feedback;
+    _directLyricBackdrop = shader.bundledLyricVisualiser && _program->_backPass && !_program->_mapPass && !_feedback;
     _params = shader.params;
     _slot = NSNotFound;
     for (NSUInteger i = 0; i < frameCapacity; i++) _permits[i] = dispatch_semaphore_create(1);
@@ -574,7 +587,9 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     if (_wantsSpectrum) {
         for (int i=0; i<128; i++) _samples[0][i] = spectrum[i];
     }
-    for (int i=0; i<256; i++) _samples[1][i] = wave[i];
+    if (_wantsWaveform) {
+        for (int i=0; i<256; i++) _samples[1][i] = wave[i];
+    }
 }
 
 // Downsample the original CGImage once, independently of whether a host has its final bounds yet.
@@ -654,11 +669,13 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
         _colors[1] = feed.barPrimary ?: feed.color0 ?: UIColor.lightGrayColor;
         _colors[2] = feed.barSecondary ?: feed.color1 ?: _colors[1];
     }
-    if (_image == feed.artwork) return;
-    _image = feed.artwork;
+    UIImage *artwork = feed.artwork;
+    _artworkReady = artwork != nil;
+    if (!_needsCover || _image == artwork) return;
+    _image = artwork;
     CGImageRef image = _image.CGImage;
     NSUInteger side = _bar ? 128 : 512;
-    _artwork = image && _needsCover ? [self texture:image width:side height:side] : nil;
+    _artwork = image ? [self texture:image width:side height:side] : nil;
 }
 
 // A transparent image of the sung line, separate from the karaoke controls and their gestures.
@@ -907,7 +924,7 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     PUT(rate, f.rate);
     PUT(reduceMotion, f.reduceMotion);
     PUT(landscape, width > height);
-    PUT(artworkReady, _image != nil);
+    PUT(artworkReady, _artworkReady);
     PUT(backgroundOn, !_linePass || _program->_backPass != nil);
     PUT(strength, 1);
     PUT(brightness, 1);
@@ -986,9 +1003,15 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
     }
 }
 
+- (float)lyricBackdropScale {
+    // EDR expands the interpolated SDR image, so keep its original pass order.
+    return _directLyricBackdrop && !_edr ? _backgroundScale : 1;
+}
+
 - (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target backdrop:(id<MTLTexture>)backdrop textOnly:(BOOL)textOnly {
     id<MTLTexture> canvas = backdrop ?: target;
     NSUInteger w = canvas.width, h = canvas.height;
+    BOOL direct = backdrop && self.lyricBackdropScale < 1;
     if (_program->_mapPass) {
         _map = [self reuse:_map width:(w+3)/4 height:(h+3)/4 format:MTLPixelFormatRGBA8Unorm];
         if (!_map) return NO;
@@ -998,25 +1021,31 @@ static void fillBar(const SGPortLayout *layout, uint8_t *bytes, const SGPortFram
         [map endEncoding];
     }
     if (_program->_backPass && !textOnly) {
-        _background = [self reuse:_background width:ceil(w*_backgroundScale) height:ceil(h*_backgroundScale) format:target.pixelFormat];
-        if (!_background) return NO;
-        id<MTLRenderCommandEncoder> back = beginPass(cmd,_background,NO);
+        // On the separate SDR layer, render at the existing background
+        // resolution and let the compositor perform the linear stretch.
+        id<MTLTexture> surface = backdrop;
+        if (!direct) {
+            _background = [self reuse:_background width:ceil(w*_backgroundScale) height:ceil(h*_backgroundScale) format:target.pixelFormat];
+            if (!_background) return NO;
+            surface = _background;
+        }
+        id<MTLRenderCommandEncoder> back = beginPass(cmd,surface,NO);
         if (!back) return NO;
         [back setRenderPipelineState:_program->_backPass];
         [self bindFrame:back];
         [back drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [back endEncoding];
     }
-    id<MTLRenderCommandEncoder> encoder = beginPass(cmd,canvas,NO);
+    id<MTLRenderCommandEncoder> encoder = beginPass(cmd,direct ? target : canvas,NO);
     if (!encoder) return NO;
-    if (_program->_backPass && !textOnly) {
+    if (_program->_backPass && !textOnly && !direct) {
         simd_float2 size = {w,h};
         [encoder setRenderPipelineState:_program->_upscale];
         [encoder setFragmentBytes:&size length:sizeof(size) atIndex:0];
         [encoder setFragmentTexture:_background atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
-    if (backdrop) {
+    if (backdrop && !direct) {
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
@@ -1069,9 +1098,8 @@ static void drawTabIslands(id<MTLRenderCommandEncoder> encoder, id<MTLTexture> t
     for (NSNumber *slot in _textures) {
         NSString *name = _textures[slot];
         id<MTLTexture> texture = nil;
-        if ([name hasPrefix:@"art"] || [name hasPrefix:@"base"] || [name hasPrefix:@"photo"]) texture = _artwork;
+        if (bindsArtwork(name)) texture = _artwork;
         if ([name isEqualToString:@"cloverlyricstexture"]) texture = _lyrics;
-        if ([name isEqual:@"clovercovertexture"] || [name isEqual:@"cloverartworktexture"]) texture = _artwork;
         if ([name isEqual:@"clovercliptexture"]) texture = _clip ?: _artwork;
         if ([name isEqual:@"cloversoundtexture"]) texture = _sound[_slot];
         if ([name isEqual:@"clovertexttexture"]) texture = _text;
@@ -1166,7 +1194,7 @@ static void drawTabIslands(id<MTLRenderCommandEncoder> encoder, id<MTLTexture> t
             if (!backdrop) return nil;
         }
     } else if (target.pixelFormat != MTLPixelFormatBGRA8Unorm) return nil;
-    if (_hasSamples) {
+    if (_hasSamples && !(frame.lyricTextOnly && _directLyricBackdrop)) {
         if (!_sound[_slot]) {
             MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
                 width:256 height:2 mipmapped:NO];

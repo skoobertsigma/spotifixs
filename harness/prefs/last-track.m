@@ -4,12 +4,13 @@
 #import <objc/runtime.h>
 #import <unistd.h>
 #import "Core/SGPrefs.h"
+#import "Shared/Account/SGAccountScope.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
-#import "../harness-fail.h"
+#import "../harness-wait.h"
 
 @interface HarnessTrack : NSObject
 @property (nonatomic, strong) id URI;
@@ -55,7 +56,15 @@ void SGAlbumCoverObserveMetadata(NSString *albumURI, NSDictionary *metadata) {
     gObservedMetadata = [metadata copy];
 }
 
-NSURL *SGAlbumCoverStillURL(NSString *albumURI) { return nil; }
+static SGAccountScope *gAccount;
+@implementation SGAccountScope
++ (instancetype)current { return gAccount; }
+@end
+
+static NSURL *gCustomCover;
+NSURL *SGAlbumCoverStillURL(NSString *albumURI) {
+    return [albumURI isEqual:@"spotify:album:a"] ? gCustomCover : nil;
+}
 
 static NSString *const kUnrelatedKey = @"spotifyglass.test.lastTrack.unrelated";
 static NSString *const kControlKey = @"spotifyglass.test.lastTrack.control";
@@ -76,6 +85,107 @@ static SPTPlayerState *makeState(NSString *uri, NSString *title, NSString *artis
     HarnessPlayerState *state = [HarnessPlayerState new];
     state.track = track;
     return (SPTPlayerState *)state;
+}
+
+// Hold the transport at the session boundary. The real loader still decodes the
+// image, returns to main and runs the clients' retry logic.
+typedef void (^CoverResponse)(NSInteger status, NSData *bytes);
+static NSMutableArray<CoverResponse> *gRequests;
+static NSURLSessionDataTask *captureCover(id self, SEL cmd, NSURL *url,
+        void (^completion)(NSData *, NSURLResponse *, NSError *)) {
+    HARNESS_CHECK([url.absoluteString isEqual:@"https://artwork.invalid/shared"]);
+    [gRequests addObject:^(NSInteger status, NSData *bytes) {
+        NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status
+                                                               HTTPVersion:nil headerFields:nil];
+        completion(bytes, response, nil);
+    }];
+    return nil;
+}
+
+static void deliverCover(NSInteger status, NSData *bytes) {
+    CoverResponse request = gRequests.firstObject;
+    HARNESS_CHECK(request != nil);
+    [gRequests removeObjectAtIndex:0];
+    request(status, bytes);
+}
+
+static SGShownTrack *coverTrack(NSString *album) {
+    return SGShownTrackUpcoming(makeState(@"spotify:track:art", @"Art", @"Artist", @{
+        @"album_uri":album, @"image_url":@"https://artwork.invalid/shared"
+    }).track);
+}
+
+static void checkArtworkLoads(void) {
+    Method task = class_getInstanceMethod(NSURLSession.sharedSession.class, @selector(dataTaskWithURL:completionHandler:));
+    IMP original = method_setImplementation(task, (IMP)captureCover);
+    gRequests = [NSMutableArray array];
+    SGShownTrack *a = coverTrack(@"spotify:album:a"), *b = coverTrack(@"spotify:album:b");
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(4, 4)];
+    NSData *png = [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextSetRGBFillColor(context.CGContext, 1, 0, 0, 1);
+        CGContextFillRect(context.CGContext, CGRectMake(0, 0, 4, 4));
+    }];
+    HARNESS_CHECK(png.length);
+
+    __block NSUInteger received = 0, discarded = 0;
+    __block UIImage *shared;
+    void (^success)(UIImage *) = ^(UIImage *image) {
+        HARNESS_CHECK(NSThread.isMainThread && image && (!shared || shared == image));
+        shared = image;
+        received++;
+    };
+    void (^discard)(UIImage *) = ^(UIImage *image) {
+        HARNESS_CHECK(NSThread.isMainThread && image == nil);
+        discarded++;
+    };
+    gAccount = [SGAccountScope new];
+    SGShownTrackArtwork(a, success);
+    SGShownTrackArtwork(b, success);
+    HARNESS_CHECK(gRequests.count == 1);
+    deliverCover(200, png);
+    HARNESS_AWAIT(received == 2);
+    SGShownTrackArtwork(a, success);
+    HARNESS_CHECK(received == 3 && gRequests.count == 0);
+
+    // The prior account's completed and in-flight copies both become ineligible.
+    gAccount = [SGAccountScope new];
+    SGShownTrackArtwork(a, discard);
+    gAccount = [SGAccountScope new];
+    SGShownTrackArtwork(b, success);
+    HARNESS_CHECK(gRequests.count == 2);
+    deliverCover(200, png);
+    HARNESS_AWAIT(discarded == 1);
+    SGShownTrackArtwork(a, discard);
+    HARNESS_CHECK(gRequests.count == 1);
+
+    // Choosing a local file for a must leave b's original request intact.
+    shared = nil;
+    gCustomCover = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
+    HARNESS_CHECK([png writeToURL:gCustomCover atomically:YES]);
+    deliverCover(200, png);
+    HARNESS_AWAIT(received == 4 && discarded == 2);
+    shared = nil;
+    SGShownTrackArtwork(a, success);
+    SGShownTrackArtwork(a, success);
+    HARNESS_AWAIT(received == 6);
+    HARNESS_CHECK(gRequests.count == 0);
+    HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:gCustomCover error:nil]);
+    gCustomCover = nil;
+
+    // Both failures synchronously request a retry. They must start one fresh task.
+    shared = nil;
+    __block NSUInteger retries = 0;
+    BOOL (^retry)(void) = ^BOOL { retries++; return YES; };
+    SGShownTrackArtworkBounded(a, retry, success);
+    SGShownTrackArtworkBounded(b, retry, success);
+    HARNESS_CHECK(gRequests.count == 1);
+    deliverCover(503, png);
+    HARNESS_AWAIT(retries == 2);
+    HARNESS_CHECK(received == 6 && gRequests.count == 1);
+    deliverCover(200, png);
+    HARNESS_AWAIT(received == 8);
+    HARNESS_CHECK(gRequests.count == 0 && discarded == 2 && retries == 2);
+    method_setImplementation(task, original);
 }
 
 int main(int argc, char **argv) {
@@ -219,6 +329,7 @@ int main(int argc, char **argv) {
             HARNESS_CHECK([cold.albumURI isEqualToString:@"spotify:album:final3"]);
             HARNESS_CHECK([cold.artworkURL.absoluteString isEqualToString:@"https://i.scdn.co/image/def456"]);
             HARNESS_CHECK([cold.canvasURL.absoluteString isEqualToString:@"https://canvas.example/final3.mp4"]);
+            checkArtworkLoads();
             return 0;
         }
 

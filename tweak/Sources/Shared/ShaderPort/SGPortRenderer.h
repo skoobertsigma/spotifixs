@@ -58,13 +58,15 @@ SGPortFailure SGPortCommandFailure(NSError *error);
 @property (nonatomic, readonly) BOOL wantsWordAtlas;
 @property (nonatomic, readonly) BOOL feedback, wantsClip, wantsText;
 @property (nonatomic, readonly) BOOL wantsAudio, wantsSound, wantsDetailedAudio;
-@property (nonatomic, readonly) BOOL wantsSpectrum, wantsKeys;
+@property (nonatomic, readonly) BOOL wantsSpectrum, wantsWaveform, wantsKeys;
 @property (nonatomic, copy) NSArray<SGPortLine *> *lines;
 @property (nonatomic, strong) id<MTLTexture> clip;
 // Second drawable for the lyrics background or the mini player glass.
 @property (nonatomic, strong) id<MTLTexture> backdrop;
 @property (nonatomic) CGRect stagePixels;
 @property (nonatomic) float backgroundScale;
+// Only the separate live lyrics layer may be smaller than the words.
+@property (nonatomic, readonly) float lyricBackdropScale;
 @property (nonatomic) float headroom;
 @property (nonatomic, strong) id<MTLRenderPipelineState> edr;
 + (id<MTLRenderPipelineState>)prepareEDRForDevice:(id<MTLDevice>)device job:(NSProgress *)job;

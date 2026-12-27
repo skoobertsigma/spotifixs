@@ -13,8 +13,8 @@
 // shows the same line itself over its title.
 //
 // Cost: no Metal, layers and labels only. The halftone is made once per artwork off the main queue and kept for
-// that artwork; text is built and measured only when the line or the word changes. On the frame clock a stage
-// only counts the started words of the line it is handed and compares two values.
+// that artwork; text is built and measured only when the line or the word changes. Frames between two
+// word starts just check the clock, including during a held note.
 //
 // Threading: main thread only, but for the halftone's drawing.
 #import "Core/SGCore.h"
@@ -211,10 +211,11 @@ static void printFor(UIImage *cover, NSString *identity, void (^done)(id print))
 #pragma mark - the stage
 
 // The index of the last word of `line` whose start has passed at `ms`, -1 before the first. Allocates nothing.
-static NSInteger startedWord(SGKaraokeLine *line, NSInteger ms) {
+static NSInteger startedWord(SGKaraokeLine *line, NSInteger ms, NSInteger *next) {
     NSInteger started = -1, index = 0;
+    *next = NSIntegerMax;
     for (SGKaraokeWord *word in line.words) {
-        if (word.start > ms) break;
+        if (word.start > ms) { *next = word.start; break; }
         started = index++;
     }
     return started;
@@ -238,7 +239,9 @@ static NSString *trimmed(NSString *text) {
 @interface SGRCutStage : SGRLyricStage
 @end
 
-@implementation SGRLyricStage
+@implementation SGRLyricStage {
+    NSInteger _wordReadAt, _nextWordAt;
+}
 
 + (SGRLyricStage *)stageForStyle:(NSString *)identifier {
     if ([identifier isEqualToString:SGRVisualiserPosterID]) return [[SGRPosterStage alloc] initWithFrame:CGRectZero];
@@ -271,7 +274,9 @@ static NSString *trimmed(NSString *text) {
 
 - (BOOL)showLine:(NSInteger)index of:(NSArray<SGKaraokeLine *> *)lines at:(NSInteger)ms {
     SGKaraokeLine *line = index >= 0 && index < (NSInteger)lines.count ? lines[(NSUInteger)index] : nil;
-    NSInteger word = line ? startedWord(line, ms) : -1;
+    if (line == _line && (!line || (ms >= _wordReadAt && ms < _nextWordAt))) return NO;
+    _wordReadAt = ms;
+    NSInteger word = line ? startedWord(line, ms, &_nextWordAt) : -1;
     if (line == _line && word == _word) return NO;
     BOOL newLine = line != _line;
     _line = line;

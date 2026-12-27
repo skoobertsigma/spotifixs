@@ -18,6 +18,7 @@
 // DJ's footer has no queue control of Spotify's to give back), and the mask and the waveform come out for the disc.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Player.h"
 
 static const CGFloat kSkipGlyphSize = 32, kFooterGlyphSize = 20;
@@ -50,14 +51,17 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
     if (!button) return;
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
-    SGRGlyphView *glyph = SGRPlayerGlyphFor(button, &kGlyphKey, symbol, kSkipGlyphSize);
+    SGVisualMode mode = SGCurrentVisualMode();
+    SGRGlyphView *glyph = SGRPlayerGlyphFor(button, &kGlyphKey, symbol, mode ? 22 : kSkipGlyphSize);
     // Spotify's own icon, a Swift view SGRSuppress cannot keep (PlayerControls.x), or a plain image view.
     SGForEachView(button, ^(UIView *view) {
         if (view == glyph) return;
         if (icon && [view isKindOfClass:icon]) SGRVanish(view);
         else if ([view isKindOfClass:UIImageView.class] && view.superview == button) SGRSuppress(view);
     });
-    SGRPlayerPlaceGlyph(glyph, button, skipDrop(host, button));
+    CGFloat drop = skipDrop(host, button);
+    if (mode) drop = SGRModePlaceKey(button, mode, NO, 48, drop);
+    SGRPlayerPlaceGlyph(glyph, button, drop);
 }
 
 static void styleControls(UIViewController *unit) {
@@ -66,6 +70,12 @@ static void styleControls(UIViewController *unit) {
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPrevKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     SGRPlayerPlayGlyphIn(host);
+    if (SGCurrentVisualMode()) {
+        SGRModeConnectKeys(host, SGCurrentVisualMode(),
+            SGRFindByIdentifier(host, @"SPTNowPlayingPreviousTrackButton", &kPrevKey),
+            SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey),
+            SGRFindByIdentifier(host, @"SPTNowPlayingNextTrackButton", &kNextKey), NO);
+    }
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"AI DJ player: glyphs over previous, play and next in %@", NSStringFromClass(host.class)); });

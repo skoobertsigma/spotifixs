@@ -4,6 +4,8 @@
 @interface SGPage : UITableViewController
 // Once a second while this page is visible and the app active; nil for a static page.
 @property (nonatomic) SEL refreshSelector;
+// A search overlay may cover the table without sending viewDidDisappear.
+@property (nonatomic) BOOL refreshPaused;
 @end
 
 extern void (^SGSettingsBarLayout)(SGPage *page);

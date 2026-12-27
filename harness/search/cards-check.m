@@ -1,4 +1,5 @@
 #import "../harness-fail.h"
+#import "../shared/mode-color.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"

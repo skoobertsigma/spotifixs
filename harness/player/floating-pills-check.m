@@ -132,6 +132,8 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"fp.karaokeKept";
 NSNotificationName const SGLyricsTranslationSettingsDidChangeNotification = @"fp.trSettings";
 NSNotificationName const SGLyricsTranslationDidChangeNotification = @"fp.trChanged";
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"fp.speed";
+NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"fp.playerVisibility";
+BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cacheKey) {
     if ([root.accessibilityIdentifier isEqualToString:identifier]) return root;

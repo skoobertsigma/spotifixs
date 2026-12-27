@@ -9,6 +9,8 @@
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
+#import <dirent.h>
+#import <fcntl.h>
 #import <sys/stat.h>
 #import <unistd.h>
 #import <stdatomic.h>
@@ -18,7 +20,11 @@ static NSDictionary *choices;
 static NSMutableDictionary<NSString *, SGAlbumCoverEdit *> *edits;
 @class SGCoverLease;
 static NSMapTable<NSString *, SGCoverLease *> *leases;
-static NSDictionary<NSString *, NSURL *> *stills;
+static NSMutableDictionary<NSString *, NSURL *> *stills;
+// Published once, before any master is handed out. A later lock-screen crop
+// callback can read the group from a background queue, even after it drains.
+static dispatch_group_t recovery;
+static NSMutableSet<NSString *> *earlyLookups, *earlyRequests;
 static NSDictionary<NSString *, id> *digestOwners;
 static NSMutableDictionary *generations;
 static NSMutableSet *upgrades;
@@ -43,7 +49,8 @@ static NSError *posix(void) { return [NSError errorWithDomain:NSPOSIXErrorDomain
 static BOOL uuid(id text) {
     return [text isKindOfClass:NSString.class] && [[[[NSUUID alloc] initWithUUIDString:text] UUIDString] isEqual:text];
 }
-static NSURL *part(NSString *rev, NSString *suffix) { return [root URLByAppendingPathComponent:[rev stringByAppendingString:suffix]]; }
+static NSURL *part(NSString *rev, NSString *suffix) { return [root URLByAppendingPathComponent:[rev stringByAppendingString:suffix] isDirectory:NO]; }
+static NSString *stillRevision(NSDictionary *row) { return row[@"revision"] ?: row[@"stillRevision"]; }
 static BOOL regular(NSURL *url, struct stat *st) {
     return lstat(url.fileSystemRepresentation, st) == 0 && S_ISREG(st->st_mode);
 }
@@ -65,8 +72,8 @@ static NSString *digest(id identifier) {
 NSString *SGAlbumCoverImageKey(id value) {
     NSString *url = [value isKindOfClass:NSURL.class] ? [value absoluteString] : value;
     if (![url isKindOfClass:NSString.class]) return nil;
-    for (NSString *prefix in @[@"spotify:image:", @"https://i.scdn.co/image/"])
-        if ([url hasPrefix:prefix]) return digest([url substringFromIndex:prefix.length]);
+    if ([url hasPrefix:@"spotify:image:ab67616d"]) return digest([url substringFromIndex:@"spotify:image:".length]);
+    if ([url hasPrefix:@"https://i.scdn.co/image/ab67616d"]) return digest([url substringFromIndex:@"https://i.scdn.co/image/".length]);
     return nil;
 }
 static BOOL validRecord(id entry) {
@@ -81,6 +88,7 @@ static BOOL validRecord(id entry) {
 }
 
 static void publish(void);
+static NSURL *pin(NSURL *url, NSString *rev);
 static void upgrade(NSString *uri, dispatch_block_t done);
 static void runNextUpgrade(void) {
     if (upgrading || !upgradeQueue.count) return;
@@ -105,6 +113,10 @@ static void retryUpgrade(NSString *uri, NSNumber *generation) {
     atomic_store(&pendingListUpgrade, true);
 }
 static void requestUpgrade(NSString *uri) {
+    if (earlyRequests) {
+        if (choices[uri]) [earlyRequests addObject:uri];
+        return;
+    }
     if (![upgrades containsObject:uri]) return;
     if ([retryAfter[uri] doubleValue] > NSProcessInfo.processInfo.systemUptime) return;
     [upgrades removeObject:uri];
@@ -128,22 +140,108 @@ void SGAlbumCoverListRequested(void) {
             if (upgrades.count) atomic_store(&pendingListUpgrade, true);
         });
 }
-static BOOL load(NSError **error) {
-    if (choices) return YES;
+
+static BOOL regularAt(int fd, const char *name) {
+    struct stat st;
+    return !fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) && S_ISREG(st.st_mode);
+}
+
+// The directory entry normally carries the type. Only an unknown type or a
+// deletion needs a separate file check. Never follow links during recovery.
+static NSSet *indexStills(int fd, NSSet *live) {
+    NSMutableSet *found = [NSMutableSet set];
+    NSMutableArray *orphans = [NSMutableArray array];
+    NSArray *managed = suffixes();
+    DIR *dir = fdopendir(fd);
+    BOOL complete = NO;
+    while (dir) {
+        errno = 0;
+        struct dirent *item = readdir(dir);
+        if (!item) { complete = errno == 0; break; }
+        if (item->d_type != DT_REG && item->d_type != DT_UNKNOWN) continue;
+        NSString *name = [NSString stringWithUTF8String:item->d_name];
+        if (name.length <= 36 || [name characterAtIndex:36] != '.') continue;
+        NSString *revision = [name substringToIndex:36];
+        NSString *suffix = [name substringFromIndex:36];
+        BOOL selected = [live containsObject:revision];
+        if (selected && [suffix isEqual:stillSuffix]) {
+            if (item->d_type == DT_REG || regularAt(fd, item->d_name)) [found addObject:revision];
+            continue;
+        }
+        BOOL input = [suffix isEqual:@".input"] || ([suffix hasPrefix:@".input."] &&
+            [suffix componentsSeparatedByString:@"."].count == 3 && movieExtension(suffix.pathExtension));
+        BOOL abandoned = (!selected || [suffix hasSuffix:@".partial"]) && [managed containsObject:suffix];
+        if ((input || abandoned) && uuid(revision)) [orphans addObject:name];
+    }
+    if (complete) {
+        // Finish enumerating before changing the directory under the cursor.
+        for (NSString *name in orphans) {
+            const char *path = name.fileSystemRepresentation;
+            if (regularAt(fd, path) && unlinkat(fd, path, 0) && errno != ENOENT) NSLog(@"[Retrine] cover cleanup: %@", posix());
+        }
+    } else {
+        // A failed enumeration doesn't turn a valid selection into a migration.
+        for (NSString *rev in live)
+            if (regularAt(fd, [rev stringByAppendingString:stillSuffix].fileSystemRepresentation)) [found addObject:rev];
+    }
+    if (dir) closedir(dir); else close(fd);
+    return found;
+}
+
+static void recoverFiles(int directory, NSSet *live) {
+    earlyLookups = live.count ? [NSMutableSet set] : nil;
+    earlyRequests = [NSMutableSet set];
+    recovery = dispatch_group_create();
+    __block NSSet *found;
+    dispatch_group_async(recovery, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        found = indexStills(directory, live);
+    });
+    dispatch_group_notify(recovery, dispatch_get_main_queue(), ^{
+        earlyLookups = nil;
+        NSSet *requested = earlyRequests;
+        earlyRequests = nil;
+        // A removal or metadata write may already have changed the manifest.
+        for (NSString *uri in choices) {
+            NSDictionary *row = choices[uri];
+            NSString *rev = stillRevision(row);
+            if (!stills[uri] && rev && [found containsObject:rev]) stills[uri] = pin(part(rev, stillSuffix), rev);
+            if (!stills[uri] || ![row[@"spotifyImages"] count]) [upgrades addObject:uri];
+        }
+        if (stills.count) publish();
+        for (NSString *uri in requested) requestUpgrade(uri);
+        atomic_store(&pendingListUpgrade, upgrades.count != 0);
+        if (atomic_load(&displaySeen)) SGAlbumCoverListRequested();
+    });
+}
+
+// An import or crop can create an uncommitted file with a cleanup suffix.
+static void afterRecovery(dispatch_queue_t queue, dispatch_block_t work) {
+    if (recovery) dispatch_group_notify(recovery, queue, work);
+    else dispatch_async(queue, work);
+}
+
+static BOOL openStore(BOOL create, NSError **error) {
+    if (choices && (!create || manifest)) return YES;
     NSFileManager *fm = NSFileManager.defaultManager;
     root = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"Covers" isDirectory:YES];
     if (!root) return fail(error, failure(NSFileReadUnknownError));
-    if (![fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:error]) return NO;
-    struct stat st;
-    if (lstat(root.fileSystemRepresentation, &st) || !S_ISDIR(st.st_mode)) return fail(error, failure(NSFileReadInvalidFileNameError));
+    struct stat directory, st;
+    BOOL existing = !lstat(root.fileSystemRepresentation, &directory);
+    if (!existing) {
+        if (errno != ENOENT) return fail(error, posix());
+        // A known-empty library needs no directory, leases or recovery job.
+        // The first edit opens it again and validates any intervening manifest.
+        if (!create) { choices = @{}; return YES; }
+        if (![fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:error]) return NO;
+        if (lstat(root.fileSystemRepresentation, &directory)) return fail(error, posix());
+    }
+    if (!S_ISDIR(directory.st_mode)) return fail(error, failure(NSFileReadInvalidFileNameError));
     if (![root setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:error]) return NO;
-    NSArray *files = [fm contentsOfDirectoryAtURL:root includingPropertiesForKeys:nil options:0 error:error];
-    if (!files) return NO;
-    manifest = [root URLByAppendingPathComponent:@"choices.plist"];
+    NSURL *catalog = [root URLByAppendingPathComponent:@"choices.plist" isDirectory:NO];
     NSDictionary *snapshot = @{};
-    if (!lstat(manifest.fileSystemRepresentation, &st)) {
+    if (!lstat(catalog.fileSystemRepresentation, &st)) {
         if (!S_ISREG(st.st_mode)) return fail(error, failure(NSFileReadCorruptFileError));
-        snapshot = [NSDictionary dictionaryWithContentsOfURL:manifest error:error];
+        snapshot = [NSDictionary dictionaryWithContentsOfURL:catalog error:error];
         if (!snapshot) return NO;
     } else if (errno != ENOENT) return fail(error, posix());
     NSMutableSet *live = [NSMutableSet set];
@@ -153,34 +251,32 @@ static BOOL load(NSError **error) {
         if (row[@"revision"]) [live addObject:row[@"revision"]];
         if (row[@"stillRevision"]) [live addObject:row[@"stillRevision"]];
     }
-    for (NSURL *url in files) {
-        NSString *name = url.lastPathComponent;
-        NSArray *parts = [name componentsSeparatedByString:@"."];
-        NSString *revision = parts.firstObject;
-        if ([name isEqual:@"choices.pending"]) unlinkRegular(url);
-        if (!uuid(revision) || parts.count < 2) continue;
-        NSString *suffix = [name substringFromIndex:revision.length];
-        BOOL input = [suffix isEqual:@".input"] || (parts.count == 3 && [parts[1] isEqual:@"input"] && movieExtension(parts[2]));
-        if (input || ([suffixes() containsObject:suffix] && (![live containsObject:revision] || [suffix hasSuffix:@".partial"])))
-            unlinkRegular(url);
+    int fd = -1;
+    if (existing || snapshot.count) {
+        fd = open(root.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) return fail(error, posix());
+        if (fstat(fd, &st) || st.st_dev != directory.st_dev || st.st_ino != directory.st_ino) {
+            close(fd);
+            return fail(error, failure(NSFileReadInvalidFileNameError));
+        }
+        // The fixed manifest staging name must be available to immediate edits.
+        if (regularAt(fd, "choices.pending") && unlinkat(fd, "choices.pending", 0)) NSLog(@"[Retrine] cover cleanup: %@", posix());
     }
+    manifest = catalog;
     choices = snapshot;
+    digestOwners = nil;
     leases = [NSMapTable strongToWeakObjectsMapTable];
+    stills = [NSMutableDictionary dictionary];
     generations = [NSMutableDictionary dictionary];
     upgrades = [NSMutableSet set];
     upgradeQueue = [NSMutableOrderedSet orderedSet];
     retryAfter = [NSMutableDictionary dictionary];
     keyRequests = [NSMutableDictionary dictionary];
-    publish();
-    for (NSString *uri in snapshot) {
-        generations[uri] = @(++sequence);
-        if (!stills[uri] || ![snapshot[uri][@"spotifyImages"] count]) [upgrades addObject:uri];
-    }
-    atomic_store(&nextRetryUptime, 0);
-    atomic_store(&pendingListUpgrade, upgrades.count != 0);
-    if (atomic_load(&displaySeen)) SGAlbumCoverListRequested();
+    for (NSString *uri in snapshot) generations[uri] = @(++sequence);
+    if (fd >= 0) recoverFiles(fd, live);
     return YES;
 }
+static BOOL load(NSError **error) { return openStore(NO, error); }
 
 __attribute__((constructor)) static void recoverCovers(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -226,19 +322,19 @@ static NSURL *leased(NSString *rev, NSString *suffix) {
 }
 static void publish(void) {
     digestOwners = nil;
-    NSMutableDictionary *files = [NSMutableDictionary dictionary], *byKey = [NSMutableDictionary dictionary];
-    for (NSString *uri in [choices.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
-        NSDictionary *row = choices[uri];
-        NSURL *url = leased(row[@"revision"] ?: row[@"stillRevision"], stillSuffix);
-        if (!url) continue;
-        files[uri] = url;
-        for (NSString *key in row[@"spotifyImages"]) byKey[key] = url;
+    NSMutableDictionary *byKey = [NSMutableDictionary dictionary];
+    for (NSString *uri in [stills.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        for (NSString *key in choices[uri][@"spotifyImages"]) byKey[key] = stills[uri];
     }
-    stills = files.copy;
     SGListCoverPublish(byKey.copy);
 }
 NSURL *SGAlbumCoverPassiveStillURL(NSString *uri) {
     if (!uri.length || (!choices && !load(nil))) return nil;
+    // Synchronous callers need the right cover even on the first run-loop turn.
+    if (earlyLookups && !stills[uri] && choices[uri] && ![earlyLookups containsObject:uri]) {
+        [earlyLookups addObject:uri];
+        stills[uri] = leased(stillRevision(choices[uri]), stillSuffix);
+    }
     return stills[uri];
 }
 NSURL *SGAlbumCoverStillURL(NSString *uri) {
@@ -247,11 +343,15 @@ NSURL *SGAlbumCoverStillURL(NSString *uri) {
     return file;
 }
 NSString *SGAlbumCoverStillToken(NSString *uri) { return SGAlbumCoverStillURL(uri).lastPathComponent; }
-BOOL SGAlbumCoverHasStills(void) { return stills.count != 0; }
+BOOL SGAlbumCoverHasStills(void) {
+    // Until indexing finishes, let the queue request individual covers without
+    // probing every selection to find out whether any stills exist.
+    return stills.count != 0 || (earlyLookups && choices.count != 0);
+}
 
 static BOOL commit(NSDictionary *next, NSArray *changed, NSString *kind, BOOL all, NSError **error) {
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:next format:NSPropertyListBinaryFormat_v1_0 options:0 error:error];
-    NSURL *pending = [root URLByAppendingPathComponent:@"choices.pending"];
+    NSURL *pending = [root URLByAppendingPathComponent:@"choices.pending" isDirectory:NO];
     if (!data) return NO;
     NSError *writeError = nil;
     if (![data writeToURL:pending options:NSDataWritingWithoutOverwriting error:&writeError]) {
@@ -272,6 +372,7 @@ static BOOL commit(NSDictionary *next, NSArray *changed, NSString *kind, BOOL al
         }
         retire(previous[key][@"revision"]);
         retire(previous[key][@"stillRevision"]);
+        if (![kind isEqual:SGAlbumCoverChangeKeys]) stills[key] = leased(stillRevision(next[key]), stillSuffix);
     }
     publish();
     [NSNotificationCenter.defaultCenter postNotificationName:SGAlbumCoverChanged object:all ? nil : changed.firstObject
@@ -290,7 +391,7 @@ NSString *SGAlbumCoverUniqueAlbum(NSString *digestKey) {
         digestOwners = owners.copy;
     }
     id match = digestOwners[digestKey];
-    return [match isKindOfClass:NSString.class] && stills[match] ? match : nil;
+    return [match isKindOfClass:NSString.class] && SGAlbumCoverPassiveStillURL(match) ? match : nil;
 }
 NSNumber *SGAlbumCoverGeneration(NSString *uri) { return uri ? generations[uri] : nil; }
 NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) {
@@ -332,7 +433,7 @@ void SGAlbumCoverMakeCrop(NSURL *master, NSURL *crop, CGFloat ratio, void (^done
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ queue = dispatch_queue_create("app.retrine.cover.crop", DISPATCH_QUEUE_SERIAL); });
-    dispatch_async(queue, ^{
+    afterRecovery(queue, ^{
         struct stat st;
         done(regular(crop, &st) || SGMotionClipShape(master, ratio, crop) ? crop : nil);
     });
@@ -355,12 +456,12 @@ void SGAlbumCoverUsage(void (^done)(NSUInteger, uint64_t, NSError *)) {
     NSError *error;
     if (!load(&error)) { done(0, 0, error); return; }
     NSDictionary *snapshot = choices;
-    NSMutableArray *holds = [NSMutableArray arrayWithArray:stills.allValues];
+    NSMutableArray *holds = [NSMutableArray array];
     for (NSDictionary *row in snapshot.allValues) {
-        NSURL *master = leased(row[@"revision"], masterSuffix);
-        if (master) [holds addObject:master];
+        NSString *rev = stillRevision(row);
+        if (rev) [holds addObject:pin(part(rev, stillSuffix), rev)];
     }
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    afterRecovery(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         uint64_t bytes = 0;
         NSError *problem = nil;
         for (NSDictionary *row in snapshot.allValues) {
@@ -465,6 +566,9 @@ static void upgrade(NSString *uri, dispatch_block_t done) {
                 else if ([generation isEqual:generations[uri]]) {
                     NSDictionary *current = choices[uri];
                     if (current[@"revision"]) {
+                        NSURL *still = leased(rev, stillSuffix);
+                        for (NSString *key in choices)
+                            if ([stillRevision(choices[key]) isEqual:rev]) stills[key] = still;
                         publish();
                         [NSNotificationCenter.defaultCenter postNotificationName:SGAlbumCoverChanged object:uri
                             userInfo:@{SGAlbumCoverChangeKindKey:SGAlbumCoverChangeStill, SGAlbumCoverChangedURIsKey:@[uri]}];
@@ -526,7 +630,7 @@ static void upgrade(NSString *uri, dispatch_block_t done) {
 - (BOOL)start:(void (^)(NSError *))done {
     _completion = [done copy];
     NSError *error = nil;
-    if (edits[_uri] == self && !_progress.cancelled && load(&error)) return YES;
+    if (edits[_uri] == self && !_progress.cancelled && openStore(YES, &error)) return YES;
     [self finish:nil error:error ?: failure(NSUserCancelledError)];
     return NO;
 }
@@ -534,6 +638,7 @@ static void upgrade(NSString *uri, dispatch_block_t done) {
     if (![self start:done]) return;
     NSString *store = [row[@"storefront"] copy], *identifier = [row[@"id"] copy];
     if (!SGMotionValidEdition(store, identifier)) { [self finish:nil error:failure(NSFileReadCorruptFileError)]; return; }
+    dispatch_group_t initialRecovery = recovery;
     _ticket = SGMotionExactEdition(store, identifier, SGMotionPixels(), ^(NSURL *file) {
         if (self.progress.cancelled) return;
         if (!file) {
@@ -542,6 +647,8 @@ static void upgrade(NSString *uri, dispatch_block_t done) {
         }
         NSString *rev = NSUUID.UUID.UUIDString;
         void (^write)(NSURL *) = ^(NSURL *picture) {
+            // The download callback only owns its temporary URL until it returns.
+            if (initialRecovery) dispatch_group_wait(initialRecovery, DISPATCH_TIME_FOREVER);
             NSError *error = nil;
             BOOL ok = !self.progress.cancelled && SGCoverPlayable(file) && SGCoverWriteStill(picture, file, part(rev, stillSuffix), &error);
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -572,7 +679,7 @@ static void upgrade(NSString *uri, dispatch_block_t done) {
     NSString *rev = NSUUID.UUID.UUIDString;
     NSURL *output = part(rev, masterSuffix);
     CGFloat pixels = SGMotionPixels();
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    afterRecovery(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSProgress *loading = [provider loadFileRepresentationForTypeIdentifier:type completionHandler:^(NSURL *url, NSError *providerError) {
             NSError *reason = providerError;
             struct stat st;

@@ -20,6 +20,27 @@ static void waitFor(BOOL (^ready)(void), NSString *message) {
 }
 
 static NSURL *root, *fixture;
+static dispatch_block_t afterMove;
+@implementation NSFileManager (VideoRecoveryFixture)
+- (NSArray *)fixtureListAtURL:(NSURL *)url includingPropertiesForKeys:(NSArray *)keys
+                       options:(NSDirectoryEnumerationOptions)options error:(NSError **)error {
+    check(!NSThread.isMainThread, @"startup cleanup must run off main");
+    NSArray *files = [self contentsOfDirectoryAtURL:url includingPropertiesForKeys:keys options:options error:error];
+    // Delete the orphan marker after visiting every generated video name.
+    return [files sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
+        return [a.lastPathComponent compare:b.lastPathComponent];
+    }];
+}
+- (BOOL)fixtureMoveAtURL:(NSURL *)from toURL:(NSURL *)to error:(NSError **)error {
+    BOOL ok = [self moveItemAtURL:from toURL:to error:error];
+    if (ok && afterMove) {
+        check(!NSThread.isMainThread, @"move must run off main");
+        dispatch_sync(dispatch_get_main_queue(), afterMove);
+    }
+    return ok;
+}
+@end
+
 NSURL *SGDataRoot(NSSearchPathDirectory directory) {
     return directory == NSApplicationSupportDirectory ? root : nil;
 }
@@ -159,6 +180,28 @@ static void onlyFiles(NSURL *folder, NSArray<NSURL *> *files) {
     for (NSURL *url in files) [expected addObject:url.lastPathComponent];
     NSArray *actual = [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder.path error:nil];
     check([[NSSet setWithArray:actual] isEqualToSet:expected], @"only the manifest and currently bound files remain");
+}
+
+static void checkRecovery(SGCustomVideoStore *store, NSURL *folder) {
+    NSString *key = @"spotify:track:importing";
+    NSURL *orphan = [folder URLByAppendingPathComponent:@"FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF.mov"];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    check([fm copyItemAtURL:fixture toURL:orphan error:nil], @"interrupted import fixture");
+    __block NSNumber *result;
+    SGCustomVideoImport deliver = [store beginImportForTrack:key completion:^(SGCustomVideoImportResult value) { result = @(value); }];
+    __block BOOL reopened = NO;
+    afterMove = ^{
+        // Queue a cleanup against the old manifest before this import commits.
+        SGCustomVideoStore *beforeSwap = [SGCustomVideoStore new];
+        check(beforeSwap && ![beforeSwap fileForTrack:key], @"reopen before manifest commit");
+        reopened = YES;
+    };
+    deliver(pickerCopy(@"staged.mov", NO));
+    waitFor(^BOOL { return result && ![fm fileExistsAtPath:orphan.path]; }, @"cleanup and import both complete");
+    afterMove = nil;
+    NSURL *saved = [store fileForTrack:key];
+    check(reopened && result.integerValue == SGCustomVideoImportSaved && [fm isReadableFileAtPath:saved.path], @"sweep preserves a staged movie");
+    check([store removeForTrack:key], @"remove staged fixture");
 }
 
 static void report(void) {
@@ -494,12 +537,17 @@ static void checkStationary(MovieClock *clock, double position, NSString *messag
         check([SGCustomVideoKey(edited) isEqual:local], @"lyrics revision is not part of the song");
         check(!SGCustomVideoKey(@"spotify:episode:abc"), @"episodes excluded");
         SGCustomVideoStore *store = [SGCustomVideoStore new];
+        check(store && ![store fileForTrack:track] &&
+              ![NSFileManager.defaultManager fileExistsAtPath:[root.path stringByAppendingPathComponent:@"CustomVideo"]],
+              @"opening an unused video store creates no directory");
         check(store && attach(store, track, @"one.mp4", NO), @"streaming import");
         NSURL *old = [store fileForTrack:track];
         NSURL *folder = old.URLByDeletingLastPathComponent;
         checkBackupExclusion(folder);
         check(attach(store, edited, @"two.mov", NO), @"local import");
         NSURL *second = [store fileForTrack:local];
+        onlyFiles(folder, @[old, second]);
+        checkRecovery(store, folder);
         onlyFiles(folder, @[old, second]);
         check(!attach(store, track, @"broken.mp4", YES) && [[store fileForTrack:track] isEqual:old], @"bad replacement preserves old binding");
         onlyFiles(folder, @[old, second]);

@@ -26,7 +26,7 @@ xcrun clang -target "$(uname -m)-apple-ios26.0-macabi" -isysroot "$SDK" \
     "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGGlowSwitch.m" \
     "$SRC/Core/SGBrand.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGViewTree.m" \
     "$SRC"/Core/SG*Glass*.m -Wl,-dead_strip \
-    -framework UniformTypeIdentifiers "$PORT/SGPortRenderer.m" "$PORT/SGPortLine.m" "$PORT/SGShaderPortClip.m" \
+    -framework UniformTypeIdentifiers "$PORT/SGPortRenderer.m" "$PORT/SGPortLine.m" \
     -o "$OUT/clover-store"
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT

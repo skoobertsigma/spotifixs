@@ -111,9 +111,9 @@ static char kTrackInk;
 - (void)dealloc {
     [self detach];
 }
-- (void)paint {
+- (BOOL)paint {
     if (SGRBindThemeTrackTitle && _title.window) SGRBindThemeTrackTitle(_title);
-    if (!_title || !SGEnabled(SGRKeyPlayingTrackInPageColour)) { [self clear]; return; }
+    if (!_title) { [self clear]; return NO; }
     UIColor *accent = SGRThemeEnabled() ? SGRThemeForPage(@"detail").accent : nil;
     BOOL playing = _signal.count != 0;
     for (CALayer *layer in _signal)
@@ -130,30 +130,32 @@ static char kTrackInk;
     }
     playing |= _bars != nil;
     CGFloat h, s, v, a;
-    if (!playing || (!accent && ![_color getHue:&h saturation:&s brightness:&v alpha:&a])) {
+    if (!playing || !SGEnabled(SGRKeyPlayingTrackInPageColour) ||
+        (!accent && ![_color getHue:&h saturation:&s brightness:&v alpha:&a])) {
         [self clear];
-        return;
+        return playing;
     }
     UIColor *bright = accent ?: [UIColor colorWithHue:h saturation:s > 0 ? MIN(.85, MAX(.45, s)) : 0 brightness:MAX(.9, v) alpha:1];
     [self setTitleInk:bright];
     NSMutableArray *layers = [NSMutableArray array];
     if (_signal.firstObject) [layers addObject:_signal.firstObject];
     if (_bars) [layers addObjectsFromArray:_bars.layer.sublayers];
-    if ([_applied isEqual:bright] && [_painted isEqual:layers]) return;
+    if ([_applied isEqual:bright] && [_painted isEqual:layers]) return YES;
     [self clearLayers];
-    if (!layers.count) return;
+    if (!layers.count) return YES;
     CGFloat r, g, b;
     [bright getRed:&r green:&g blue:&b alpha:&a];
     const float matrix[] = {0,0,0,r,0, 0,0,0,g,0, 0,0,0,b,0, 0,0,0,1,0};
     Class cls = NSClassFromString(@"CAFilter");
     SEL make = NSSelectorFromString(@"filterWithType:");
-    if (![cls respondsToSelector:make]) return;
+    if (![cls respondsToSelector:make]) return YES;
     _filter = ((id (*)(id, SEL, id))objc_msgSend)(cls, make, @"colorMatrix");
     [_filter setValue:[NSValue valueWithBytes:matrix objCType:"{CAColorMatrix=ffffffffffffffffffff}"] forKey:@"inputColorMatrix"];
-    if (!_filter) return;
+    if (!_filter) return YES;
     for (CALayer *layer in layers) layer.filters = [(layer.filters ?: @[]) arrayByAddingObject:_filter];
     _painted = layers;
     _applied = bright;
+    return YES;
 }
 - (void)trackColourChanged:(NSNotification *)note {
     [self paint];
@@ -180,8 +182,8 @@ void SGRFieldForgetTrack(UIView *cell) {
     if (ink) objc_setAssociatedObject(cell, &kTrackInk, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor) {
-    if (!title) { SGRFieldForgetTrack(cell); return; }
+BOOL SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor) {
+    if (!title) { SGRFieldForgetTrack(cell); return NO; }
     installTrackTitleDraw();
     SGRTrackInk *ink = objc_getAssociatedObject(cell, &kTrackInk);
     NSMutableArray *signal = nil;
@@ -209,7 +211,7 @@ void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView 
     }
     ink.bars = bars;
     ink.color = fieldColor;
-    [ink paint];
+    return [ink paint];
 }
 
 SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key) {

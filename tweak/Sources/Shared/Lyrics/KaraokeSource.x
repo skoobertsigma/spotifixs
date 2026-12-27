@@ -25,6 +25,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#import <os/lock.h>
+#import <stdatomic.h>
 
 extern BOOL SGLyricsMayStartRequest(void);
 extern SGLyricsInterest *SGLyricsNewInterest(NSString *, id, BOOL (^)(void));
@@ -133,23 +135,62 @@ static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics r
 static char kBodyKey;
 
 NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"spotifyglass.lyrics.offsetsDidChange";
+static const NSUInteger kMaxTrackOffsets = 500;
 static NSObject *sg_offsetsLock;
-static NSMutableDictionary<NSString *, NSNumber *> *sg_trackOffsets, *sg_routeOffsets;
+static NSDictionary *sg_trackOffsets, *sg_routeOffsets;
 static NSString *sg_routeUID, *sg_routeName;
 static NSInteger sg_delay;
+
+// Track reports and preference writes arrive on different threads. Join them here without
+// nesting the seen-tracks and offsets monitors or making the player initialise AVAudioSession.
+static os_unfair_lock sg_clockLock = OS_UNFAIR_LOCK_INIT;
+static NSInteger sg_baseDelay;
+static _Atomic(NSInteger) sg_effectiveDelay;
 
 static NSInteger offsetMs(id value) {
     return [value isKindOfClass:NSNumber.class] ? MAX(-5000, MIN(5000, [value integerValue])) : 0;
 }
 
-static NSMutableDictionary *offsetsFrom(id stored) {
+// Defaults supplies immutable property lists. Validate just the requested value on reads.
+// Clean the whole map only for a write or an oversized import, keeping the edited key first.
+static NSDictionary *offsetsBySetting(NSDictionary *stored, NSString *key, NSInteger ms, NSUInteger limit) {
     NSMutableDictionary *offsets = [NSMutableDictionary dictionary];
-    if ([stored isKindOfClass:NSDictionary.class]) {
-        for (id key in stored) {
-            if ([key isKindOfClass:NSString.class] && [key length] && offsetMs(stored[key])) offsets[key] = @(offsetMs(stored[key]));
-        }
+    if (ms) offsets[key] = @(MAX(-5000, MIN(5000, ms)));
+    for (id other in stored) {
+        if (offsets.count >= limit) break;
+        if (![other isKindOfClass:NSString.class] || ![other length] || [key isEqual:other]) continue;
+        NSInteger value = offsetMs(stored[other]);
+        if (value) offsets[other] = @(value);
     }
-    return offsets;
+    return [offsets copy];
+}
+
+static void publishDelayLocked(void) {
+    NSInteger track = sg_lastSeenID.length ? offsetMs(sg_trackOffsets[sg_lastSeenID]) : 0;
+    atomic_store(&sg_effectiveDelay, sg_baseDelay + track);
+}
+
+// Caller holds sg_seenTracks. This path can run before the first offset reader.
+static BOOL setSeenTrackID(NSString *trackID) {
+    os_unfair_lock_lock(&sg_clockLock);
+    NSInteger before = atomic_load(&sg_effectiveDelay);
+    sg_lastSeenID = trackID;
+    publishDelayLocked();
+    BOOL changed = before != atomic_load(&sg_effectiveDelay);
+    os_unfair_lock_unlock(&sg_clockLock);
+    return changed;
+}
+
+// Caller holds sg_offsetsLock. The clock lock only covers immutable state and the scalar
+// publication, never defaults, audio-session queries or observer callbacks.
+static void publishOffsets(NSDictionary *tracks) {
+    NSInteger base = sg_delay + (sg_routeUID ? offsetMs(sg_routeOffsets[sg_routeUID]) : 0);
+    if (tracks == sg_trackOffsets && base == sg_baseDelay) return;
+    os_unfair_lock_lock(&sg_clockLock);
+    sg_trackOffsets = tracks;
+    sg_baseDelay = base;
+    publishDelayLocked();
+    os_unfair_lock_unlock(&sg_clockLock);
 }
 
 static void offsetsChanged(void) {
@@ -167,19 +208,20 @@ static void readRoute(void) {
     @synchronized (sg_offsetsLock) {
         sg_routeUID = external && output.UID.length ? [output.UID copy] : nil;
         sg_routeName = sg_routeUID ? [output.portName copy] : nil;
+        publishOffsets(sg_trackOffsets);
     }
 }
 
-static void readOffsets(void) {
+static BOOL readOffsets(void) {
     @synchronized (sg_offsetsLock) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        sg_trackOffsets = offsetsFrom([defaults objectForKey:SGKeyLyricsTrackOffsets]);
-        for (NSString *track in sg_trackOffsets.allKeys) {
-            if (sg_trackOffsets.count <= 500) break;
-            [sg_trackOffsets removeObjectForKey:track];
-        }
-        sg_routeOffsets = offsetsFrom([defaults objectForKey:SGKeyLyricsRouteOffsets]);
+        NSDictionary *tracks = [defaults dictionaryForKey:SGKeyLyricsTrackOffsets];
+        if (tracks.count > kMaxTrackOffsets) tracks = offsetsBySetting(tracks, nil, 0, kMaxTrackOffsets);
+        sg_routeOffsets = [defaults dictionaryForKey:SGKeyLyricsRouteOffsets];
+        NSInteger before = sg_delay;
         sg_delay = MAX(0, MIN(1000, [defaults integerForKey:SGKeyLyricsDelay]));
+        publishOffsets(tracks);
+        return sg_delay != before;
     }
 }
 
@@ -197,34 +239,23 @@ static void setUpOffsets(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
-            BOOL delayChanged;
-            @synchronized (sg_offsetsLock) {
-                NSInteger before = sg_delay;
-                readOffsets();
-                delayChanged = sg_delay != before;
-            }
-            if (delayChanged) offsetsChanged();
+            if (readOffsets()) offsetsChanged();
         }];
     });
 }
 
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) {
     setUpOffsets();
-    @synchronized (sg_offsetsLock) { return trackID ? sg_trackOffsets[trackID].integerValue : 0; }
+    @synchronized (sg_offsetsLock) { return trackID.length ? offsetMs(sg_trackOffsets[trackID]) : 0; }
 }
 
 void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {
     if (!trackID.length) return;
     setUpOffsets();
     @synchronized (sg_offsetsLock) {
-        ms = MAX(-5000, MIN(5000, ms));
-        if (ms) sg_trackOffsets[trackID] = @(ms);
-        else [sg_trackOffsets removeObjectForKey:trackID];
-        for (NSString *other in sg_trackOffsets.allKeys) {
-            if (sg_trackOffsets.count <= 500) break;
-            if (![other isEqualToString:trackID]) [sg_trackOffsets removeObjectForKey:other];
-        }
-        [NSUserDefaults.standardUserDefaults setObject:[sg_trackOffsets copy] forKey:SGKeyLyricsTrackOffsets];
+        NSDictionary *tracks = offsetsBySetting(sg_trackOffsets, trackID, ms, kMaxTrackOffsets);
+        publishOffsets(tracks);
+        [NSUserDefaults.standardUserDefaults setObject:tracks forKey:SGKeyLyricsTrackOffsets];
     }
     offsetsChanged();
 }
@@ -236,17 +267,16 @@ NSString *SGLyricsRouteName(void) {
 
 NSInteger SGLyricsRouteOffsetMs(void) {
     setUpOffsets();
-    @synchronized (sg_offsetsLock) { return sg_routeUID ? sg_routeOffsets[sg_routeUID].integerValue : 0; }
+    @synchronized (sg_offsetsLock) { return sg_routeUID ? offsetMs(sg_routeOffsets[sg_routeUID]) : 0; }
 }
 
 void SGLyricsSetRouteOffsetMs(NSInteger ms) {
     setUpOffsets();
     @synchronized (sg_offsetsLock) {
         if (!sg_routeUID) return;
-        ms = MAX(-5000, MIN(5000, ms));
-        if (ms) sg_routeOffsets[sg_routeUID] = @(ms);
-        else [sg_routeOffsets removeObjectForKey:sg_routeUID];
-        [NSUserDefaults.standardUserDefaults setObject:[sg_routeOffsets copy] forKey:SGKeyLyricsRouteOffsets];
+        sg_routeOffsets = offsetsBySetting(sg_routeOffsets, sg_routeUID, ms, NSUIntegerMax);
+        publishOffsets(sg_trackOffsets);
+        [NSUserDefaults.standardUserDefaults setObject:sg_routeOffsets forKey:SGKeyLyricsRouteOffsets];
     }
     offsetsChanged();
 }
@@ -1355,12 +1385,7 @@ NSInteger SGKaraokePositionMs(void) {
 
 NSInteger SGKaraokeDelayMs(void) {
     setUpOffsets();
-    NSString *track;
-    @synchronized (sg_seenTracks) { track = sg_lastSeenID; }
-    @synchronized (sg_offsetsLock) {
-        return sg_delay + (track ? sg_trackOffsets[track].integerValue : 0)
-                        + (sg_routeUID ? sg_routeOffsets[sg_routeUID].integerValue : 0);
-    }
+    return atomic_load(&sg_effectiveDelay);
 }
 
 void SGKaraokeSeek(NSInteger ms) {
@@ -1494,22 +1519,27 @@ static void prefetch(NSString *trackID) {
 static void seen(SPTPlayerState *state) {
     SPTPlayerTrack *track = state.track;
     if (!track) {
-        @synchronized (sg_seenTracks) { sg_lastSeen = nil; sg_lastSeenID = nil; }
+        @synchronized (sg_seenTracks) { sg_lastSeen = nil; if (sg_lastSeenID) setSeenTrackID(nil); }
         return;
     }
     NSString *trackID = nil;
+    BOOL delayChanged;
     @synchronized (sg_seenTracks) {
         if (track == sg_lastSeen) return;
         sg_lastSeen = track;
         trackID = idOf(track);
         if (!trackID || [trackID isEqualToString:sg_lastSeenID]) return;
-        sg_lastSeenID = trackID;
+        delayChanged = setSeenTrackID(trackID);
     }
     remember(track, trackID);
     dispatch_async(dispatch_get_main_queue(), ^{
         @synchronized (sg_seenTracks) { if (![trackID isEqual:sg_lastSeenID]) return; }
-        if ([trackID isEqualToString:SGKaraokePlayingTrack()] && resumeSourceRetries(trackID))
-            SGKaraokeRequestLyrics(trackID);
+        // A player observer can have armed a cached sheet before this observer
+        // published its delay. Reconcile once after delivery, even while paused.
+        if ([trackID isEqualToString:SGKaraokePlayingTrack()]) {
+            if (delayChanged) offsetsChanged();
+            if (resumeSourceRetries(trackID)) SGKaraokeRequestLyrics(trackID);
+        }
         prefetch(trackID);
     });
 }
@@ -1790,7 +1820,7 @@ static void startKeeper(void) {
                                                 usingBlock:^(NSNotification *note) {
         NSString *key = SGLocalFileLyricsKey(note.object);
         if (key && [key isEqualToString:SGKaraokePlayingTrack()]) {
-            @synchronized (sg_seenTracks) { sg_lastSeenID = key; }
+            @synchronized (sg_seenTracks) { setSeenTrackID(key); }
             SGKaraokeRequestLyrics(key);
         }
     }];

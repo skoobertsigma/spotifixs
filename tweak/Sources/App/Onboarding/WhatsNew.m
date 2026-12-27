@@ -18,7 +18,7 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
     return changes;
 }
 
-// A symbol a kind of change wears down the sheet, as Release Please names the kinds (release-please-config.json).
+// Use a single tile per section, matching the Settings directory.
 static NSString *symbolFor(NSString *kind) {
     NSDictionary<NSString *, NSString *> *symbols = @{
         @"Features": @"sparkles",
@@ -53,8 +53,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 
 #pragma mark - the sheet
 
-// What this version brought, the way the system's apps say it after an update: a large title, the
-// changes under their kind with a symbol each, and Done. A page sheet, so a swipe down closes it too.
+// A page sheet with a pinned Done button. Long notes scroll within a readable column even on iPad.
 @interface SGWhatsNewController : UIViewController
 @end
 
@@ -68,31 +67,51 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     return self;
 }
 
+- (UIView *)headingFor:(NSString *)kind {
+    UIColor *tint = [kind isEqualToString:@"Fixes"] ? UIColor.systemTealColor
+        : [kind isEqualToString:@"Performance"] ? UIColor.systemOrangeColor : SGBrandUltraviolet();
+    UIImageView *icon = [[UIImageView alloc] initWithImage:SGTileImageTinted(symbolFor(kind), tint)];
+    icon.isAccessibilityElement = NO;
+    UILabel *heading = label(titleFor(kind), UIFontTextStyleTitle3, UIFontWeightSemibold, UIColor.whiteColor);
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    [heading setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, heading]];
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:SGTileSide],
+                                            [icon.heightAnchor constraintEqualToConstant:SGTileSide]]];
+    return row;
+}
+
 - (UIView *)rowFor:(SGUpdateChange *)change {
-    UIImageView *icon = SGSymbolView(symbolFor(change.kind), 20, UIImageSymbolWeightSemibold, 30);
-    icon.tintColor = SGBrandAccentText();
     // Commit titles start in lower case; a sentence on a sheet does not.
-    NSString *line = change.text.length ? [[change.text substringToIndex:1].uppercaseString stringByAppendingString:[change.text substringFromIndex:1]] : @"";
+    NSString *line = change.text ?: @"";
+    if (line.length) {
+        NSRange first = [line rangeOfComposedCharacterSequenceAtIndex:0];
+        line = [[line substringWithRange:first].uppercaseString stringByAppendingString:[line substringFromIndex:NSMaxRange(first)]];
+    }
+    UILabel *dot = label(@"•", UIFontTextStyleBody, UIFontWeightBold, UIColor.secondaryLabelColor);
+    dot.isAccessibilityElement = NO;
+    [dot setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, UIColor.whiteColor);
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, text]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[dot, text]];
     row.alignment = UIStackViewAlignmentFirstBaseline;
-    row.spacing = 14;
-    [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:30]]];
+    row.spacing = 10;
     return row;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     // iOS 26 gives a sheet its own material; before it the sheet takes the mod's page color.
-    if (@available(iOS 26.0, *)) {} else self.view.backgroundColor = SGPageBackground();
+    if (@available(iOS 26.0, *)) {} else self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
 
     UILabel *title = label(SGL(@"settings.whatsnew.title", @"What's new in Spotifix"), UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
     // The sheet's title carries the name, so it is set wide (Core/SGBrand.h); it grows with the text size as before.
     title.font = SGBrandDisplayFont(28, UIFontTextStyleLargeTitle);
     title.textAlignment = NSTextAlignmentCenter;
     title.accessibilityTraits = UIAccessibilityTraitHeader;
-    UILabel *version = label([NSString stringWithFormat:SGL(@"settings.whatsnew.version", @"Version %s"), SG_VERSION], UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
+    UILabel *version = label([NSString stringWithFormat:SGL(@"settings.whatsnew.version", @"Version %s"), SG_VERSION], UIFontTextStyleSubheadline, UIFontWeightRegular, UIColor.secondaryLabelColor);
     version.textAlignment = NSTextAlignmentCenter;
 
     UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[title, version]];
@@ -103,8 +122,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     for (SGUpdateChange *change in SGWhatsNewChanges()) {
         if (![change.kind isEqualToString:kind]) {
             kind = change.kind;
-            UILabel *heading = label(titleFor(kind), UIFontTextStyleTitle3, UIFontWeightSemibold, UIColor.whiteColor);
-            heading.accessibilityTraits = UIAccessibilityTraitHeader;
+            UIView *heading = [self headingFor:kind];
             if (column.arrangedSubviews.count > 2) [column setCustomSpacing:28 afterView:column.arrangedSubviews.lastObject];
             [column addArrangedSubview:heading];
             [column setCustomSpacing:14 afterView:heading];
@@ -128,21 +146,23 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     }] forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:done];
 
-    const CGFloat margin = 32;
+    const CGFloat margin = 24;
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
+    NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * margin];
+    width.priority = 999;
     [NSLayoutConstraint activateConstraints:@[
         [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:done.topAnchor constant:-12],
-        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:56],
+        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:40],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-16],
-        [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:margin],
-        [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-margin],
-        [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * margin],
-        [done.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24],
-        [done.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24],
+        [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
+        [column.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        width, [column.widthAnchor constraintLessThanOrEqualToConstant:560],
+        [done.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+        [done.widthAnchor constraintEqualToAnchor:column.widthAnchor],
         [done.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-16],
     ]];
 }

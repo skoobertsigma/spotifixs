@@ -116,6 +116,25 @@ static Class fixtureClass(NSString *name) {
 
 #define NSClassFromString(name) fixtureClass(name)
 #include "HomeSections.gen.m"
+
+@interface ShelfObjectGetter : NSObject
+@property (nonatomic, strong) id fixtureGeneration;
+@end
+@implementation ShelfObjectGetter @end
+@interface ShelfScalarGetter : NSObject @end
+@implementation ShelfScalarGetter
+- (NSInteger)fixtureGeneration { HARNESS_FAIL(@"called scalar getter as an object"); }
+@end
+
+static void checkGetterBinding(void) {
+    ShelfObjectGetter *valid = [ShelfObjectGetter new];
+    valid.fixtureGeneration = @1;
+    HARNESS_CHECK([sendIfAnswered(valid, @"fixtureGeneration") isEqual:@1]);
+    valid.fixtureGeneration = @2;
+    HARNESS_CHECK([sendIfAnswered(valid, @"fixtureGeneration") isEqual:@2]);
+    HARNESS_CHECK(!sendIfAnswered([ShelfScalarGetter new], @"fixtureGeneration"));
+    HARNESS_CHECK(!sendIfAnswered([NSObject new], @"fixtureGeneration"));
+}
 #undef NSClassFromString
 
 @interface Fixture_Home_HeadingElementKit : UIView @end
@@ -402,6 +421,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         HARNESS_CHECK([list cellForItemAtIndexPath:path] == cell);
     }
     waitUntil(^BOOL{ return stateForList(list).link != nil; }, @"armed drain");
+    waitUntil(^BOOL{ return stateForList(list).link.preferredFrameRateRange.maximum == 15; }, @"lower polling rate during a held update");
     observedWake = stateForList(list).link;
     Method invalidate = class_getInstanceMethod(object_getClass(observedWake), @selector(invalidate));
     originalInvalidate = method_setImplementation(invalidate, (IMP)observeInvalidate);
@@ -668,6 +688,7 @@ static void failed(NSException *exception) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         NSSetUncaughtExceptionHandler(failed);
+        checkGetterBinding();
         Method method = class_getInstanceMethod(NSClassFromString(@"__UIDiffableDataSource"), NSSelectorFromString(@"_storeState:"));
         HARNESS_CHECK(method != NULL);
         storeState = (void *)method_setImplementation(method, (IMP)observeStoreState);

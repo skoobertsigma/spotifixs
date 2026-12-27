@@ -19,13 +19,17 @@ static inline void SGPortSmoothLyrics(SGPortLyricAudio *out, float seconds, floa
     // waveform a little faster so an attack still changes the contour.
     float attack = 1 - expf(-seconds / .085f);
     float release = 1 - expf(-seconds / .22f);
-    float trace = 1 - expf(-seconds / .065f);
     out->bass += (bass - out->bass) * (bass > out->bass ? attack : release);
     out->mid += (mid - out->mid) * (mid > out->mid ? attack : release);
-    for (int i = 0; i < 128; ++i) {
-        float delta = spectrum[i] - out->spectrum[i];
-        out->spectrum[i] += delta * (delta > 0 ? attack : release);
+    if (spectrum) {
+        for (int i = 0; i < 128; ++i) {
+            float delta = spectrum[i] - out->spectrum[i];
+            out->spectrum[i] += delta * (delta > 0 ? attack : release);
+        }
     }
-    for (int i = 0; i < 256; ++i)
-        out->wave[i] += trace * (wave[i] - out->wave[i]);
+    if (wave) {
+        float trace = 1 - expf(-seconds / .065f);
+        for (int i = 0; i < 256; ++i)
+            out->wave[i] += trace * (wave[i] - out->wave[i]);
+    }
 }

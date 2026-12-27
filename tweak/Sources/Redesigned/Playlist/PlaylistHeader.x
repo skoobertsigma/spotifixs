@@ -30,6 +30,8 @@
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Kit/SGRModeTransport.h"
+#import "Shared/Fonts/Fonts.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/ContextMenu/PageURI.h"
@@ -871,6 +873,31 @@ static NSString *artistTitle(UIView *block) {
     __weak UIView *_square;
     CATransform3D _nativeContents, _fittedContents;
     id _squareShadow;
+}
+
+- (UIFont *)sgr_titleFace:(UIFont *)font {
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (!mode || SGInt(SGKeyAppFont, -1) != -1) return font;
+    return SGRModeLabelFontFor(mode, font, UIFontWeightBold);
+}
+
+- (BOOL)sgr_leadingLayout {
+    // Keep round and glass treatments centred. Align the harder-edged
+    // lettering and controls with the track list like a printed sleeve.
+    switch (SGCurrentVisualMode()) {
+        case SGModePixelCity: case SGModeNightCity: case SGModeDigitalRain:
+        case SGModeLunaXP: case SGModeTokyoStereo: case SGModeTheSignal:
+        case SGModeBlueSession: case SGModeBlackout: case SGModeSixthStation:
+        case SGModeLastFloor: case SGModeCaravan: case SGModeTimeSignal:
+        case SGModeArrakis: case SGModeTotem: return YES;
+        default: return NO;
+    }
+}
+
+- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing {
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (mode) SGRModeConnectKeys(self, SGFlag(SGRKeyFlatHeaderButtons, NO) ? SGModeNormal : mode,
+                                shuffle, play, trailing, YES);
 }
 
 // HeaderContentLayout owns the square's constraints. Scale only the ShadowContainer's

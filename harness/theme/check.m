@@ -1524,12 +1524,12 @@ static void checkTrackTitles(UIWindow *window) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     id oldSetting = [prefs objectForKey:SGRKeyPlayingTrackInPageColour];
     SGSetEnabled(SGRKeyPlayingTrackInPageColour, NO);
-    SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor);
+    HARNESS_CHECK(!SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor));
     HARNESS_CHECK(rgb(title.textColor) == 0x15171A && rgb(number.textColor) == 0x15171A);
     UIColor *playing = SGRAccentTokenColor(1, 1);
     title.textColor = playing;
     HARNESS_CHECK(rgb(title.textColor) == SGRAccentRGB());
-    SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor);
+    HARNESS_CHECK(SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor));
     HARNESS_CHECK(rgb(title.textColor) == SGRAccentRGB());
     title.textColor = UIColor.whiteColor;
     HARNESS_CHECK(rgb(title.textColor) == 0x15171A);
@@ -1548,7 +1548,7 @@ static void checkTrackTitles(UIWindow *window) {
     HARNESS_CHECK(![expected isEqual:drawTitle(title)]);
     SGRFieldStyleTrack(cell, title, nil, [UIView new], row, UIColor.yellowColor);
     HARNESS_CHECK([expected isEqual:drawTitle(title)]);
-    SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor);
+    HARNESS_CHECK(!SGRFieldStyleTrack(cell, title, nil, nil, row, UIColor.yellowColor));
     HARNESS_CHECK(runColor(title.attributedText, 0) == 0x203040 && ![expected isEqual:drawTitle(title)]);
     SGSetEnabled(SGRKeyPlayingTrackInPageColour, NO);
     [box removeFromSuperview];
@@ -2824,7 +2824,7 @@ static void checkModeLaunch(UIWindow *window) {
     SGRModeControl(play, SGRModePlay, 36);
     HARNESS_CHECK(play.layer.sublayers.count == 1 && play.subviews.count == 0);
     CGFloat height = SGRModeRailHeight(mode);
-    HARNESS_CHECK((height > 0) == !originalArt);
+    HARNESS_CHECK(height > 0);
     UIImage *thumb = SGRModeSliderThumb(mode);
     HARNESS_CHECK(thumb.CGImage && CGSizeEqualToSize(thumb.size, CGSizeMake(28, 28)));
     HARNESS_CHECK(!SGRModeSliderThumb(SGModeNormal));

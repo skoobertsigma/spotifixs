@@ -251,6 +251,9 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"gate.karaokeKept";
 NSNotificationName const SGLyricsTranslationSettingsDidChangeNotification = @"gate.trSettings";
 NSNotificationName const SGLyricsTranslationDidChangeNotification = @"gate.trChanged";
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"gate.speed";
+NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"gate.playerVisibility";
+static __weak UIWindow *g_landscapeCoveredWindow;
+BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window == g_landscapeCoveredWindow; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"gate.artworkChanged";
 NSNotificationName const SGLocalFileEditsDidChangeNotification = @"gate.localEdits";
 NSNotificationName const SGSingChangedNotification = @"gate.singChanged";
@@ -878,6 +881,12 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         HARNESS_CHECK(lineLabels.count == 2);
         HARNESS_CHECK([lineLabels[0].text isEqualToString:@"Track 1 line"]);
         HARNESS_CHECK([lineLabels[1].text isEqualToString:@"Tr 1"]);
+        g_landscapeCoveredWindow = windowB;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+        HARNESS_CHECK(![[lineB valueForKey:@"running"] boolValue] && ![lineB valueForKey:@"timer"]);
+        g_landscapeCoveredWindow = nil;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+        HARNESS_CHECK([[lineB valueForKey:@"running"] boolValue]);
         CGFloat normalFontSize = lineLabels[0].font.pointSize;
         HARNESS_CHECK(normalFontSize > 0);
         HARNESS_CHECK(thumbViewB.image == art1);
@@ -1216,6 +1225,25 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         puts("lyrics: native requests still loading after grace keep split eligibility until lines or a miss");
         HarnessStopClock();
 
+        // Keep the previous host alive while a second player takes ownership.
+        [npvB viewDidLayoutSubviews];
+        UIView *oldLine = findLyricLineIn(hostB);
+        _TtC19NowPlaying_ViewImpl24NowPlayingViewController *replacement = [_TtC19NowPlaying_ViewImpl24NowPlayingViewController new];
+        GateHostView *replacementHost = (id)replacement.view;
+        replacementHost.frame = hostB.frame;
+        UIView *newCover = nil;
+        buildPlayerHierarchy(replacementHost, &newCover);
+        g_showingCover = newCover;
+        [windowB addSubview:replacementHost];
+        [replacement viewDidLayoutSubviews];
+        UIView *newLine = findLyricLineIn(replacementHost);
+        HARNESS_CHECK(oldLine && newLine && oldLine != newLine);
+        setenv("SG_GATE_LINE_OFF", "1", 1);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+        [npvB viewDidLayoutSubviews];
+        HARNESS_CHECK(!oldLine.superview && !newLine.superview && !findLyricLineIn(hostB));
+        HARNESS_CHECK(![oldLine valueForKey:@"timer"] && ![newLine valueForKey:@"timer"]);
+        unsetenv("SG_GATE_LINE_OFF");
         puts("lyrics scene gate: multi-scene isolation, B1 karaoke restyle/size, B2 no-lyrics grace/close, B3 karaoke reattach/transition passed");
         fflush(stdout);
         exit(0);

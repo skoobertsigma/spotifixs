@@ -102,7 +102,7 @@ static CGFloat spotifyHeaderHeight(UIView *view) {
     dispatch_async(dispatch_get_main_queue(), ^{
         self->_needsCoalescedLayoutUpdate = NO;
         [self rebuild];
-        HLog(@"stack rebuilt its constraints");
+        os_log(OS_LOG_DEFAULT, "[harness] stack rebuilt its constraints");
     });
 }
 

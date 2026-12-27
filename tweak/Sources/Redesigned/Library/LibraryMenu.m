@@ -61,9 +61,13 @@ static BOOL shown(UIView *view, UIView *root) {
 
 // One of the sort row's controls while it is on the page, looked for afresh each time and never under a hidden view:
 // a cell the list has put away for reuse stays in it, hidden, its control no longer the row's.
-static UIView *liveIn(UIView *root, BOOL (^match)(UIView *)) {
+static UIView *liveIn(UIView *root, BOOL (^match)(UIView *, NSString *)) {
     if (root.hidden || root.alpha < 0.01) return nil;
-    if (match(root)) return root;
+    NSString *identifier = root.accessibilityIdentifier;
+    // The sort row is a sibling of media cells. When it scrolls away, skip
+    // every card's artwork, labels and badges on subsequent layout passes.
+    if ([identifier hasSuffix:@".Row.Library"] || [identifier isEqual:kCardID]) return nil;
+    if (match(root, identifier)) return root;
     for (UIView *sub in root.subviews) {
         UIView *found = liveIn(sub, match);
         if (found) return found;
@@ -72,8 +76,8 @@ static UIView *liveIn(UIView *root, BOOL (^match)(UIView *)) {
 }
 
 static UIView *liveControl(UIView *root, NSString *identifier) {
-    return liveIn(root, ^BOOL(UIView *view) {
-        return [view.accessibilityIdentifier isEqualToString:identifier];
+    return liveIn(root, ^BOOL(UIView *view, NSString *name) {
+        return [name isEqualToString:identifier];
     });
 }
 
@@ -86,12 +90,9 @@ static UICollectionViewCell *clearChipIn(UICollectionView *chips) {
 
 // A chip drawn as chosen: its cell selected, or a control or element inside it that says so.
 static BOOL selectedChip(UICollectionViewCell *cell) {
-    __block BOOL chosen = cell.selected;
-    SGForEachView(cell, ^(UIView *view) {
-        if (chosen) return;
-        chosen = (view.accessibilityTraits & UIAccessibilityTraitSelected) || ([view isKindOfClass:UIControl.class] && ((UIControl *)view).selected);
-    });
-    return chosen;
+    return cell.selected || SGFirstView(cell, ^BOOL(UIView *view) {
+        return (view.accessibilityTraits & UIAccessibilityTraitSelected) || ([view isKindOfClass:UIControl.class] && ((UIControl *)view).selected);
+    }) != nil;
 }
 
 static void themeControl(UIView *control, BOOL chip, BOOL selected) {
@@ -141,8 +142,7 @@ void SGRLibraryThemeControl(UIView *view) {
 }
 
 static void liveControls(UIView *root, UIView *__strong *sort, UIView *__strong *toggle) {
-    liveIn(root, ^BOOL(UIView *view) {
-        NSString *identifier = view.accessibilityIdentifier;
+    liveIn(root, ^BOOL(UIView *view, NSString *identifier) {
         if (!*sort && [identifier isEqualToString:kSortID]) *sort = view;
         if (!*toggle && [identifier isEqualToString:kViewID]) *toggle = view;
         return *sort && *toggle;
@@ -207,11 +207,9 @@ static BOOL clearable(UICollectionView *chips) {
 
 // What VoiceOver reads for a chip: the first name it or a view inside it gives.
 static NSString *readOut(UIView *chip) {
-    __block NSString *name = nil;
-    SGForEachView(chip, ^(UIView *view) {
-        if (!name.length) name = view.accessibilityLabel;
-    });
-    return name;
+    return SGFirstView(chip, ^BOOL(UIView *view) {
+        return view.accessibilityLabel.length != 0;
+    }).accessibilityLabel;
 }
 
 // The first text a label shows under `root`, a hidden one not counting.
@@ -258,11 +256,9 @@ static SGRLibraryView currentView(UIView *page, UIView *sort) {
     BOOL item = NO;
     for (UICollectionViewCell *cell in ((UICollectionView *)list).visibleCells) {
         if (sort && [sort isDescendantOfView:cell]) continue;
-        __block BOOL card = NO;
-        SGForEachView(cell, ^(UIView *view) {
-            if (!card && [view.accessibilityIdentifier isEqualToString:kCardID]) card = YES;
-        });
-        if (card) return SGRLibraryViewGrid;
+        if (SGFirstView(cell, ^BOOL(UIView *view) {
+            return [view.accessibilityIdentifier isEqualToString:kCardID];
+        })) return SGRLibraryViewGrid;
         item = YES;
     }
     return item ? SGRLibraryViewList : SGRLibraryViewUnknown;

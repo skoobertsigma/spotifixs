@@ -39,6 +39,8 @@ NSArray<NSDictionary *> *SGRNavbarSplit(void);
 void SGRSetNavbarSplit(NSArray<NSDictionary *> *split);
 typedef NSArray<NSMutableArray<NSDictionary *> *> SGRNavbarGroups;
 SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock);
+// Resolve a prospective layout in the picker, keeping the same saved entries and legacy split rules.
+SGRNavbarGroups *SGRReadNavbarGroupsForLayout(NSUserDefaults *store, NSArray *stock, BOOL focus);
 NSArray<NSArray<NSDictionary *> *> *SGRVisibleNavbarGroups(SGRNavbarGroups *groups, NSArray *stock, BOOL custom, BOOL *fallback);
 void SGRSaveNavbarGroups(SGRNavbarGroups *groups);
 NSString *SGRNavbarEntryTitle(NSDictionary *entry);
@@ -50,6 +52,7 @@ void SGRSetNavbarStock(NSArray<NSString *> *stock);
 // Only a source that has never supplied a label needs a numeric slot, for rendering only.
 void SGRObserveNavbarStock(NSArray *slots, BOOL fullyLabelled);
 NSArray *SGRCurrentNavbarStock(BOOL includeAnonymousSlots);
+// Delivered on the main queue when the observed labels, slots or their routes change.
 extern NSNotificationName const SGRNavbarStockDidChange;
 // What each of Spotify's own tabs opens (a spotify: URI), by the name under its icon, from the list of tabs Spotify
 // reads as Navbar.x last saw it this run: the name changes with the app's language, the page does not. Main thread only.

@@ -1055,6 +1055,7 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
         if (rest.count) [song addObject:[group menuByReplacingChildren:rest]];
     }
     for (UIAction *action in _leadItems) if (!promoted[action.identifier]) promoted[action.identifier] = action;
+    if (promoted[@"lyricsLine"]) [lyrics insertObject:promoted[@"lyricsLine"] atIndex:0];
     for (NSString *key in @[@"save", @"hide", @"sleep", @"chapters"]) if (promoted[key]) [lead addObject:promoted[key]];
     if (lead.count) [main addObject:inlineGroup(lead)];
 

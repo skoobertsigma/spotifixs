@@ -1626,7 +1626,7 @@
 "settings.home.layout.shelf_menu" = "Options for %@";
 "settings.home.layout.showcase" = "Showcase";
 "settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
-"settings.home.layout.title" = "App layout";
+"settings.home.layout.title" = "应用布局";
 "settings.home.layout.unpin" = "Use Spotify’s order";
 "settings.home.library.denser_rows.title" = "更紧凑的行";
 "settings.home.library.header" = "音乐库";
@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "实验室";
 "settings.labs.widget.header" = "主屏幕小组件";
 
-"settings.layout.later" = "You can change this later in Spotifix → App layout.";
+"settings.layout.later" = "稍后可在 Spotifix → 外观与导航 → 应用布局中更改。";
 "settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
 
 "settings.library.compact.note" = "文件夹保留其筛选标签。只要菜单无法访问 Spotify 的控件，这些标签就会保留。";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "历史记录";
 "settings.player.queue.jump" = "跳转到正在播放的歌曲";
 "settings.player.queue.menu" = "接下来播放";
+"settings.player.queue.move_down" = "下移";
+"settings.player.queue.move_up" = "上移";
 "settings.player.queue.no_matches" = "没有匹配的歌曲。";
 "settings.player.queue.now" = "正在播放";
 "settings.player.queue.playing_next" = "接下来播放";
+"settings.player.queue.position" = "第 %ld 首，共 %ld 首";
 "settings.player.queue.search" = "搜索播放队列";
 "settings.player.queue.sleep" = "睡眠定时器";
 "settings.player.queue.sleep.album" = "专辑或歌单结束时";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "恢复默认深色主题";
 "settings.theme.reset_page" = "重置页面颜色";
 "settings.theme.reset_template" = "恢复主题原始颜色";
+"settings.theme.saved_preview" = "普通模式预览";
 "settings.theme.secondary" = "次要文字";
 "settings.theme.title" = "主题";
 

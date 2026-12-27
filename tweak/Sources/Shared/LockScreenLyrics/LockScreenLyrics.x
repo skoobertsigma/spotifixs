@@ -204,21 +204,11 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     // Plain text has no line being sung to show.
     if (SGKaraokePublishedTiming(lines) == SGKaraokeTimingNone) return nil;
     NSInteger position = (NSInteger)(elapsed * 1000) - SGKaraokeDelayMs();
-    NSInteger index = SGKaraokeLeadLine(lines, position);
-    NSInteger low = NSIntegerMin, high = NSIntegerMax;
-    if (index < 0) {
-        if (lines.count) high = lines[0].start;
-    } else {
+    SGKaraokeLeadInterval lead = SGKaraokePublishedInterval(lines, position);
+    NSInteger index = lead.index, low = lead.from, high = lead.until;
+    if (index >= 0) {
         SGKaraokeLine *line = lines[index];
         SGKaraokeLine *nextLine = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
-        low = line.start;
-        for (NSInteger j = 0; j < index; j++) {
-            NSInteger prevStart = lines[j].start;
-            if (prevStart > low) low = prevStart;
-            NSInteger prevEnd = SGKaraokeSungEnd(lines[j]);
-            if (prevEnd > low) low = prevEnd;
-        }
-        if (nextLine) high = MAX(nextLine.start, SGKaraokeSungEnd(line));
         NSInteger rest = line.end + SGKaraokeBreakMs + 1;
         NSInteger returnAt = nextLine ? nextLine.start - SGKaraokeBreakMs : NSIntegerMax;
         if (rest < returnAt) {

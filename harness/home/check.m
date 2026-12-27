@@ -3,6 +3,7 @@
 #import "Home.h"
 #import "HomeSizing.h"
 #import "harness-fail.h"
+#import "../shared/mode-color.h"
 #import "Settings/SGModPage.h"
 #include "rows.inc"
 

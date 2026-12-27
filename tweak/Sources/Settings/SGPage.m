@@ -103,12 +103,20 @@ static void styleFallback(UINavigationController *nav) {
 - (void)updateRefreshTimer {
     [_refreshTimer invalidate];
     _refreshTimer = nil;
-    if (!_refreshVisible || !_refreshActive || !_refreshSelector) return;
+    if (!_refreshVisible || !_refreshActive || !_refreshSelector || _refreshPaused) return;
     _refreshTimer = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:_refreshSelector userInfo:nil repeats:YES];
+    _refreshTimer.tolerance = 0.1;
 }
 
 - (void)setRefreshSelector:(SEL)selector {
+    if (_refreshSelector == selector) return;
     _refreshSelector = selector;
+    [self updateRefreshTimer];
+}
+
+- (void)setRefreshPaused:(BOOL)paused {
+    if (_refreshPaused == paused) return;
+    _refreshPaused = paused;
     [self updateRefreshTimer];
 }
 

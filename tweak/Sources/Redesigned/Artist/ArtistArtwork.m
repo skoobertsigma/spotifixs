@@ -10,6 +10,15 @@
 #import "ArtistArtwork.h"
 #import "Artist.h"
 
+static UIView *legacyTitleView(UIView *root) {
+    if ([NSStringFromClass(root.class) containsString:@"TitleView"]) return root;
+    for (UIView *child in root.subviews) {
+        UIView *title = legacyTitleView(child);
+        if (title) return title;
+    }
+    return nil;
+}
+
 void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, NSMutableArray<NSString *> *tracks) {
     static NSRegularExpression *year, *plays;
     static dispatch_once_t once;
@@ -21,29 +30,31 @@ void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, 
         if ([row conformsToProtocol:@protocol(SGRArtistReleaseTitles)])
             [releases addObjectsFromArray:[(id<SGRArtistReleaseTitles>)row sgr_releaseTitles]];
         if (![row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI_Loaded"]) return;
-        NSString *subtitle = SGRFirstLabelText(SGRFindByIdentifier(row, @"RetrievalRowElementUI.Subtitle.Label", NULL));
+        // Controls are often absent on a release. Find both labels and all
+        // markers together to avoid a full row walk for each missing one.
+        __block UIView *titleView = nil, *subtitleView = nil;
+        __block BOOL trackControl = NO, playing = NO;
+        SGForEachView(row, ^(UIView *part) {
+            NSString *key = part.accessibilityIdentifier;
+            if (!key) return;
+            if (!titleView && [key isEqual:@"EncoreConsumerMobile.View.Granular.Title"]) titleView = part;
+            else if (!subtitleView && [key isEqual:@"RetrievalRowElementUI.Subtitle.Label"]) subtitleView = part;
+            else if ([key isEqual:@"Components.UI.AddToButton"] || [key isEqual:@"Components.UI.HiddenUndoButton"]) trackControl = YES;
+            else if ([key isEqual:@"Components.UI.PlayIndicator"]) playing = YES;
+        });
+        NSString *subtitle = SGRFirstLabelText(subtitleView);
         if (!subtitle.length) return;
         NSRange range = NSMakeRange(0, subtitle.length);
-        BOOL trackControl = SGRFindByIdentifier(row, @"Components.UI.AddToButton", NULL) ||
-                            SGRFindByIdentifier(row, @"Components.UI.HiddenUndoButton", NULL);
-        BOOL track = [plays firstMatchInString:subtitle options:0 range:range] &&
-                     (trackControl || SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", NULL));
+        BOOL track = (trackControl || playing) && [plays firstMatchInString:subtitle options:0 range:range];
         if (!track && (trackControl || ![year firstMatchInString:subtitle options:0 range:range])) return;
-        NSString *title = SGRArtistRowTitle(row);
+        NSString *title = SGRFirstLabelText(titleView ?: legacyTitleView(row));
         if (title.length) [(track ? tracks : releases) addObject:title];
     });
 }
 
 NSString *SGRArtistRowTitle(UIView *row) {
     UIView *titleView = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", NULL);
-    if (!titleView) {
-        __block UIView *found = nil;
-        SGForEachView(row, ^(UIView *view) {
-            if (!found && [NSStringFromClass(view.class) containsString:@"TitleView"]) found = view;
-        });
-        titleView = found;
-    }
-    return SGRFirstLabelText(titleView);
+    return SGRFirstLabelText(titleView ?: legacyTitleView(row));
 }
 
 @implementation SGRArtistArtworkRequest {

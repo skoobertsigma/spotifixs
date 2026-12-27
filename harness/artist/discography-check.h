@@ -9,6 +9,7 @@ static NSMutableArray<NSArray *> *albumRequests;
 static dispatch_block_t suspendedDetails;
 static BOOL suspendNext;
 static NSData *discCoverPNG;
+static NSString *const longRelease = @"Handwritten (Expanded Anniversary Edition)";
 
 @interface DiscCoverProtocol : NSURLProtocol @end
 @implementation DiscCoverProtocol
@@ -97,7 +98,7 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
             NSArray *fields;
             if ([request isEqual:kAlbumShawn]) fields = album;
             else if ([request isEqual:kAlbumWonder]) fields = @[wonder, SGPBString(2, @"Wonder"), SGPBVarint(4, 4), cover];
-            else if ([request isEqual:kAlbumHandwritten]) fields = @[handwritten, SGPBString(2, @"Handwritten"), SGPBVarint(4, 3),
+            else if ([request isEqual:kAlbumHandwritten]) fields = @[handwritten, SGPBString(2, longRelease), SGPBVarint(4, 3), SGPBVarint(6, 2022 * 2),
                 small, fixtureMessage(17, @[fixtureMessage(1, @[file, SGPBVarint(2, 2)])])];
             else {
                 NSString *path = SGSpotifyAlbumMetadataPath(request);
@@ -315,7 +316,8 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         for (NSInteger index = 1; index <= 3; index++)
             HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:index inSection:0]].size.height == 0);
         NSArray *titles = @[@"Albums", @"Singles & EPs", @"Compilations"];
-        NSArray *first = @[@"Shawn", @"Wonder", @"Handwritten"];
+        NSArray *first = @[@"Shawn", @"Wonder", longRelease];
+        UIImage *sharedCover = nil;
         for (NSUInteger i = 0; i < titles.count; i++) {
             UIButton *heading = (id)view.subviews[i * 2];
             HARNESS_CHECK([heading isKindOfClass:UIButton.class] && [heading.accessibilityLabel isEqual:titles[i]]);
@@ -331,6 +333,22 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
             NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:0];
             UICollectionViewCell *card = [rail cellForItemAtIndexPath:path];
             HARNESS_CHECK([card.accessibilityLabel isEqual:first[i]] && holdEngages(card));
+            UIImageView *cover = (id)SGFirstView(card.contentView, ^BOOL(UIView *child) {
+                return [child isKindOfClass:UIImageView.class] && ((UIImageView *)child).image.size.width == 32;
+            });
+            if (!sharedCover) sharedCover = cover.image;
+            HARNESS_CHECK(sharedCover && cover.image == sharedCover);
+            if (i == 2) {
+                UILabel *title = (id)SGFirstView(card.contentView, ^BOOL(UIView *part) {
+                    return [part isKindOfClass:UILabel.class] && [((UILabel *)part).text isEqual:longRelease];
+                });
+                UILabel *year = (id)SGFirstView(card.contentView, ^BOOL(UIView *part) {
+                    return [part isKindOfClass:UILabel.class] && [((UILabel *)part).text isEqual:@"2022"];
+                });
+                HARNESS_CHECK(title.numberOfLines == 2 && title.bounds.size.height > ceil(title.font.lineHeight));
+                HARNESS_CHECK([card.accessibilityValue isEqual:@"2022"] && CGRectGetMaxY(title.frame) <= CGRectGetMinY(year.frame));
+                HARNESS_CHECK(CGRectContainsRect(card.contentView.bounds, year.frame));
+            }
             if (i == 1) {
                 [rail.delegate collectionView:rail didSelectItemAtIndexPath:path];
                 HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:kAlbumWonder]);
@@ -348,6 +366,12 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
                 for (NSString *uri in view.albums) SGRArtistSetReleaseHidden(kHiddenArtist, uri, nil, nil, NO);
             });
             HarnessWhen(@"album shelf restored", ^BOOL { return shelves().bounds.size.height == full; }, ^{
+                UICollectionView *restored = (id)shelves().subviews[1];
+                [restored layoutIfNeeded];
+                UICollectionViewCell *firstAlbum = [restored cellForItemAtIndexPath:discPath(0)];
+                HARNESS_CHECK(SGFirstView(firstAlbum.contentView, ^BOOL(UIView *child) {
+                    return [child isKindOfClass:UIImageView.class] && ((UIImageView *)child).image == sharedCover;
+                }));
                 source.items = @[@[@"Components.UI.PinnedItemUI", @120]];
                 [list reloadData];
                 HarnessWhen(@"artist pick visible after reload", ^BOOL {

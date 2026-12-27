@@ -35,6 +35,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
+#import "PlayerLyricLine.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Core/SGLocalize.h"
@@ -528,6 +529,20 @@ static NSArray<UIMenuElement *> *titleRowItems(UIButton *button) {
     }
     if (ban && shownBySpotify(ban, row) && ban.accessibilityLabel.length)
         [items addObject:titleRowAction(ban, ban.accessibilityLabel, @"xmark.circle", @"hide")];
+    // Spotify's own Lyrics switch controls its preview. Surface the player's
+    // separate line switch even when Spotify has no preview row for this track.
+    if ([sheetKind() isEqual:@"track"]) {
+        NSArray *track = SGRPlayerMenuIdentity();
+        BOOL on = SGHidden(SGRKeyPlayerLyricLine);
+        UIAction *line = [UIAction actionWithTitle:SGL(@"settings.player.lyric_line.title", @"Lyrics Line")
+            image:symbol(@"text.quote") identifier:@"lyricsLine" handler:^(UIAction *picked) {
+                if (![track isEqual:SGRPlayerMenuIdentity()] || SGHidden(SGRKeyPlayerLyricLine) != on) return;
+                SGSetEnabled(SGRKeyPlayerLyricLine, !on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+            }];
+        line.subtitle = on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
+        [items addObject:line];
+    }
     UIControl *chapters = sg_chaptersLive ? sg_chaptersLive() : nil;
     NSArray *identity = chapters ? SGRPlayerMenuIdentity() : nil;
     if (identity.count) {

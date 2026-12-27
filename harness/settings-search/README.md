@@ -15,8 +15,13 @@ Mac Catalyst's UIKit, no simulator, no network, no phone. The build products sta
 
 - **Search tint.** Native and Redesigned launches check default and custom accents at attachment, then preference
   and page theme changes on cached and active search bars, their text fields and the recents Clear button.
+- **Search work.** A recent destination shared by two rows opens one of 32 page factories. A typed query
+  promotes the index to full search. Later, better matches displace lower ranks without mutating the
+  previous table snapshot. Hidden and moved places, stale callbacks and mixed Hangul queries are covered.
+  The host pauses refresh while results cover it, and 120 unchanged footer layouts reuse one measurement.
+  Each visible value is read once per tick. Changing a value preserves the info button and disabled state.
 
-- **The page a time (candidate 3).** Opening the field reads the searched page itself and builds no page under it;
+- **Incremental indexing.** A full query reads the searched page itself and builds no page under it on entry;
   the first pass builds one page and the second the one after it; a query typed between passes matches the rows read
   already and is matched again as each pass adds to them; a stopped build is not continued by a pass already
   requested, and an old build's pass leaves a new build alone; the results are told once per pass that read a page and

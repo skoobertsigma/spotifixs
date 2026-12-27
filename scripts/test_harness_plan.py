@@ -209,8 +209,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 149
-        for tier, count in (("full", 141), ("weekly", registered)):
+        registered = 152
+        for tier, count in (("full", 144), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -221,6 +221,18 @@ class BuildInputSelection(unittest.TestCase):
                 self.assertEqual(json.loads(next(s[9:] for s in lines if s.startswith("manifest="))), manifest)
                 shards = json.loads(lines[lines.index("matrix<<HARNESS_MATRIX") + 1])["include"]
                 self.assertEqual(len({name for shard in shards for name in shard["harnesses"].split(",")}), count)
+
+    def test_mode_rendering_and_playlist_actions_select_host_checks(self):
+        for source, names in (
+            ("App/ModePicker.m", {"Mode preview"}),
+            ("Redesigned/Kit/SGRModeTransport.m", {"Mode controls", "Mode preview", "Playlist header and rows"}),
+            ("Redesigned/Kit/SGRModeRail.m", {"Mode controls", "Mode preview", "Playlist header and rows"}),
+            ("Redesigned/Playlist/PlaylistRows.x", {"Playlist header and rows"}),
+            ("Redesigned/Playlist/PlaylistHeader.x", {"Playlist header and rows"}),
+        ):
+            with self.subTest(source=source):
+                selected, _, _ = planner.plan(self.index, ["tweak/Sources/" + source], False, tier="fast")
+                self.assertTrue(names <= {entry["name"] for entry in selected})
 
     def test_bulk_translation_session_and_page_layout_select_host_check(self):
         for source in ("Redesigned/BulkTranslation/BulkSession.m", "Redesigned/BulkTranslation/BulkTracks.m",

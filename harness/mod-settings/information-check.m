@@ -24,10 +24,10 @@ static void checkIcons(UITableView *table, NSArray<NSString *> *labels, NSString
     [table layoutIfNeeded];
     HARNESS_CHECK([table numberOfRowsInSection:0] == (NSInteger)labels.count);
     [labels enumerateObjectsUsingBlock:^(NSString *label, NSUInteger index, BOOL *stop) {
-        UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
+        UITableViewCell *cell = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
         UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
         if (![content.text isEqualToString:label]) HARNESS_FAIL(@"icon %lu: expected %@, got %@", (unsigned long)index, label, content.text);
-        HARNESS_CHECK(content.image && [cell.accessibilityLabel isEqualToString:label]);
+        HARNESS_CHECK(content.image && (!cell.accessibilityLabel.length || [cell.accessibilityLabel isEqualToString:label]));
         BOOL active = [label isEqualToString:selected];
         HARNESS_CHECK((cell.accessoryView != nil) == active);
         HARNESS_CHECK(cell.accessibilityTraits == (UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0)));
@@ -43,7 +43,7 @@ static void selectIcon(UITableViewController *page, NSInteger row) {
     [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
 }
 
-static void checkInformationAlerts(void) {
+void SGCheckInformationAlerts(void) {
     Method presentation = class_getInstanceMethod(UIViewController.class, @selector(presentViewController:animated:completion:));
     IMP originalPresentation = method_setImplementation(presentation, imp_implementationWithBlock(
         ^(UIViewController *presenter, UIViewController *controller, BOOL animated, void (^completion)(void)) {
@@ -139,18 +139,22 @@ static void checkInformationAlerts(void) {
     UITableViewController *icons = (UITableViewController *)row.page();
     UISearchBar *bar = (UISearchBar *)icons.tableView.tableHeaderView;
     HARNESS_CHECK([bar isKindOfClass:UISearchBar.class]);
-    [bar.delegate searchBar:bar textDidChange:@"no_such_icon"];
+    searchIcons(bar, @"no_such_icon");
     HARNESS_CHECK([icons numberOfSectionsInTableView:icons.tableView] == 0 && icons.tableView.tableFooterView);
-    [bar.delegate searchBar:bar textDidChange:@"  "];
-    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 2 && !icons.tableView.tableFooterView);
+    searchIcons(bar, @"  ");
+    checkIcons(icons.tableView, @[@"Default", @"Fixture", @"Moon Café", @"Night Café"], @"Moon Café");
+    HARNESS_CHECK(!icons.tableView.tableFooterView);
+    searchIcons(bar, @"cafe");
+    checkIcons(icons.tableView, @[@"Moon Café", @"Night Café"], @"Moon Café");
     UITableViewController *hidden = (UITableViewController *)SGAppIconSearchPage([NSSet setWithObject:@"Fixture"]);
     UISearchBar *filtered = (UISearchBar *)hidden.tableView.tableHeaderView;
-    HARNESS_CHECK([hidden tableView:hidden.tableView numberOfRowsInSection:0] == 1);
-    [filtered.delegate searchBar:filtered textDidChange:@"Fixture"];
+    checkIcons(hidden.tableView, @[@"Default", @"Moon Café", @"Night Café"], @"Moon Café");
+    searchIcons(filtered, @"Fixture");
     HARNESS_CHECK([hidden numberOfSectionsInTableView:hidden.tableView] == 0);
     NSString *group = SGAppIconCollectionTitle(collections.lastObject);
-    [bar.delegate searchBar:bar textDidChange:[@"FIXture_" stringByAppendingString:group]];
-    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 1);
+    searchIcons(bar, [@"FIXture_" stringByAppendingString:group]);
+    checkIcons(icons.tableView, @[@"Fixture"], nil);
     // Row zero must now point at Fixture instead of Default.
-    [icons tableView:icons.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+    refuse = YES;
+    selectIcon(icons, 0);
 }

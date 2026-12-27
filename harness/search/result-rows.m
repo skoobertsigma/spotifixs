@@ -87,7 +87,11 @@ static NSUInteger inkCopies, inkWrites;
 static void measureRow(void) {
     SearchPage page = searchPage();
     page.list.accessibilityIdentifier = @"search.results";
-    ResultRow *row = resultRow(page.list, 6);
+    ResultRow *row = resultRow(page.list, 0);
+    [row.cover reportAttachment];
+    HARNESS_CHECK(!row.cover.layer.cornerRadius); // no active results yet
+    [row.cell layoutSubviews];
+    HARNESS_CHECK(row.cover.layer.cornerRadius == 6);
     RowBranch *branch = [RowBranch new];
     [row.cell.contentView addSubview:branch];
     branch.visits = 0;
@@ -96,7 +100,7 @@ static void measureRow(void) {
     branch.visits = 0;
     for (int i = 0; i < 3; i++) [row.cell layoutSubviews];
     NSLog(@"Result subtree visits: first %lu, three unchanged %lu", (unsigned long)first, (unsigned long)branch.visits);
-    HARNESS_CHECK(first == 3 && branch.visits == 9);
+    HARNESS_CHECK(first == 1 && branch.visits == 3);
 }
 
 @interface MeasuredText : NSAttributedString
@@ -270,6 +274,13 @@ static void completion(void) {
     HARNESS_CHECK([hint.currentTitle isEqual:@"adee"] && [hint.accessibilityValue isEqual:@"Bladee"]);
     HARNESS_CHECK(hint.isAccessibilityElement && (hint.accessibilityTraits & UIAccessibilityTraitButton));
     HARNESS_CHECK(CGRectGetMinX(hint.frame) > 112 && CGRectGetMaxX(hint.frame) <= 270);
+    CGRect fieldFrame = field.frame;
+    field.frame = CGRectOffset(fieldFrame, 0, -CGRectGetHeight(page.header.bounds) * 2);
+    [page.list layoutSubviews];
+    HARNESS_CHECK(hint.hidden && !CGRectIsNull(hint.frame));
+    field.frame = fieldFrame;
+    [page.list layoutSubviews];
+    HARNESS_CHECK(!hint.hidden && CGRectContainsRect(page.header.bounds, hint.frame));
     // The mock caret remains fixed. The completion must follow the text
     // when its baseline moves independently inside the search field.
     UIEdgeInsets insets = field.textContainerInset;
@@ -638,6 +649,10 @@ int main(void) { @autoreleasepool {
     layOut(list, @[album]);
     [suggestion layoutSubviews];
     expectCard(album);
+    album.cover.center = CGPointMake(24, 32);
+    HARNESS_CHECK(CGRectEqualToRect(cardOf(album).frame, album.cell.bounds));
+    album.cover.center = CGPointMake(276, 32);
+    HARNESS_CHECK(CGRectEqualToRect(cardOf(album).frame, album.cell.bounds));
     album.cover.center = CGPointMake(150, 32);
     [album.cell layoutSubviews];
     album.cover.center = CGPointMake(40, 32);

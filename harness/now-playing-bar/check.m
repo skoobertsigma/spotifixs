@@ -968,7 +968,68 @@ static void checkListeningBanner(BOOL nested) {
     sg_checks += 10;
 }
 
+@interface HarnessProgressView : UIView
+@property (nonatomic, weak) UIWindow *display;
+@end
+@implementation HarnessProgressView
+- (UIWindow *)window { return _display ?: [super window]; }
+@end
+
+@interface HarnessProgressSlider : UISlider
+@property (nonatomic) NSUInteger measurements;
+@end
+@implementation HarnessProgressSlider
+- (CGRect)trackRectForBounds:(CGRect)bounds {
+    _measurements++;
+    return [super trackRectForBounds:bounds];
+}
+@end
+
+// Keep the model tree detached so its presentation geometry is deterministic.
+static void checkDurationIdle(UIWindow *window) {
+    UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 80)];
+    HarnessProgressView *slot = [[HarnessProgressView alloc] initWithFrame:root.bounds];
+    HarnessProgressView *pane = [[HarnessProgressView alloc] initWithFrame:CGRectMake(8, 4, 330, 56)];
+    slot.display = pane.display = window;
+    [root addSubview:slot];
+    [root addSubview:pane];
+    UIView *track = [[UIView alloc] initWithFrame:slot.bounds];
+    HarnessProgressSlider *slider = [[HarnessProgressSlider alloc] initWithFrame:CGRectMake(0, 0, 300, 30)];
+    [track addSubview:slider];
+    [slot addSubview:track];
+    SGRDurationFollower *follower = [SGRDurationFollower new];
+    [follower follow:slot glass:pane];
+    CGPoint target = CGPointMake(200, 36);
+    pane.center = target;
+    [follower follow:slot glass:pane];
+    CADisplayLink *link = follower.link;
+    HARNESS_CHECK(link);
+    NSUInteger measured = slider.measurements;
+    for (int i = 0; i < 30; ++i) {
+        pane.center = CGPointMake(target.x - 30 + i, target.y);
+        [follower tick:link];
+    }
+    HARNESS_CHECK(follower.link && measured == slider.measurements);
+    pane.center = target;
+    [follower tick:link];
+    HARNESS_CHECK(follower.link);
+    [follower tick:link];
+    HARNESS_CHECK(!follower.link && slider.measurements > measured);
+    CGRect line = [root convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
+    HARNESS_CHECK(fabs(CGRectGetMidX(line) - target.x) < .001);
+    root.hidden = YES;
+    pane.center = CGPointMake(182, 34);
+    [follower follow:slot glass:pane];
+    HARNESS_CHECK(!follower.link);
+    line = [root convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
+    HARNESS_CHECK(fabs(CGRectGetMidX(line) - pane.center.x) < .001);
+    puts("PASS 30 progress samples reuse one measurement and retire after two settled frames");
+}
+
 static void checkDurationTracking(UIWindow *window) {
+    __typeof__(harnessMotion) savedMotion = harnessMotion;
+    harnessMotion = allowMotion;
+    checkDurationIdle(window);
     UIView *host = window.rootViewController.view;
     UIViewController *container = [UIViewController new];
     container.view.frame = CGRectMake(21, 10, 348, 56);
@@ -1050,6 +1111,13 @@ static void checkDurationTracking(UIWindow *window) {
     [center postNotificationName:UISceneDidActivateNotification object:window.windowScene];
     [sg_durationFollower follow:slot glass:pane];
     HARNESS_CHECK(CGRectGetMidX(track.frame) == 160 && !sg_durationFollower.link);
+    pane.center = CGPointMake(180, 34);
+    [sg_durationFollower follow:slot glass:pane];
+    HARNESS_CHECK(sg_durationFollower.link);
+    harnessMotion = reduceMotion;
+    [center postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    HARNESS_CHECK(!sg_durationFollower.link && CGRectGetMidX(track.frame) == 180);
+    harnessMotion = savedMotion;
     sg_durationFollower = nil;
     [slot removeFromSuperview];
     [pane removeFromSuperview];

@@ -14,6 +14,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -127,7 +128,8 @@ extern NSNotificationName const SGKaraokeLookupReadyNotification;
     // No queued notification observer: a posting Spotify thread must never wait for main.
     [center addObserver:self selector:@selector(lyricsChanged:) name:SGKaraokeLinesKeptNotification object:nil];
     [center addObserver:self selector:@selector(lyricsChanged:) name:SGKaraokeLookupReadyNotification object:nil];
-    [center addObserver:self selector:@selector(lyricsChanged:) name:SGLyricsOffsetsDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(clockChanged:) name:SGLyricsOffsetsDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(clockChanged:) name:SGPlayerSpeedDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(lyricsChanged:) name:SGLyricsDidReloadNotification object:nil];
     for (NSString *name in @[SGLyricsTranslationSavedNotification, SGLyricsTranslationsDidChangeNotification,
         SGLyricsAIResultDidChangeNotification, SGLyricsLanguageDidChangeNotification])
@@ -308,6 +310,12 @@ extern NSNotificationName const SGKaraokeLookupReadyNotification;
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (context != kPossibleContext) { [super observeValueForKeyPath:path ofObject:object change:change context:context]; return; }
     dispatch_async(dispatch_get_main_queue(), ^{ [self startIfPossible]; });
+}
+
+- (void)clockChanged:(NSNotification *)note {
+    // A new deadline needs the current sheet, with no text reload.
+    if (NSThread.isMainThread) [self scheduleRefresh];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [self scheduleRefresh]; });
 }
 
 - (void)lyricsChanged:(NSNotification *)note {

@@ -3,6 +3,7 @@
 // contrast hold has work to do), a palette that answers when the test says, and the Search page's classes by
 // Spotify's names, laid out as a container page holding the header controller's view and the results page.
 #import "../harness-fail.h"
+#import "../shared/mode-color.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"

@@ -1,7 +1,8 @@
-// Keep the same music at the same scale in all previews. The full-width crop
-// ends as the shortcuts fade under the layout tabs. Nothing here is tappable.
+// Keep the music, viewport and playback position fixed while comparing layouts.
 #import "Redesigned/Home/HomeSizing.h"
-static const CGFloat kPreviewWidth = 390, kPreviewHeight = 446;
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+static const CGFloat kPreviewWidth = 390, kPreviewHeight = 578, kFeedBottom = 452;
 
 static void layoutPanel(CGFloat x, CGFloat y, CGFloat w, CGFloat h, CGFloat radius, NSInteger color) {
     [SGColorRGB(color) setFill];
@@ -124,11 +125,121 @@ static void layoutRecord(CGContextRef g, CGFloat x, SGLayoutSample *record) {
     CGContextRestoreGState(g);
 }
 
-static UIImage *layoutPreview(NSInteger layout, NSArray<SGLayoutSample *> *samples) {
+// Use the same tab composition as the live bar. A first launch can precede Spotify's first tab labels.
+typedef NSArray<NSArray<NSDictionary *> *> SGLayoutTabs;
+static SGLayoutTabs *layoutTabs(BOOL filters) {
+    NSArray *stock = SGRCurrentNavbarStock(NO);
+    BOOL custom = SGEnabled(SGRKeyNavbar);
+    if (stock.count) {
+        SGRNavbarGroups *groups = SGRReadNavbarGroupsForLayout(NSUserDefaults.standardUserDefaults, stock, filters);
+        return SGRVisibleNavbarGroups(groups, stock, custom, NULL);
+    }
+    NSMutableArray *main = [@[
+        @{SGRNavbarID:@"Home", SGRNavbarTitle:SGL(@"settings.tabbar.tab.home", @"Home")},
+        @{SGRNavbarID:@"Search", SGRNavbarTitle:SGL(@"settings.tabbar.tab.search", @"Search")},
+        @{SGRNavbarID:@"Your Library", SGRNavbarTitle:SGL(@"settings.tabbar.tab.library", @"Your Library")}
+    ] mutableCopy];
+    NSDictionary *create = @{SGRNavbarID:@"Create", SGRNavbarTitle:SGL(@"settings.tabbar.tab.create", @"Create")};
+    if (custom && filters && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) return @[main, @[create]];
+    [main addObject:create];
+    return @[main, @[]];
+}
+
+// Read saved switches with each prospective layout's defaults. Never change the launch choice.
+typedef struct {
+    BOOL labels, roundedArt, next, like, device, artist;
+} SGLayoutBars;
+
+static SGLayoutBars layoutBars(NSInteger layout) {
+    BOOL filters = SGRLayoutWithFilters(layout);
+    id like = SGFlagOverride(SGRBarAddFlag);
+    NSInteger shape = SGInt(SGRKeyBarArtworkShape, filters ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle);
+    return (SGLayoutBars){
+        .labels = !SGFlag(SGRKeyNavbarHideLabels, layout == SGRLayoutGallery),
+        .roundedArt = shape == SGRBarArtworkShapeRoundedSquare,
+        .next = SGFlag(SGRKeyBarNextButton, !filters),
+        .like = like ? [like boolValue] : filters || SGFlag(SGKeyStock, NO),
+        .device = !SGEnabled(SGRHideBarConnect),
+        .artist = SGInt(SGRKeyBarArtists, SGRBarArtistsAll) != SGRBarArtistsNone,
+    };
+}
+
+static NSString *layoutBarsDescription(SGLayoutBars bars, SGLayoutTabs *tabs) {
+    NSMutableArray *parts = [NSMutableArray arrayWithObjects:
+        bars.labels ? SGL(@"settings.tabbar.labels.icons_and_names", @"Icons and names") : SGL(@"settings.tabbar.labels.icons_only", @"Icons only"),
+        bars.roundedArt ? SGL(@"settings.nowplayingbar.artwork_shape.rounded_square", @"Rounded square") :
+                          SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle"), nil];
+    if (bars.like) [parts addObject:SGL(@"settings.nowplayingbar.hide_like.title", @"Like button")];
+    if (bars.next) [parts addObject:SGL(@"settings.nowplayingbar.next_button.title", @"Next button")];
+    if (tabs[1].count) {
+        [parts addObject:SGL(@"settings.tabbar.split_row.title", @"Split tabs")];
+        for (NSDictionary *entry in tabs[1]) {
+            NSString *title = SGRNavbarEntryTitle(entry);
+            if (title.length) [parts addObject:title];
+        }
+    }
+    return [parts componentsJoinedByString:@", "];
+}
+
+static void layoutTabGroup(NSArray<NSDictionary *> *group, CGFloat x, CGFloat width, BOOL labels) {
+    if (!group.count) return;
+    CGFloat top = kFeedBottom + 62, height = labels ? 58 : 50, radius = height / 2;
+    layoutPanel(x, top, width, height, radius, 0x252529);
+    NSDictionary *symbols = SGRNavbarPageSymbols();
+    CGFloat item = (width - 10) / group.count;
+    for (NSUInteger i = 0; i < group.count; i++) {
+        NSDictionary *entry = group[i];
+        NSString *route = entry[SGRNavbarURI] ?: SGRNavbarStockPage(entry[SGRNavbarID]);
+        BOOL home = [route isEqual:@"spotify:home"];
+        CGFloat center = x + 5 + (i + 0.5) * item;
+        if (home) layoutPanel(center - item / 2, top + 5, item, height - 10, radius - 5, 0x444449);
+        NSString *icon = entry[SGRNavbarIcon];
+        if (![icon isKindOfClass:NSString.class] || ![UIImage systemImageNamed:icon])
+            icon = home ? @"house.fill" : (route ? symbols[route] : nil) ?: @"circle";
+        NSInteger ink = home ? 0xFFFFFF : 0xDBDBDF;
+        layoutGlyph(icon, center, top + (labels ? 21 : radius), MIN(18, item * 0.7), ink);
+        if (labels) {
+            CGFloat labelWidth = MAX(1, item - 2);
+            layoutText(SGRNavbarEntryTitle(entry), center - labelWidth / 2, top + 34, labelWidth, 10, UIFontWeightSemibold, ink, YES);
+        }
+    }
+}
+
+static void layoutPlayback(CGContextRef g, SGLayoutSample *record, SGLayoutBars bars, SGLayoutTabs *tabs) {
+    CGFloat y = kFeedBottom, mid = y + 27;
+    layoutPanel(16, y, 358, 54, 27, 0x505055);
+    layoutPanel(17, y + 1, 356, 52, 26, record.tone ?: 0x29292E);
+    layoutCover(g, record, 0, 25, y + 9, 36, bars.roundedArt ? 7 : 18);
+    CGFloat x = 345;
+    if (bars.next) { layoutGlyph(@"forward.fill", x, mid, 17, 0xFFFFFF); x -= 39; }
+    layoutGlyph(@"play.fill", x, mid, 19, 0xFFFFFF);
+    if (bars.like) { x -= 39; layoutGlyph(@"plus.circle", x, mid, 20, 0xFFFFFF); }
+    if (bars.device) { x -= 39; layoutGlyph(@"hifispeaker", x, mid, 17, 0xFFFFFF); }
+    BOOL subtitle = bars.artist && record.detail.length;
+    layoutText(record.title, 72, mid - (subtitle ? 18 : 9), x - 92, 14, UIFontWeightSemibold, 0xFFFFFF, NO);
+    if (subtitle) layoutText(record.detail, 72, mid + 1, x - 92, 12, UIFontWeightRegular, 0xCCCCD1, NO);
+
+    NSUInteger main = tabs[0].count, apart = tabs[1].count;
+    if (!main || !apart) layoutTabGroup(tabs[main ? 0 : 1], 16, 358, bars.labels);
+    else {
+        CGFloat diameter = bars.labels ? 58 : 50;
+        CGFloat right = apart == 1 ? diameter : main == 1 ? 348 - diameter : round(348.0 * apart / (main + apart));
+        right = MIN(348 - diameter, MAX(diameter, right));
+        layoutTabGroup(tabs[0], 16, 348 - right, bars.labels);
+        layoutTabGroup(tabs[1], 374 - right, right, bars.labels);
+    }
+}
+
+static UIImage *layoutPreview(NSInteger layout, NSArray<SGLayoutSample *> *samples, SGLayoutBars bars, SGLayoutTabs *tabs) {
     BOOL gallery = layout == SGRLayoutGallery, focus = layout == SGRLayoutFocus;
     BOOL showcase = layout == SGRLayoutShowcase, filters = SGRLayoutWithFilters(layout);
     NSArray<SGLayoutSample *> *records = layoutRecords(samples);
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kPreviewWidth, kPreviewHeight)];
+    // A fixed-size illustration displayed at or below phone width. Four opaque 2× previews cost under 15 MiB.
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.preferredFormat;
+    format.opaque = YES;
+    format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+    format.scale = MIN(2, format.scale);
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kPreviewWidth, kPreviewHeight) format:format];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGContextRef g = context.CGContext;
         layoutPanel(0, 0, kPreviewWidth, kPreviewHeight, 0, 0);
@@ -171,7 +282,7 @@ static UIImage *layoutPreview(NSInteger layout, NSArray<SGLayoutSample *> *sampl
         CGFloat gridY = (showcase ? 290 : top + h) + 24;
         for (NSInteger i = 0; i < 8; i++) {
             CGFloat x = 16 + (i % columns) * (w + 8), y = gridY + (i / columns) * (tileH + 8);
-            if (y >= kPreviewHeight) break;
+            if (y >= kFeedBottom) break;
             NSInteger index = (i + 3) % 8;
             SGLayoutSample *record = records[index];
             layoutPanel(x, y, w, tileH, 13, record.tone ?: (index == 2 ? 0x29205D : 0x242424));
@@ -183,6 +294,8 @@ static UIImage *layoutPreview(NSInteger layout, NSArray<SGLayoutSample *> *sampl
                 layoutText(record.title, x + 51, y + 15, w - 60, 13, UIFontWeightSemibold, 0xFFFFFF, NO);
             }
         }
-        layoutFade(g, [UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, 380, kPreviewHeight);
+        layoutFade(g, [UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, gallery ? 432 : 396, kFeedBottom);
+        layoutPanel(0, kFeedBottom, kPreviewWidth, kPreviewHeight - kFeedBottom, 0, 0);
+        layoutPlayback(g, records[0], bars, tabs);
     }];
 }

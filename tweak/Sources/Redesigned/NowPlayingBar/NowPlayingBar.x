@@ -842,6 +842,7 @@ static char kCapsuleKey, kTabsKey;
 @interface SGRBarCapsuleButton : UIButton
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic, copy) void (^onTap)(UIView *button);
+@property (nonatomic) NSUInteger displayedOptions;
 @end
 
 @implementation SGRBarCapsuleButton
@@ -931,16 +932,38 @@ static BOOL barIsActiveForView(UIView *view) {
     return !barSceneBackgrounded(owner);
 }
 
+// A pager can change its offset without laying the neighbouring title out
+// again. Test coverage at the bar, not at a page's momentary clipped rect.
+static BOOL barContentHidden(UIView *view) {
+    UIWindow *window = view.window;
+    if (!window || SGRPlayerLandscapeCovers(window)) return YES;
+    for (UIView *v = view; v; v = v.superview) {
+        if (v.hidden || v.alpha <= 0) return YES;
+        if (v == sgr_nowPlayingRoot && CGRectContainsRect(SGRSettledPlayerRect(window),
+                [v convertRect:v.bounds toView:window])) return YES;
+    }
+    return NO;
+}
+
 // The line Spotify draws in the duration slot's view, in `bounds` (that view's, maybe its presentation's). The view can
 // be DurationViewController's element view, taller than its slider's track and wider by the track's insets: placing
 // the view itself left the line about 10 pt up the card and short of its round ends (issue #286).
-static CGRect drawnLine(UIView *track, CGRect bounds) {
+static CGRect measuredLine(UIView *track) {
     UISlider *slider = (UISlider *)SGFirstView(track, ^BOOL(UIView *v) { return [v isKindOfClass:UISlider.class]; });
-    if (!slider) return bounds;
-    CGRect line = [track convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider], model = track.bounds;
+    if (!slider) return CGRectNull;
+    return [track convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
+}
+
+static CGRect drawnLine(CGRect line, CGRect model, CGRect bounds) {
+    if (CGRectIsNull(line)) return bounds;
     return CGRectMake(CGRectGetMinX(bounds) + CGRectGetMinX(line) - CGRectGetMinX(model),
                       CGRectGetMinY(bounds) + CGRectGetMinY(line) - CGRectGetMinY(model),
                       CGRectGetWidth(bounds) - CGRectGetWidth(model) + CGRectGetWidth(line), CGRectGetHeight(line));
+}
+
+static BOOL durationAnimating(CALayer *layer) {
+    for (; layer; layer = layer.superlayer) if (layer.animationKeys.count) return YES;
+    return NO;
 }
 
 @interface SGRDurationFollower : NSObject
@@ -952,10 +975,14 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
 @property(nonatomic) CFTimeInterval until;
 @end
 
-@implementation SGRDurationFollower
+@implementation SGRDurationFollower {
+    CGRect _measuredBounds, _line;
+    NSUInteger _aligned;
+}
 - (void)stop {
     [self.link invalidate];
     self.link = nil;
+    _aligned = 0;
 }
 - (void)suspend {
     if (!self.link) return;
@@ -963,17 +990,38 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
     sg_barNeedsStyle = YES;
     self.lastPane = CGRectNull;
 }
-- (BOOL)place:(BOOL)presentation {
+- (BOOL)place:(BOOL)presentation measure:(BOOL)measure {
     UIView *slot = self.duration, *pane = self.glass, *track = self.track;
     if (!slot.window || pane.window != slot.window || track.superview != slot || !barIsActiveForView(slot)) return NO;
     CALayer *d = slot.layer, *g = pane.layer, *t = track.layer;
-    if (presentation && d.presentationLayer && g.presentationLayer && t.presentationLayer) {
-        d = d.presentationLayer;
-        g = g.presentationLayer;
-        t = t.presentationLayer;
+    if (presentation) {
+        CALayer *slotLayer = d.presentationLayer, *glassLayer = g.presentationLayer, *trackLayer = t.presentationLayer;
+        if (slotLayer && glassLayer && trackLayer) {
+            d = slotLayer;
+            g = glassLayer;
+            t = trackLayer;
+        }
     }
     CGRect frame = [d convertRect:g.bounds fromLayer:g];
-    CGRect bounds = t.bounds, line = drawnLine(track, bounds);
+    CGRect bounds = t.bounds;
+    // Wait through the initial transaction and any delayed or spring animations.
+    // A non-animated layout usually needs just two ticks instead of 0.85 seconds.
+    if (presentation && !measure) {
+        BOOL aligned = CGRectEqualToRect(frame, self.lastPane) && CGRectEqualToRect(bounds, self.lastBounds) &&
+            CGPointEqualToPoint(t.position, self.lastCenter);
+        _aligned = aligned ? _aligned + 1 : 0;
+        if (_aligned == 2 && !durationAnimating(track.layer) && !durationAnimating(pane.layer)) {
+            [self stop];
+            measure = YES;
+        }
+    }
+    // The native slider's model insets change during layout. Between layouts
+    // only presentation geometry changes, so don't walk its subtree per frame.
+    if (measure || !CGRectEqualToRect(track.bounds, _measuredBounds)) {
+        _measuredBounds = track.bounds;
+        _line = measuredLine(track);
+    }
+    CGRect line = drawnLine(_line, _measuredBounds, bounds);
     CGFloat width = CGRectGetWidth(line), stroke = CGRectGetHeight(line);
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
@@ -987,8 +1035,9 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
     return YES;
 }
 - (void)tick:(CADisplayLink *)link {
-    BOOL done = CACurrentMediaTime() >= self.until;
-    if (![self place:!done] || done) [self stop];
+    if (link != self.link) return;
+    BOOL done = CACurrentMediaTime() >= self.until || self.duration.hidden || self.glass.hidden || self.track.hidden;
+    if (![self place:!done measure:done] || done) [self stop];
 }
 - (void)follow:(UIView *)duration glass:(UIView *)glass {
     UIView *track = duration.subviews.firstObject;
@@ -1017,8 +1066,10 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
     if (previous != track) self.originalTransform = track.transform;
     self.duration = duration; self.glass = glass; self.track = track;
     self.lastPane = frame; self.lastBounds = track.bounds; self.lastCenter = track.center;
-    if (first || SGRReduceMotion() || !UIView.areAnimationsEnabled) [self stop];
+    if (first || !UIView.areAnimationsEnabled ||
+        ((changed || self.link) && (SGRReduceMotion() || track.hidden || glass.hidden || barContentHidden(duration)))) [self stop];
     else if (changed) {
+        _aligned = 0;
         self.until = CACurrentMediaTime() + MAX(0.85, UIView.inheritedAnimationDuration + 0.2);
         if (!self.link) {
             self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
@@ -1027,7 +1078,7 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
             [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
     }
-    if (![self place:self.link != nil]) [self stop];
+    if (![self place:self.link != nil measure:YES]) [self stop];
 }
 @end
 
@@ -1035,30 +1086,39 @@ static SGRDurationFollower *sg_durationFollower;
 
 // Shuffle and repeat as the player reports them: lit in the accent while on, repeat's glyph with its 1 while it
 // repeats the track, and VoiceOver told which. Dimmed with nothing to play.
-static void showPlayerOptions(void) {
+static void updatePlayerOptions(SPTPlayerState *state, BOOL report) {
     SGRBarCapsuleButton *shuffle = sg_shuffle, *repeat = sg_repeat;
     if (!shuffle.window && !repeat.window) return;
-    if (!barIsActiveForView(shuffle.window ? shuffle : repeat)) return;
-    SPTPlayerState *state = SGPlayerState();
+    if (!state) state = SGPlayerState();
     SPTPlayerOptions *options = state.options;
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
+    BOOL playable = state.track != nil;
+    // Every playback report can carry a repeat change. Only repaint changed
+    // controls, while theme, layout and activation still force a colour refresh.
+    NSUInteger flags = 1 | (shuffling << 1) | (track << 2) | (context << 3) | (playable << 4);
+    if (report && shuffle.displayedOptions == flags && repeat.displayedOptions == flags) return;
+    if (!barIsActiveForView(shuffle.window ? shuffle : repeat)) return;
     // Shuffle and repeat sit directly on the dark housing, outside the selection key.
     SGVisualMode mode = SGCurrentVisualMode();
     UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
     if (mode && !SGModeCinema(mode) && SGRThemeEnabled())
         lit = mode == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
-    BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
     UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
     if (![shuffle.tintColor isEqual:shuffleTint]) shuffle.tintColor = shuffleTint;
     if (![repeat.tintColor isEqual:repeatTint]) repeat.tintColor = repeatTint;
     repeat.symbol = track ? kRepeatOneSymbol : kRepeatSymbol;
-    shuffle.accessibilityValue = shuffling ? on : off;
-    repeat.accessibilityValue = track ? SGL(@"settings.player.ipad.repeat.one", @"One")
+    NSString *shuffleValue = shuffling ? on : off;
+    NSString *repeatValue = track ? SGL(@"settings.player.ipad.repeat.one", @"One")
         : context ? SGL(@"settings.player.ipad.repeat.all", @"All") : off;
+    if (![shuffle.accessibilityValue isEqual:shuffleValue]) shuffle.accessibilityValue = shuffleValue;
+    if (![repeat.accessibilityValue isEqual:repeatValue]) repeat.accessibilityValue = repeatValue;
     if (shuffle.enabled != playable) shuffle.enabled = playable;
     if (repeat.enabled != playable) repeat.enabled = playable;
+    shuffle.displayedOptions = repeat.displayedOptions = flags;
 }
+
+static void showPlayerOptions(void) { updatePlayerOptions(nil, NO); }
 
 @interface SGRBarOptionsWatcher : NSObject <SGPlayerStateObserver>
 @end
@@ -1068,7 +1128,7 @@ static void showPlayerOptions(void) {
     showPlayerOptions();
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    showPlayerOptions();
+    updatePlayerOptions(state, YES);
     UIWindow *window = sg_cardArtwork.window;
     BOOL visible = window && barIsActiveForView(sg_cardArtwork) && !SGRPlayerLandscapeCovers(window) &&
         !CGRectContainsRect(SGRSettledPlayerRect(window), [sg_cardArtwork convertRect:sg_cardArtwork.bounds toView:window]);
@@ -1076,7 +1136,7 @@ static void showPlayerOptions(void) {
 }
 // Repeat is not among what a change is reported for: every report is looked at.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    showPlayerOptions();
+    updatePlayerOptions(state, YES);
     [sg_swipe refreshArtwork];
 }
 @end
@@ -1373,6 +1433,14 @@ static void ensureBarActivityObserver(void) {
     dispatch_once(&once, ^{
         sg_barBackgroundedScenes = [NSHashTable weakObjectsHashTable];
         sg_barEnteringScenes = [NSHashTable weakObjectsHashTable];
+        for (NSString *name in @[SGRPlayerVisibilityDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+                                 NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                if (!sg_durationFollower.link || (!SGRReduceMotion() && !barContentHidden(sg_durationFollower.duration))) return;
+                [sg_durationFollower stop];
+                [sg_durationFollower place:NO measure:YES];
+            }];
+        }
         for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
                                   UIApplicationWillEnterForegroundNotification, UIApplicationDidBecomeActiveNotification]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
@@ -1547,15 +1615,7 @@ static char kUnitLayers;
 }
 
 - (void)updateScrolling {
-    UIWindow *window = self.window;
-    // A pager changes its offset without laying the neighbouring title out again.
-    // Coverage belongs to the bar, not to a page's momentary clipped rect.
-    BOOL paused = !window || !barIsActiveForView(self) || SGRPlayerLandscapeCovers(window);
-    for (UIView *v = self; !paused && v; v = v.superview) {
-        paused = v.hidden || v.alpha <= 0;
-        if (!paused && v == sgr_nowPlayingRoot)
-            paused = CGRectContainsRect(SGRSettledPlayerRect(window), [v convertRect:v.bounds toView:window]);
-    }
+    BOOL paused = !self.window || !barIsActiveForView(self) || barContentHidden(self);
     _title.scrollingPaused = paused;
     _artists.scrollingPaused = paused || _artists.alpha == 0;
 }
@@ -1873,12 +1933,12 @@ static void placeText(UIView *page) {
 }
 
 UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX) {
+    NSString *title = track.trackTitle;
+    if (!title.length) return nil;
     SGRBarText *source = (id)SGFirstView(pager, ^BOOL(UIView *view) {
         return [view isKindOfClass:SGRBarText.class] && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
             CGPointMake(pageX + pager.bounds.size.width / 2, CGRectGetMidY(pager.bounds)));
     });
-    NSString *title = track.trackTitle;
-    if (!title.length) return nil;
     SGRBarArtists mode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
     NSString *artist = track.artistName, *artists = artist;
     title = barTrackTitle(track, title, mode, &artists);

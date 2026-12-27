@@ -22,6 +22,13 @@ static inline CGFloat SGRModeSurfaceRadiusFor(SGVisualMode mode, SGRModeSurface 
     BOOL bar = role == SGRModeBar || role == SGRModeTabs, selected = role == SGRModeSelection;
     if ((bar || selected || role == SGRModeMiniPlay) && SGModeCinema(mode))
         return role == SGRModeBar ? MIN(24, side * .36) : half;
+    if (role == SGRModePlay) {
+        const SGRCinemaFinish *face = SGRCinemaFinishFor(mode);
+        if (face) return MIN(half, face->keyRadius);
+        if (mode == SGModeLunaXP || mode == SGModeNightCity) return MIN(half, 8);
+        if (mode == SGModeTokyoStereo) return MIN(half, 5);
+        if (mode == SGModeSundown) return MIN(half, 13);
+    }
     if (role == SGRModeMiniPlay) role = SGRModePlay;
     const SGRCinemaFinish *finish = SGRCinemaFinishFor(mode);
     if (finish) {
@@ -61,11 +68,15 @@ static inline CGFloat SGRModeTileRadius(CGFloat fallback) {
     }
 }
 
-// Only label and transport type changes. A chosen font wins in the mini player.
+// Keep the caller's measured point size. The caller gives a chosen font priority.
 static inline UIFont *SGRModeLabelFontFor(SGVisualMode mode, UIFont *fallback, UIFontWeight weight) {
     BOOL bold = weight >= UIFontWeightSemibold;
     NSString *name;
     switch (mode) {
+        case SGModeAeroDay:
+        case SGModeAeroNight: name = bold ? @"Verdana-Bold" : @"Verdana"; break;
+        case SGModeAurora: name = bold ? @"AvenirNext-DemiBold" : @"AvenirNext-Regular"; break;
+        case SGModeNightCity:
         case SGModeAfterHours:
         case SGModeLastRide:
         case SGModeTheSignal:
@@ -208,7 +219,13 @@ static inline void SGRModeGradientFor(SGVisualMode mode, CAGradientLayer *layer,
     // A sharp change at the halfway point gives the glass its reflected horizon.
     NSInteger top, middle, lower, foot;
     if (play) {
-        top = 0xA2E543; middle = 0x4E9B12; lower = 0x246B03; foot = 0x8BD618;
+        // Keep the glossy edges outside the white play/pause glyph and
+        // capsule text. The four central stops all clear 4.5:1 on white.
+        layer.colors = @[(id)SGColorRGB(0xA2E543).CGColor, (id)SGColorRGB(0x397D13).CGColor,
+                         (id)SGColorRGB(0x307409).CGColor, (id)SGColorRGB(0x174D03).CGColor,
+                         (id)SGColorRGB(0x357B08).CGColor, (id)SGColorRGB(0x8BD618).CGColor];
+        layer.locations = @[@0, @0.18, @0.47, @0.50, @0.82, @1];
+        return;
     } else if (selected) {
         top = 0x85CDFF; middle = 0x65B5EA; lower = 0x51A6DD; foot = 0xD3F6FF;
     } else if (day && role == SGRModeBar) {

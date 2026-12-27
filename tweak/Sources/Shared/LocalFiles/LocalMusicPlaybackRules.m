@@ -14,16 +14,24 @@ BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass) {
 }
 
 @implementation SGLocalMusicObservations {
-    NSArray *_lastLoad;
+    NSString *_uri, *_path;
+    id _playbackID;
+    SGAccountScope *_session;
+    NSArray *_identity;
 }
 - (NSDictionary *)captureURI:(NSString *)uri path:(NSString *)path playbackID:(id)playbackID
-                readIdentity:(NSArray *(^)(void))readIdentity {
+                     session:(SGAccountScope *)session readIdentity:(NSArray *(^)(void))readIdentity {
     if (!uri.length || !path.length || !playbackID) return nil;
-    NSArray *load = @[uri, path, playbackID];
-    if ([_lastLoad isEqual:load]) return nil;
-    _lastLoad = load;
-    NSArray *identity = [readIdentity() copy];
-    return identity ? @{@"uri": [uri copy], @"identity": identity} : nil;
+    if ([_playbackID isEqual:playbackID] && [_uri isEqual:uri] && [_path isEqual:path]) {
+        if (_session == session) return nil;
+    } else {
+        _playbackID = playbackID;
+        _uri = [uri copy];
+        _path = [path copy];
+        _identity = [readIdentity() copy];
+    }
+    _session = session;
+    return _identity ? @{@"uri": _uri, @"identity": _identity} : nil;
 }
 - (NSDictionary *)verifiedObservation:(NSDictionary *)observation currentIdentity:(NSArray *)identity {
     return identity && [observation[@"identity"] isEqual:identity] ? observation : nil;

@@ -110,17 +110,28 @@ static CGFloat completionBaseline(UITextView *field, CGRect caret, UIFont *font)
         [self invalidate:nil];
         return;
     }
-    self.titleLabel.font = font;
-    self.titleLabel.adjustsFontForContentSizeCategory = field.adjustsFontForContentSizeCategory;
-    self.contentHorizontalAlignment = rtl ? UIControlContentHorizontalAlignmentRight : UIControlContentHorizontalAlignmentLeft;
-    [self setTitle:suffix forState:UIControlStateNormal];
+    if (![self.titleLabel.font isEqual:font]) self.titleLabel.font = font;
+    if (self.titleLabel.adjustsFontForContentSizeCategory != field.adjustsFontForContentSizeCategory)
+        self.titleLabel.adjustsFontForContentSizeCategory = field.adjustsFontForContentSizeCategory;
+    UIControlContentHorizontalAlignment alignment = rtl ? UIControlContentHorizontalAlignmentRight : UIControlContentHorizontalAlignmentLeft;
+    if (self.contentHorizontalAlignment != alignment) self.contentHorizontalAlignment = alignment;
+    if (![self.currentTitle isEqual:suffix]) [self setTitle:suffix forState:UIControlStateNormal];
     CGFloat width = MIN(available, MAX(SGRGlassCircleSize, ceil(self.titleLabel.intrinsicContentSize.width)));
     CGRect target = CGRectMake(rtl ? edge - width : edge, CGRectGetMidY(caret) - SGRGlassCircleSize / 2, width, SGRGlassCircleSize);
-    self.frame = CGRectIntersection(field.superview.bounds, [field convertRect:target toView:field.superview]);
-    self.baseline = [field convertPoint:CGPointMake(0, completionBaseline(field, caret, font)) toView:self].y;
-    [self setNeedsLayout];
-    self.accessibilityValue = [field.text stringByAppendingString:suffix];
-    self.hidden = NO;
+    CGRect frame = CGRectIntersection(field.superview.bounds, [field convertRect:target toView:field.superview]);
+    if (CGRectIsEmpty(frame)) {
+        [self invalidate:nil];
+        return;
+    }
+    if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
+    CGFloat baseline = [field convertPoint:CGPointMake(0, completionBaseline(field, caret, font)) toView:self].y;
+    if (self.baseline != baseline) {
+        self.baseline = baseline;
+        [self setNeedsLayout];
+    }
+    NSString *completion = [field.text stringByAppendingString:suffix];
+    if (![self.accessibilityValue isEqual:completion]) self.accessibilityValue = completion;
+    if (self.hidden) self.hidden = NO;
 }
 @end
 
@@ -192,7 +203,8 @@ static void updateCompletion(UICollectionView *list) {
     hint.suggestion = label;
     hint.path = selected;
     hint.typed = typed;
-    [hint setTitleColor:SGRSecondary() forState:UIControlStateNormal];
+    UIColor *ink = SGRSecondary();
+    if (![[hint titleColorForState:UIControlStateNormal] isEqual:ink]) [hint setTitleColor:ink forState:UIControlStateNormal];
     [hint showCompletion];
 }
 
@@ -267,11 +279,9 @@ static void removeSave(UICollectionViewCell *cell) {
     objc_setAssociatedObject(cell, &kSave, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static void updateSave(UICollectionViewCell *cell, BOOL result) {
-    static char trackKey, slotKey, stockKey;
-    UIView *track = result ? SGFindRemembered(cell.contentView, &trackKey, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqual:@"Components.UI.TrackRowSearch"];
-    }) : nil;
+static void updateSave(UICollectionViewCell *cell, UIView *track) {
+    static char slotKey, stockKey;
+    if (!track) { removeSave(cell); return; }
     UIView *slot = SGFindIdentifier(track, @"Components.TrackRowSearch.SaveButton", &slotKey);
     UIButton *stock = (UIButton *)SGFindRemembered(slot, &stockKey, ^BOOL(UIView *v) {
         return [v isKindOfClass:UIButton.class] && [v.accessibilityIdentifier isEqual:@"Components.UI.AddToButton"];
@@ -290,17 +300,21 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
         objc_setAssociatedObject(cell, &kSave, save, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     save.stock = stock;
-    save.frame = SGFrameIn(slot, cell.contentView);
+    CGRect frame = SGFrameIn(slot, cell.contentView);
+    if (!CGRectEqualToRect(save.frame, frame)) save.frame = frame;
     UIView *plate = save.plate;
     if (plate.superview != slot) [slot insertSubview:plate atIndex:0];
     // Keep a small halo around the 18pt glyph, leaving the entire native
     // 50pt slot available for taps. The old 36pt disk crossed the card edge.
     CGFloat side = MIN(CGRectGetWidth(stock.bounds) + SGRGrid,
                        MAX(0, MIN(slot.bounds.size.width, slot.bounds.size.height) - 2 * (kCardPadding + SGRGrid / 2)));
-    plate.bounds = CGRectMake(0, 0, side, side);
-    plate.center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
-    plate.layer.cornerRadius = side / 2;
-    plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
+    CGRect bounds = CGRectMake(0, 0, side, side);
+    CGPoint center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
+    if (!CGRectEqualToRect(plate.bounds, bounds)) plate.bounds = bounds;
+    if (!CGPointEqualToPoint(plate.center, center)) plate.center = center;
+    if (plate.layer.cornerRadius != side / 2) plate.layer.cornerRadius = side / 2;
+    UIColor *fill = SGRBackgroundCard(nil) ?: cardColor(nil);
+    if (![plate.backgroundColor isEqual:fill]) plate.backgroundColor = fill;
 }
 
 static void resetActions(UICollectionViewCell *cell) {

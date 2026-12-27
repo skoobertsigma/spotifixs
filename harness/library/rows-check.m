@@ -4,6 +4,7 @@
 // the left edge to 12pt before it. Exits nonzero on the first failed check.
 #import <UIKit/UIKit.h>
 #import "../harness-fail.h"
+#import "../shared/mode-color.h"
 
 @interface _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer : UIView @end
 @implementation _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer

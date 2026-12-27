@@ -108,6 +108,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     return NO;
 }
 
+// A Metal completion can check for a stalled still without retaining the UIKit
+// view or hopping to its queue on every frame. Only the main thread writes it.
+@interface SGPortStillPermit : NSObject
+@property (atomic) BOOL waiting;
+@end
+@implementation SGPortStillPermit
+@end
+
 @implementation SGShaderPortView {
     NSProgress *_preparation, *_edrJob;
     SGPortRenderer *_renderer;
@@ -140,6 +148,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     NSMutableData *_lyricEnvelope;
     SGPortShaderParam *_lyricVisualiser, *_lyricResponse, *_lyricBrightness;
     CFTimeInterval _lastLyricBackground;
+    CGSize _lastLyricSize;
+    float _lastLyricAnchor, _lastLyricEm;
     float _keys[12], _lyricHz;
     BOOL _audioActive;
     CVMetalTextureCacheRef _cache;
@@ -149,7 +159,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CAMetalLayer *_backdrop;
     BOOL _hdr, _extended, _edrUnavailable;
     BOOL _noDrawable, _reading;
-    BOOL _ownsField, _inactive, _sceneInactive, _stillQueued, _needsStill, _waitingForPermit;
+    BOOL _ownsField, _inactive, _sceneInactive, _stillQueued, _needsStill;
+    SGPortStillPermit *_stillPermit;
     BOOL _suppressed;
     NSUInteger _attempt;
     SGKaraokeLine *_line;
@@ -168,6 +179,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (instancetype)initWithShader:(SGPortShader *)shader {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _stillPermit = [SGPortStillPermit new];
     _shader = shader;
     _musicBar = shader.spot == SGShaderPortSpotTabBar && (shader.bundledTabEffect || shader.builtInPrism);
     if (_musicBar) {
@@ -379,6 +391,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
     NSString *name = note.name;
     if ([name isEqual:UIApplicationDidReceiveMemoryWarningNotification]) {
+        _lastLyricBackground = 0;
         [_renderer purgeLiveTextures];
         return;
     }
@@ -403,7 +416,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (!_hdr && ([name isEqual:UIScreenBrightnessDidChangeNotification] ||
         ([name isEqual:UIAccessibilityReduceTransparencyStatusDidChangeNotification] && _shader.spot != SGShaderPortSpotTabBar))) return;
     if ([name isEqual:SGShaderPortDidChangeNotification] || [name isEqual:SGShaderPortPaletteReadyNotification] ||
-        [name isEqual:SGKaraokeLinesKeptNotification]) _needsStill = YES;
+        [name isEqual:SGKaraokeLinesKeptNotification] || [name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+        _lastLyricBackground = 0;
+        _needsStill = YES;
+    }
     [self updateMotion];
     // A change to Reduce Motion can leave playback and the display rate unchanged.
     if ([name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) [self updateTiltInput];
@@ -441,7 +457,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _audioActive = needed;
     SGRNeedSpectrumReader(needed);
     if (_renderer.wantsDetailedAudio)
-        SGRShaderDetailReader(needed, _renderer.wantsSpectrum || _renderer.wantsKeys, _renderer.wantsSound);
+        SGRShaderDetailReader(needed, _renderer.wantsSpectrum || _renderer.wantsKeys, _renderer.wantsWaveform);
 }
 
 - (void)stopInputs {
@@ -495,7 +511,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self invalidateAttempt];
     [self freeze];
     [self setExtended:NO];
-    _waitingForPermit = NO;
+    _stillPermit.waiting = NO;
     self.replacesCover = NO;
     [self setOwnedField:nil];
     self.hidden = YES;
@@ -583,6 +599,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     }
     configureOutput((CAMetalLayer *)self.layer, extended);
     if (_backdrop) configureOutput(_backdrop, extended);
+    _lastLyricBackground = 0;
     _extended = extended;
 }
 
@@ -640,9 +657,10 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     BOOL fresh = !_link;
     if (fresh) {
         _lastFrame = CACurrentMediaTime();
+        _lastLyricBackground = 0;
         if (_frozenAt) _started += _lastFrame - _frozenAt;
         _frozenAt = 0;
-        _waitingForPermit = NO;
+        _stillPermit.waiting = NO;
         _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];
     }
     _frameRate = rate;
@@ -771,6 +789,10 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
 
 // The stage is between the title and scrubber. Its background belongs behind
 // both, so use a separate drawable without moving the interactive lyrics view.
+static CGSize lyricBackdropPixels(CGSize size, float scale, float factor) {
+    return CGSizeMake(SGPortLyricPixels(size.width, scale, factor), SGPortLyricPixels(size.height, scale, factor));
+}
+
 - (id<CAMetalDrawable>)backdropFor:(SGPortFrame *)frame {
     if (!_shader.backgroundPass) return nil;
     UIView *page = self.superview;
@@ -788,10 +810,11 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         if (_extended) configureOutput(_backdrop, YES);
         _backdrop.framebufferOnly = !_renderer.feedback;
         _backdrop.opaque = NO;
+        _backdrop.magnificationFilter = kCAFilterLinear;
     }
     CGRect full = [canvas convertRect:self.window.bounds fromView:self.window];
     if (CGRectIsEmpty(full)) return nil;
-    CGSize pixels = CGSizeMake(MAX(1,round(full.size.width*frame->scale)),MAX(1,round(full.size.height*frame->scale)));
+    CGSize pixels = lyricBackdropPixels(full.size, frame->scale, _renderer.lyricBackdropScale);
     BOOL attach = _backdrop.superlayer != canvas.layer;
     BOOL resized = !CGRectEqualToRect(_backdrop.frame, full);
     if (attach || resized || _backdrop.hidden || !CGSizeEqualToSize(_backdrop.drawableSize, pixels)) {
@@ -975,7 +998,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         _sampleAt = now;
         if (_renderer.wantsDetailedAudio)
             SGRSpectrumShaderRead(_renderer.wantsSpectrum ? _spectrum : NULL,
-                                  _renderer.wantsSound ? _wave : NULL, _renderer.wantsKeys ? _keys : NULL);
+                                  _renderer.wantsWaveform ? _wave : NULL, _renderer.wantsKeys ? _keys : NULL);
         memset(_levels,0,sizeof(_levels));
         for (int i=0; i<SGPortBands; i++) _levels[i/8] += fmaxf(0,(bands[i]+60)/60)/8;
         float kick = _levels[0];
@@ -995,7 +1018,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         if (_renderer.wantsSpectrum) {
             for (int i=0; i<128; i++) _spectrum[i] *= .88f;
         }
-        if (_renderer.wantsSound) memset(_wave,0,sizeof(_wave));
+        if (_renderer.wantsWaveform) memset(_wave,0,sizeof(_wave));
         if (_renderer.wantsKeys) memset(_keys,0,sizeof(_keys));
     }
     frame->bass = MIN(1,_levels[0]);
@@ -1017,7 +1040,9 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         if (_lyricEnvelope) {
             SGPortLyricAudio *light = _lyricEnvelope.mutableBytes;
             if (!frame->index) memset(light, 0, sizeof(*light));
-            SGPortSmoothLyrics(light, frame->delta, frame->bass, frame->mid, _spectrum, _wave);
+            float delta = SGPortLyricSampleDelta(_lastLyricBackground, frame->displayTarget, frame->delta);
+            SGPortSmoothLyrics(light, delta, frame->bass, frame->mid,
+                               _renderer.wantsSpectrum ? _spectrum : NULL, _renderer.wantsWaveform ? _wave : NULL);
             frame->bass = light->bass;
             frame->mid = light->mid;
             [_renderer takeSound:light->spectrum wave:light->wave];
@@ -1041,8 +1066,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         ms -= SGKaraokeDelayMs();
         if (_renderer.wantsLyrics) frame->position = MAX(0,ms)*.001;
         if (timing != SGKaraokeTimingNone) {
-            NSInteger next;
-            NSInteger index = SGKaraokePublishedLead(lines, ms, &next);
+            NSInteger index = SGKaraokePublishedInterval(lines, ms).index;
             frame->focusLine = index;
             if (index >= 0) frame->sinceLine = MAX(0, ms - lines[index].start) / 1000.f;
             if (index + 1 < (NSInteger)lines.count) frame->nextLineIn = MAX(0, lines[index + 1].start - ms) / 1000.f;
@@ -1094,9 +1118,12 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         return;
     }
     if (link && now - _lastFrame < .92 / _frameRate) return;
-    if (![_renderer beginFrame]) { _waitingForPermit = !link; return; }
+    // Arm before trying the slots so we can't miss the final GPU completion.
+    // Playing surfaces already get another opportunity on the next display tick.
+    if (!link) _stillPermit.waiting = YES;
+    if (![_renderer beginFrame]) return;
+    if (!link) _stillPermit.waiting = NO;
     if (_hdr) [self updateHeadroom];
-    _waitingForPermit = NO;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     NSString *uri = SGURIString(state.track.URI);
     SGPortFrame frame = portSnapshotForState(self.bounds.size, metal.contentsScale, state, uri, playing, _musicBar);
@@ -1162,10 +1189,15 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (!_shader.builtInPrism && (_renderer.wantsLyrics || (_shader.spot == SGShaderPortSpotLyrics && !_shader.bundledLyricVisualiser))) [self playerLyrics:&frame at:now];
     frame.displayTarget = link.targetTimestamp;
     // The word overlay may run faster than the background on high refresh displays.
+    // In the bundled SDR effects all time terms are multiplied by the motion
+    // response, and the shader exits before animation at zero visualiser power.
+    BOOL staticLyric = _shader.bundledLyricVisualiser && !_audioActive && _lyricVisualiser &&
+        _lyricResponse && _lyricBrightness && _renderer.lyricBackdropScale < 1 && _lastLyricBackground > 0 &&
+        (frame.reduceMotion || _lyricResponse.value == 0 || _lyricBrightness.value * _lyricVisualiser.value < .001f);
     frame.lyricTextOnly = link && _shader.bundledLyricVisualiser && !_renderer.feedback &&
         _ownsField && _index && !_backdrop.hidden && _backdrop.superlayer && _canvas.window == self.window &&
-        CGSizeEqualToSize(_backdrop.drawableSize, metal.drawableSize) &&
-        SGPortReuseLyricBackground(_lastLyricBackground, frame.displayTarget, _shader.fps);
+        CGSizeEqualToSize(_backdrop.drawableSize, lyricBackdropPixels(frame.size, frame.scale, _renderer.lyricBackdropScale)) &&
+        (staticLyric || SGPortReuseLyricBackground(_lastLyricBackground, frame.displayTarget, _shader.fps));
     if (_audioActive && !frame.lyricTextOnly) [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
@@ -1197,6 +1229,13 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         [self maskLines];
         _renderer.lines = [_page sg_shaderLines:_shader device:_renderer.device frame:&frame];
         if (background || frame.lyricTextOnly) [self placeLinesInWindow:&frame];
+        if (frame.lyricTextOnly && staticLyric && (frame.anchor != _lastLyricAnchor || frame.em != _lastLyricEm ||
+            !CGSizeEqualToSize(frame.size, _lastLyricSize) ||
+            !CGRectEqualToRect(_backdrop.frame, [_canvas convertRect:self.window.bounds fromView:self.window]))) {
+            frame.lyricTextOnly = NO;
+            background = [self backdropFor:&frame];
+            if (!background) { [_renderer cancelFrame]; return; }
+        }
         if (link && _lyricHz != frame.lyricHz) {
             _lyricHz = frame.lyricHz;
             [self updateMotion];
@@ -1214,7 +1253,12 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         }
         return;
     }
-    if (background) _lastLyricBackground = frame.displayTarget;
+    if (background && _shader.bundledLyricVisualiser) {
+        _lastLyricBackground = frame.displayTarget;
+        _lastLyricAnchor = frame.anchor;
+        _lastLyricEm = frame.em;
+        _lastLyricSize = frame.size;
+    }
     BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
     BOOL first = _index++ == 0;
     BOOL takeField = !_ownsField && _shader.spot != SGShaderPortSpotTabBar && _shader.drawsBackground;
@@ -1222,22 +1266,29 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     BOOL reveal = player && !_replacesCover;
     CVMetalTextureRef held = _video ? (CVMetalTextureRef)CFRetain(_video) : NULL;
     NSUInteger attempt = _attempt;
+    SGPortStillPermit *permit = _stillPermit;
+    BOOL updateVisibility = first || reveal || takeField || coverPlayer;
+    __weak SGShaderPortView *weak = self;
     [command addCompletedHandler:^(id<MTLCommandBuffer> result) {
         if (held) CFRelease(held);
         BOOL completed = result.status == MTLCommandBufferStatusCompleted;
-        NSError *error = result.error;
+        if (completed && !updateVisibility && !permit.waiting) return;
+        NSError *error = completed ? nil : result.error;
         if (!completed) SGLog(@"shader port: GPU error: %@", error);
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGShaderPortView *view = self;
-            if (view.shader.problem || view->_attempt != attempt) return;
+            SGShaderPortView *view = weak;
+            if (!view || view.shader.problem) return;
+            // A command from a previous track can free the last shared slot.
+            if (permit.waiting) [view requestFrame];
+            if (view->_attempt != attempt) return;
             // A buffer submitted just before suspension can be refused even after we resume.
             SGPortFailure failure = completed ? SGPortFailureNone : SGPortCommandFailure(error);
+            if (!completed) view->_lastLyricBackground = 0;
             if (!completed && failure != SGPortFailureSuspended) {
                 [view fail:failure message:error.localizedDescription];
                 return;
             }
-            if (view->_waitingForPermit) [view requestFrame];
-            if (completed && (first || reveal || takeField || coverPlayer)) {
+            if (completed && updateVisibility) {
                 BOOL visible = !view.hidden && [view eligible];
                 BOOL takeLyrics = coverPlayer && visible && ![activeLyrics containsObject:view];
                 if (takeLyrics) {

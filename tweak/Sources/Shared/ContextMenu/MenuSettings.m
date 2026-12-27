@@ -32,6 +32,7 @@
         @"save": SGL(@"player.menu.add.save", @"Save to Your Library"),
         @"hide": SGL(@"menu.hide", @"Hide song"),
         @"chapters": SGL(@"menu.chapters", @"Chapters"),
+        @"lyricsLine": SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
         @"spotify": SGL(@"menu.spotify", @"Spotify options"),
         SGRMenuBulkTranslate: SGL(@"bulk.title", @"Translate Lyrics in Bulk"),
         @"sound": SGL(@"settings.player.sound_menu", @"Speed, Pitch & Reverb"),

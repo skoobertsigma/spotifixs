@@ -1,6 +1,6 @@
 // Asserts the line under the cover's fit and clock offline (Redesigned/Player/PlayerLyricFit.m): a line that fits,
 // one that shrinks, one that splits into portions of whole words (word timed and not, syllable spans and CJK spans
-// written without spaces), and the wait to the next transition at different speeds and delays, with both clamps and
+// written without spaces), and the wait to the next transition at different speeds and delays, with held lines and
 // overlapping lines, and the translation under the line (PlayerLyricLine.h): shown, absent, off, repeating the line,
 // arriving late, and left out where the room does not hold it, and when the line takes Spotify's own preview's place
 // (SGRPlayerHidesPreview). The contract's own numbers are asserted, not the
@@ -109,12 +109,69 @@ static void verifyLockTrace(void) {
 
 static NSString *textOf(SGKaraokeLine *line) { return SGKaraokeLineText(line); }
 
-static SGRLyricWait waitFor(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger delay, double rate) {
-    return SGRLyricLineWait(lines, position, delay, kWidth, font(), rate);
+static NSTimeInterval waitAtWidth(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger delay,
+                                  double rate, CGFloat width, BOOL compact) {
+    NSInteger boundary;
+    NSInteger index = SGRLyricLineAt(lines, position - delay, compact, &boundary);
+    if (index != NSNotFound) {
+        NSArray<SGRLyricPortion *> *parts = SGRLyricPortionsInRows(lines[index], width, font(), compact ? 1 : 2);
+        NSUInteger next = (NSUInteger)SGRLyricPortionAt(parts, position - delay) + 1;
+        if (next < parts.count) boundary = MIN(boundary, parts[next].start);
+    }
+    return SGRLyricLineWait(boundary, position, delay, rate);
 }
 
-static SGRLyricWait waitAtWidth(NSArray<SGKaraokeLine *> *lines, NSInteger position, CGFloat width) {
-    return SGRLyricLineWait(lines, position, 0, width, font(), 1);
+static NSTimeInterval waitFor(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger delay, double rate) {
+    return waitAtWidth(lines, position, delay, rate, kWidth, NO);
+}
+
+// Measure the actual two answers needed at a lyric handoff. Check every
+// result first, then time alternating passes. Never gate on runner speed.
+static void checkPublishedClock(NSUInteger count) {
+    NSMutableArray *source = [NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger i = 0; i < count; ++i) {
+        NSInteger start = (NSInteger)i * 1800;
+        if (i && i % 11 == 0) start -= 1800; // simultaneous voices
+        if (i && i % 23 == 0) start -= 2400; // a late provider cue
+        [source addObject:makeLine(@[@"one", @"two"], start, start + (i % 7 ? 1250 : 3900), YES, NO)];
+    }
+    NSArray *sheet = [source copy];
+    enum { samples = 4096 };
+    NSInteger positions[samples], expected[samples], deadlines[samples];
+    uint32_t seed = 41;
+    for (NSUInteger i = 0; i < samples; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        positions[i] = (NSInteger)(seed % (count * 1800 + 16000)) - 8000;
+        expected[i] = SGKaraokeLeadLine(sheet, positions[i]);
+        deadlines[i] = SGKaraokeMsToChange(sheet, positions[i], -1);
+    }
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+    NSInteger next;
+    NSInteger first = SGKaraokePublishedLead(sheet, positions[0], &next);
+    double setup = CFAbsoluteTimeGetCurrent() - start;
+    HARNESS_CHECK(first == expected[0] && next == deadlines[0]);
+    for (NSUInteger i = 0; i < samples; ++i) {
+        NSInteger ms = positions[i];
+        SGKaraokeLeadInterval span = SGKaraokePublishedInterval(sheet, ms);
+        HARNESS_CHECK(span.index == expected[i] && span.from <= ms && span.until > ms);
+        if (span.from != NSIntegerMin) HARNESS_CHECK(SGKaraokeLeadLine(sheet, span.from) == span.index);
+        if (span.until != NSIntegerMax) HARNESS_CHECK(SGKaraokeLeadLine(sheet, span.until) != span.index);
+        HARNESS_CHECK(SGKaraokePublishedLead(sheet, ms, &next) == expected[i] && next == deadlines[i]);
+    }
+    double costs[2] = {0,0};
+    for (NSUInteger pass = 0; pass < 4; ++pass) {
+        BOOL indexed = pass == 1 || pass == 2;
+        start = CFAbsoluteTimeGetCurrent();
+        for (NSUInteger i = 0; i < samples; ++i) {
+            NSInteger ms = positions[i];
+            NSInteger lead = indexed ? SGKaraokePublishedLead(sheet, ms, &next) : SGKaraokeLeadLine(sheet, ms);
+            if (!indexed) next = SGKaraokeMsToChange(sheet, ms, -1);
+            HARNESS_CHECK(lead == expected[i] && next == deadlines[i]);
+        }
+        costs[indexed] += CFAbsoluteTimeGetCurrent() - start;
+    }
+    printf("Lead + deadline, %lu lines, %u seeks per method: setup %.3f ms, scan %.3f ms, indexed %.3f ms\n",
+        (unsigned long)count, 2u * samples, setup * 1000, costs[0] * 1000, costs[1] * 1000);
 }
 
 int main(void) {
@@ -138,10 +195,12 @@ int main(void) {
         HARNESS_CHECK(SGRPlayerCompactRows(2 * row + translation, row, &tr) == 2 && tr == translation);
     }
     @autoreleasepool {
+        checkPublishedClock(120);
+        checkPublishedClock(512);
         verifyLockTrace();
         // The contract's own numbers, not the constants that carry them.
         HARNESS_CHECK(SGRLyricMinScale == 0.85);
-        HARNESS_CHECK(SGRLyricMinWait == 0.02 && SGRLyricMaxWait == 0.5 && SGRLyricMaxTolerance == 0.1);
+        HARNESS_CHECK(SGRLyricMinWait == 0.02 && SGRLyricReportSlack == 100);
 
         // A line that fits is one portion at full size, and the same line, width and font is kept.
         SGKaraokeLine *shortLine = makeLine(@[ @"hold", @"me", @"close" ], 0, 3000, YES, NO);
@@ -274,34 +333,27 @@ int main(void) {
         SGKaraokeLine *first = makeLine(@[ @"one" ], 0, 1000, NO, NO);
         SGKaraokeLine *second = makeLine(@[ @"two" ], 1300, 2000, NO, NO);
         NSArray<SGKaraokeLine *> *lines = @[ first, second ];
-        SGRLyricWait wait = waitFor(lines, 1000, 0, 1);
-        HARNESS_CHECK(fabs(wait.wait - 0.3) < 0.001 && wait.tolerance == 0);
-        // At 2x the same boundary arrives in half the time.
-        wait = waitFor(lines, 1000, 0, 2);
-        HARNESS_CHECK(fabs(wait.wait - 0.15) < 0.001 && wait.tolerance == 0);
-        // At 0.5x a 200 ms boundary is 400 ms off, still a boundary with no tolerance.
-        wait = waitFor(lines, 1100, 0, 0.5);
-        HARNESS_CHECK(fabs(wait.wait - 0.4) < 0.001 && wait.tolerance == 0);
-        // At 0.5x a 300 ms one would be 600 ms off: clamped to 500 ms, with 100 ms of tolerance.
-        wait = waitFor(lines, 1000, 0, 0.5);
-        HARNESS_CHECK(wait.wait == 0.5 && wait.tolerance == 0.1);
-        // The Lyrics delay moves the position the line is read at: 250 ms of it puts 1000 ms 50 ms ahead, and the
-        // line's own end turns over before the next line's start.
-        HARNESS_CHECK(fabs(waitFor(lines, 1200, 0, 1).wait - 0.1) < 0.001);
-        wait = waitFor(lines, 1200, 250, 1);
-        HARNESS_CHECK(fabs(wait.wait - 0.05) < 0.001 && wait.tolerance == 0);
-        // 100 ms of delay: the line's end is 400 ms off the position the line is read at.
-        wait = waitFor(lines, 700, 100, 1);
-        HARNESS_CHECK(fabs(wait.wait - 0.4) < 0.001 && wait.tolerance == 0);
-        // No boundary before 500 ms: 500 ms with 100 ms of tolerance.
-        wait = waitFor(@[ second ], 0, 0, 1);
-        HARNESS_CHECK(wait.wait == 0.5 && wait.tolerance == 0.1);
-        HARNESS_CHECK(waitFor(lines, 0, 0, 1).wait == 0.5);
-        // A paused song is the fallback too, with its tolerance.
-        HARNESS_CHECK(waitFor(lines, 1000, 0, 0).wait == 0.5 && waitFor(lines, 1000, 0, 0).tolerance == 0.1);
-        // A boundary less than 20 ms away is aimed at 20 ms.
-        wait = waitFor(@[ first, makeLine(@[ @"soon" ], 2005, 4000, NO, NO) ], 2000, 0, 1);
-        HARNESS_CHECK(wait.wait == 0.02 && wait.tolerance == 0);
+        HARNESS_CHECK(fabs(waitFor(lines, 1000, 0, 1) - 0.3) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(lines, 1000, 0, 2) - 0.15) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(lines, 1100, 0, 0.5) - 0.4) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(lines, 1000, 0, 0.5) - 0.6) < 0.001);
+        // Only Compact clears at the first end. Large lines hold through gaps.
+        HARNESS_CHECK(fabs(waitFor(lines, 1200, 0, 1) - 0.1) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(lines, 1200, 250, 1) - 0.35) < 0.001);
+        HARNESS_CHECK(fabs(waitAtWidth(lines, 1200, 250, 1, kWidth, YES) - 0.05) < 0.001);
+        HARNESS_CHECK(fabs(waitAtWidth(lines, 700, 100, 1, kWidth, YES) - 0.4) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(@[second], 0, 0, 1) - 1.3) < 0.001);
+        HARNESS_CHECK(fabs(waitFor(lines, 0, 0, 1) - 1.3) < 0.001);
+        HARNESS_CHECK(waitFor(lines, 1000, 0, 0) == 0);
+        HARNESS_CHECK(waitFor(lines, 1000, 0, NAN) == 0);
+        HARNESS_CHECK(waitFor(lines, 1000, 0, INFINITY) == 0);
+        HARNESS_CHECK(waitFor(@[first, makeLine(@[@"soon"], 2005, 4000, NO, NO)], 2000, 0, 1) == 0.02);
+        HARNESS_CHECK(SGRLyricLineWait(2005, 2010, 0, 1) == 0.02);
+        NSArray *gap = @[first, makeLine(@[@"later"], 61000, 62000, NO, NO)];
+        HARNESS_CHECK(waitFor(gap, 1000, 0, 1) == 60);
+        HARNESS_CHECK(waitFor(gap, 61000, 0, 1) == 0);
+        HARNESS_CHECK(waitAtWidth(gap, 61000, 0, 1, kWidth, YES) == 1);
+        HARNESS_CHECK(waitAtWidth(gap, 62000, 0, 1, kWidth, YES) == 0);
         // One word per row, two per portion, a new portion every 300 ms.
         NSMutableArray<NSString *> *las = [NSMutableArray array];
         for (NSUInteger i = 0; i < 6; i++) [las addObject:@"la"];
@@ -311,17 +363,11 @@ int main(void) {
         HARNESS_CHECK(wordedPortions.count == 3);
         HARNESS_CHECK([wordedPortions[1].text isEqual:@"la la"] && wordedPortions[1].scale == 1);
         HARNESS_CHECK(wordedPortions[1].start == 300 && wordedPortions[2].start == 600);
-        wait = waitAtWidth(@[ worded ], 0, three);
-        HARNESS_CHECK(fabs(wait.wait - 0.3) < 0.001 && wait.tolerance == 0);
-        // In the second portion already: the third one, not the second.
-        wait = waitAtWidth(@[ worded ], 300, three);
-        HARNESS_CHECK(fabs(wait.wait - 0.3) < 0.001 && wait.tolerance == 0);
-        // At 2x that portion arrives in 150 ms.
-        wait = SGRLyricLineWait(@[ worded ], 300, 0, three, font(), 2);
-        HARNESS_CHECK(fabs(wait.wait - 0.15) < 0.001 && wait.tolerance == 0);
-        // Nothing to aim at: no lines, no position.
-        HARNESS_CHECK(waitFor(@[], 0, 0, 1).wait == 0.5);
-        HARNESS_CHECK(waitFor(lines, -1, 0, 1).wait == 0.5);
+        HARNESS_CHECK(fabs(waitAtWidth(@[worded], 0, 0, 1, three, NO) - 0.3) < 0.001);
+        HARNESS_CHECK(fabs(waitAtWidth(@[worded], 300, 0, 1, three, NO) - 0.3) < 0.001);
+        HARNESS_CHECK(fabs(waitAtWidth(@[worded], 300, 0, 2, three, NO) - 0.15) < 0.001);
+        HARNESS_CHECK(waitFor(@[], 0, 0, 1) == 0);
+        HARNESS_CHECK(waitFor(lines, -1, 0, 1) == 0);
 
         // A resume reported at the very place the song stopped re-arms at once: the paused timer is the wrong one.
         const NSInteger armed = 1000;
@@ -335,9 +381,9 @@ int main(void) {
         // Paused, any move of the place is a seek, however small; the same place is not.
         HARNESS_CHECK(!SGRLyricRearmNeeded(armed, 0, armed, 0, 5));
         HARNESS_CHECK(SGRLyricRearmNeeded(armed, 0, armed + 1, 0, 5));
-        // Playing, only a report away from where the armed timer was heading beyond 500 ms is a seek.
-        HARNESS_CHECK(!SGRLyricRearmNeeded(armed, 1, armed + 700, 1, 0.2));
-        HARNESS_CHECK(SGRLyricRearmNeeded(armed, 1, armed + 701, 1, 0.2));
+        // Playing, only a report away from where the armed timer was heading beyond 100 ms is a seek.
+        HARNESS_CHECK(!SGRLyricRearmNeeded(armed, 1, armed + 300, 1, 0.2));
+        HARNESS_CHECK(SGRLyricRearmNeeded(armed, 1, armed + 301, 1, 0.2));
 
         // Overlapping lines: the first is still sung after the second has begun, so SGKaraokeLeadLine keeps it. Its
         // own sung end is the next thing to come, and the start already passed is never aimed at again.
@@ -357,15 +403,11 @@ int main(void) {
         NSArray *replacement = @[makeLine(@[@"new"], 900, 2100, NO, NO)];
         HARNESS_CHECK(SGKaraokePublishedLead(replacement, 800, &until) == -1 && until == 100);
         HARNESS_CHECK(SGKaraokePublishedLead(replacement, 900, &until) == 0);
-        wait = waitFor(overlapping, 1000, 0, 1);
-        HARNESS_CHECK(fabs(wait.wait - 0.4) < 0.001 && wait.tolerance == 0);
-        wait = waitFor(overlapping, 1400, 0, 1);
-        HARNESS_CHECK(wait.wait == 0.5 && wait.tolerance == 0.1);
-        // Every position inside the overlap is aimed at something in the future, never at 20 ms over and over.
-        for (NSInteger ms = 800; ms < 1400; ms += 50) {
-            SGRLyricWait at = waitFor(overlapping, ms, 0, 1);
-            HARNESS_CHECK(at.wait > 0.02 && at.wait <= 0.5);
-        }
+        // The short overlapping voice never takes the lead. Its end must not wake the player.
+        HARNESS_CHECK(waitFor(overlapping, 1000, 0, 1) == 2);
+        HARNESS_CHECK(fabs(waitFor(overlapping, 1400, 0, 1) - 1.6) < 0.001);
+        for (NSInteger ms = 800; ms < 1400; ms += 50)
+            HARNESS_CHECK(fabs(waitFor(overlapping, ms, 0, 1) - (3000 - ms) / 1000.0) < 0.001);
 
         // A line ending in an emoji (two UTF-16 units) keeps it whole, as the last character of a word and as a
         // word of its own, in one portion and split across several.

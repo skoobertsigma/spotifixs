@@ -4,8 +4,10 @@
 
 // One static silhouette. The slider continues to own progress, scrubbing and RTL.
 static inline CGFloat SGRModeRailHeight(SGVisualMode mode) {
-    if (SGModeFilmStyle(mode)) mode = SGModeCinema(mode)->rail;
+    if (SGModeFilmStyle(mode)) return 9;
     switch (mode) {
+        case SGModeAeroDay:
+        case SGModeAeroNight: return 7;
         case SGModeBubbles: return 14;
         case SGModeAurora:
         case SGModePixelCity:
@@ -19,78 +21,7 @@ static inline CGFloat SGRModeRailHeight(SGVisualMode mode) {
     }
 }
 
-static inline CAShapeLayer *SGRModeRailMask(SGVisualMode mode, CGSize size) {
-    if (SGModeFilmStyle(mode)) mode = SGModeCinema(mode)->rail;
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    mask.frame = (CGRect){CGPointZero, size};
-    // Append the ticks to one path, even on a wide iPad slider.
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGFloat width = size.width, height = size.height, mid = height / 2;
-    if (mode == SGModeBubbles || mode == SGModeAurora) {
-        NSInteger count = MAX(1, lround(width / (mode == SGModeBubbles ? 23 : 64)));
-        CGFloat step = width / count;
-        mask.lineWidth = 4;
-        mask.strokeColor = UIColor.blackColor.CGColor;
-        mask.fillColor = NULL;
-        CGPathMoveToPoint(path, NULL, 0, mid);
-        for (NSInteger i = 0; i < count; ++i) {
-            CGFloat y = mid + (i % 2 ? 1 : -1) * (mid - 2) * 4/3;
-            CGPathAddCurveToPoint(path, NULL, (i+0.36)*step, y, (i+0.64)*step, y, (i+1)*step, mid);
-        }
-    } else if (mode == SGModePeriapsis) {
-        // Fine markings below an uninterrupted time line.
-        CGPathAddRect(path, NULL, CGRectMake(0, 0, width, 3));
-        NSInteger divisions = MAX(1, lround(width / 30)) * 5;
-        for (NSInteger i = 0; i <= divisions; ++i) {
-            CGFloat x = (width - 1) * i / divisions;
-            CGPathAddRect(path, NULL, CGRectMake(x, 4, 1, i % 5 ? 2 : 5));
-        }
-    } else if (mode == SGModeNightCity) {
-        // The bridge in perspective, with the handrail carrying the time.
-        CGPathAddRect(path, NULL, CGRectMake(0, 0, width, 2.5));
-        CGPathAddRect(path, NULL, CGRectMake(0, height - 1, width, 1));
-        NSInteger posts = MAX(1, lround(width / 18));
-        CGFloat span = width / posts;
-        for (NSInteger i = 0; i < posts; ++i) {
-            CGFloat x = (i + .5) * span;
-            CGPathMoveToPoint(path, NULL, x - 2, height - 1);
-            CGPathAddLineToPoint(path, NULL, x + 1, 2.5);
-            CGPathAddLineToPoint(path, NULL, x + 2.5, 2.5);
-            CGPathAddLineToPoint(path, NULL, x - .5, height - 1);
-            CGPathCloseSubpath(path);
-        }
-    } else if (mode == SGModeTokyoStereo) {
-        // Twin rows of lights are cut into the same mask. Both channels
-        // represent track position, including when playback is paused.
-        NSInteger count = MAX(1, lround(width / 7));
-        CGFloat step = width / count, h = (height - 2) / 2;
-        for (NSInteger i = 0; i < count; ++i) {
-            CGFloat x = i * step + 0.75;
-            CGPathAddRect(path, NULL, CGRectMake(x, 0, step - 1.5, h));
-            CGPathAddRect(path, NULL, CGRectMake(x, height - h, step - 1.5, h));
-        }
-    } else {
-        BOOL road = mode == SGModeSundown;
-        if (road) {
-            CGPathAddRect(path, NULL, CGRectMake(0, 0, width, 1.5));
-            CGPathAddRect(path, NULL, CGRectMake(0, height-1.5, width, 1.5));
-        }
-        CGFloat spacing = road ? 18 : mode == SGModeDigitalRain ? 5 : mode == SGModeLunaXP ? 9 : 14;
-        NSInteger count = MAX(1, lround(width / spacing));
-        CGFloat step = width / count;
-        for (NSInteger i = 0; i < count; ++i) {
-            CGFloat h = road ? 2 : mode == SGModeDigitalRain ? (i % 4 ? 5 : height) : height;
-            CGFloat gap = road ? step * 0.4 : mode == SGModePixelCity ? 2 : 1;
-            CGRect cell = CGRectMake(i*step + gap/2, mid - h/2, step - gap, h);
-            if (mode == SGModeLunaXP) CGPathAddRoundedRect(path, NULL, cell, 1.5, 1.5);
-            else CGPathAddRect(path, NULL, cell);
-        }
-    }
-    mask.path = path;
-    CGPathRelease(path);
-    return mask;
-}
-
+CAShapeLayer *SGRModeRailMask(SGVisualMode mode, CGSize size);
 UIImage *SGRModeSliderThumb(SGVisualMode mode);
 
 // Use the player accent even on light pages such as Luna and Aero Day.

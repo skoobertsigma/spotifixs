@@ -110,6 +110,7 @@ static CGRect avatarFrame(UIView *host, BOOL stats) {
 
 static void refresh(UIView *host, SGArtistAvatar *binding, UIImage *loaded) {
     NSString *uri = selectedArtist(binding);
+    if (!uri.length && !binding.overlay) return;
     CGRect frame = avatarFrame(host, binding.statsURI != nil);
     BOOL eligible = uri.length && account == SGAccountScope.current && host.window && !CGRectIsEmpty(frame) &&
         CGRectGetWidth(frame) == CGRectGetHeight(frame);
@@ -186,6 +187,19 @@ void SGBindStatsArtist(UIView *content, NSString *uri) {
     bindHost(content, nil, SGSpotifyValidURI(uri, @"artist") ? uri : nil);
 }
 
+static void stopImageTracking(void) {
+    SGSetArtistImagesActive(NO);
+    // Image views can be reused while tracking is off. Stats rows have their own
+    // lifecycle and keep reporting their current URI independently.
+    for (UIView *host in hosts.keyEnumerator.allObjects) {
+        SGArtistAvatar *binding = [hosts objectForKey:host];
+        if (!binding.statsURI) {
+            [binding.overlay removeFromSuperview];
+            [hosts removeObjectForKey:host];
+        }
+    }
+}
+
 static void publish(NSArray<NSString *> *uris) {
     [artists removeAllObjects];
     for (NSString *artist in uris) {
@@ -193,6 +207,8 @@ static void publish(NSArray<NSString *> *uris) {
             artists[key] = artists[key] ? @"" : artist;
     }
     refreshAll();
+    if (artists.count) SGSetArtistImagesActive(YES);
+    else stopImageTracking();
 }
 
 static void resolve(NSUInteger index, BOOL transient) {
@@ -247,7 +263,10 @@ static void reload(void) {
     cancel = nil;
     resetRecovery();
     choices = nil;
-    if (account != scope) [portraits removeAllObjects];
+    if (account != scope) {
+        stopImageTracking();
+        [portraits removeAllObjects];
+    }
     account = scope;
     [artists removeAllObjects];
     [cache removeAllObjects];
@@ -255,13 +274,18 @@ static void reload(void) {
     refreshAll();
     if (!scope) return;
     dispatch_async(worker, ^{
-        NSArray *uris = [SGArtistProfile artistsForAccount:scope];
+        NSArray *uris = [SGArtistProfile artistsForAccount:scope] ?: @[];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (version != generation || scope != SGAccountScope.current) return;
+            choices = uris;
+            if (!uris.count) {
+                [portraits removeAllObjects];
+                stopImageTracking();
+                return;
+            }
             NSMutableSet *removed = [NSMutableSet setWithArray:portraits.allKeys];
             [removed minusSet:[NSSet setWithArray:uris]];
             [portraits removeObjectsForKeys:removed.allObjects];
-            choices = uris;
             refreshAll();
             resolve(0, NO);
         });

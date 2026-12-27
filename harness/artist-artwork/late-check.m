@@ -31,6 +31,15 @@ NSString *SGRFirstLabelText(UIView *view) {
 @implementation MockCreator_CreatorPageImpl_LCR_Structure @end
 @interface MockRetrievalTitleView : UIView @end
 @implementation MockRetrievalTitleView @end
+@interface ArtistRowProbe : UIView
+@property NSUInteger visits;
+@end
+@implementation ArtistRowProbe
+- (NSArray<UIView *> *)subviews {
+    self.visits++;
+    return super.subviews;
+}
+@end
 static UIView *section(UIView *page, NSString *heading) {
     UIView *item = [MockCreator_CreatorPageImpl_LCR_Structure new];
     [page addSubview:item];
@@ -41,7 +50,7 @@ static UIView *section(UIView *page, NSString *heading) {
     return item;
 }
 static UIView *row(UIView *section, NSString *title, NSString *subtitle, BOOL add, BOOL undo, BOOL titleView) {
-    UIView *row = [UIView new], *content = [UIView new];
+    UIView *row = [ArtistRowProbe new], *content = [UIView new];
     row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
     [section addSubview:row];
     [row addSubview:content]; // controls are descendants, not necessarily direct children
@@ -92,15 +101,24 @@ int main(void) {
         SGRArtistCollectTitles(pageTree, albums, tracks);
         CHECK(!albums.count && tracks.count == 2);
         UIView *releases = section(pageTree, @"인기 발매 음악");
-        row(releases, @"Starboy", @"앨범 • 2016", NO, NO, NO);
+        ArtistRowProbe *release = (id)row(releases, @"Starboy", @"앨범 • 2016", NO, NO, NO);
         row(releases, @"Timeless", @"싱글 • 2025", NO, NO, YES);
         row(releases, @"Unverified", @"발매 예정", NO, NO, NO);
         row(releases, @"Not a year", @"앨범 • 12025", NO, NO, NO);
         UIView *featuring = section(pageTree, @"The Weeknd 피처링");
         UIView *card = row(featuring, @"A playlist", @"플레이리스트 • 2025", NO, NO, NO);
         card.accessibilityIdentifier = @"Components.UI.HomeCard";
+        release.visits = 0;
         SGRArtistCollectTitles(pageTree, albums, nil);
+        CHECK(release.visits == 2); // page traversal plus one lookup for all row parts
         CHECK(([[NSSet setWithArray:albums] isEqual:[NSSet setWithArray:@[@"Starboy", @"Timeless"]]]));
+        UIView *playing = row(popular, @"Playing now", @"4,200", NO, NO, NO);
+        UIView *indicator = [UIView new];
+        indicator.accessibilityIdentifier = @"Components.UI.PlayIndicator";
+        [playing addSubview:indicator];
+        NSMutableArray *nowPlaying = [NSMutableArray array];
+        SGRArtistCollectTitles(playing, nil, nowPlaying);
+        CHECK([nowPlaying isEqual:@[@"Playing now"]]);
         SGRArtistArtworkRequest *request = [SGRArtistArtworkRequest new];
         __block NSString *page = @"spotify:artist:first";
         __block NSUInteger delivered = 0;

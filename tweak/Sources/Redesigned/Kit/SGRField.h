@@ -140,5 +140,6 @@ SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key);
 #define SGRKeyPlayingTrackInPageColour @"spotifyglass.redesign.playingTrackInPageColour"
 #define SGRPlayingTrackInPageColourDidChangeNotification @"spotifyglass.redesign.playingTrackInPageColourDidChange"
 
-void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor);
+// Returns the same playing signal used for the title, even with recoloring disabled.
+BOOL SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor);
 void SGRFieldForgetTrack(UIView *cell);

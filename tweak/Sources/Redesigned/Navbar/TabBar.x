@@ -1090,7 +1090,8 @@ static void setGlyphs(UITabBarItem *item, UIImage *image, UIImage *selectedImage
 // items handed over bare kept the width of the title alone, which the glyph then took 21 pt of (iPad Pro 11-inch,
 // iOS 26.5: "홈" 4 pt wide for 10.5, "만들기" 19.5 for 31.5, cut to "만…").
 static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideLabels, NSUInteger generation, SGRTabItemPass *pass) {
-    bar.tintColor = SGRBarSelectedInk();
+    UIColor *ink = SGRBarSelectedInk();
+    if (![bar.tintColor isEqual:ink]) bar.tintColor = ink;
     if (![sources isEqualToArray:bar.sources] || bar.items.count != sources.count) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
         for (UIView *source in sources) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : tabTitle(source, SGRTabViewsFor(source, pass).label) image:nil tag:items.count]];
@@ -1112,6 +1113,8 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
     // Drawing a glyph can lay Spotify's row out and start a newer syncBar pass.
     NSArray<UITabBarItem *> *barItems = bar.items;
     if (generation != sg_syncGeneration || barItems.count != sources.count) return NO;
+    NSString *hint = SGRTabBarMinimized() && bar == objc_getAssociatedObject(bar.stockBar, &kBarKey)
+        ? SGL(@"settings.tabbar.minimized.hint", @"Shows all tabs") : nil;
     BOOL missing = NO, drew = NO;
     for (NSUInteger i = 0; i < sources.count; i++) {
         UITabBarItem *item = barItems[i];
@@ -1163,11 +1166,14 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         }
         missing |= !item.image || !item.selectedImage;
         NSString *resolvedTitle = tabTitle(sources[i], views.label);
-        item.accessibilityLabel = resolvedTitle;
-        item.largeContentSizeImage = item.image;
-        item.accessibilityHint = SGRTabBarMinimized() && bar == objc_getAssociatedObject(bar.stockBar, &kBarKey) ? SGL(@"settings.tabbar.minimized.hint", @"Shows all tabs") : nil;
         NSString *title = hideLabels ? nil : resolvedTitle;
         if ((hideLabels || title.length) && item.title != title && ![item.title isEqual:title]) item.title = title;
+        // Keep VoiceOver and the large-content viewer current without invalidating
+        // every tab's accessibility properties on an ordinary layout pass.
+        NSString *label = item.accessibilityLabel, *previousHint = item.accessibilityHint;
+        if (label != resolvedTitle && ![label isEqual:resolvedTitle]) item.accessibilityLabel = resolvedTitle;
+        if (item.largeContentSizeImage != item.image) item.largeContentSizeImage = item.image;
+        if (previousHint != hint && ![previousHint isEqual:hint]) item.accessibilityHint = hint;
     }
     if (drew && generation == sg_syncGeneration && [bar.sources isEqualToArray:sources] && [bar.items isEqualToArray:barItems]) {
         // The same items again, which UIKit only measures anew once the bar has let go of them. The selection goes
@@ -1241,6 +1247,15 @@ static void mirrorGradient(UIView *gradient) {
 static NSUInteger sg_barChange;
 static void handOver(void);
 
+static BOOL sg_glyphsInactive;
+static NSHashTable<UIScene *> *sg_inactiveGlyphScenes;
+static BOOL canRetryGlyphs(UIView *stockBar) {
+    UIWindow *window = stockBar.window;
+    if (!window || sg_glyphsInactive || sg_visual.phase == SGRBarPresenting || sg_visual.phase == SGRBarPresented) return NO;
+    UIScene *scene = window.windowScene;
+    return !scene || ![sg_inactiveGlyphScenes containsObject:scene];
+}
+
 static void retryMissingGlyphs(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL missing) {
     if (!missing || ![bar.retrySources isEqualToArray:sources]) {
         [bar.glyphTimer invalidate];
@@ -1248,17 +1263,34 @@ static void retryMissingGlyphs(SGRSystemTabBar *bar, NSArray<UIView *> *sources,
         bar.glyphRetries = 0;
         bar.retrySources = missing ? sources : nil;
     }
-    if (!missing || bar.glyphTimer || bar.glyphRetries >= 40) return;
+    if (!missing || bar.glyphTimer || bar.glyphRetries >= 40 || !canRetryGlyphs(bar.stockBar)) return;
     __weak SGRSystemTabBar *weakBar = bar;
     bar.glyphTimer = [NSTimer scheduledTimerWithTimeInterval:.25 repeats:NO block:^(NSTimer *timer) {
         SGRSystemTabBar *bar = weakBar;
         UIView *stockBar = bar.stockBar;
         if (bar.glyphTimer != timer) return;
         bar.glyphTimer = nil;
-        if (!stockBar || stockBar != sg_stockBar || !stockBar.window) return;
+        if (!stockBar || stockBar != sg_stockBar || !canRetryGlyphs(stockBar)) return;
+        // On cold launch the first timer is armed before the scene connects.
+        // Skip its redraw if the app was restored straight into the background.
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground ||
+            stockBar.window.windowScene.activationState == UISceneActivationStateBackground) return;
         bar.glyphRetries++;
         syncBar(stockBar, nil);
     }];
+    bar.glyphTimer.tolerance = .025;
+}
+
+// Preserve the outstanding sources and the retry budget while another
+// surface owns the screen. A retry runs a full sync, including glyph drawing.
+static void updateGlyphRetries(void) {
+    SGRSystemTabBar *bar = objc_getAssociatedObject(sg_stockBar, &kBarKey);
+    if (!bar.retrySources.count) return;
+    if (canRetryGlyphs(bar.stockBar)) retryMissingGlyphs(bar, bar.retrySources, YES);
+    else {
+        [bar.glyphTimer invalidate];
+        bar.glyphTimer = nil;
+    }
 }
 
 static CGRect inlineSlot(UIView *stockBar, UIView *row, BOOL trailing) {
@@ -2019,6 +2051,7 @@ static void playerTransition(NSNotification *note) {
     BOOL ended = [note.name isEqualToString:SGPlayerTransitionEndedNotification];
     CGRect slot = SGRBarCovered(sg_visual) ? CGRectNull : currentInlineSlot();
     if (!SGRBarReceivePlayer(&sg_visual, generation, open, ended, slot)) return;
+    updateGlyphRetries();
     ++sg_request;
     if (!ended && open) return;
     [UIView performWithoutAnimation:^{
@@ -2187,6 +2220,11 @@ static void noteGlassRow(void) {
 static __weak UIView *sg_passBar;
 
 %hook _TtC23NavigationUI_TabBarImpl10TabBarView
+- (void)didMoveToWindow {
+    %orig;
+    if ((UIView *)self == sg_stockBar) updateGlyphRetries();
+}
+
 - (void)layoutSubviews {
     // A pass nested in another (an item's layoutIfNeeded) hands both back, so the outer one still composes.
     UIView *bar = (UIView *)self, *outer = sg_passBar;
@@ -2281,6 +2319,23 @@ static void itemDidLayOut(UIView *item) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
+                             UIApplicationDidBecomeActiveNotification]) {
+        [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            sg_glyphsInactive = ![note.name isEqual:UIApplicationDidBecomeActiveNotification];
+            updateGlyphRetries();
+        }];
+    }
+    sg_inactiveGlyphScenes = [NSHashTable weakObjectsHashTable];
+    for (NSString *name in @[UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification, UISceneDidActivateNotification]) {
+        [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if (!note.object) return;
+            if ([note.name isEqual:UISceneDidActivateNotification]) [sg_inactiveGlyphScenes removeObject:note.object];
+            else [sg_inactiveGlyphScenes addObject:note.object];
+            if (note.object == sg_stockBar.window.windowScene) updateGlyphRetries();
+        }];
+    }
 #if SG_CLOVER
     [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRLayout.h"
@@ -16,7 +17,11 @@ UIButton *SGOnboardingButton(NSString *title) {
     config.baseBackgroundColor = SGBrandUltraviolet();
     config.baseForegroundColor = UIColor.whiteColor;
     config.contentInsets = NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    config.titleLineBreakMode = NSLineBreakByWordWrapping;
+    config.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
+        NSFontAttributeName: SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium)
+    }];
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     return button;
@@ -88,6 +93,16 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 
 @end
 
+// The same selection is reachable by swiping the image, tapping a tab or adjusting it with VoiceOver.
+@interface SGLayoutPreview : UIImageView
+@property (nonatomic, copy) void (^move)(NSInteger step);
+@end
+
+@implementation SGLayoutPreview
+- (void)accessibilityIncrement { if (self.move) self.move(1); }
+- (void)accessibilityDecrement { if (self.move) self.move(-1); }
+@end
+
 @interface SGLayoutChoiceController : UIViewController
 @property (nonatomic) BOOL firstLaunch;
 @end
@@ -96,9 +111,11 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     NSArray<SGLayoutOption *> *_cards;
     NSArray<SGLayoutSample *> *_samples;
     UIScrollView *_strip;
-    UIImageView *_preview;
+    SGLayoutPreview *_preview;
+    NSCache<NSNumber *, UIImage *> *_previews;
     UIButton *_confirm;
     UILabel *_note, *_hint;
+    SGLayoutTabs *_tabs[2];
     NSLayoutConstraint *_noteHeight;
     NSInteger _choice;
     BOOL _finished, _revealSelection;
@@ -133,15 +150,22 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
         self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"info.circle"]
             style:UIBarButtonItemStylePlain target:self action:@selector(showDetails)];
         self.navigationItem.rightBarButtonItem.tintColor = UIColor.whiteColor;
+        self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.page.info.a11y", @"About this setting");
     }
 
     // A single snapshot stays put across all four layouts, even if Home
     // refreshes in the background. Do not write preferences while browsing.
     _samples = layoutSamples();
-    _preview = [UIImageView new];
+    _previews = [NSCache new];
+    _previews.countLimit = 4;
+    _previews.totalCostLimit = 16 * 1024 * 1024;
+    _preview = [SGLayoutPreview new];
+    _preview.contentMode = UIViewContentModeScaleAspectFit;
     _preview.isAccessibilityElement = YES;
     _preview.accessibilityLabel = SGL(@"settings.home.preview.a11y", @"Preview of Home");
-    _preview.accessibilityTraits = UIAccessibilityTraitImage;
+    _preview.accessibilityTraits = UIAccessibilityTraitImage | UIAccessibilityTraitAdjustable;
+    __weak typeof(self) weakSelf = self;
+    _preview.move = ^(NSInteger step) { [weakSelf moveBy:step]; };
     _preview.userInteractionEnabled = YES;
     [_preview setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisVertical];
     [_preview setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
@@ -220,6 +244,11 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
     NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor];
     width.priority = 999;
+    // Leave room for the chooser on a phone. Short windows can scroll instead of shrinking the sample to a strip.
+    NSLayoutConstraint *aspect = [_preview.heightAnchor constraintEqualToAnchor:_preview.widthAnchor multiplier:kPreviewHeight / kPreviewWidth];
+    aspect.priority = 998;
+    NSLayoutConstraint *limit = [_preview.heightAnchor constraintLessThanOrEqualToAnchor:safe.heightAnchor multiplier:0.62];
+    limit.priority = 999;
     [NSLayoutConstraint activateConstraints:@[
         [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
@@ -230,7 +259,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
         [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:12],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-16],
         width, [column.widthAnchor constraintLessThanOrEqualToConstant:490],
-        [_preview.heightAnchor constraintEqualToAnchor:_preview.widthAnchor multiplier:kPreviewHeight / kPreviewWidth],
+        aspect, limit, [_preview.heightAnchor constraintGreaterThanOrEqualToConstant:320],
         [_confirm.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
         [_confirm.widthAnchor constraintGreaterThanOrEqualToConstant:158],
         [_confirm.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor constant:-40],
@@ -238,7 +267,17 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     ]];
     NSInteger current = self.firstLaunch ? SGRLayoutClassic : SGInt(SGRKeyHomeLayout, SGRLayoutClassic);
     _choice = (NSUInteger)current < _cards.count ? current : SGRLayoutClassic;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stockDidChange:) name:SGRNavbarStockDidChange object:nil];
     [self refresh];
+}
+
+- (void)stockDidChange:(NSNotification *)note {
+    if (_finished) return;
+    // Spotify can finish describing its tabs after the picker has opened. Retain the Home samples and
+    // the selection, but discard both grouping variants and every image that used the previous tabs.
+    _tabs[0] = _tabs[1] = nil;
+    [_previews removeAllObjects];
+    if (self.viewIfLoaded.window) [self refresh];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -259,6 +298,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (!_finished && !_tabs[SGRLayoutWithFilters(_choice)]) [self refresh];
     if (self.firstLaunch) SGFinishLayoutChoice();
 }
 
@@ -268,6 +308,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
+    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) [_previews removeAllObjects];
     if (_cards && (![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory] ||
                    previous.accessibilityContrast != self.traitCollection.accessibilityContrast)) [self refresh];
 }
@@ -275,7 +316,11 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 - (void)swiped:(UISwipeGestureRecognizer *)swipe {
     BOOL forward = swipe.direction == UISwipeGestureRecognizerDirectionLeft;
     if (self.view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) forward = !forward;
-    NSInteger next = _choice + (forward ? 1 : -1);
+    [self moveBy:forward ? 1 : -1];
+}
+
+- (void)moveBy:(NSInteger)step {
+    NSInteger next = _choice + step;
     if ((NSUInteger)next < _cards.count) [self pick:_cards[next]];
 }
 
@@ -292,9 +337,18 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     for (SGLayoutOption *card in _cards) card.selected = card.tag == _choice;
     _note.text = _cards[_choice].accessibilityValue;
     _preview.accessibilityValue = _cards[_choice].accessibilityLabel;
-    UIImage *image = layoutPreview(_choice, _samples);
-    if (!_preview.window || UIAccessibilityIsReduceMotionEnabled()) _preview.image = image;
-    else [UIView transitionWithView:_preview duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve |
+    SGLayoutBars bars = layoutBars(_choice);
+    BOOL filters = SGRLayoutWithFilters(_choice);
+    if (!_tabs[filters]) _tabs[filters] = layoutTabs(filters);
+    _preview.accessibilityHint = layoutBarsDescription(bars, _tabs[filters]);
+    UIImage *image = [_previews objectForKey:@(_choice)];
+    if (!image) {
+        image = layoutPreview(_choice, _samples, bars, _tabs[filters]);
+        if (image.CGImage) [_previews setObject:image forKey:@(_choice)
+            cost:CGImageGetBytesPerRow(image.CGImage) * CGImageGetHeight(image.CGImage)];
+    }
+    if (!_preview.window || UIAccessibilityIsReduceMotionEnabled() || SGOptimizedModeActive()) _preview.image = image;
+    else if (_preview.image != image) [UIView transitionWithView:_preview duration:0.18 options:UIViewAnimationOptionTransitionCrossDissolve |
           UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
           animations:^{ self->_preview.image = image; } completion:nil];
 
@@ -302,7 +356,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     if (!self.firstLaunch) _hint.text = SGRestartNote;
     else if (_choice == SGRLayoutClassic) {
         title = SGL(@"settings.onboarding.start", @"Start listening");
-        _hint.text = SGL(@"settings.layout.later", @"You can change this later in Spotifix → App layout.");
+        _hint.text = SGL(@"settings.layout.later", @"You can change this later in Spotifix → Look & navigation → App layout.");
     } else {
         title = SGL(@"settings.onboarding.restart", @"Restart Spotify");
         _hint.text = SGL(@"settings.layout.reopen", @"Reopen Spotify after it closes to use this layout.");

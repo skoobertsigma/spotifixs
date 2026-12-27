@@ -170,6 +170,8 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"ch.karaoke";
 NSNotificationName const SGLyricsTranslationSettingsDidChangeNotification = @"ch.trSettings";
 NSNotificationName const SGLyricsTranslationDidChangeNotification = @"ch.trChanged";
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"ch.speed";
+NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"ch.playerVisibility";
+BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"ch.offers";
 NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"ch.offsets";
 NSNotificationName const SGLyricsTranslationSavedNotification = @"ch.trSaved";
@@ -1426,6 +1428,7 @@ static void runChecks(UIWindowScene *scene) {
     id previous = [defaults objectForKey:SGKeySongMenuAlbum];
     SGSetEnabled(SGKeySongMenuAlbum, YES);
     check(!buildMenuForMoreButton(moreBtn).title.length, @"episode keeps its untitled menu even with album metadata");
+    check(!findAction(buildMenuForMoreButton(moreBtn).children, @"lyricsLine"), @"episodes omit Lyrics Line");
     gTrack.mockURI = @"spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ?track=spotify:track:0VjIjW4GlUZAMYd2vXMi3b";
     check(!buildMenuForMoreButton(moreBtn).title.length, @"track inside playlist query is not a song menu");
     gTrack.mockURI = @"spotify:track:0VjIjW4GlUZAMYd2vXMi3b?context=spotify:playlist:37i9dQZF1F5p3rmiWPIYgZ&rowId=abc";
@@ -1434,6 +1437,14 @@ static void runChecks(UIWindowScene *scene) {
     [defaults setObject:legacyVideo forKey:SGRKeyPlayerMenuLayout];
     UITableViewController *videoEditor = editor();
     UIMenu *videoMenu = buildMenuForMoreButton(moreBtn);
+    SGSetEnabled(SGRKeyPlayerLyricLine, NO);
+    UIAction *lineOff = findAction(buildMenuForMoreButton(moreBtn).children, @"lyricsLine");
+    check([lineOff.subtitle isEqual:@"Off"], @"song menu reads Lyrics Line from player settings");
+    invokeAction(lineOff);
+    UIAction *lineOn = findAction(buildMenuForMoreButton(moreBtn).children, @"lyricsLine");
+    check(SGRPlayerLyricLineOn() && [lineOn.subtitle isEqual:@"On"], @"Lyrics Line turns on without restarting");
+    invokeAction(lineOn);
+    check(!SGRPlayerLyricLineOn(), @"Lyrics Line turns off without restarting");
     UIMenu *videoMore = findSubmenu(videoMenu.children, @"More");
     check([editorTitles(videoEditor, 1) isEqual:@[@"Music Video", @"Background"]] &&
           [[defaults dictionaryForKey:SGRKeyPlayerMenuLayout] isEqual:legacyVideo] &&

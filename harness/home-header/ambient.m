@@ -24,7 +24,7 @@ uint64_t SGMusicSpectrumReadings(void) { HARNESS_CHECK(readers); return publishe
 BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) {
     HARNESS_CHECK(readers && index == expectedIndex && index < published);
     expectedIndex++;
-    levels[0] = bass[index];
+    levels[0] = bass[index % (sizeof(bass) / sizeof(bass[0]))];
     return YES;
 }
 
@@ -158,20 +158,26 @@ void CheckPageAmbient(UIView *root, void (*waitFor)(NSString *, BOOL (^)(void)))
     HARNESS_CHECK(field.opacity == rest);
     printf("PASS ambient bass: rest %.3f, transient %.3f, sustained %.3f, silence %.3f\n",
            rest, transient, sustained, field.opacity);
-    void (^held)(void) = ^{ HARNESS_CHECK(!readers && !ticker.valid); };
+    // A slow run-loop pass must drop the old analyzer backlog. Unbounded
+    // catch-up would block the first frame after the stall.
+    published = 256;
+    expectedIndex = published - 6;
+    advance();
+    HARNESS_CHECK(expectedIndex == published && field.opacity > rest);
+    void (^held)(void) = ^{ HARNESS_CHECK(!readers && !ticker.valid && field.opacity == rest); };
     void (^active)(void) = ^{ HARNESS_CHECK(readers == 1 && ticker.valid); };
     page.hidden = YES; held();
     page.hidden = NO; active();
     page.alpha = 0; held();
     page.alpha = 1; active();
     post(UIApplicationWillResignActiveNotification); held();
-    published = expectedIndex = 6;
+    published = expectedIndex = 262;
     post(UIApplicationDidBecomeActiveNotification); active();
     advance();
     HARNESS_CHECK(field.opacity == rest);
-    published = 8;
+    published = 264;
     advance();
-    HARNESS_CHECK(expectedIndex == 8 && field.opacity > rest);
+    HARNESS_CHECK(expectedIndex == 264 && field.opacity > rest);
     post(UISceneWillDeactivateNotification); held();
     post(UISceneDidActivateNotification); active();
     HARNESS_CHECK(field.opacity == rest);

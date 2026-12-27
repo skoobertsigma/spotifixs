@@ -27,14 +27,23 @@ static NSDate *labelDate(NSString *text) {
 }
 
 static NSDate *headerDate(NSArray<NSString *> *metadata) {
-    static NSString *lastText;
+    // A release date can share a row with a track count and a duration.
+    // Cache misses as well as dates across repeats of the entire row.
+    if (!metadata.count) return nil;
+    static NSArray<NSString *> *lastParts;
     static NSDate *lastDate;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        for (NSString *name in @[NSCurrentLocaleDidChangeNotification, NSSystemTimeZoneDidChangeNotification])
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *note) { lastParts = nil; }];
+    });
+    if ([lastParts isEqualToArray:metadata]) return lastDate;
+    lastParts = [[NSArray alloc] initWithArray:metadata copyItems:YES];
+    lastDate = nil;
     for (NSString *part in metadata.reverseObjectEnumerator) {
         if (part.length < 8 || [part rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location == NSNotFound) continue;
-        if (![lastText isEqual:part]) {
-            lastText = [part copy];
-            lastDate = labelDate(part);
-        }
+        lastDate = labelDate(part);
         if (lastDate) return lastDate;
     }
     return nil;
@@ -64,7 +73,9 @@ static NSDate *headerDate(NSArray<NSString *> *metadata) {
     _label = [UILabel new];
     _label.textColor = UIColor.whiteColor;
     _label.textAlignment = NSTextAlignmentCenter;
-    _label.font = [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightSemibold];
+    UIFont *digits = [UIFont monospacedDigitSystemFontOfSize:16 weight:UIFontWeightSemibold];
+    _label.font = [UIFontMetrics.defaultMetrics scaledFontForFont:digits maximumPointSize:22];
+    _label.adjustsFontForContentSizeCategory = YES;
     _label.adjustsFontSizeToFitWidth = YES;
     _label.accessibilityTraits |= UIAccessibilityTraitUpdatesFrequently;
     [self addSubview:_label];
@@ -164,6 +175,7 @@ static NSDate *headerDate(NSArray<NSString *> *metadata) {
     if (_timer) return;
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    _timer.tolerance = 0.05;
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 
@@ -232,10 +244,10 @@ void SGRAlbumPrereleaseUpdate(UIView *header, UIView *row) {
 
 void SGRAlbumCountdownUpdate(UIView *page, UIView *headerItem, NSString *uri, NSArray<NSString *> *metadata, NSDate *release) {
     SGRAlbumCountdown *badge = objc_getAssociatedObject(page, &kCountdown);
-    if (headerItem && ![uri hasPrefix:@"spotify:show:"]) release = release ?: headerDate(metadata);
+    if (headerItem && ![uri hasPrefix:@"spotify:show:"] && SGEnabled(SGRKeyAlbumCountdown)) release = release ?: headerDate(metadata);
     else release = nil;
     BOOL same = [badge.releaseDate isEqual:release] && (badge.uri == uri || [badge.uri isEqual:uri]);
-    if (!release || (!same && release.timeIntervalSinceNow <= 0) || !SGEnabled(SGRKeyAlbumCountdown)) {
+    if (!release || (!same && release.timeIntervalSinceNow <= 0)) {
         if (badge) {
             [badge removeFromSuperview];
             objc_setAssociatedObject(page, &kCountdown, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

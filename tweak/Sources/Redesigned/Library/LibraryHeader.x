@@ -765,7 +765,7 @@ static void layoutFolder(UIView *page) {
     %orig;
     layoutRoot((UIView *)self);
     UIView *page = (UIView *)self;
-    if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient])
+    if (SGHidden(SGRKeyPageAmbient))
         SGRLayoutPageAmbient(page, page, SGRLibraryListIn(page));
 }
 %end

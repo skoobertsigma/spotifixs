@@ -1872,7 +1872,7 @@
 "settings.labs.title" = "Laboratorio";
 "settings.labs.widget.header" = "Widget della schermata Home";
 
-"settings.layout.later" = "Puoi cambiarlo in seguito in Spotifix → Layout dell’app.";
+"settings.layout.later" = "Puoi cambiarlo in seguito in Spotifix → Aspetto e navigazione → Layout dell’app.";
 "settings.layout.reopen" = "Riapri Spotify dopo la chiusura per usare questo layout.";
 
 "settings.library.compact.note" = "Le cartelle mantengono i pulsanti dei filtri. I pulsanti restano visibili anche quando il menu non può accedere ai controlli di Spotify.";
@@ -3915,9 +3915,12 @@
 "settings.player.queue.history" = "Cronologia";
 "settings.player.queue.jump" = "Vai al brano in riproduzione";
 "settings.player.queue.menu" = "Prossimi brani";
+"settings.player.queue.move_down" = "Sposta in basso";
+"settings.player.queue.move_up" = "Sposta in alto";
 "settings.player.queue.no_matches" = "Nessun brano corrispondente.";
 "settings.player.queue.now" = "In riproduzione";
 "settings.player.queue.playing_next" = "Prossimi brani";
+"settings.player.queue.position" = "Posizione %ld di %ld";
 "settings.player.queue.search" = "Cerca nella coda";
 "settings.player.queue.sleep" = "Timer di spegnimento";
 "settings.player.queue.sleep.album" = "Fine dell’album o della playlist";
@@ -4533,6 +4536,7 @@
 "settings.theme.reset_dark" = "Torna al tema scuro predefinito";
 "settings.theme.reset_page" = "Reimposta colori della pagina";
 "settings.theme.reset_template" = "Ripristina colori originali del tema";
+"settings.theme.saved_preview" = "Anteprima della modalità Normale";
 "settings.theme.secondary" = "Testo secondario";
 "settings.theme.title" = "Tema";
 

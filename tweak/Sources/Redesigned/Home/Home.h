@@ -98,7 +98,7 @@ NSArray *SGRHomeFeedModel(UICollectionView *list);
 CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
-NSString *SGRHomeTopPicksFrom(void);               // the identity stored under SGRKeyHomeTopPicksFrom, nil for the first shelf
+NSString *SGRHomeTopPicksFrom(void);               // the active pin, nil for automatic order or a hidden pin
 
 // Whether HomeSections.x has collapsed the section in this cell.
 BOOL SGRHomeSectionCollapsed(UIView *cell);

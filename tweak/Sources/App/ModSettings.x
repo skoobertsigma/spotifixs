@@ -60,6 +60,7 @@
 #import "RootHeader.h"
 
 static atomic_bool sg_flagOverrideCountDirty = true;
+static NSInteger sg_activeLayout;
 static _Atomic(NSUInteger) sg_flagOverrideCount;
 
 static NSUInteger cachedFlagOverrideCount(void) {
@@ -504,11 +505,14 @@ static UIViewController *modSettingsPage(void) {
     page.navigationItem.backButtonTitle = @"Spotifix";
     page.tiles = YES;
     page.searchable = YES;
-    // Read once, as the rows are: a switch flipped while the page is open does not move it.
-    page.searchStartsHidden = SGRedesignedUIStored();
-    // The logo and live playback status sit under the search field.
-    // The header reads the DJ by itself; AutoMix's switch reaches it with the tick that reads the rows' values.
-    SGRootHeader *header = [SGRootHeader new];
+    // Leave Search visible on first entry in either look. The table keeps
+    // the user's scroll position when returning from a category.
+    page.searchStartsHidden = NO;
+    SGVisualMode activeMode = SGCurrentVisualMode();
+    NSString *look = nil;
+    if (SGRedesignedUI() && (NSUInteger)sg_activeLayout < layouts.count && (NSUInteger)activeMode < titles.count)
+        look = [NSString stringWithFormat:@"%@ · %@", layouts[sg_activeLayout], titles[activeMode]];
+    SGRootHeader *header = [[SGRootHeader alloc] initWithLook:look];
     page.banner = header;
     __weak SGRootHeader *weakHeader = header;
     page.ticked = ^{ [weakHeader refresh]; };
@@ -779,6 +783,8 @@ static void attachDrawerRow(UICollectionView *list) {
 %end
 
 %ctor {
+    // A pending restart should not relabel the running layout.
+    sg_activeLayout = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyHomeLayout];
     lastOptimized = SGOptimizedModeActive();
     for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                              UIApplicationDidBecomeActiveNotification]) {

@@ -161,6 +161,10 @@ static void checkCapsule(void) {
         showPlayerOptions();
         HARNESS_CHECK([sg_shuffle.accessibilityValue isEqual:@"On"]);
         HARNESS_CHECK([sg_repeat.accessibilityValue isEqual:@"All"]);
+        extern NSUInteger sg_harnessOptionReads;
+        NSUInteger reads = sg_harnessOptionReads;
+        for (int i = 0; i < 120; ++i) [sg_optionsWatcher playerStateDidReport:sg_state];
+        HARNESS_CHECK(sg_harnessOptionReads == reads);
         CGFloat r, g, b, a;
         for (UIButton *button in @[sg_shuffle, sg_repeat]) {
             HARNESS_CHECK([button.tintColor getRed:&r green:&g blue:&b alpha:&a] && g > r && g > b);

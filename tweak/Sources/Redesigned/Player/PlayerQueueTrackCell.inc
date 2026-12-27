@@ -2,12 +2,20 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide);
 
 @interface SGRQueueTrackCell : UITableViewCell
 @property(nonatomic, weak) SGRPlayerQueueController *motionSheet;
+@property(nonatomic, weak) SGRPlayerQueueController *moveOwner;
 @property(nonatomic, weak) UIImageView *modeImage;
 - (UILayoutGuide *)artGuide;
 @property (nonatomic, strong) SPTPlayerTrack *currentOccurrence;
 - (void)updateBars;
 @end
 @implementation SGRQueueTrackCell
+- (NSString *)accessibilityValue {
+    return [self.moveOwner positionForCell:self] ?: [super accessibilityValue];
+}
+// An identical-looking refresh can replace the editable snapshot without reloading this cell.
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    return [self.moveOwner moveActionsForCell:self] ?: [super accessibilityCustomActions];
+}
 - (UILayoutGuide *)artGuide {
     UIView *parent = self.contentView;
     if ([parent isKindOfClass:UIListContentView.class]) return ((UIListContentView *)parent).imageLayoutGuide;
@@ -54,6 +62,7 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide);
     if (self.motionSheet && [SGRExtraCovers() watch:self]) [self.motionSheet bindMotionCell:self];
 }
 - (void)prepareForReuse {
+    self.moveOwner = nil;
     self.motionSheet = nil;
     [SGRExtraCovers() forget:self];
     SGRForgetBarsRow(self, SGRBarsQueue);

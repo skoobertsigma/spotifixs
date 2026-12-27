@@ -2,6 +2,7 @@
 // History played again, Spotify's own History rewound or begun anew, and the motion of a pick. The production
 // PlayerQueue.m with Spotify as the only behavioral double; harness/player/queue-check.m keeps the list's other checks.
 #import <UIKit/UIKit.h>
+#import "../shared/mode-color.h"
 #import "../album-covers/automatic-stills.h"
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -92,6 +93,7 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
+BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
 void SGSetEnabled(NSString *key, BOOL on) {}

@@ -1,6 +1,10 @@
 #define SG_PROFILE_HARNESS 1
 #undef fsync
+#undef fdopendir
+#undef dispatch_group_wait
+#import <dirent.h>
 #import <fcntl.h>
+#import <stdatomic.h>
 #import <unistd.h>
 #import "../artist-artwork/header-check.m"
 #import "../harness-wait.h"
@@ -512,6 +516,52 @@ static void redesign(ProfileHeader *header, UIImage *poster) {
 }
 UIImageView *avatarRow(UIView *parent);
 void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file);
+static atomic_bool openingLibrary, usageWaiting;
+static atomic_uint listings;
+static dispatch_semaphore_t resumeListing;
+DIR *profileListing(int fd) {
+    if (atomic_load(&openingLibrary)) {
+        HARNESS_CHECK(!NSThread.isMainThread);
+        // Pause recovery and then the storage read at the start of each walk.
+        HARNESS_CHECK(atomic_fetch_add(&listings, 1) < 2);
+        HARNESS_CHECK(!dispatch_semaphore_wait(resumeListing, dispatch_time(DISPATCH_TIME_NOW, HarnessWaitSeconds * NSEC_PER_SEC)));
+    }
+    return fdopendir(fd);
+}
+intptr_t profileRecoveryWait(dispatch_group_t group, dispatch_time_t timeout) {
+    if (atomic_load(&openingLibrary) && timeout != DISPATCH_TIME_NOW) {
+        HARNESS_CHECK(!NSThread.isMainThread);
+        atomic_store(&usageWaiting, true);
+    }
+    return dispatch_group_wait(group, timeout);
+}
+
+static void checkUsageDuringRecovery(NSURL *orphan) {
+    HARNESS_AWAIT(atomic_load(&listings) == 1);
+    SGAccountScope *scope = SGAccountScope.current;
+    NSUInteger count;
+    uint64_t bytes;
+    HARNESS_CHECK(!SGArtistProfileUsage(scope, &count, &bytes));
+    __block uint64_t measured = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSUInteger artists;
+        uint64_t size;
+        HARNESS_CHECK(SGArtistProfileUsage(scope, &artists, &size) && artists == 1 && size);
+        HARNESS_CHECK(access(orphan.fileSystemRepresentation, F_OK));
+        dispatch_async(dispatch_get_main_queue(), ^{ measured = size; });
+    });
+    HARNESS_AWAIT(atomic_load(&usageWaiting));
+    // Lookups must be able to take the lock during both the wait and the scan.
+    HARNESS_CHECK([SGArtistProfile forArtist:uri] && !access(orphan.fileSystemRepresentation, F_OK));
+    dispatch_semaphore_signal(resumeListing);
+    HARNESS_AWAIT(atomic_load(&listings) == 2);
+    HARNESS_CHECK([SGArtistProfile forArtist:uri] && access(orphan.fileSystemRepresentation, F_OK));
+    dispatch_semaphore_signal(resumeListing);
+    HARNESS_AWAIT(measured);
+    atomic_store(&openingLibrary, false);
+    HARNESS_CHECK(SGArtistProfileUsage(scope, &count, &bytes) && count == 1 && bytes == measured);
+}
+
 int profileSync(int fd) {
     dispatch_block_t gate = NSThread.currentThread.threadDictionary[@"mediaGate"];
     if (gate) {
@@ -562,6 +612,10 @@ static void runChecks(UIWindow *window) {
         SPTUserDirectoryManager *directory;
         SPTAuthSessionImplementation *auth = authenticate(@"fixture-A");
         HARNESS_CHECK([SGAccountScope.current.key isEqual:@"2460a0280ea3ab345d0fa03348d53f6d4b5e5e9c8c69259cbbfc06e3cee6ba47"]);
+        NSArray *initial = [SGArtistProfile artistsForAccount:SGAccountScope.current];
+        HARNESS_CHECK(initial && !initial.count);
+        HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:
+            [SGDataRoot(NSApplicationSupportDirectory).path stringByAppendingPathComponent:@"ArtistProfiles"]]);
         ProfilePage *page = [ProfilePage new];
         window.rootViewController = page;
         window.hidden = NO;
@@ -620,14 +674,18 @@ static void runChecks(UIWindow *window) {
         auth = authenticate(@"fixture-B");
         HARNESS_CHECK(SGAccountScope.current && ![SGArtistProfile forArtist:uri]);
         SGArtistProfileEdit *stale = begin();
-        HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:NSData.data attributes:@{NSFilePosixPermissions:@0600}]);
+        HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:[NSMutableData dataWithLength:64 * 1024]
+            attributes:@{NSFilePosixPermissions:@0600}]);
         [auth logout];
         [directory invalidate];
         directory = login(@"fixture-A");
+        resumeListing = dispatch_semaphore_create(0);
+        atomic_store(&openingLibrary, true);
         auth = authenticate(@"fixture-A");
         HARNESS_CHECK([NSFileManager.defaultManager isReadableFileAtPath:image.path]);
         HARNESS_CHECK(![stale importFile:image type:UTTypeJPEG]);
-        HARNESS_CHECK([SGArtistProfile forArtist:uri] && access(orphan.fileSystemRepresentation, F_OK));
+        HARNESS_CHECK([SGArtistProfile forArtist:uri]);
+        checkUsageDuringRecovery(orphan);
         redesign(header, [SGArtistProfile forArtist:uri].poster);
         [directory invalidate];
         [auth canonicalUsername];
@@ -649,7 +707,7 @@ static void runChecks(UIWindow *window) {
         HARNESS_AWAIT(liked.subviews.count && [(UIImageView *)liked.subviews.firstObject image] != previous);
         NSURL *path;
         @autoreleasepool {
-            SGArtistProfile *lease = [SGArtistProfile forArtist:uri];
+            __attribute__((objc_precise_lifetime)) SGArtistProfile *lease = [SGArtistProfile forArtist:uri];
             HARNESS_CHECK(CGSizeEqualToSize(lease.poster.size, CGSizeMake(90, 160)));
             HARNESS_CHECK(CFEqual(CGColorSpaceGetName(CGImageGetColorSpace(lease.poster.CGImage)), kCGColorSpaceSRGB));
             replaceHeader(header, lease);
@@ -665,6 +723,9 @@ static void runChecks(UIWindow *window) {
             HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:NSData.data attributes:@{NSFilePosixPermissions:@0600}]);
             HARNESS_CHECK(SGArtistProfilesClear(SGAccountScope.current) == SGProfileClearComplete);
             HARNESS_CHECK(!access(lease.video.fileSystemRepresentation, F_OK) && access(orphan.fileSystemRepresentation, F_OK));
+            struct stat held;
+            HARNESS_CHECK(!lstat(lease.video.fileSystemRepresentation, &held) && held.st_size > 0);
+            HARNESS_CHECK(SGArtistProfileUsage(SGAccountScope.current, &count, &bytes) && count == 0 && bytes >= (uint64_t)held.st_size);
         }
         HARNESS_AWAIT(access(path.fileSystemRepresentation, F_OK) && ![SGArtistProfile forArtist:uri]);
         HARNESS_AWAIT(!liked.subviews.count);
@@ -687,7 +748,8 @@ static void runChecks(UIWindow *window) {
             HARNESS_CHECK(![SGArtistProfile forArtist:uri]);
             [session logout];
             session = authenticate(@"fixture-A");
-            HARNESS_CHECK(![SGArtistProfile forArtist:uri] && access(abandoned.fileSystemRepresentation, F_OK));
+            HARNESS_CHECK(![SGArtistProfile forArtist:uri]);
+            HARNESS_AWAIT(access(abandoned.fileSystemRepresentation, F_OK));
         }));
         HARNESS_CHECK(![SGArtistProfile forArtist:uri]);
         [session logout];

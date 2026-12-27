@@ -187,15 +187,13 @@ static NSString *nameOf(SGModRow *row) {
     return row.searchIdentifier.length ? row.searchIdentifier : row.key.length ? row.key : nil;
 }
 
-static SGSettingsHit *hitFor(SGModRow *row, SGModRow *lead, NSArray<NSString *> *trail, NSArray<NSString *> *names,
+static SGSettingsHit *hitFor(SGModRow *row, SGModRow *lead, NSArray<NSString *> *trail, NSArray<NSString *> *place,
                              UIViewController *(^opener)(void)) {
     SGSettingsHit *hit = [SGSettingsHit new];
     hit.title = row.title;
     hit.subtitle = row.subtitle;
     hit.trail = trail;
-    // A name of its own, or one the page above gave it; a chain with a gap in it is no place at all.
-    NSString *name = nameOf(row);
-    hit.place = name && names ? [names arrayByAddingObject:name] : nil;
+    hit.place = place;
     hit.symbol = lead.symbol;
     hit.tint = lead.tint;
     hit.tileGlyph = lead.tileGlyph;
@@ -254,17 +252,39 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     NSMutableArray<SGSettingsPending *> *_todo;
     NSUInteger _waiting;
     NSArray *(^_resolve)(NSArray *);
+    NSSet<NSArray<NSString *> *> *_recentPlaces, *_recentParents;
+    // The index only appends rows. Keep the three bounded ranks for the current query as each page arrives.
+    NSString *_matchedQuery;
+    NSUInteger _matchedThrough;
+    NSArray<NSMutableArray<SGSettingsHit *> *> *_ranks;
+    NSArray<SGSettingsHit *> *_matches;
 }
 
 - (void)startWithRoot:(SGModPage *)root {
-    _generation++;
+    [self startWithRoot:root recentsOnly:NO];
+}
+
+- (BOOL)recentsOnly {
+    return _recentPlaces != nil;
+}
+
+- (void)startWithRoot:(SGModPage *)root recentsOnly:(BOOL)recentsOnly {
+    [self stop];
     _all = [NSMutableArray array];
     _todo = [NSMutableArray array];
-    _waiting = 0;
     _resolve = objc_getAssociatedObject(root, &kPlacesKey);
     if (!root) return;
     void (^rename)(void) = objc_getAssociatedObject(root, &kRenameKey);
     if (rename) rename();
+    if (recentsOnly) {
+        _recentPlaces = [NSSet setWithArray:recentPlaces(nil, _resolve)];
+        NSMutableSet *parents = [NSMutableSet set];
+        for (NSArray *place in _recentPlaces) {
+            for (NSUInteger depth = 1; depth < place.count && depth <= kDepth; depth++)
+                [parents addObject:[place subarrayWithRange:NSMakeRange(0, depth)]];
+        }
+        _recentParents = parents;
+    }
     [self read:root.sections trail:@[] names:@[] opener:nil top:nil depth:0];
 }
 
@@ -277,6 +297,11 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     _all = nil;
     _todo = nil;
     _waiting = 0;
+    _recentPlaces = _recentParents = nil;
+    _matchedQuery = nil;
+    _ranks = nil;
+    _matches = nil;
+    _matchedThrough = 0;
 }
 
 // Runs the pass the index was asked for, then asks for the one after it. A scheduled selector is given an object, so
@@ -321,22 +346,27 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
          top:(SGModRow *)top depth:(NSUInteger)depth {
     for (SGModSection *section in sections) {
         for (SGModRow *row in section.rows) {
-            // A row that shows only under some other setting is left out while it would not show.
-            if (!row.title.length || (row.visible && !row.visible())) continue;
-            SGModRow *lead = top ?: row;
+            if (!row.title.length) continue;
             NSString *name = nameOf(row);
-            [_all addObject:hitFor(row, lead, trail, names, opener)];
+            NSArray *place = name && names ? [names arrayByAddingObject:name] : nil;
+            BOOL include = !_recentPlaces || (place && [_recentPlaces containsObject:place]);
+            BOOL descend = !_recentParents || (place && [_recentParents containsObject:place]);
+            // A category contributes to the displayed trail only. Walk its rows even if its own ID wasn't saved.
+            if (!include && !descend && !row.categoryContents) continue;
+            if (row.visible && !row.visible()) continue;
+            SGModRow *lead = top ?: row;
+            if (include) [_all addObject:hitFor(row, lead, trail, place, opener)];
             if (row.categoryContents) {
                 // Categories are a visual grouping. Keep direct results available on the
                 // first pass, with the same icons, search depth and saved places as before.
                 [self read:@[row.categoryContents] trail:[trail arrayByAddingObject:row.title]
                      names:names opener:row.page top:nil depth:depth];
-            } else if (row.page && !row.choice && depth < kDepth) {
+            } else if (descend && row.page && !row.choice && depth < kDepth) {
                 SGSettingsPending *pending = [SGSettingsPending new];
                 pending.factory = row.page;
                 pending.trail = [trail arrayByAddingObject:row.title];
                 // A page whose own row has no name keeps the chain broken, so none of its rows is remembered.
-                pending.names = name && names ? [names arrayByAddingObject:name] : nil;
+                pending.names = place;
                 pending.opener = row.page;
                 pending.top = lead;
                 pending.depth = depth + 1;
@@ -365,21 +395,50 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
 - (NSArray<SGSettingsHit *> *)hitsForQuery:(NSString *)query {
     query = [SGSearchFold(query) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     if (!query.length || !_all) return @[];
+    if (![_matchedQuery isEqualToString:query]) {
+        _matchedQuery = [query copy];
+        _matchedThrough = 0;
+        _ranks = @[[NSMutableArray array], [NSMutableArray array], [NSMutableArray array]];
+        _matches = nil;
+    }
+    if (_matches && _matchedThrough == _all.count) return _matches;
+
+    // Classify the query once per pass, not twice per word for every row. A title match also matches the
+    // complete text. Scan the longer keywords and trail only when the title misses.
     NSArray<NSString *> *words = [query componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    NSMutableArray<SGSettingsHit *> *ranks[3] = {[NSMutableArray array], [NSMutableArray array], [NSMutableArray array]};
-    for (SGSettingsHit *hit in _all) {
+    NSMutableIndexSet *initials = [NSMutableIndexSet indexSet];
+    for (NSUInteger i = 0; i < words.count; i++)
+        if (SGSearchIsInitialsWord(words[i])) [initials addIndex:i];
+    BOOL initialsQuery = isInitialsQuery(query);
+    for (NSUInteger i = _matchedThrough; i < _all.count && _ranks[0].count < kMostHits; i++) {
+        SGSettingsHit *hit = _all[i];
+        if ([hit.foldedTitle hasPrefix:query] || (initialsQuery && [hit.initialsTitle hasPrefix:query])) {
+            [_ranks[0] addObject:hit];
+            continue;
+        }
         BOOL found = YES, inTitle = YES;
-        for (NSString *word in words) {
+        for (NSUInteger j = 0; j < words.count; j++) {
+            NSString *word = words[j];
             if (!word.length) continue;
-            if (!SGSearchWordMatches(word, hit.folded, hit.initials)) { found = NO; break; }
-            inTitle = inTitle && SGSearchWordMatches(word, hit.foldedTitle, hit.initialsTitle);
+            BOOL useInitials = [initials containsIndex:j];
+            if (inTitle && [(useInitials ? hit.initialsTitle : hit.foldedTitle) containsString:word]) continue;
+            inTitle = NO;
+            if (![(useInitials ? hit.initials : hit.folded) containsString:word]) { found = NO; break; }
         }
         if (!found) continue;
-        [ranks[SGSearchStartsTitle(query, hit.foldedTitle, hit.initialsTitle) ? 0 : inTitle ? 1 : 2] addObject:hit];
+        NSMutableArray *rank = _ranks[inTitle ? 1 : 2];
+        if (rank.count < kMostHits) [rank addObject:hit];
     }
+    _matchedThrough = _all.count;
+    // Return an immutable snapshot. A later page can displace even the 60th match with a better one.
     NSMutableArray<SGSettingsHit *> *hits = [NSMutableArray array];
-    for (int i = 0; i < 3; i++) [hits addObjectsFromArray:ranks[i]];
-    return hits.count > kMostHits ? [hits subarrayWithRange:NSMakeRange(0, kMostHits)] : hits;
+    for (NSArray *rank in _ranks) {
+        NSUInteger room = kMostHits - hits.count;
+        if (!room) break;
+        [hits addObjectsFromArray:rank.count <= room ? rank : [rank subarrayWithRange:NSMakeRange(0, room)]];
+    }
+    _matches = [hits copy];
+    return _matches;
 }
 
 - (void)rememberPlace:(NSArray<NSString *> *)place {

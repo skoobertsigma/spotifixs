@@ -1,4 +1,5 @@
 #import "../shared/redesigned-page-stubs.m"
+#import "../shared/mode-color.h"
 
 #import "motion-player-double.h"
 @interface _TtC19LegacyUI_ECMCoreKit12HeaderLayout : UIView @end

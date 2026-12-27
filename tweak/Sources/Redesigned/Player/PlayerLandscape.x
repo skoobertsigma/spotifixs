@@ -19,6 +19,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRModeRail.h"
+#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
@@ -52,12 +53,14 @@ static void didReveal(UIWindow *window) {
     sg_opaqueWindow = window;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
 }
-// Shut from the screen: turning the phone again does not reopen it until it has stood upright.
-static BOOL sg_shut;
+// A manual close lasts until portrait or the end of this presentation. The
+// phone may turn upright while we are unsubscribed between presentations.
+static __weak UIViewController *sg_shutPlayer;
 // Spotify's player (NowPlayingViewController) once laid out in a window, until it goes: the screen goes up in its
 // scene, and only while it is on screen.
 static __weak UIViewController *sg_player;
 static __weak UIViewController *sg_dismissingPlayer;
+static void syncOrientationSubscription(void);
 
 // The auxiliary window is only for a full-screen, portrait-locked phone.
 // An unfolded scene handles its own rotation. A compact Split View can have
@@ -94,7 +97,15 @@ typedef NS_ENUM(NSUInteger, LandscapeScrub) {
     UILabel *_clock, *_elapsed, *_remaining;
     UISlider *_progress;
     CALayer *_modeRail;
+    CGRect _railBounds, _railFrame;
+    UIControlState _railState;
+    UIUserInterfaceLayoutDirection _railDirection;
+    CGFloat _railScale, _railShare;
+    float _railMaximum;
+    BOOL _railMeasured, _railRTL;
     NSTimer *_clockTimer, *_progressTimer;
+    NSInteger _elapsedSecond, _remainingSecond;
+    BOOL _progressActive, _hasPosition;
     LandscapeScrub _scrub;
     BOOL _visible, _closing, _cinema, _right, _lyricsFirst, _tapOnly, _awake;
     SGRPlayerCoverCDView *_cd;
@@ -142,7 +153,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)applyFonts {
     _title.font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryExtraExtraExtraLarge);
     _artist.font = SGCategoryCappedFont(UIFontTextStyleCallout, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
-    if (SGCurrentVisualMode() && (SGCurrentVisualMode() != SGModeTokyoStereo || SGInt(SGKeyAppFont, -1) == -1)) {
+    if (SGCurrentVisualMode() && SGInt(SGKeyAppFont, -1) == -1) {
         _title.font = SGRModeLabelFont(_title.font, UIFontWeightBold);
         _artist.font = SGRModeLabelFont(_artist.font, UIFontWeightRegular);
     }
@@ -150,6 +161,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
+    _railMeasured = NO;
     [self applyFonts];
     [self.view setNeedsLayout];
 }
@@ -368,7 +380,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         _elapsed.frame = CGRectMake(CGRectGetMinX(safe) + kSide, y, stamp, kControlSide);
         _remaining.frame = CGRectMake(CGRectGetMaxX(safe) - kSide - stamp, y, stamp, kControlSide);
         _progress.frame = CGRectMake(CGRectGetMaxX(_elapsed.frame), y, safe.size.width - 2 * (kSide + stamp), kControlSide);
-        [self updateModeRail];
+        [self updateModeRail:NO];
     }
     CGFloat column = round(safe.size.width * kColumnShare);
     CGFloat left = CGRectGetMinX(safe) + kSide;
@@ -415,10 +427,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + gap, controlsWidth, controlsHeight);
     if (SGCurrentVisualMode()) {
         [_controls layoutIfNeeded];
-        for (UIView *key in _controls.arrangedSubviews) {
+        NSArray<UIView *> *keys = _controls.arrangedSubviews;
+        for (UIView *key in keys) {
             BOOL play = key == _play;
-            SGRModeControl(key, play ? SGRModePlay : SGRModeSkip, play ? kControlSide : 34);
+            SGRModePlaceKey(key, SGCurrentVisualMode(), play, play ? kControlSide : 34, 0);
         }
+        SGRModeConnectKeys(_controls, SGCurrentVisualMode(), keys.firstObject, _play, keys.lastObject, NO);
     }
     CGFloat linesLeft = _right && !_cinema ? CGRectGetMinX(safe) : left + info + kSide;
     CGFloat linesRight = _right && !_cinema ? left - kSide : CGRectGetMaxX(safe);
@@ -585,34 +599,63 @@ static NSString *timeLabel(double seconds) {
 
 // Follow UISlider's actual thumb centers so a drag and a VoiceOver step land
 // on the same mark. The existing position callbacks drive the fill.
-- (void)updateModeRail {
+- (void)updateModeRail:(BOOL)interactive {
     if (!_modeRail || _progress.hidden) return;
     CGRect bounds = _progress.bounds;
-    CGRect track = [_progress trackRectForBounds:bounds];
+    UIControlState state = _progress.state;
+    UIUserInterfaceLayoutDirection direction = _progress.effectiveUserInterfaceLayoutDirection;
+    CGFloat scale = _progress.traitCollection.displayScale ?: 1;
     float end = _progress.maximumValue;
-    CGFloat a = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:0]);
-    CGFloat b = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:end]);
-    CGRect frame = CGRectMake(MIN(a,b), track.origin.y, fabs(b-a), track.size.height);
-    SGRModePlaceRail(_modeRail, SGCurrentVisualMode(), frame, end > 0 ? _progress.value / end : 0, b < a);
+    CGFloat share = end > 0 ? _progress.value / end : 0;
+    if (!_railMeasured || !CGRectEqualToRect(bounds, _railBounds) || end != _railMaximum ||
+        scale != _railScale || state != _railState || direction != _railDirection) {
+        CGRect track = [_progress trackRectForBounds:bounds];
+        CGFloat a = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:0]);
+        CGFloat b = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:end]);
+        _railFrame = CGRectMake(MIN(a,b), track.origin.y, fabs(b-a), track.size.height);
+        _railRTL = b < a;
+        _railBounds = bounds;
+        _railMaximum = end;
+        _railScale = scale;
+        _railState = state;
+        _railDirection = direction;
+        _railMeasured = YES;
+    } else if (!interactive && _scrub == LandscapeScrubIdle) {
+        // Keep the slider's precise value. Only the decorative fill can wait
+        // for a new display pixel. Always land exactly on the two endpoints.
+        CGFloat pixels = _railFrame.size.width * scale;
+        if (share == _railShare || (share > 0 && share < 1 && round(share * pixels) == round(_railShare * pixels))) return;
+    }
+    _railShare = share;
+    SGRModePlaceRail(_modeRail, SGCurrentVisualMode(), _railFrame, share, _railRTL);
 }
 
 - (void)displayPosition:(double)position duration:(double)duration {
-    [self updateModeRail];
-    _elapsed.text = timeLabel(position);
-    _remaining.text = [@"−" stringByAppendingString:timeLabel(duration - position)];
-    _progress.accessibilityValue = _elapsed.text;
+    NSInteger elapsed = (NSInteger)position, remaining = (NSInteger)MAX(0, duration - position);
+    if (!_hasPosition || elapsed != _elapsedSecond) {
+        _elapsedSecond = elapsed;
+        _elapsed.text = timeLabel(elapsed);
+        _progress.accessibilityValue = _elapsed.text;
+    }
+    if (!_hasPosition || remaining != _remainingSecond) {
+        _remainingSecond = remaining;
+        _remaining.text = [@"−" stringByAppendingString:timeLabel(remaining)];
+    }
+    _hasPosition = YES;
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (_progress.hidden || _scrub != LandscapeScrubIdle || !_visible || _closing) return;
+    if (!_progressActive || _scrub != LandscapeScrubIdle || _closing) return;
     double duration = state.duration;
-    _progress.enabled = isfinite(duration) && duration > 0;
-    if (!_progress.enabled) duration = 0;
+    BOOL enabled = isfinite(duration) && duration > 0 && duration < (double)NSIntegerMax;
+    if (_progress.enabled != enabled) _progress.enabled = enabled;
+    if (!enabled) duration = 0;
     // Spotify's position clock already advances at playbackSpeed.
     double position = state.isPlaying && !state.isPaused ? state.position : state.positionAsOfTimestamp;
     position = isfinite(position) ? MIN(duration, MAX(0, position)) : 0;
-    _progress.maximumValue = duration;
-    _progress.value = position;
+    if (_progress.maximumValue != (float)duration) _progress.maximumValue = duration;
+    if (_progress.value != (float)position) _progress.value = position;
+    [self updateModeRail:NO];
     [self displayPosition:position duration:duration];
 }
 
@@ -624,6 +667,7 @@ static NSString *timeLabel(double seconds) {
 
 - (void)progressChanged {
     if (_closing || _scrub == LandscapeScrubInterrupted) return;
+    [self updateModeRail:YES];
     [self displayPosition:_progress.value duration:_progress.maximumValue];
     if (_scrub == LandscapeScrubIdle) [self.player seekTo:_progress.value]; // VoiceOver adjustment
 }
@@ -673,15 +717,17 @@ static NSString *timeLabel(double seconds) {
         }];
         [self clockChanged:nil];
     }
-    if (!active || _progress.hidden || _shield.superview) _scrub = LandscapeScrubIdle;
-    if (active) [self playerStateDidReport:state];
-    if (!playing || _progress.hidden || _shield.superview) {
+    _progressActive = active && !_progress.hidden && !_shield.superview;
+    if (!_progressActive) _scrub = LandscapeScrubIdle;
+    else [self playerStateDidReport:state];
+    if (!playing || !_progressActive) {
         [_progressTimer invalidate];
         _progressTimer = nil;
     } else if (!_progressTimer) {
         _progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
             [weakSelf playerStateDidReport:SGPlayerState()];
         }];
+        _progressTimer.tolerance = .04;
     }
 }
 
@@ -708,7 +754,7 @@ static NSString *timeLabel(double seconds) {
 }
 
 - (void)turnBack {
-    sg_shut = YES;
+    sg_shutPlayer = sg_player ?: sg_dismissingPlayer;
     SGRPlayerShowLandscape(NO);
 }
 
@@ -875,6 +921,7 @@ void SGRPlayerShowLandscape(BOOL show) {
     } else if (!show && sg_window) {
         UIWindow *window = sg_window;
         sg_window = nil;
+        syncOrientationSubscription();
         [(SGRLandscapeLyricsController *)window.rootViewController beginClosing];
         sg_opaqueWindow = nil;
         // The portrait field and progress clocks are seen through the fade, and a scene that never turned has no
@@ -907,27 +954,34 @@ void SGRPlayerShowLandscape(BOOL show) {
 }
 
 // The lyrics open as Landscape lyrics has it, or the player with them closed as Landscape player has it.
-static BOOL sg_generatingOrientation;
+static BOOL sg_generatingOrientation, sg_orientationAllowed;
 
 static void orientationChanged(BOOL active) {
     if (!active) return;
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (sg_generatingOrientation && UIDeviceOrientationIsLandscape(orientation)) {
         BOOL wanted = SGFlag(SGRKeyPlayerLandscape, NO) || (SGRPlayerLyricsOpen() && SGEnabled(SGRKeyLyricsLandscape));
-        if (!sg_shut && wanted && !SGCustomVideos().fullscreen) SGRPlayerShowLandscape(YES);
+        if (sg_player != sg_shutPlayer && wanted && !SGCustomVideos().fullscreen) SGRPlayerShowLandscape(YES);
     } else if (orientation == UIDeviceOrientationPortrait) {
-        sg_shut = NO;
+        sg_shutPlayer = nil;
         SGRPlayerShowLandscape(NO);
     }
 }
 
-static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
-    BOOL needed = active && (lyrics || player);
+// UIKit and Spotify may also own a subscription. Balance only ours, and only
+// while a player that can respond to rotation is actually on screen.
+static void syncOrientationSubscription(void) {
+    BOOL needed = sg_orientationAllowed && (sg_window || sg_player.viewIfLoaded.window);
     if (needed != sg_generatingOrientation) {
         sg_generatingOrientation = needed;
         if (needed) [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
         else [UIDevice.currentDevice endGeneratingDeviceOrientationNotifications];
     }
+}
+
+static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
+    sg_orientationAllowed = active && (lyrics || player);
+    syncOrientationSubscription();
     orientationChanged(active);
 }
 
@@ -935,9 +989,14 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIViewController *player = (UIViewController *)self;
-    if (player.viewIfLoaded.window && player != sg_dismissingPlayer) {
+    if (player.viewIfLoaded.window && player != sg_dismissingPlayer && sg_player != player &&
+        !player.isBeingDismissed && !player.isMovingFromParentViewController) {
         sg_dismissingPlayer = nil;
         sg_player = player;
+        syncOrientationSubscription();
+    } else if (sg_player == player && !player.viewIfLoaded.window) {
+        sg_player = nil;
+        syncOrientationSubscription();
     }
 }
 
@@ -945,6 +1004,7 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
     UIViewController *player = (UIViewController *)self;
     if (sg_player == player) {
         sg_player = nil;
+        syncOrientationSubscription();
         id<UIViewControllerTransitionCoordinator> coordinator = player.transitionCoordinator;
         if (coordinator.isInteractive) {
             sg_dismissingPlayer = player;
@@ -957,6 +1017,7 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
                     sg_dismissingPlayer = nil;
                     if (!cancelled || !owner.viewIfLoaded.window) return;
                     sg_player = owner;
+                    syncOrientationSubscription();
                     orientationChanged(sg_generatingOrientation);
                 });
             }];
@@ -964,6 +1025,13 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
         }
     }
     %orig;
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    // A cancelled interactive dismissal returns to the same presentation.
+    UIViewController *player = (UIViewController *)self;
+    if (sg_shutPlayer == player && !player.transitionCoordinator.isCancelled) sg_shutPlayer = nil;
 }
 %end
 
@@ -1005,7 +1073,10 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
         // A player opened on a phone already on its side turns once it is up.
         [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{ orientationChanged(active); });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                syncOrientationSubscription();
+                orientationChanged(active);
+            });
         }];
         reconcileOrientation(active, lyrics, player);
     });

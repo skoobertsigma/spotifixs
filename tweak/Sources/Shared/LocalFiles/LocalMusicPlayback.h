@@ -5,15 +5,18 @@ BOOL SGLocalMusicSupportsVersion(NSString *version);
 NSString *SGLocalMusicFailureMessage(NSError *error);
 BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass);
 
-// Captures a file identity once per Spotify track load, before any queued work.
+// A new session may report the same load again, always with its original file identity.
+@class SGAccountScope;
 @interface SGLocalMusicObservations : NSObject
 - (NSDictionary *)captureURI:(NSString *)uri path:(NSString *)path playbackID:(id)playbackID
-                readIdentity:(NSArray *(^)(void))readIdentity;
+                     session:(SGAccountScope *)session readIdentity:(NSArray *(^)(void))readIdentity;
 - (NSDictionary *)verifiedObservation:(NSDictionary *)observation currentIdentity:(NSArray *)identity;
 @end
 
 BOOL SGLocalMusicPlaybackAvailable(void);
-NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity);
+// One snapshot per index reload or playback command. Never reuse it for a later request.
+NSDictionary *SGLocalMusicPlaybackMappings(void);
+NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity);
 BOOL SGLocalMusicCanPlaySongs(NSArray<SGLocalMusicSong *> *songs);
 // Main-thread commands. Queue operations deliberately accept exactly one song.
 void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^done)(NSError *));

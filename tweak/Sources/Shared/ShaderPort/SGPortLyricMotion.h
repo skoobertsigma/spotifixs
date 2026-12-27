@@ -25,3 +25,15 @@ static inline bool SGPortLyricMoving(double age, double duration, bool timed) {
 static inline bool SGPortReuseLyricBackground(double last, double target, double fps) {
     return last > 0 && target > last && fps > 0 && (target - last) * fps < .96;
 }
+
+// Round the full-size drawable first, just as the two-pass renderer does.
+// Only the separate colour plane is scaled. The word atlas stays native.
+static inline unsigned SGPortLyricPixels(double points, float pixelsPerPoint, float scale) {
+    return (unsigned)ceilf(fmaxf(1, (float)round(points * pixelsPerPoint)) * scale);
+}
+
+// Text-only frames do not advance the envelope. Use time between audio
+// samples so 60 Hz words and 30 Hz words have the same beat response.
+static inline float SGPortLyricSampleDelta(double last, double target, float delta) {
+    return last > 0 && target > last ? (float)fmin(.1, target - last) : delta;
+}

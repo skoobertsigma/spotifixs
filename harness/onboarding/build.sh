@@ -5,11 +5,15 @@ set -e
 cd "$(dirname "$0")"
 SRC=$(cd ../../tweak/Sources && pwd)
 OUT=${OUT:-build}
-VERSION=${1:-0.20.0}
+VERSION=${1:-$(tr -d '\r\n' < ../../spotifix-version.txt)}
 rm -rf "$OUT"; mkdir -p "$OUT/OnboardingHarness.app"
 mkdir -p "$OUT/onboarding"
 cp "$SRC/App/Onboarding/WhatsNew.m" "$OUT/onboarding/WhatsNew.m"
-ALLOW_UPSTREAM=1 ../../scripts/whats-new.sh "$VERSION" ../../CHANGELOG.md "$OUT/onboarding/SGWhatsNewNotes.h"
+if [ -n "${1:-}" ] && ! grep -Fq "## $VERSION " ../../spotifix-changelog.md; then
+    ALLOW_UPSTREAM=1 ../../scripts/whats-new.sh "$VERSION" ../../CHANGELOG.md "$OUT/onboarding/SGWhatsNewNotes.h"
+else
+    ../../scripts/whats-new.sh "$VERSION" ../../spotifix-changelog.md "$OUT/onboarding/SGWhatsNewNotes.h"
+fi
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
@@ -17,6 +21,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     main.m sponsorblock-check.m cleanup-check.m "$SRC"/App/Onboarding/Tour.m "$SRC"/App/Onboarding/LayoutChoice.m "$OUT"/onboarding/WhatsNew.m \
     "$SRC"/Core/SGBrand.m "$SRC"/Shared/MixDJ/MixDJBadge.m "$SRC"/Shared/AutoMix/AutoMixMark.m \
     "$SRC"/App/About/Update.m \
+    "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Shared/Navigation/LinkURL.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockSettings.m "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m \
     "$SRC"/Settings/SGModPage.m "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \

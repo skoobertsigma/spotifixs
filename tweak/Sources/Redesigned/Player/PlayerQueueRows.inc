@@ -14,9 +14,12 @@
 // The Music app's heading for `group`, the blend under the first heading of the songs to come.
 - (void)configureHeading:(SGRQueueMusicHeader *)header section:(NSInteger)section {
     SGRQueueGroup *group = [self groupAt:section];
+    BOOL first = (NSUInteger)section == [self firstUpcomingSection];
+    SGRThemePalette *palette = queueModePalette(YES);
     header.title.text = group.title;
+    header.title.textColor = (first ? palette.accent : palette.primary) ?: SGRPrimary();
     header.subtitle.text = group.subtitle;
-    [header.blend setText:(NSUInteger)section == [self firstUpcomingSection] ? _blendText : nil];
+    [header.blend setText:first ? _blendText : nil];
     header.isAccessibilityElement = NO;
     header.title.accessibilityTraits = UIAccessibilityTraitHeader;
     [header setActionTitle:group.history && group.tracks.count ? SGL(@"settings.player.queue.clear", @"Clear") : nil];
@@ -41,7 +44,15 @@
         [self configureHeading:header section:section];
         return header;
     }
-    return group.upNext && group.tracks.count ? _upNext : nil;
+    if (!group.tracks.count) return nil;
+    if (group.upNext) return _upNext;
+    if (!SGCurrentVisualMode()) return nil;
+    SGRQueueUpNextHeader *header = [table dequeueReusableHeaderFooterViewWithIdentifier:@"section"]
+        ?: [[SGRQueueUpNextHeader alloc] initWithReuseIdentifier:@"section"];
+    header.title.text = group.title;
+    header.title.textColor = queueModePalette(self.embedded).primary ?: (self.embedded ? SGRPrimary() : UIColor.whiteColor);
+    header.blend.hidden = YES;
+    return header;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
@@ -54,7 +65,9 @@
         [self configureHeading:measure section:section];
         return [measure heightForWidth:table.bounds.size.width];
     }
-    return group.upNext && group.tracks.count ? [self upNextHeight] : UITableViewAutomaticDimension;
+    if (group.upNext && group.tracks.count) return [self upNextHeight];
+    if (SGCurrentVisualMode() && group.tracks.count) return [_upNext headingHeight];
+    return UITableViewAutomaticDimension;
 }
 
 // The Music app's History ends clear of the playing song's thumbnail and title under it: 25 pt from the last cover's
@@ -69,7 +82,7 @@ static const CGFloat kMusicHistoryGap = 25;
 
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
     SGRQueueGroup *group = [self groupAt:section];
-    return _musicStyle || group.upNext ? nil : group.title;
+    return _musicStyle || group.upNext || SGCurrentVisualMode() ? nil : group.title;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
@@ -77,18 +90,23 @@ static const CGFloat kMusicHistoryGap = 25;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"track"]
+    SGRQueueTrackCell *cell = [table dequeueReusableCellWithIdentifier:@"track"]
         ?: [[SGRQueueTrackCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"track"];
     clearCut(cell);
     cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+    SGRQueueGroup *group = [self groupAt:path.section];
+    SGRThemePalette *palette = queueModePalette(self.embedded);
     SPTPlayerTrack *track = [self trackAt:path];
     NSString *title = track.trackTitle, *artist = track.artistName.length ? track.artistName : nil;
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
     content.secondaryText = artist;
-    content.textProperties.color = self.embedded ? SGRPrimary() : UIColor.whiteColor;
-    content.textProperties.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
+    content.textProperties.color = palette.primary ?: (self.embedded ? SGRPrimary() : UIColor.whiteColor);
+    if (group.nowPlaying && SGCurrentVisualMode()) {
+        content.textProperties.font = queueEmphasis(UIFontTextStyleBody, UIContentSizeCategoryAccessibilityMedium);
+        if (palette.accent) content.textProperties.color = palette.accent;
+    } else content.textProperties.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     content.textProperties.numberOfLines = 1;
-    content.secondaryTextProperties.color = self.embedded ? SGRSecondary() : SGRStockSecondary();
+    content.secondaryTextProperties.color = palette.secondary ?: (self.embedded ? SGRSecondary() : SGRStockSecondary());
     content.secondaryTextProperties.font = SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     content.secondaryTextProperties.numberOfLines = 1;
     content.imageProperties.reservedLayoutSize = CGSizeMake(kCoverSide, kCoverSide);
@@ -123,7 +141,8 @@ static const CGFloat kMusicHistoryGap = 25;
     [self repaintCell:cell atPath:path];
     cell.isAccessibilityElement = YES;
     cell.accessibilityLabel = artist ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
-    SGRQueueGroup *group = [self groupAt:path.section];
+    cell.moveOwner = _musicStyle && !_query.length && group.upcoming && group.tracks.count > 1 ? self : nil;
+    cell.accessibilityValue = group.nowPlaying ? group.title : nil;
     BOOL playable = group.upcoming || ([self canReplay:group] && [self replayable:track back:NULL]);
     cell.accessibilityTraits = playable ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
     cell.selectionStyle = playable ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;

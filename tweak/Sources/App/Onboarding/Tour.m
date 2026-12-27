@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPageStyle.h"
 #import "Onboarding.h"
 #import "App/About/About.h"
@@ -17,6 +18,10 @@ static const CGFloat kCardRadius = 22;
 // The tour's type at its size for the default text size, grown with Dynamic Type through the accessibility sizes.
 static UIFont *tourFont(UIFontTextStyle style, CGFloat size, UIFontWeight weight) {
     return [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:[UIFont systemFontOfSize:size weight:weight]];
+}
+
+static BOOL tourMotion(void) {
+    return !UIAccessibilityIsReduceMotionEnabled() && !SGOptimizedModeActive();
 }
 
 #pragma mark - glass
@@ -37,10 +42,8 @@ static char kPaneKey;
 
 #pragma mark - the choice
 
-// A card's row across, or at the accessibility text sizes a column, so its words have the card's whole width and its
-// name may wrap; below them the name keeps to one line. Set again whenever the text size changes.
+// Names can wrap on narrow phones and in longer translations. At accessibility sizes use the whole card width.
 @interface SGTourRow : UIStackView
-@property (nonatomic, strong) UILabel *name;
 @property (nonatomic, strong) NSLayoutConstraint *fullWidth;   // the words as wide as the column
 @property (nonatomic) BOOL centered;   // across, with an accessory: centered rather than to the top
 - (void)fitTextSize;
@@ -52,7 +55,6 @@ static char kPaneKey;
     self.axis = stacked ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
     self.alignment = stacked ? UIStackViewAlignmentLeading : self.centered ? UIStackViewAlignmentCenter : UIStackViewAlignmentTop;
     self.fullWidth.active = stacked;
-    self.name.numberOfLines = stacked ? 0 : 1;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -74,19 +76,19 @@ static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitl
     name.text = title;
     name.font = tourFont(UIFontTextStyleBody, 17, UIFontWeightSemibold);
     name.adjustsFontForContentSizeCategory = YES;
+    name.numberOfLines = 0;
     name.textColor = UIColor.whiteColor;
     UILabel *line = [UILabel new];
     line.text = subtitle;
     line.font = tourFont(UIFontTextStyleFootnote, 13, UIFontWeightRegular);
     line.adjustsFontForContentSizeCategory = YES;
-    line.textColor = SGGrey();
+    line.textColor = UIColor.secondaryLabelColor;
     line.numberOfLines = 0;
     UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
     text.axis = UILayoutConstraintAxisVertical;
     text.spacing = 2;
 
     SGTourRow *row = [[SGTourRow alloc] initWithArrangedSubviews:accessory ? @[icon, text, accessory] : @[icon, text]];
-    row.name = name;
     row.centered = accessory != nil;
     row.spacing = 14;
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
@@ -138,6 +140,13 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 - (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle accessory:(UIView *)accessory {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = title;
+    self.accessibilityHint = subtitle;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    if (@available(iOS 17.0, *)) {
+        if (accessory) self.accessibilityTraits = UIAccessibilityTraitToggleButton;
+    }
     if (!accessory) _check = SGSymbolView(@"circle", 22, UIImageSymbolWeightRegular, 26);
     UIStackView *row = cardRow(symbol, title, subtitle, accessory ?: _check);
     row.userInteractionEnabled = NO;
@@ -149,7 +158,8 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
     self.clipsToBounds = YES;
     self.layer.cornerRadius = kCardRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.borderColor = SGGreen().CGColor;
+    // The tour always uses dark glass, including when a light settings theme opens it.
+    self.layer.borderColor = (SGPageColors.style == UIUserInterfaceStyleLight ? SGBrandAccentText() : SGAccentMark()).CGColor;
     [self addSubview:_glass];
     [self addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
@@ -167,9 +177,11 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 - (void)setSelected:(BOOL)selected {
     [super setSelected:selected];
+    if (!_check) return;
+    self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
     _check.image = [UIImage systemImageNamed:selected ? @"checkmark.circle.fill" : @"circle"
                            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
-    _check.tintColor = selected ? SGGreen() : SGGrey();
+    _check.tintColor = selected ? [UIColor colorWithCGColor:self.layer.borderColor] : UIColor.secondaryLabelColor;
     self.layer.borderWidth = selected ? 2 : 0;
 }
 
@@ -182,10 +194,9 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 #pragma mark - Spotifix
 
-// The globe settles into place beside the name before the settings appear.
+// Only the mark animates. All controls are present and tappable from the first frame.
 @interface SGTourLogo : UIView
-- (void)prepare;
-- (void)landThen:(void (^)(void))landed;
+- (void)land;
 @end
 
 static const CGFloat kLogoSide = 68;
@@ -202,6 +213,7 @@ static const CGFloat kLogoSide = 68;
 
     _mark = [[UIImageView alloc] initWithImage:SGBrandLogo(kLogoSide)];
     [_mark sizeToFit];
+    if (tourMotion()) _mark.transform = CGAffineTransformMakeScale(0.90, 0.90);
     [self addSubview:_mark];
     return self;
 }
@@ -212,26 +224,15 @@ static const CGFloat kLogoSide = 68;
     _mark.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
 }
 
-- (void)prepare {
-    _mark.alpha = 0;
-    if (!UIAccessibilityIsReduceMotionEnabled()) _mark.transform = CGAffineTransformMakeScale(0.86, 0.86);
-}
-
-- (void)landThen:(void (^)(void))landed {
-    if (UIAccessibilityIsReduceMotionEnabled()) {
-        [UIView animateWithDuration:0.3 animations:^{ self->_mark.alpha = 1; }];
-        if (landed) landed();
+- (void)land {
+    if (!tourMotion()) {
+        _mark.transform = CGAffineTransformIdentity;
         return;
     }
-    const NSTimeInterval delay = 0.1, flight = 0.6;
-    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:flight dampingRatio:0.88 animations:^{
+    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:0.35 dampingRatio:0.9 animations:^{
         self->_mark.transform = CGAffineTransformIdentity;
-        self->_mark.alpha = 1;
     }];
-    [animator startAnimationAfterDelay:delay];
-    if (landed) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((delay + flight * 0.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), landed);
-    }
+    [animator startAnimation];
 }
 
 @end
@@ -247,7 +248,7 @@ static const CGFloat kLogoSide = 68;
 static UIStackView *noteLine(UIImageView *icon, UILabel *text) {
     text.font = tourFont(UIFontTextStyleFootnote, 13, UIFontWeightRegular);
     text.adjustsFontForContentSizeCategory = YES;
-    text.textColor = SGGrey();
+    text.textColor = UIColor.secondaryLabelColor;
     text.numberOfLines = 0;
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *line = [[UIStackView alloc] initWithArrangedSubviews:@[icon, text]];
@@ -279,7 +280,6 @@ static BOOL adFree(void) {
     UIButton *_report;
     UIButton *_primary;
     UILabel *_footer;
-    NSArray<UIView *> *_page;   // what comes in after the mark, in order
     BOOL _landed;
 }
 
@@ -299,7 +299,7 @@ static BOOL adFree(void) {
     UIStackView *line = noteLine(_noteIcon, _noteText);
 
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-    config.contentInsets = NSDirectionalEdgeInsetsMake(4, 32, 4, 0);
+    config.contentInsets = NSDirectionalEdgeInsetsMake(15, 32, 15, 0);
     config.baseForegroundColor = SGBrandAccentText();
     config.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"settings.onboarding.report_bug", @"Report a bug") attributes:@{NSFontAttributeName: tourFont(UIFontTextStyleFootnote, 13, UIFontWeightSemibold)}];
     _report =[UIButton buttonWithConfiguration:config primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
@@ -326,7 +326,7 @@ static BOOL adFree(void) {
         _noteText.text = SGRedesignUntestedWarning();
     } else {
         _noteIcon.image = [UIImage systemImageNamed:@"info.circle.fill"];
-        _noteIcon.tintColor = SGGrey();
+        _noteIcon.tintColor = UIColor.secondaryLabelColor;
         _noteText.text = SGL(@"settings.onboarding.look.redesigned_only", @"The new lyrics view, the redesigned player and the glass tab bar come with Redesigned only.");
     }
     _report.hidden = !untested || !SGRepoURL;
@@ -372,6 +372,7 @@ static BOOL adFree(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.85];
+    self.view.accessibilityViewIsModal = YES;
 
     _logo = [SGTourLogo new];
     // The name, set wide, beside the mark. The ball says the same word to VoiceOver, so the name stays out of its way.
@@ -398,6 +399,7 @@ static BOOL adFree(void) {
     heading.adjustsFontForContentSizeCategory = YES;
     heading.textColor = UIColor.whiteColor;
     heading.numberOfLines = 0;
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
 
     NSString *redesign = glass ? SGL(@"settings.onboarding.look.redesigned.subtitle", @"Spotifix's own look: a glass tab bar, a new player and a new lyrics view.")
                                : [NSString stringWithFormat:SGL(@"settings.onboarding.look.redesigned.untested", @"Spotifix's own look. Untested on iOS %@."), UIDevice.currentDevice.systemVersion];
@@ -419,18 +421,13 @@ static BOOL adFree(void) {
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:SGL(@"settings.onboarding.ads.title", @"No ads")
                                          subtitle:SGL(@"settings.onboarding.ads.subtitle", @"No ads, no Premium upsells, and Premium spoofed.") accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
-    _adsCard.isAccessibilityElement = YES;
-    _adsCard.accessibilityLabel = SGL(@"settings.onboarding.ads.title", @"No ads");
-    _adsCard.accessibilityHint = SGL(@"settings.onboarding.ads.subtitle", @"No ads, no Premium upsells, and Premium spoofed.");
     _adsCard.accessibilityValue = _ads.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
-    if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
-    else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
     UILabel *adsText = [UILabel new];
     adsText.text = SGL(@"settings.onboarding.ads.note", @"Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is. Spoof Premium is "
                    @"untested and can end in a forced logout; a Premium account gains nothing from it. Offline, audio quality and "
                    @"sessions stay the server's.");
     UIStackView *adsNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), adsText);
-    adsNote.arrangedSubviews.firstObject.tintColor = SGGrey();
+    adsNote.arrangedSubviews.firstObject.tintColor = UIColor.secondaryLabelColor;
     adsNote.layoutMargins = UIEdgeInsetsMake(4, 4, 0, 4);
     adsNote.layoutMarginsRelativeArrangement = YES;
 
@@ -441,15 +438,11 @@ static BOOL adFree(void) {
     NSString *sponsorHint = SGL(@"settings.onboarding.sponsorblock.subtitle", @"Skip listener-marked podcast segments. Undo plays the segment instead.");
     _sponsorCard = [[SGLookCard alloc] initWithSymbol:@"forward.end" title:sponsorTitle subtitle:sponsorHint accessory:_sponsor];
     [_sponsorCard addTarget:self action:@selector(toggleSponsor) forControlEvents:UIControlEventTouchUpInside];
-    _sponsorCard.isAccessibilityElement = YES;
-    _sponsorCard.accessibilityLabel = sponsorTitle;
-    _sponsorCard.accessibilityHint = sponsorHint;
     _sponsorCard.accessibilityValue = _sponsor.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
-    _sponsorCard.accessibilityTraits = _adsCard.accessibilityTraits;
     UILabel *sponsorText = [UILabel new];
     sponsorText.text = [NSString stringWithFormat:SGL(@"settings.onboarding.sponsorblock.note", @"Sends a five-digit episode hash prefix and selected categories to %@. Change the server and categories under Privacy, network & downloads › Premium, ads & privacy › SponsorBlock."), SGSponsorBlockServer()];
     UIStackView *sponsorNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), sponsorText);
-    sponsorNote.arrangedSubviews.firstObject.tintColor = SGGrey();
+    sponsorNote.arrangedSubviews.firstObject.tintColor = UIColor.secondaryLabelColor;
 
     UILabel *tipsHeading = [UILabel new];
     tipsHeading.text = SGL(@"settings.onboarding.tips.heading", @"Easy to miss");
@@ -457,6 +450,7 @@ static BOOL adFree(void) {
     tipsHeading.adjustsFontForContentSizeCategory = YES;
     tipsHeading.textColor = UIColor.whiteColor;
     tipsHeading.numberOfLines = 0;
+    tipsHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
     UIView *tips = [self tipsView];
 
     _column = [[UIStackView alloc] initWithArrangedSubviews:@[strip, heading, _redesigned, _native, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips]];
@@ -483,7 +477,7 @@ static BOOL adFree(void) {
     UILabel *footer = [UILabel new];
     _footer = footer;
     footer.text = SGL(@"settings.onboarding.settings_hint", @"Hold Home to open Spotifix settings.");
-    footer.textColor = SGGrey();
+    footer.textColor = UIColor.secondaryLabelColor;
     footer.numberOfLines = 0;
     footer.textAlignment = NSTextAlignmentCenter;
     footer.translatesAutoresizingMaskIntoConstraints = NO;
@@ -493,68 +487,52 @@ static BOOL adFree(void) {
     // Inside the safe area on every side, so in landscape nothing goes under the sensor housing.
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
+    NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin];
+    width.priority = 999;
     [NSLayoutConstraint activateConstraints:@[
         [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
         [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:_primary.topAnchor constant:-12],
-        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:48],
+        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:24],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
-        [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kMargin],
-        [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kMargin],
-        [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin],
+        [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
+        [column.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        width, [column.widthAnchor constraintLessThanOrEqualToConstant:560],
         [_logo.widthAnchor constraintEqualToConstant:kLogoSide],
         [_logo.heightAnchor constraintEqualToConstant:kLogoSide],
-        [_primary.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:kMargin],
-        [_primary.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kMargin],
+        [_primary.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+        [_primary.widthAnchor constraintEqualToAnchor:column.widthAnchor],
         [_primary.bottomAnchor constraintEqualToAnchor:footer.topAnchor constant:-12],
-        [footer.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:kMargin],
-        [footer.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kMargin],
+        [footer.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+        [footer.widthAnchor constraintEqualToAnchor:column.widthAnchor],
         [footer.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
     ]];
     [self refresh];
-
-    // The tour opens on the mark alone; the name and the page wait until it lands.
-    _page = @[wordmark, heading, _redesigned, _native, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips, _primary, footer];
-    [_logo prepare];
-    BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-    for (UIView *view in _page) {
-        view.alpha = 0;
-        if (!reduce) view.transform = CGAffineTransformMakeTranslation(0, 16);
-    }
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     if (_landed) return;
     _landed = YES;
-    NSArray<UIView *> *page = _page;
-    [_logo landThen:^{
-        // A strong ease out, critically damped, 40 ms between the parts. Under Reduce Motion the page
-        // only fades, as nothing was moved out of place.
-        for (NSUInteger i = 0; i < page.count; i++) {
-            UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:0.45 dampingRatio:1 animations:^{
-                page[i].alpha = 1;
-                page[i].transform = CGAffineTransformIdentity;
-            }];
-            [animator startAnimationAfterDelay:i * 0.04];
-        }
-    }];
+    [_logo land];
 }
 
 - (void)picked:(SGLookCard *)card {
+    if (card.selected) return;
     _redesigned.selected = card == _redesigned;
     _native.selected = card == _native;
-    [UIView animateWithDuration:0.25 animations:^{
+    [UIView animateWithDuration:tourMotion() ? 0.22 : 0 delay:0
+                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
         [self updateNote];
         self->_note.alpha = self->_note.hidden ? 0 : 1;
         [self.view layoutIfNeeded];
-    }];
+    } completion:nil];
     [self refresh];
 }
 
 - (void)toggleAds {
-    [_ads setOn:!_ads.on animated:YES];
+    [_ads setOn:!_ads.on animated:tourMotion()];
     _adsCard.accessibilityValue = _ads.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
     [self refresh];
 }
@@ -566,7 +544,7 @@ static BOOL adFree(void) {
 }
 
 - (void)toggleSponsor {
-    [_sponsor setOn:!_sponsor.on animated:YES];
+    [_sponsor setOn:!_sponsor.on animated:tourMotion()];
     _sponsorCard.accessibilityValue = _sponsor.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
     [self refresh];
 }

@@ -78,8 +78,16 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @interface SGRHomeDrainWake : NSObject
 @property (nonatomic, weak) SGRHomeSectionsState *owner;
 @end
-@implementation SGRHomeDrainWake
-- (void)tick:(CADisplayLink *)link { [_owner drain]; }
+@implementation SGRHomeDrainWake {
+    NSUInteger _attempts;
+}
+- (void)tick:(CADisplayLink *)link {
+    SGRHomeSectionsState *state = _owner;
+    [state drain];
+    // Ordinary diffs settle in a few frames. Waiting on a long UIKit
+    // transaction should not keep polling at the display's full refresh rate.
+    if (state.link == link && ++_attempts == 6) link.preferredFrameRateRange = CAFrameRateRangeMake(10, 15, 15);
+}
 @end
 
 @interface SGRHomeFeed : NSObject
@@ -98,7 +106,20 @@ static NSHashTable<SGRHomeSectionsState *> *sg_homeStates;
 static id sendIfAnswered(id object, NSString *name) {
     SEL selector = NSSelectorFromString(name);
     Method method = class_getInstanceMethod(object_getClass(object), selector);
-    return SGWGMethodMatches(method, "@", @[]) ? ((id (*)(id, SEL))objc_msgSend)(object, selector) : nil;
+    if (!method) return nil;
+    // The store can run off main. Remember verified methods per thread so a
+    // sizing pass need not copy and free three type strings per getter call.
+    // Never cache the IMP or its answer: a new binding can change both.
+    enum { capacity = 8 };
+    static _Thread_local Method objects[capacity];
+    static _Thread_local unsigned cursor;
+    unsigned i = 0;
+    while (i < capacity && objects[i] != method) ++i;
+    if (i == capacity) {
+        if (!SGWGMethodMatches(method, "@", @[])) return nil;
+        objects[cursor++ % capacity] = method;
+    }
+    return ((id (*)(id, SEL))objc_msgSend)(object, selector);
 }
 
 static UICollectionView *homeListOf(id source) {

@@ -20,7 +20,11 @@ NSHashTable<UIView *> *sgr_nowPlayingPainted;
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return YES; }
-NSString *SGL(NSString *key, NSString *english) { return english; }
+NSUInteger sg_harnessOptionReads;
+NSString *SGL(NSString *key, NSString *english) {
+    if ([key isEqual:@"common.on"]) sg_harnessOptionReads++;
+    return english;
+}
 NSNotificationName const SGRFieldColorDidChangeNotification = @"harness.field";
 UIColor *SGColorRGB(NSInteger rgb) {
     CGColorRef cg = CGColorCreateSRGB(((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0, 1);

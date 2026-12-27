@@ -61,9 +61,38 @@ NSURL *SGPortScenePlaybackURL(SGPortShader *shader, NSURL *custom) {
     return shader.bundledSceneVideo;
 }
 
-static NSArray<SGPortShader *> *sg_library;
+// Layout and playback callbacks resolve a pick much more often than the
+// library changes. Publish the sorted rows and their index as one snapshot.
+@interface SGPortCatalog : NSObject
+@property (nonatomic, readonly) NSArray<SGPortShader *> *items;
+- (instancetype)initWithItems:(NSArray<SGPortShader *> *)items;
+- (SGPortShader *)shaderForSpot:(SGShaderPortSpot)spot identifier:(NSString *)identifier;
+@end
+
+@implementation SGPortCatalog {
+    NSMutableDictionary<NSString *, SGPortShader *> *_bySpot[SGShaderPortSpotLockScreen + 1];
+}
+- (instancetype)initWithItems:(NSArray<SGPortShader *> *)items {
+    if (!(self = [super init])) return nil;
+    _items = [items copy];
+    for (SGPortShader *shader in _items) {
+        NSUInteger spot = shader.spot;
+        if (spot > SGShaderPortSpotLockScreen || !shader.identifier.length) continue;
+        if (!_bySpot[spot]) _bySpot[spot] = [NSMutableDictionary dictionary];
+        // Preserve the first match, including the precedence of built-ins.
+        if (!_bySpot[spot][shader.identifier]) _bySpot[spot][shader.identifier] = shader;
+    }
+    return self;
+}
+- (SGPortShader *)shaderForSpot:(SGShaderPortSpot)spot identifier:(NSString *)identifier {
+    return (NSUInteger)spot <= SGShaderPortSpotLockScreen && identifier ? _bySpot[spot][identifier] : nil;
+}
+@end
+
+static SGPortCatalog *sg_library;
 static NSUInteger sg_generation;
 static NSMutableArray<dispatch_block_t> *sg_waiters;
+static SGPortShader *lookup(SGShaderPortSpot spot, NSString *picked, BOOL *pending);
 NSNotificationName const SGShaderPortRenderFailedNotification = @"SGShaderPortRenderFailed";
 NSNotificationName const SGShaderPortDidChangeNotification = @"SGShaderPortDidChange";
 NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPaletteReady";
@@ -84,10 +113,8 @@ SGPortShader *SGShaderPortLockPick(void) {
             else if (player.collection.length) target = [@"album:" stringByAppendingString:player.collection];
             // Return a stable library object. Pending artwork requests check
             // identity before publishing after a track or style change.
-            if (target) for (SGPortShader *card in SGShaderPortLibrary()) {
-                if (card.spot == SGShaderPortSpotLockScreen && !card.problem &&
-                    [card.identifier isEqual:target]) return card;
-            }
+            SGPortShader *card = target ? lookup(SGShaderPortSpotLockScreen, target, NULL) : nil;
+            if (card && !card.problem) return card;
         }
         return pick;
     }
@@ -686,7 +713,7 @@ static void startScan(void) {
         @synchronized (SGPortShader.class) {
             if (generation != sg_generation) return;
         }
-        NSArray *library = scan();
+        SGPortCatalog *library = [[SGPortCatalog alloc] initWithItems:scan()];
         dispatch_async(dispatch_get_main_queue(), ^{
             NSArray<dispatch_block_t> *waiters;
             @synchronized (SGPortShader.class) {
@@ -707,7 +734,7 @@ void SGShaderPortReloadLibrary(void) {
     }
 }
 
-static NSArray<SGPortShader *> *loadedLibrary(void) {
+static SGPortCatalog *loadedLibrary(void) {
     @synchronized (SGPortShader.class) {
         if (!sg_library && !sg_waiters) startScan();
         return sg_library;
@@ -715,7 +742,7 @@ static NSArray<SGPortShader *> *loadedLibrary(void) {
 }
 
 NSArray<SGPortShader *> *SGShaderPortLibrary(void) {
-    return loadedLibrary() ?: builtins();
+    return loadedLibrary().items ?: builtins();
 }
 
 BOOL SGShaderPortLibraryLoading(void) {
@@ -769,13 +796,13 @@ NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
 
 static SGPortShader *lookup(SGShaderPortSpot spot, NSString *picked, BOOL *pending) {
     if ([picked isEqualToString:@"off"]) return nil;
-    for (SGPortShader *shader in builtins())
-        if (shader.spot == spot && [shader.identifier isEqual:picked]) return shader;
-    NSArray *library = loadedLibrary();
+    if ([picked hasPrefix:@"builtin:"]) {
+        for (SGPortShader *shader in builtins())
+            if (shader.spot == spot && [shader.identifier isEqual:picked]) return shader;
+    }
+    SGPortCatalog *library = loadedLibrary();
     if (pending) *pending = !library;
-    for (SGPortShader *shader in library)
-        if (shader.spot == spot && [shader.identifier isEqual:picked]) return shader;
-    return nil;
+    return [library shaderForSpot:spot identifier:picked];
 }
 
 SGPortShader *SGShaderPortPick(SGShaderPortSpot spot) {

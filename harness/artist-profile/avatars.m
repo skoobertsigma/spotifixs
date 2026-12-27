@@ -243,8 +243,31 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     NSURL *portrait = [NSURL URLWithString:@"https://i.scdn.co/image/ab6761610000f178420000000000000000000000"];
     [row display:portrait loaded:portrait];
     UIImageView *sheet = [[UIImageView alloc] initWithImage:stockImage(YES)];
+    SEL lookup = NSSelectorFromString(@"loadedContentURLOn:");
+    Method field = class_getClassMethod(NSClassFromString(@"SGStoredField"), lookup);
+    HARNESS_CHECK(field);
+    IMP read = method_getImplementation(field);
+    __block NSUInteger lookups = 0;
+    IMP counted = imp_implementationWithBlock(^NSURL *(id cls, UIView *holder) {
+        if (holder == row) lookups++;
+        return ((NSURL *(*)(id, SEL, id))read)(cls, lookup, holder);
+    });
+    method_setImplementation(field, counted);
     [row addSubview:sheet];
     [page addSubview:row];
+    NSArray *bitmaps = @[stockImage(YES), stockImage(YES)];
+    NSUInteger (^exercise)(void) = ^NSUInteger {
+        NSUInteger before = lookups;
+        for (NSUInteger i = 0; i < 32; i++) {
+            sheet.image = bitmaps[i % 2];
+            [sheet setNeedsLayout];
+            [sheet layoutIfNeeded];
+        }
+        [sheet removeFromSuperview];
+        [row addSubview:sheet];
+        return lookups - before;
+    };
+    HARNESS_CHECK(!exercise() && !lookups);
     UIImageView *search = avatarRow(page);
     UIImageView *card = avatarRow(page);
     card.accessibilityIdentifier = @"Components.UI.HomeCard";
@@ -257,6 +280,7 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGScopedHeadersDidChange object:SGAccountScope.current];
     HARNESS_AWAIT(recoveredNetwork);
     HARNESS_AWAIT(liked.subviews.count && sheet.subviews.count && search.subviews.count && card.subviews.count);
+    HARNESS_CHECK(lookups && exercise() && sheet.subviews.count);
     puts("PASS avatar recovery after 401, same-account renewal and transient outage");
     checkClippedAvatar(page, liked.image);
     method_setImplementation(prepare, originalPrepare);
@@ -292,8 +316,16 @@ void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file) {
     HARNESS_CHECK([[SGArtistProfileEdit begin:artist account:SGAccountScope.current] remove]);
     HARNESS_AWAIT(!liked.subviews.count && !sheet.subviews.count && !card.subviews.count && !search.subviews.count);
     HARNESS_CHECK(liked.image == original);
+    [row display:portrait loaded:portrait];
+    HARNESS_AWAIT(!exercise());
+    HARNESS_CHECK(!sheet.subviews.count && !exercise());
+    search.image = deliver(@"spotify:image:ab67616d0000b273420000000000000000000000");
     HARNESS_CHECK([[SGArtistProfileEdit begin:artist account:SGAccountScope.current] importFile:file type:UTTypeJPEG]);
-    HARNESS_AWAIT(liked.subviews.count);
+    HARNESS_AWAIT(liked.subviews.count && sheet.subviews.count && card.subviews.count);
+    HARNESS_CHECK(!search.subviews.count);
+    method_setImplementation(field, read);
+    imp_removeBlock(counted);
+    puts("PASS idle portrait assignment, layout and reattachment skip Swift lookup, first edit rebinds visible images");
     [row removeFromSuperview];
     [search removeFromSuperview];
     [card removeFromSuperview];

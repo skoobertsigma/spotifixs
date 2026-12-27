@@ -1,6 +1,8 @@
 #import <UIKit/UIKit.h>
 
 void SGObserveArtistImages(void (^update)(UIImageView *, NSString *));
+// Main thread. Enabling also discovers portraits that were already on screen.
+void SGSetArtistImagesActive(BOOL active);
 void SGBindStatsArtist(UIView *content, NSString *uri);
 
 static inline NSString *SGArtistPortraitKey(NSString *identifier) {

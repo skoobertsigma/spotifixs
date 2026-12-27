@@ -99,6 +99,53 @@ static void checkCollapsingCover(void) {
 
 #ifdef SGR_PLAYLIST_DETAIL
 #import "../album/detail-style-check.h"
+
+// Exercise the same leading alignment as the angular modes while preserving
+// the process-wide launch choice used by the other playlist fixtures.
+@interface LeadingPlaylistInfo : SGRPlaylistHeaderInfo
+@property(nonatomic, weak) UIView *firstKey, *playKey, *lastKey;
+@end
+@implementation LeadingPlaylistInfo
+- (BOOL)sgr_leadingLayout { return YES; }
+- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing {
+    self.firstKey = shuffle;
+    self.playKey = play;
+    self.lastKey = trailing;
+    SGRModeConnectKeys(self, SGModeDigitalRain, shuffle, play, trailing, YES);
+}
+@end
+
+static void checkLeadingKeys(void) {
+    UIButton *play = [UIButton new], *shuffle = [UIButton new], *add = [UIButton new];
+    play.accessibilityLabel = @"Play";
+    for (int rtl = 0; rtl <= 1; ++rtl) {
+        LeadingPlaylistInfo *info = [[LeadingPlaylistInfo alloc] initWithFrame:CGRectMake(0,0,390,180)];
+        info.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        for (NSUInteger mask = 0; mask < 4; ++mask) {
+            CGFloat width = mask == 3 ? 390 : 300;
+            info.frame = CGRectMake(0,0,width,180);
+            [info showShuffle:(mask & 1) ? shuffle : nil play:play trailing:(mask & 2) ? add : nil
+             trailingFallback:nil playColor:UIColor.blackColor];
+            [info setNeedsLayout];
+            [info layoutIfNeeded];
+            UIView *center = info.playKey;
+            HARNESS_CHECK(center && !center.hidden && CGRectGetWidth(center.frame) >= 148);
+            HARNESS_CHECK(info.firstKey.hidden == !(mask & 1) && info.lastKey.hidden == !(mask & 2));
+            CGFloat x = 20;
+            for (UIView *key in @[info.firstKey, center, info.lastKey]) {
+                if (key.hidden) continue;
+                CGFloat edge = rtl ? width - CGRectGetMaxX(key.frame) : CGRectGetMinX(key.frame);
+                HARNESS_CHECK(edge == x);
+                x += CGRectGetWidth(key.bounds) + 16;
+            }
+            HARNESS_CHECK(x - 16 <= width - 20);
+            CGRect first = center.frame;
+            [info setNeedsLayout];
+            [info layoutIfNeeded];
+            HARNESS_CHECK(CGRectEqualToRect(center.frame, first));
+        }
+    }
+}
 static void checkShuffle(SGRHeaderInfo *info, BOOL rtl) {
     info.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
     UIButton *button = [UIButton new];
@@ -482,6 +529,7 @@ static void checkPlaylistCard(void) {
 
 void checkPlaylistDetails(void) {
     checkFindPills();
+    checkLeadingKeys();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
     checkPlaylistCard();
     SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];

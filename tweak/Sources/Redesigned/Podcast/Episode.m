@@ -64,15 +64,15 @@ static void addCue(NSMutableArray *cues, id text, double seconds) {
     return self;
 }
 
-+ (SGREpisodeCue *)activeIn:(NSArray<SGREpisodeCue *> *)cues position:(double)position {
-    if (!isfinite(position)) return nil;
++ (NSUInteger)nextIndexIn:(NSArray<SGREpisodeCue *> *)cues position:(double)position {
+    if (!isfinite(position)) return 0;
     NSUInteger first = 0, last = cues.count;
     while (first < last) {
         NSUInteger mid = first + (last - first) / 2;
         if (cues[mid].seconds <= position) first = mid + 1;
         else last = mid;
     }
-    return first ? cues[first - 1] : nil;
+    return first;
 }
 @end
 
@@ -92,9 +92,13 @@ static void addCue(NSMutableArray *cues, id text, double seconds) {
     return episode.live ? episode : nil;
 }
 
+- (BOOL)belongsToPlayer:(id)player {
+    return player && player == _player;
+}
+
 - (SPTPlayerState *)live {
-    id<SPTPlayer> player = _player;
-    if (!player || player != SGPlayer() || ![_uri isEqual:SGURIString(SGPlayerState().track.URI)] ||
+    id<SPTPlayer> player = SGPlayer();
+    if (![self belongsToPlayer:player] || ![_uri isEqual:SGURIString(SGPlayerState().track.URI)] ||
         ![player respondsToSelector:@selector(state)]) return nil;
     SPTPlayerState *state = player.state;
     return [_uri isEqual:SGURIString(state.track.URI)] ? state : nil;

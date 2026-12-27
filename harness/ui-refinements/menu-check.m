@@ -88,7 +88,7 @@ UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
 // AlbumRows.x's ⋯ in the page's colour: the mock page has no field, and nothing watches its glyphs.
 UIColor *SGRAlbumFieldColor(UIView *view) { return nil; }
 UIColor *SGRAlbumResolvedColor(UIView *view) { return nil; }
-void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *color) {}
+BOOL SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *color) { return NO; }
 void SGRFieldForgetTrack(UIView *cell) {}
 NSNotificationName const SGRFieldColorDidChangeNotification = @"SGRFieldColorDidChange";
 BOOL SGRIncreaseContrast(void) { return NO; }

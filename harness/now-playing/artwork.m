@@ -10,6 +10,7 @@
 #import "../sha256-fixture.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "../album-covers/automatic-stills.h"
+#import "../shared/no-profile-storage.h"
 static NSString *const unavailableAlbum = @"spotify:album:0000000000000000000099";
 NSDictionary *SGAlbumCoverChoice(NSString *uri, NSError **error) {
     return [uri isEqual:unavailableAlbum] ? @{@"kind":@"edition", @"id":@"42", @"storefront":@"us"} : nil;

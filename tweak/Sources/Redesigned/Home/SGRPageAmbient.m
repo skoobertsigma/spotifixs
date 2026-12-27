@@ -1,5 +1,6 @@
 #import "SGRPageAmbient.h"
 #import "Core/SGPowerMode.h"
+#import "Core/SGPrefs.h"
 #import "Core/SGVisualMode.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRFlow.h"
@@ -15,6 +16,9 @@ static const NSTimeInterval secondsPerTurn[] = {120, 72, 40};
 // Match the timer to the distance the field travels. Only the beat needs fast responses.
 static const NSTimeInterval driftHz[] = {4, 6, 10};
 static const float restingOpacity = 0.42;
+// The analyzer publishes about 23 readings a second. A delayed UI tick
+// should respond to the last quarter second, never replay older beats.
+enum { recentReadings = 6 };
 
 @interface SGRPageAmbient : UIView <SGPlayerStateObserver>
 @property (nonatomic, weak) UIView *owner;
@@ -30,8 +34,15 @@ static const float restingOpacity = 0.42;
     CFTimeInterval _lastStep, _period, _driftHz;
 }
 
+- (void)readSpeed {
+    NSInteger speed = SGRPageAmbientSpeed();
+    _period = secondsPerTurn[speed];
+    _driftHz = driftHz[speed];
+}
+
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    [self readSpeed];
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     self.opaque = NO;
@@ -92,6 +103,7 @@ static const float restingOpacity = 0.42;
         // The spectrum's 0…0.2 bass range is the opacity lift. Keep short peaks between ticks.
         float peak = 0, bands[3];
         uint64_t end = SGMusicSpectrumReadings();
+        if (end > recentReadings) _nextReading = MAX(_nextReading, end - recentReadings);
         for (; _nextReading < end; _nextReading++) {
             if (SGMusicSpectrumReading(_nextReading, bands)) peak = MAX(peak, bands[0]);
         }
@@ -99,13 +111,14 @@ static const float restingOpacity = 0.42;
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _field.opacity = restingOpacity + _pulse;
+    float opacity = restingOpacity + _pulse;
+    if (_field.opacity != opacity) _field.opacity = opacity;
     _field.affineTransform = CGAffineTransformMakeRotation(_angle);
     [CATransaction commit];
 }
 
 - (void)setRunning:(BOOL)running {
-    BOOL reading = running && [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbientBeat];
+    BOOL reading = running && SGHidden(SGRKeyPageAmbientBeat);
     if (_reading != reading) {
         if (reading) {
             SGMusicSpectrumAddReader();
@@ -113,6 +126,12 @@ static const float restingOpacity = 0.42;
         } else {
             SGMusicSpectrumRemoveReader();
             _pulse = 0;
+            if (_field.opacity != restingOpacity) {
+                [CATransaction begin];
+                [CATransaction setDisableActions:YES];
+                _field.opacity = restingOpacity;
+                [CATransaction commit];
+            }
         }
         _reading = reading;
     }
@@ -143,9 +162,6 @@ static const float restingOpacity = 0.42;
         [self setRunning:NO];
         return;
     }
-    NSInteger speed = SGRPageAmbientSpeed();
-    _period = secondsPerTurn[speed];
-    _driftHz = driftHz[speed];
     NSString *track = nil;
     UIImage *image = SGRNowPlayingArtwork(&track, NULL);
     if (![track isEqual:SGURIString(state.track.URI)]) image = nil;
@@ -180,11 +196,12 @@ static const float restingOpacity = 0.42;
         return;
     }
     NSString *name = note.name;
-    if ([name isEqual:SGRPageAmbientChanged] && ![NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient]) {
+    if ([name isEqual:SGRPageAmbientChanged] && !SGHidden(SGRKeyPageAmbient)) {
         [self removeFromSuperview];
         objc_setAssociatedObject(self.owner, &ambientKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
+    if ([name isEqual:SGRPageAmbientChanged] || [name isEqual:UIApplicationDidBecomeActiveNotification]) [self readSpeed];
     if ([name isEqual:UIApplicationWillResignActiveNotification] || [name isEqual:UIApplicationDidEnterBackgroundNotification]) _appHeld = YES;
     if ([name isEqual:UIApplicationDidBecomeActiveNotification]) _appHeld = NO;
     if (note.object == self.window.windowScene) {
@@ -197,7 +214,7 @@ static const float restingOpacity = 0.42;
 
 void SGRLayoutPageAmbient(UIView *owner, UIView *page, UIScrollView *list) {
     if (SGCurrentVisualMode()) return;
-    if (![NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient]) return;
+    if (!SGHidden(SGRKeyPageAmbient)) return;
     SGRPageAmbient *view = objc_getAssociatedObject(owner, &ambientKey);
     if (!page || list == page || ![list isDescendantOfView:page]) {
         [view removeFromSuperview];

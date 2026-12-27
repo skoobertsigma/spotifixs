@@ -1,4 +1,5 @@
 #import "../shared/redesigned-page-stubs.m"
+#import "../shared/mode-color.h"
 #import "../shared/no-music-spectrum.h"
 #import "../shared/no-artist-profile.h"
 

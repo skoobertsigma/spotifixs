@@ -640,7 +640,7 @@ def metadata(root, error):
             error(pixie, 1, f"Pixie primary IPA must match SGSpotifyMadeFor ({made[1]})")
     else:
         for line, statement in enumerate(make.splitlines(), 1):
-            if str(pixie) in statement.partition("#")[0]:
+            if pixie.as_posix() in statement.partition("#")[0]:
                 error("Makefile", line, f"missing Pixie primary profile tool {pixie}")
                 break
 
@@ -835,7 +835,7 @@ def check(root, *, tweak_only=False):
     errors = []
 
     def error(path, line, message):
-        errors.append(f"{path}:{line}: {message}")
+        errors.append(f"{Path(path).as_posix()}:{line}: {message}")
 
     metadata(root, error)
     english_key_order(root, error)

@@ -130,7 +130,7 @@ class ReleaseNotes(unittest.TestCase):
         self.assertEqual(self.model_inputs, [["재생 수정", "로딩 개선"]])
         self.assertEqual(self.pr_patches, [pr_body_with(TITLE + KO + "\n\n" + EN)])
         self.file.write_text(text, encoding="utf-8")
-        header = subprocess.check_output([SCRIPTS / "whats-new.sh", VERSION, self.file], text=True)
+        header = subprocess.check_output(["sh", SCRIPTS / "whats-new.sh", VERSION, self.file], text=True)
         compiled = "".join(json.loads(line.strip()) for line in header.splitlines() if line.startswith('    "'))
         self.assertEqual(compiled.strip(), (KO + "\n\n" + EN).strip())
 

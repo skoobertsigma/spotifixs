@@ -489,10 +489,20 @@ static void runLaunch(UIWindow *window) {
     HARNESS_CHECK(!bar.items[0].image && !bar.items[1].image && bar.items[2].image && bar.items[3].image);
     NSTimer *pending = [bar valueForKey:@"glyphTimer"];
     HARNESS_CHECK(pending.valid);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:UISceneWillDeactivateNotification object:window.windowScene];
+    HARNESS_CHECK(!pending.valid && ![bar valueForKey:@"glyphTimer"]);
+    [home layoutSubviews];
+    HARNESS_CHECK(![bar valueForKey:@"glyphTimer"] && ![[bar valueForKey:@"glyphRetries"] unsignedIntegerValue]);
+    [center postNotificationName:UISceneDidActivateNotification object:window.windowScene];
+    pending = [bar valueForKey:@"glyphTimer"];
+    HARNESS_CHECK(pending.valid);
     for (NSUInteger i = 0; i < 60; i++) {
         [home layoutSubviews];
         HARNESS_CHECK([bar valueForKey:@"glyphTimer"] == pending);
     }
+    HARNESS_CHECK([[bar.items valueForKey:@"accessibilityLabel"] isEqual:titles]);
+    HARNESS_CHECK(bar.items[2].largeContentSizeImage == bar.items[2].image);
     HARNESS_CHECK([[bar valueForKey:@"glyphRetries"] unsignedIntegerValue] == 0);
     after(.40, ^{
         NSArray *initial = launchGlyphs(bar);

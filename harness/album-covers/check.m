@@ -9,7 +9,10 @@
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import <objc/runtime.h>
 #import <AVFoundation/AVFoundation.h>
+#import <dirent.h>
 #import <signal.h>
+#import <stdatomic.h>
+#import <sys/stat.h>
 #import <unistd.h>
 
 static NSString *const uri = @"spotify:album:0000000000000000000001";
@@ -24,6 +27,29 @@ static _Thread_local CFMutableDataRef encodedJPEG;
 static SGSpotifyMetadataReply metadataReply;
 static NSString *const imageID = @"ab67616d0000b2730123456789abcdef01234567";
 static NSString *const otherAlbum = @"spotify:album:0000000000000000000002";
+static dispatch_semaphore_t holdScan;
+static atomic_bool scanning, scanned;
+static NSUInteger mainStillChecks, publications;
+DIR *fixtureOpenDirectory(int fd) {
+    HARNESS_CHECK(!NSThread.isMainThread);
+    atomic_store(&scanning, true);
+    if (holdScan) HARNESS_CHECK(!dispatch_semaphore_wait(holdScan, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)));
+    return fdopendir(fd);
+}
+int fixtureCloseDirectory(DIR *directory) {
+    int result = closedir(directory);
+    atomic_store(&scanned, true);
+    return result;
+}
+int fixtureLstat(const char *path, struct stat *st) {
+    if (NSThread.isMainThread && [[NSString stringWithUTF8String:path] hasSuffix:@".still.jpg"]) mainStillChecks++;
+    return lstat(path, st);
+}
+void fixturePublish(NSDictionary *snapshot) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    publications++;
+    SGListCoverPublish(snapshot);
+}
 SPTPlayerState *SGPlayerState(void) { return nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 NSString *SGURIString(id uriValue) { return nil; }
@@ -521,6 +547,38 @@ static void race(void) {
     metadataReply(data, 200, nil);
     HARNESS_AWAIT(changes == 1);
 }
+static void checkStartup(BOOL allMissing) {
+    holdScan = dispatch_semaphore_create(0);
+    HARNESS_AWAIT(atomic_load(&scanning));
+    for (NSUInteger request = 0; request < 3; request++)
+        HARNESS_CHECK(SGAlbumCoverHasStills() && !mainStillChecks);
+    HARNESS_CHECK(SGAlbumCoverURIs(nil).count == 35);
+    if (allMissing) {
+        dispatch_semaphore_signal(holdScan);
+        HARNESS_AWAIT(!SGAlbumCoverHasStills());
+        HARNESS_CHECK(atomic_load(&scanned) && SGAlbumCoverURIs(nil).count == 35);
+        HARNESS_CHECK(!SGAlbumCoverPassiveStillURL(uri) && !mainStillChecks);
+        puts("PASS all missing stills resolved without any main-thread file probes");
+        return;
+    }
+    NSURL *early = SGAlbumCoverPassiveStillURL(uri);
+    HARNESS_CHECK(early && SGAlbumCoverHasStills() && SGAlbumCoverPassiveStillURL(uri) == early);
+    HARNESS_CHECK(mainStillChecks == 1);
+    HARNESS_CHECK(SGAlbumCoverRemove(otherAlbum, nil));
+    NSUInteger checks = mainStillChecks, published = publications;
+    dispatch_semaphore_signal(holdScan);
+    HARNESS_AWAIT(publications > published);
+    HARNESS_CHECK(atomic_load(&scanned) && !SGAlbumCoverPassiveStillURL(otherAlbum));
+    for (NSUInteger i = 1; i <= 35; i++) {
+        NSString *album = [NSString stringWithFormat:@"spotify:album:%022lu", (unsigned long)i];
+        HARNESS_CHECK(!!SGAlbumCoverPassiveStillURL(album) == (i <= 32 && i != 2));
+    }
+    HARNESS_CHECK(SGAlbumCoverPassiveStillURL(uri) == early);
+    SGAlbumCoverObserveMetadata(uri, @{@"image_small_url":[@"spotify:image:" stringByAppendingString:imageID]});
+    HARNESS_CHECK([SGAlbumCoverUniqueAlbum(@"0123456789abcdef01234567") isEqual:uri] && mainStillChecks == checks);
+    puts("PASS one early still check, no main-thread scan or full-library rechecks, correct removal and nonregular fallback");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         home = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
@@ -541,6 +599,14 @@ int main(int argc, char **argv) {
                 measured = YES;
             });
             waitFor(^BOOL { return measured; });
+        } else if ([mode isEqual:@"empty"]) {
+            NSArray *initial = SGAlbumCoverURIs(nil);
+            HARNESS_CHECK(initial && !initial.count && !SGAlbumCoverPeekRecord(uri) && !SGAlbumCoverStillURL(uri));
+            HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:[home.path stringByAppendingPathComponent:@"Covers"]]);
+            chooseMedia(YES);
+            HARNESS_CHECK(SGAlbumCoverStillURL(uri) && SGAlbumCoverHasStills() && !atomic_load(&scanning));
+        } else if ([mode isEqual:@"startup"] || [mode isEqual:@"startup-missing"]) {
+            checkStartup([mode isEqual:@"startup-missing"]);
         } else if ([mode isEqual:@"unique"] || [mode isEqual:@"ambiguous"]) {
             __block BOOL recovered = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ recovered = YES; });
@@ -602,6 +668,7 @@ int main(int argc, char **argv) {
             HARNESS_CHECK((SGAlbumCoverStillURL(uri) != nil) == selected);
             NSURL *file = resolve(selected);
             if (selected) HARNESS_CHECK([file.lastPathComponent isEqual:@(argv[4])] && SGCoverPlayable(file));
+            HARNESS_AWAIT(atomic_load(&scanned));
         } else if ([mode isEqual:@"broken"]) {
             NSError *error = nil;
             HARNESS_CHECK(!SGAlbumCoverRemoveAll(&error) && error);

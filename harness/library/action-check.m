@@ -1,4 +1,5 @@
 #import "LibraryRows.gen.m"
+#import "../shared/mode-color.h"
 #import "../harness-fail.h"
 #import "Shared/FolderPhoto/FolderPhoto.h"
 
@@ -249,6 +250,18 @@ static void checkLikedReturn(UICollectionViewCell *cell, LibraryFixture *list, L
             native.image = nil;
             [cell layoutIfNeeded];
             HARNESS_CHECK(badge.superview == tile && badge.image == chosen && !badge.hidden && badge.alpha == 1);
+            if (!grid.boolValue) {
+                // The row can be rebound before the Swift binder and the
+                // image source. A non-playlist must shed the heart at once.
+                for (NSString *name in @[@"Album.Row.Library", @"Artist.Row.Library", @"Podcast.Row.Library"]) {
+                    tile.superview.accessibilityIdentifier = name;
+                    [cell layoutSubviews];
+                    HARNESS_CHECK(!badge.superview && native.alpha > 0);
+                }
+                tile.superview.accessibilityIdentifier = @"Playlist.Row.Library";
+                [cell layoutSubviews];
+                HARNESS_CHECK(badge.superview == tile && badge.image == chosen);
+            }
             if (grid.boolValue) {
                 HARNESS_CHECK(tile.superview.layer.sublayers.firstObject == tile.layer && badge.layer.cornerRadius == 8);
                 checkBackingPixel(tile.superview, YES);

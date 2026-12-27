@@ -56,6 +56,10 @@ static NSString *uniqueStockID(NSString *page, NSSet *ids) {
 }
 
 SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
+    return SGRReadNavbarGroupsForLayout(store, stock, SGRFocus());
+}
+
+SGRNavbarGroups *SGRReadNavbarGroupsForLayout(NSUserDefaults *store, NSArray *stock, BOOL focus) {
     NSMutableArray *main = [NSMutableArray array], *apart = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet set];
     NSMutableOrderedSet *legacy = [NSMutableOrderedSet orderedSet];
@@ -77,7 +81,7 @@ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
     }
     // Focus treats Create as an action beside the three destinations. Resolve the default
     // here so the editor and the live bar agree, without writing over a user's layout.
-    if (!seen.count && !legacy.count && SGRFocus() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
+    if (!seen.count && !legacy.count && focus && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
         SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs()))
         [legacy addObject:stock.lastObject];
     SGRNavbarGroups *groups = @[main, apart];
@@ -179,6 +183,18 @@ NSNotificationName const SGRNavbarStockDidChange = @"SGRNavbarStockDidChange";
 static NSArray *sg_stockSlots, *sg_stockIDs;
 static BOOL sg_fullyLabelled;
 
+// Labels and their routes may arrive on different passes. The editor and layout preview need both,
+// but only need one refresh if they arrive together during the same layout.
+static void notifyNavbarStockChanged(void) {
+    static BOOL pending;
+    if (pending) return;
+    pending = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        pending = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRNavbarStockDidChange object:nil];
+    });
+}
+
 void SGRObserveNavbarStock(NSArray *slots, BOOL fullyLabelled) {
     if ([slots isEqual:sg_stockSlots] && fullyLabelled == sg_fullyLabelled) return;
     sg_stockSlots = [slots copy];
@@ -187,9 +203,7 @@ void SGRObserveNavbarStock(NSArray *slots, BOOL fullyLabelled) {
     for (id key in slots) if ([key isKindOfClass:NSString.class]) [ids addObject:key];
     sg_stockIDs = ids;
     if (fullyLabelled && slots.count && ![slots isEqual:SGRNavbarStock()]) SGRSetNavbarStock(slots);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRNavbarStockDidChange object:nil];
-    });
+    notifyNavbarStockChanged();
 }
 
 NSArray *SGRCurrentNavbarStock(BOOL includeAnonymousSlots) {
@@ -296,6 +310,7 @@ void SGRSetNavbarStockURIs(NSDictionary<NSString *, NSString *> *urisByTitle) {
     if ([uris isEqualToDictionary:SGRNavbarStockURIs()]) return;
     sg_stockURIs = uris;
     SGRRefreshTabBar();
+    notifyNavbarStockChanged();
 }
 
 NSURL *SGRNavbarTabURL(NSString *uri) {

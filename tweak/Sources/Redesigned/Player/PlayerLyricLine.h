@@ -78,9 +78,9 @@ static inline NSArray<UIView *> *SGRPlayerPreviewsToGiveBack(NSHashTable<UIView 
     return all;
 }
 
-// Off until switched on, read at launch, as the Music app keeps the room under its cover empty (SGRPlayerHidesPreview); the Player page's
-// Controls section has its row (PlayerSettings.m).
+// The Player settings row and Now Playing menu share this opt-in switch.
 #define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
+#define SGRPlayerLyricLineChangedNotification @"SGRPlayerLyricLineChanged"
 BOOL SGRPlayerLyricLineOn(void);
 // The two explicitly saved point sizes keep the under-cover layout. Compact is the default size.
 BOOL SGRPlayerLineCompact(void);

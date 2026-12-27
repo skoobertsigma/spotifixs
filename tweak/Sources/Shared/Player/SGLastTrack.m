@@ -1,5 +1,6 @@
 // SGLastTrack.h says what this is for.
 #import "Core/SGCore.h"
+#import "Shared/Account/SGAccountScope.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/LocalFiles/LocalFiles.h"
@@ -115,9 +116,23 @@ __attribute__((constructor)) static void sg_recordLastTrack(void) {
 
 static NSURL *sg_artworkURL;
 static UIImage *sg_artwork;
+typedef void (^SGArtworkReply)(UIImage *image);
+static NSMutableDictionary<NSURL *, NSMutableArray<SGArtworkReply> *> *sg_loading;
+static SGAccountScope *sg_artworkAccount;
 
-void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) {
-    NSURL *url = SGAlbumCoverStillURL(track.albumURI) ?: track.artworkURL;
+static NSURL *artworkSource(SGShownTrack *track) {
+    return SGAlbumCoverStillURL(track.albumURI) ?: track.artworkURL;
+}
+
+void SGShownTrackArtwork(SGShownTrack *track, SGArtworkReply done) {
+    SGAccountScope *account = SGAccountScope.current;
+    if (account != sg_artworkAccount) {
+        sg_artworkAccount = account;
+        sg_artwork = nil;
+        sg_artworkURL = nil;
+        [sg_loading removeAllObjects];
+    }
+    NSURL *url = artworkSource(track);
     if (!url) {
         done(nil);
         return;
@@ -126,15 +141,32 @@ void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) {
         done(sg_artwork);
         return;
     }
+    // Different albums can share one Spotify image. A changed custom cover invalidates
+    // only that listener, even when the choice changes inside an earlier callback.
+    SGArtworkReply reply = ^(UIImage *image) {
+        if (image && (account != SGAccountScope.current || ![url isEqual:artworkSource(track)])) image = nil;
+        if (image && sg_artwork != image) {
+            sg_artworkURL = [NSURL URLWithString:url.absoluteString]; // Don't keep the file lease.
+            sg_artwork = image;
+        }
+        done(image);
+    };
+    NSMutableArray<SGArtworkReply> *listeners = sg_loading[url];
+    if (listeners) {
+        [listeners addObject:reply];
+        return;
+    }
+    if (!sg_loading) sg_loading = [NSMutableDictionary dictionary];
+    sg_loading[url] = listeners = [NSMutableArray arrayWithObject:reply];
     void (^decode)(NSData *) = ^(NSData *data) {
         UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
         image = image.imageByPreparingForDisplay ?: image;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (image) {
-                sg_artworkURL = [NSURL URLWithString:url.absoluteString];
-                sg_artwork = image;
-            }
-            done(image);
+            // Retire first so synchronous bounded retries share one fresh load. A prior
+            // account's late completion must leave the new account's load alone.
+            BOOL current = sg_loading[url] == listeners;
+            if (current) [sg_loading removeObjectForKey:url];
+            for (SGArtworkReply listener in listeners) listener(current ? image : nil);
         });
     };
     if (url.isFileURL) {
@@ -143,7 +175,7 @@ void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) {
     }
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-        decode(status == 200 ? data : nil);
+        decode(!error && status == 200 ? data : nil);
     }] resume];
 }
 

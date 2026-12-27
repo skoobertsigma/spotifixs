@@ -15,6 +15,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "../harness-fail.h"
+#import "../shared/mode-color.h"
 
 @implementation SPTPlayerTrack @end
 @implementation SPTPlayerState @end

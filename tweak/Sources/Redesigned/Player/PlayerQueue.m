@@ -15,6 +15,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -161,6 +162,19 @@ static UIFont *tightFont(UIFontTextStyle style) {
     UIFont *font = SGCategoryCappedFont(style, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     UIFontDescriptor *tight = [font.fontDescriptor fontDescriptorWithSymbolicTraits:font.fontDescriptor.symbolicTraits | UIFontDescriptorTraitTightLeading];
     return tight ? [UIFont fontWithDescriptor:tight size:0] : font;
+}
+
+// Match the player's title face at the queue's own Dynamic Type size. Explicit font choices take priority.
+static UIFont *queueEmphasis(UIFontTextStyle style, UIContentSizeCategory cap) {
+    UIFont *font = SGCategoryCappedFont(style, UIFontWeightSemibold, cap);
+    SGVisualMode mode = SGCurrentVisualMode();
+    return mode && SGInt(SGKeyAppFont, -1) == -1 ? SGRModeLabelFontFor(mode, font, UIFontWeightSemibold) : font;
+}
+
+// A light app can have a dark player. The modal queue itself always sits on black.
+static SGRThemePalette *queueModePalette(BOOL embedded) {
+    SGRThemePalette *palette = SGCurrentVisualMode() ? SGRThemeForPage(@"player") : nil;
+    return embedded || palette.style == UIUserInterfaceStyleDark ? palette : nil;
 }
 
 static SGRPlayerQueueStyleKind sg_queueStyle;
@@ -326,6 +340,8 @@ static NSString *blendInto(SPTPlayerTrack *next) {
 @class SGRQueueTrackCell;
 @interface SGRPlayerQueueController : UITableViewController <SGPlayerStateObserver>
 - (void)bindMotionCell:(SGRQueueTrackCell *)cell;
+- (NSString *)positionForCell:(SGRQueueTrackCell *)cell;
+- (NSArray<UIAccessibilityCustomAction *> *)moveActionsForCell:(SGRQueueTrackCell *)cell;
 // In the two column player's side column, or the Music app's page in the player, rather than a sheet: nothing to close.
 @property (nonatomic) BOOL embedded;
 @property (nonatomic) BOOL fromBar;
@@ -550,18 +566,20 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         table.editing = YES;
     }
     [self installSearch];
+    SGRThemePalette *palette = queueModePalette(self.embedded);
+    UIColor *secondary = palette.secondary ?: (self.embedded ? SGRSecondary() : SGRStockSecondary());
     _empty = [UILabel new];
     _empty.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
-    _empty.textColor = self.embedded ? SGRSecondary() : SGRStockSecondary();
+    _empty.textColor = secondary;
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.numberOfLines = 0;
-    if (_musicStyle) {
+    if (_musicStyle && !palette) {
         // With nothing to come, a message as the Music app's queue shows one: in white at 0.45, under the toggles rather than over the middle of the list (placeEmpty).
         _empty.textColor = [UIColor colorWithWhite:1 alpha:kMusicEmptyAlpha];
     }
     _upNext = [[SGRQueueUpNextHeader alloc] initWithReuseIdentifier:nil];
-    if (!self.embedded) _upNext.title.textColor = SGRStockSecondary();
-    [_upNext.blend setInk:_upNext.title.textColor];
+    _upNext.title.textColor = palette.accent ?: secondary;
+    [_upNext.blend setInk:secondary];
     _covers = [NSCache new];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGAlbumCoverChanged object:nil];
     _coming = [NSMutableDictionary dictionary];
@@ -621,7 +639,6 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 - (CGFloat)upNextHeight {
     UITableView *table = self.tableView;
     SGRQueueBlendView *blend = _upNext.blend;
-    _upNext.title.font = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium);
     BOOL showsBlend = blend.label.text.length > 0;
     blend.hidden = !showsBlend;
     if (UIEdgeInsetsEqualToEdgeInsets(blend.layoutMargins, UIEdgeInsetsZero)) blend.layoutMargins = table.layoutMargins;

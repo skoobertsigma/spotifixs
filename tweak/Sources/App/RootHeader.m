@@ -14,6 +14,7 @@ typedef struct {
 
 @implementation SGRootHeader {
     UIImageView *_mark;
+    NSString *_look;
     UILabel *_word, *_sentence;
     UILabel *_measure;          // never shown: measures the sentences the header is not showing
     BOOL _read;                 // the switches have been read once
@@ -21,10 +22,13 @@ typedef struct {
     // The height last measured, and what it was measured for: the page asks at every layout, a scroll's included.
     CGFloat _fitHeight, _fitWidth, _fitSide;
     UIFont *_fitFont;
+    BOOL _fitRTL;
+    SGRootHeaderFrames _frames;
 }
 
-- (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
+- (instancetype)initWithLook:(NSString *)look {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _look = [look copy];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _mark = [UIImageView new];
     _mark.contentMode = UIViewContentModeScaleAspectFit;
@@ -42,7 +46,7 @@ typedef struct {
     _measure = [UILabel new];
     _measure.numberOfLines = 0;
     for (UIView *view in @[_mark, _word, _sentence]) [self addSubview:view];
-    // VoiceOver reads the word and the sentence together. The mark repeats the same information visually.
+    // VoiceOver reads the playback state carried by the two halves of the mark.
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
@@ -89,9 +93,14 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _read = YES;
     _djOn = djOn;
     _autoMixOn = autoMixOn;
-    _sentence.textColor = live ? SGBrandMirror() : SGQuietText();
-    _sentence.text = statusSentence(djOn, autoMixOn);
+    if (_look) {
+        self.accessibilityValue = statusSentence(djOn, autoMixOn);
+        if (_sentence.text) return;
+    }
+    _sentence.textColor = _look || live ? SGBrandMirror() : SGQuietText();
+    _sentence.text = _look ?: statusSentence(djOn, autoMixOn);
     self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
+    _fitHeight = 0;
     [self setNeedsLayout];
 }
 
@@ -139,7 +148,8 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     CGFloat mark = MIN(full * 0.2, stacked ? MAX(36, titleH) : 64);
     CGFloat titleW = MAX(1, full - mark - 14);
     CGFloat lineW = stacked ? full : titleW;
-    CGFloat lineH = [self tallestSentenceAt:lineW];
+    CGFloat sentenceH = ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height);
+    CGFloat lineH = _look ? sentenceH : [self tallestSentenceAt:lineW];
     CGFloat statusY = kTop + (stacked ? MAX(titleH, mark) + 6 : titleH + 4);
     CGFloat height = MAX(statusY + lineH, kTop + mark);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -148,7 +158,6 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     frames.word = CGRectMake(rtl ? width - side - titleW : side, kTop, titleW, titleH);
     frames.mark = CGRectMake(rtl ? side : width - side - mark,
         stacked ? kTop : kTop + floor((height - kTop - mark) / 2), mark, mark);
-    CGFloat sentenceH = ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height);
     frames.sentence = CGRectMake(rtl ? width - side - lineW : side, statusY, lineW, sentenceH);
     frames.height = height + kBottom;
     return frames;
@@ -161,25 +170,31 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     [[self table] setNeedsLayout];
 }
 
-- (CGSize)sizeThatFits:(CGSize)size {
+- (void)measureWidth:(CGFloat)width {
     UIFont *font = SGTitleFont();   // made again at another text size, and once Spotify's typeface is there
     CGFloat side = [self side];
-    if (_fitHeight <= 0 || _fitWidth != size.width || _fitSide != side || _fitFont != font) {
-        _fitHeight = [self framesAt:size.width side:side].height;
-        _fitWidth = size.width;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (_fitHeight <= 0 || _fitWidth != width || _fitSide != side || ![_fitFont isEqual:font] || _fitRTL != rtl) {
+        _frames = [self framesAt:width side:side];
+        _fitHeight = _frames.height;
+        _fitWidth = width;
         _fitSide = side;
         _fitFont = font;
-        [self setNeedsLayout];
+        _fitRTL = rtl;
     }
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+    [self measureWidth:size.width];
     return CGSizeMake(size.width, _fitHeight);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    SGRootHeaderFrames frames = [self framesAt:self.bounds.size.width side:[self side]];
-    _word.frame = frames.word;
-    _sentence.frame = frames.sentence;
-    _mark.frame = frames.mark;
+    [self measureWidth:self.bounds.size.width];
+    _word.frame = _frames.word;
+    _sentence.frame = _frames.sentence;
+    _mark.frame = _frames.mark;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

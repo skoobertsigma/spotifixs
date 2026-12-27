@@ -79,6 +79,22 @@ void CheckSponsorBlockScreens(UIWindow *window) {
             containsObject:@"finish"]) finish = (UIButton *)v;
     }
     HARNESS_CHECK(card && finish && [card.accessibilityValue isEqual:SGL(@"common.off", @"Off")]);
+    UIControl *native = [tour valueForKey:@"native"];
+    UIControl *redesigned = [tour valueForKey:@"redesigned"];
+    HARNESS_CHECK(tour.view.accessibilityViewIsModal && native.selected && !redesigned.selected);
+    for (UIControl *control in @[native, redesigned, card, finish]) {
+        HARNESS_CHECK(control.enabled && control.alpha == 1 && control.window);
+    }
+    [UIView performWithoutAnimation:^{
+        for (UIControl *next in @[redesigned, native]) {
+            HARNESS_CHECK(next.accessibilityLabel.length && next.accessibilityHint.length);
+            [next sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_CHECK(next.selected && native.selected != redesigned.selected);
+            HARNESS_CHECK((next.accessibilityTraits & UIAccessibilityTraitSelected) != 0);
+            HARNESS_CHECK((next.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+            HARNESS_CHECK(!SGHidden(SGKeySponsorBlock));
+        }
+    }];
     checkLayout(card);
     HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:SGL(@"settings.onboarding.start", @"Start listening")]);
     [card sendActionsForControlEvents:UIControlEventTouchUpInside];

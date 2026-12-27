@@ -75,6 +75,8 @@ PAGE(SGRLyricsStylesSettingsPage)
 PAGE(SGLicensesPage) PAGE(SGUpdatePage) PAGE(SGReportListPage)
 
 // AboutSettings.m builds the real Mod rows; their external actions stay offline here.
+NSString *const SGUpdateURL = nil;
+void SGRRefreshTabBar(void) {}
 NSString *SGSpotifyVersion(void) { return @"9.1.90"; }
 NSString *SGUpdateStatus(void) { return @"up to date"; }
 BOOL SGBuildIsBeta(void) { return NO; }

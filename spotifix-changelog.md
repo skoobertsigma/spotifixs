@@ -5,6 +5,28 @@ shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <versi
 `### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
 row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
+## 1.6.0 (unreleased)
+
+### Features
+
+* Switch between full player and mini player previews while choosing a mode. Try different looks without changing the music or saving your edits.
+* Modes now style the player’s previous, play and next buttons and progress bar. Playlists pick up matching titles, controls and a highlight around the song that’s playing.
+* Turn Lyrics Line on or off from the player menu. The change takes effect immediately.
+* With VoiceOver, use Move Up and Move Down to reorder songs in your queue. You’ll hear each song’s new position.
+* Preview your tabs and mini player when choosing an app layout. Settings search shows recent destinations as soon as you open it.
+
+### Fixes
+
+* Lyric timing follows speed changes, seeks and per-song delays, even when you pause or switch tracks.
+* Changing accounts or replacing a cover no longer lets an older artwork request overwrite the new selection.
+* When you leave the player after closing landscape, you can rotate to use it again the next time you open the player.
+
+### Performance
+
+* Lyrics and podcast transcripts wake at the next line or cue. The player stops updating hidden lyrics when you open the queue or switch to landscape.
+* Animated lyric backgrounds draw fewer pixels. The mini player does less work when you swipe through a long queue or leave the controls idle.
+* Settings search builds results as you type. Appearance loads nearby icons first, and browsing pages share artwork requests.
+
 ## 1.5.2 (2026-12-27)
 
 ### Features

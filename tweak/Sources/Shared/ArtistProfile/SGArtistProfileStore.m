@@ -19,10 +19,12 @@ static BOOL anchored(int fd, NSURL *url) {
         SGMediaSameFile(a, b);
 }
 
-static int directory(int parent, NSURL *url) {
+static int directory(int parent, NSURL *url, BOOL *created) {
     NSString *component = url.lastPathComponent;
     const char *name = component.fileSystemRepresentation;
-    if (mkdirat(parent, name, 0700) && errno != EEXIST) return -1;
+    int status = mkdirat(parent, name, 0700);
+    if (status && errno != EEXIST) return -1;
+    if (created) *created = !status;
     int fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return -1;
     if (!fchmod(fd, 0700) && anchored(fd, url) &&
@@ -111,6 +113,15 @@ static BOOL mediaName(NSString *name) {
     return uuid(name.stringByDeletingPathExtension);
 }
 
+static NSSet *selectedFiles(NSDictionary *records) {
+    NSMutableSet *live = [NSMutableSet set];
+    for (NSDictionary *row in records.allValues) {
+        [live addObject:row[@"still"]];
+        if (row[@"video"]) [live addObject:row[@"video"]];
+    }
+    return live;
+}
+
 @interface SGArtistProfile ()
 @property (nonatomic, copy) dispatch_block_t retire;
 @end
@@ -122,6 +133,7 @@ static BOOL mediaName(NSString *name) {
     SGAccountScope *account;
     NSDictionary *choices;
     NSMutableDictionary *edits;
+    dispatch_group_t recovery;
 }
 @end
 
@@ -136,38 +148,49 @@ static NSCache<NSURL *, UIImage *> *posters;
     if (fd >= 0) close(fd);
 }
 
-- (BOOL)scan:(uint64_t *)bytes {
-    if (!anchored(fd, url)) return NO;
-    NSMutableSet *live = [NSMutableSet set];
-    for (NSDictionary *row in choices.allValues) {
-        [live addObject:row[@"still"]];
-        if (row[@"video"]) [live addObject:row[@"video"]];
-    }
+- (NSArray<NSString *> *)mediaNamesExcluding:(NSSet *)live {
     int listing = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (listing < 0) return NO;
+    if (listing < 0) return nil;
     DIR *dir = fdopendir(listing);
-    if (!dir) { close(listing); return NO; }
-    BOOL ok = YES;
+    if (!dir) { close(listing); return nil; }
+    NSMutableArray *names = [NSMutableArray array];
     for (;;) {
         errno = 0;
         struct dirent *item = readdir(dir);
-        if (!item) { if (errno) ok = NO; break; }
+        if (!item) { if (errno) names = nil; break; }
         NSString *name = [NSString stringWithUTF8String:item->d_name];
-        if (!mediaName(name) && ![name isEqual:@"choices.plist.partial"]) continue;
-        if (!bytes && [activePartials containsObject:[url URLByAppendingPathComponent:name]]) continue;
-        struct stat st;
-        if (!SGMediaPrivateFile(fd, name, &st)) { ok = NO; continue; }
-        if (bytes) { *bytes += st.st_size; continue; }
+        if (!name || [live containsObject:name]) continue;
+        if (mediaName(name) || [name isEqual:@"choices.plist.partial"]) [names addObject:name];
+    }
+    closedir(dir);
+    return names;
+}
+
+- (BOOL)inspect:(NSArray<NSString *> *)names bytes:(uint64_t *)bytes {
+    if (!names || !anchored(fd, url)) return NO;
+    NSSet *live = bytes ? nil : selectedFiles(choices);
+    BOOL ok = YES;
+    for (NSString *name in names) {
         if ([live containsObject:name]) continue;
-        SGArtistProfile *held = [leases objectForKey:[url URLByAppendingPathComponent:name]];
+        NSURL *file = bytes ? nil : [url URLByAppendingPathComponent:name isDirectory:NO];
+        if (!bytes && [activePartials containsObject:file]) continue;
+        struct stat st;
+        errno = 0;
+        // A lease can end between enumeration and inspection.
+        if (!SGMediaPrivateFile(fd, name, &st)) { if (errno != ENOENT) ok = NO; continue; }
+        if (bytes) { *bytes += st.st_size; continue; }
+        SGArtistProfile *held = [leases objectForKey:file];
         if (held) {
             held.retire = ^{
                 if (unlinkat(self->fd, name.fileSystemRepresentation, 0)) SGLog(@"artist profiles: deferred cleanup failed");
             };
-        } else if (unlinkat(fd, item->d_name, 0)) ok = NO;
+        } else if (unlinkat(fd, name.fileSystemRepresentation, 0)) ok = NO;
     }
-    closedir(dir);
     return ok;
+}
+
+- (BOOL)scan:(uint64_t *)bytes {
+    return [self inspect:[self mediaNamesExcluding:nil] bytes:bytes];
 }
 
 - (instancetype)initWithAccount:(SGAccountScope *)scope {
@@ -179,11 +202,12 @@ static NSCache<NSURL *, UIImage *> *posters;
     int base = open(support.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (base < 0) return nil;
     NSURL *root = [support URLByAppendingPathComponent:@"ArtistProfiles" isDirectory:NO];
-    int parent = directory(base, root);
+    int parent = directory(base, root, NULL);
     close(base);
     if (parent < 0) return nil;
     url = [root URLByAppendingPathComponent:scope.key isDirectory:NO];
-    fd = directory(parent, url);
+    BOOL created;
+    fd = directory(parent, url, &created);
     close(parent);
     if (fd < 0) return nil;
     edits = [NSMutableDictionary dictionary];
@@ -204,7 +228,24 @@ static NSCache<NSURL *, UIImage *> *posters;
                 !uuid(row[@"revision"]) || ![row isEqual:record(row[@"revision"], row[@"video"] != nil)]) return nil;
         }
     }
-    if (![self scan:NULL]) SGLog(@"artist profiles: orphan cleanup incomplete");
+    if (!created) {
+        // An immediate edit needs the single manifest staging name available.
+        NSString *partial = partialName(manifest);
+        if (SGMediaPrivateFile(fd, partial, &st) && unlinkat(fd, partial.fileSystemRepresentation, 0))
+            SGLog(@"artist profiles: manifest cleanup failed");
+        NSDictionary *snapshot = choices;
+        recovery = dispatch_group_create();
+        dispatch_group_async(recovery, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            // Enumerate without holding up lookups. Recheck ownership and the
+            // current manifest under the same lock as commits before deleting.
+            NSArray *names = [self mediaNamesExcluding:selectedFiles(snapshot)];
+            if (names && !names.count) return;
+            @synchronized (SGProfileLibrary.class) {
+                if (self->account != SGAccountScope.current) return;
+                if (![self valid] || ![self inspect:names bytes:NULL]) SGLog(@"artist profiles: orphan cleanup incomplete");
+            }
+        });
+    }
     return self;
 }
 
@@ -254,6 +295,13 @@ static NSCache<NSURL *, UIImage *> *posters;
 @implementation SGArtistProfile
 + (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope {
     @synchronized (SGProfileLibrary.class) {
+        // Authentication alone shouldn't create a profile library. An existing
+        // directory still needs recovery even when the manifest is absent.
+        if (!scope || scope != SGAccountScope.current) return nil;
+        NSURL *root = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"ArtistProfiles" isDirectory:YES];
+        NSURL *folder = [root URLByAppendingPathComponent:scope.key isDirectory:YES];
+        struct stat st;
+        if (folder && lstat(folder.fileSystemRepresentation, &st) && errno == ENOENT) return @[];
         SGProfileLibrary *library = [SGProfileLibrary library:scope];
         return [library valid] ? library->choices.allKeys : nil;
     }
@@ -390,13 +438,32 @@ static NSCache<NSURL *, UIImage *> *posters;
 @end
 
 BOOL SGArtistProfileUsage(SGAccountScope *account, NSUInteger *count, uint64_t *bytes) {
+    SGProfileLibrary *library;
     @synchronized (SGProfileLibrary.class) {
-        SGProfileLibrary *library = [SGProfileLibrary library:account];
+        library = [SGProfileLibrary library:account];
+        if (!library) return NO;
+    }
+    // Recovery takes the library lock to retire orphans. Only the background
+    // storage reader may wait for it, and always outside that lock.
+    if (library->recovery && dispatch_group_wait(library->recovery,
+            NSThread.isMainThread ? DISPATCH_TIME_NOW : DISPATCH_TIME_FOREVER)) return NO;
+    for (;;) {
+        NSDictionary *snapshot;
+        @synchronized (SGProfileLibrary.class) {
+            if (![library valid]) return NO;
+            snapshot = library->choices;
+        }
+        // Include files still leased by players. Keep the directory walk out
+        // of the lookup lock and retry if an edit changed the selection.
         uint64_t size = 0;
-        if (![library valid] || ![library scan:&size]) return NO;
-        *count = library->choices.count;
-        *bytes = size;
-        return YES;
+        BOOL ok = [library scan:&size];
+        @synchronized (SGProfileLibrary.class) {
+            if (snapshot != library->choices) continue;
+            if (!ok || account != SGAccountScope.current) return NO;
+            *count = snapshot.count;
+            *bytes = size;
+            return YES;
+        }
     }
 }
 

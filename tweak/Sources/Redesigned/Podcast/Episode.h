@@ -13,7 +13,8 @@ NSString *SGREpisodeStatus(double position, double duration);
 @property (nonatomic, readonly) NSArray<SGREpisodeCue *> *transcript;
 @property (nonatomic, readonly) NSArray<SGREpisodeCue *> *chapters;
 - (instancetype)initWithData:(NSData *)data;
-+ (SGREpisodeCue *)activeIn:(NSArray<SGREpisodeCue *> *)cues position:(double)position;
+// First strictly later cue, or cues.count at the end. The previous index is the current cue.
++ (NSUInteger)nextIndexIn:(NSArray<SGREpisodeCue *> *)cues position:(double)position;
 @end
 
 @interface SGREpisode : NSObject
@@ -21,6 +22,7 @@ NSString *SGREpisodeStatus(double position, double duration);
 @property (nonatomic, readonly) SPTPlayerState *live;
 @property (nonatomic, readonly) NSArray<NSNumber *> *speeds;
 + (instancetype)current;
+- (BOOL)belongsToPlayer:(id)player;
 - (void)skipForward:(BOOL)forward;
 - (void)seek:(SGREpisodeCue *)cue;
 - (void)selectSpeed:(NSNumber *)speed;

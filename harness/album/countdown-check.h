@@ -124,6 +124,16 @@ static void checkCountdown(UIWindow *window) {
         stack.axis = UILayoutConstraintAxisVertical;
         stack.frame = CGRectMake(0, 100, 360, 140);
         [scroll addSubview:stack];
+        NSMutableString *date = [@"2096-02-29" mutableCopy];
+        NSArray *parts = @[date, @"10 tracks", @"1 hour 12 minutes"];
+        SGRAlbumCountdownUpdate(scroll, item, fixtureURI, parts, nil);
+        HARNESS_CHECK(stack.arrangedSubviews.count == 2);
+        UIView *first = stack.arrangedSubviews.lastObject;
+        for (NSUInteger i = 0; i < 10; ++i) SGRAlbumCountdownUpdate(scroll, item, fixtureURI, parts, nil);
+        HARNESS_CHECK(stack.arrangedSubviews.lastObject == first);
+        [date setString:@"2007-02-01"];
+        SGRAlbumCountdownUpdate(scroll, item, fixtureURI, parts, nil);
+        HARNESS_CHECK(!first.superview && stack.arrangedSubviews.count == 1);
         FixtureDeadline *deadline = [FixtureDeadline new];
         deadline.remaining = 183845;
         SGRAlbumCountdownUpdate(scroll, item, fixtureURI, nil, deadline);
@@ -131,7 +141,8 @@ static void checkCountdown(UIWindow *window) {
         UIView *badge = stack.arrangedSubviews.lastObject;
         UILabel *label = [badge valueForKey:@"label"];
         timer = [badge valueForKey:@"timer"];
-        HARNESS_CHECK(timer.valid && timer.timeInterval == 1 && [label.text isEqual:@"2d · 03h · 04m · 05s"]);
+        HARNESS_CHECK(timer.valid && timer.timeInterval == 1 && timer.tolerance > 0 && [label.text isEqual:@"2d · 03h · 04m · 05s"]);
+        HARNESS_CHECK(label.adjustsFontForContentSizeCategory);
         deadline.remaining = 86399;
         [timer fire];
         HARNESS_CHECK([label.text isEqual:@"0d · 23h · 59m · 59s"]);

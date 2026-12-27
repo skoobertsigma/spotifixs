@@ -48,8 +48,8 @@ static const CGFloat kCompactDisclosure = 16;
     // Where the timer was armed, to tell a seek, a pause or resume and a speed change from the report that follows.
     BOOL _armed;
     double _armedMs, _armedRate;
-    NSInteger _compactUntilMs;
-    CFAbsoluteTime _armedAt;
+    NSInteger _armedUntilMs, _armedDelayMs;
+    CFTimeInterval _armedAt;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -77,6 +77,8 @@ static const CGFloat kCompactDisclosure = 16;
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(queuePlaced:) name:SGRQueueSheetPlacedNotification object:nil];
+    [center addObserver:self selector:@selector(clock) name:SGRPlayerVisibilityDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(speedChanged:) name:SGPlayerSpeedDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(sceneActivityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     // Lyrics kept for the track, or the Lyrics page's Delay changed: the line and its portions are read again.
     [center addObserver:self selector:@selector(linesChanged) name:SGKaraokeLinesKeptNotification object:nil];
@@ -403,7 +405,8 @@ static const CGFloat kCompactDisclosure = 16;
 // Runs while the line is in a window and Spotify is in front; stopped otherwise. Coming back starts it over, which
 // catches up with where the song went while it was away.
 - (void)clock {
-    BOOL run = SGViewForegroundActive(self) && !_covered && !_underQueue;
+    BOOL run = SGViewForegroundActive(self) && !_covered && !_underQueue &&
+        SGRPlayerLyricLineOn() && !SGRPlayerLandscapeCovers(self.window);
     if (!run) {
         if (!_running) return;
         _running = NO;
@@ -432,24 +435,29 @@ static const CGFloat kCompactDisclosure = 16;
     }
 }
 
-// The next update, one shot, at the next portion or line the line being sung turns over at. Nothing nearer than
-// SGRLyricMaxWait is a look every SGRLyricMaxWait, with its tolerance; a wait aimed at a boundary is not late.
-- (void)armTimer:(SGRLyricWait)next {
+// All sizes wake at a visible change. Seek, transport, sheet and style
+// callbacks can replace this deadline or wake a view with no timer.
+- (void)armTimerForBoundary:(NSInteger)boundary position:(NSInteger)position delay:(NSInteger)delay at:(CFTimeInterval)now {
     [_timer invalidate];
-    _armedMs = SGKaraokePositionMs();
+    _timer = nil;
+    _armedMs = position;
+    _armedDelayMs = delay;
     _armedRate = [self rate];
-    _armedAt = CFAbsoluteTimeGetCurrent();
-    _armed = _armedMs >= 0;
+    _armedAt = now;
+    _armed = position >= 0;
+    _armedUntilMs = boundary == NSIntegerMax ? NSIntegerMax : boundary + delay;
+    NSTimeInterval wait = SGRLyricLineWait(boundary, position, delay, _armedRate);
+    if (!_fits || !_timed || !wait) return;
+    wait = MAX(SGRLyricMinWait, wait - (CACurrentMediaTime() - now));
     __weak SGRLyricLineView *weakSelf = self;
-    _timer = [NSTimer timerWithTimeInterval:next.wait repeats:NO block:^(NSTimer *timer) { [weakSelf tick]; }];
-    _timer.tolerance = next.tolerance;
+    _timer = [NSTimer timerWithTimeInterval:wait repeats:NO block:^(NSTimer *timer) { [weakSelf tick]; }];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 
 // The rate the song's time runs at: 0 while the player is paused or has not said, so nothing is aimed at.
 - (double)rate {
     SPTPlayerState *state = SGPlayerState();
-    if (!state || state.isPaused) return 0;
+    if (!state.isPlaying || state.isPaused) return 0;
     double rate = state.playbackSpeed;
     return rate > 0 ? rate : 1;
 }
@@ -464,9 +472,15 @@ static const CGFloat kCompactDisclosure = 16;
     [self rearmForState:state];
 }
 
+// A clip can fade the cover pager while the artist and scrubber remain visible.
+// The compact line belongs to those controls. Full lyrics and queue still win.
+- (BOOL)obscuredByPlayer {
+    return SGRPlayerPageOpen() || (!(_aboveBar && _overClip) && _covers && _covers.alpha <= 0.01);
+}
+
 - (void)rearmForState:(SPTPlayerState *)state {
-    if (!_running || !_fits || !_timed || SGRPlayerPageOpen() || (_covers && _covers.alpha <= 0.01)) return;
-    if (!_armed) {
+    if (!_running || !_fits || !_timed || [self obscuredByPlayer]) return;
+    if (!_armed || _armedDelayMs != SGKaraokeDelayMs()) {
         [self tick];
         return;
     }
@@ -474,21 +488,26 @@ static const CGFloat kCompactDisclosure = 16;
     double position = (state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000;
     // Even a short seek can cross a line break. A long one-shot wait would otherwise
     // keep the wrong words on screen until the next boundary.
-    if ((_aboveBar && ((NSInteger)position < (NSInteger)_armedMs || (NSInteger)position >= _compactUntilMs)) ||
+    if ((NSInteger)position < (NSInteger)_armedMs || (NSInteger)position >= _armedUntilMs ||
         SGRLyricRearmNeeded((NSInteger)_armedMs, _armedRate, (NSInteger)position, [self rate],
-                            CFAbsoluteTimeGetCurrent() - _armedAt)) {
+                            CACurrentMediaTime() - _armedAt)) {
         [self tick];
     }
 }
 
 // The lines were kept or the Delay moved: read again from here, and aimed again from what is read. While the line is
 // stopped the next clock does it.
+- (void)speedChanged:(NSNotification *)note {
+    if (NSThread.isMainThread) [self linesChanged];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [self linesChanged]; });
+}
+
 - (void)linesChanged {
     if (_running) [self tick];
 }
 
 // The playing track's synced lines in time order, and the one being sung; NSNotFound when there is none to show.
-- (NSInteger)currentIndexWithBoundary:(NSInteger *)boundary {
+- (NSInteger)currentIndexAt:(NSInteger)position delay:(NSInteger)delay boundary:(NSInteger *)boundary {
     NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
     if (lines != _source) {
         _source = lines;
@@ -496,26 +515,8 @@ static const CGFloat kCompactDisclosure = 16;
         _ordered = lines ? SGKaraokeInTimeOrder(lines) : nil;
         _timed = SGKaraokePublishedTiming(lines) != SGKaraokeTimingNone;
     }
-    if (!_timed) return NSNotFound;
-    NSInteger ms = SGKaraokePositionMs();
-    if (ms < 0) return NSNotFound;
-    ms -= SGKaraokeDelayMs();
-    NSInteger index = SGKaraokeLeadLine(_ordered, ms);
-    if (_aboveBar) {
-        // The lead may be held past its end during a break. Clear it until the next start,
-        // including after the final word. A line with no usable end lasts until its successor.
-        if (index + 1 < (NSInteger)_ordered.count) *boundary = _ordered[(NSUInteger)(index + 1)].start;
-        if (index >= 0) {
-            SGKaraokeLine *lead = _ordered[(NSUInteger)index];
-            NSInteger end = SGKaraokeSungEnd(lead);
-            if (end > lead.start) {
-                if (end <= ms) return NSNotFound;
-                // When lines overlap, the earlier line keeps the lead until its sung end.
-                *boundary = end;
-            }
-        }
-    }
-    return index < 0 ? NSNotFound : index;
+    if (!_timed || position < 0) return NSNotFound;
+    return SGRLyricLineAt(_ordered, position - delay, _aboveBar, boundary);
 }
 
 - (CGFloat)textWidth {
@@ -534,7 +535,7 @@ static const CGFloat kCompactDisclosure = 16;
 - (void)tick {
     if (!_running || !SGViewForegroundActive(self)) return;
     [self watchCovers:SGRPlayerCoverList()];
-    _obscured = SGRPlayerPageOpen() || (_covers && _covers.alpha <= 0.01);
+    _obscured = [self obscuredByPlayer];
     if (_obscured) {
         [_timer invalidate];
         _timer = nil;
@@ -544,7 +545,10 @@ static const CGFloat kCompactDisclosure = 16;
     }
     NSArray<SGKaraokeLine *> *before = _source;
     NSInteger boundary = NSIntegerMax;
-    NSInteger index = [self currentIndexWithBoundary:&boundary];
+    // Use one sample for the line, its portion and the next deadline.
+    CFTimeInterval now = CACurrentMediaTime();
+    NSInteger position = SGKaraokePositionMs(), delay = SGKaraokeDelayMs();
+    NSInteger index = [self currentIndexAt:position delay:delay boundary:&boundary];
     if (index != _index || _source != before) {
         _index = index;
         NSString *text = index == NSNotFound ? nil
@@ -570,7 +574,7 @@ static const CGFloat kCompactDisclosure = 16;
     SGRLyricPortion *following = nil;
     if (_portions.count) {
         // The portion holding the position, which is the first for a line just begun and after a seek back into it.
-        NSUInteger at = (NSUInteger)SGRLyricPortionAt(_portions, SGKaraokePositionMs() - SGKaraokeDelayMs());
+        NSUInteger at = (NSUInteger)SGRLyricPortionAt(_portions, position - delay);
         SGRLyricPortion *shown = _portions[at];
         if (at + 1 < _portions.count) following = _portions[at + 1];
         [self showText:shown.text scale:shown.scale];
@@ -599,30 +603,8 @@ static const CGFloat kCompactDisclosure = 16;
     if (!_aboveBar && objc_getAssociatedObject(self.superview, &kLineKey) == self) placeLine();
     [self showLine:_fits && _text];
     _refreshAfterQueue = NO;
-    NSInteger position = SGKaraokePositionMs(), delay = SGKaraokeDelayMs();
-    double rate = [self rate];
-    // A hidden slot has no deadline. A visible slot before the first line does, even though its label is clear.
-    BOOL future = _index == NSNotFound || _index + 1 < (NSInteger)_ordered.count || following != nil;
-    BOOL playing = _fits && _timed && position >= 0 && rate > 0;
-    if (_aboveBar && following) boundary = MIN(boundary, following.start);
-    _compactUntilMs = boundary == NSIntegerMax ? NSIntegerMax : boundary + delay;
-    if (_aboveBar && playing && boundary != NSIntegerMax) {
-        // Seek, pause and speed reports re-arm this one shot. No polling through long gaps.
-        NSTimeInterval wait = (_compactUntilMs - position) / (1000.0 * rate);
-        [self armTimer:(SGRLyricWait){MAX(wait, SGRLyricMinWait), 0}];
-    } else if (!_aboveBar && playing && future) {
-        // Placement can straddle the boundary. Catch up to words not yet drawn instead of waiting past them.
-        SGRLyricWait next = following && following.start <= position - delay ? (SGRLyricWait){SGRLyricMinWait, 0}
-            : SGRLyricLineWaitInRows(_ordered, position, delay, [self textWidth], [self font], rate, _label.numberOfLines);
-        [self armTimer:next];
-    } else {
-        [_timer invalidate];
-        _timer = nil;
-        _armedMs = position;
-        _armedAt = CFAbsoluteTimeGetCurrent();
-        _armedRate = rate;
-        _armed = position >= 0;
-    }
+    if (following) boundary = MIN(boundary, following.start);
+    [self armTimerForBoundary:boundary position:position delay:delay at:now];
 }
 
 // A new line, or a new portion of it, crosses over the one before; one coming while the line is out of sight is set

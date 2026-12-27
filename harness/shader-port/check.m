@@ -133,6 +133,7 @@ static void checkBindings(void) {
     });
     SGPortRenderer *r = [[SGPortRenderer alloc] initWithShader:s];
     CHECK(!r.problem && r.failure == SGPortFailureNone && r.feedback && r.wantsAudio && r.wantsSound);
+    CHECK(r.wantsSpectrum && r.wantsWaveform);
     id<MTLTexture> sdr = [r reuse:nil width:8 height:8 format:MTLPixelFormatBGRA8Unorm];
     CHECK(sdr && [r reuse:sdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm] == sdr);
     CHECK([r reuse:sdr width:16 height:8 format:MTLPixelFormatBGRA8Unorm].width == 16);
@@ -279,7 +280,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     checkLargeFrames();
     checkState(@(argv[2]));
     NSMutableDictionary *library = [NSMutableDictionary dictionary];
-    collect([NSURL fileURLWithPath:@(argv[1])], YES, library);
+    collect([NSURL fileURLWithPath:@(argv[1])], YES, nil, library);
     CHECK(library.count);
     library[@"player"] = prism(SGShaderPortSpotPlayer);
     NSURL *lineFile = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];

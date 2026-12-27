@@ -277,7 +277,7 @@ NSInteger SGKaraokePositionMs(void);     // negative when unknown
 #define SGKeyLyricsTrackOffsets @"spotifyglass.lyrics.trackOffsets"
 #define SGKeyLyricsRouteOffsets @"spotifyglass.lyrics.routeOffsets"
 NSInteger SGKaraokeDelayMs(void);
-// Main queue, after an offset is set or the output changes.
+// Main queue, after an offset is set, the output changes or a song changes the effective delay.
 extern NSNotificationName const SGLyricsOffsetsDidChangeNotification;
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID);
 // Clamped to -5000...5000; zero removes it. At most 500 tracks, always keeping the one just set.

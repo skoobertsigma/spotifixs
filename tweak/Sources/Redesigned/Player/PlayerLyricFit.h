@@ -33,29 +33,16 @@ NSArray<SGRLyricPortion *> *SGRLyricPortionsInRows(SGKaraokeLine *line, CGFloat 
 // `ms` falls in. 0 for an empty or not yet begun line.
 NSInteger SGRLyricPortionAt(NSArray<SGRLyricPortion *> *portions, NSInteger ms);
 
-// How long until the line can next change, and how much the timer may drift.
-typedef struct {
-    NSTimeInterval wait;
-    NSTimeInterval tolerance;
-} SGRLyricWait;
-extern const NSTimeInterval SGRLyricMinWait;       // 0.02
-extern const NSTimeInterval SGRLyricMaxWait;       // 0.5
-extern const NSTimeInterval SGRLyricMaxTolerance;  // 0.1
-
-// The wait until the next transition of the line shown, whichever comes first: the next portion of the line being sung,
-// the next line's start, or an end of any line still to come (a retained line's sung end can be the next thing to
-// happen). `positionMs` is the player's position (SGKaraokePositionMs, before the Lyrics delay), `delayMs` the Lyrics
-// delay the line is read at, and `rate` the speed the song's time runs at, 0 while the song is not moving. Only a
-// transition still in the future is aimed at: one further off than SGRLyricMaxWait, and none at all, is the fallback
-// of SGRLyricMaxWait with its tolerance, which no shorter wait takes, and nothing is ever aimed at SGRLyricMinWait
-// again without a new transition.
-SGRLyricWait SGRLyricLineWait(NSArray<SGKaraokeLine *> *ordered, NSInteger positionMs, NSInteger delayMs,
-                              CGFloat width, UIFont *font, double rate);
-SGRLyricWait SGRLyricLineWaitInRows(NSArray<SGKaraokeLine *> *ordered, NSInteger positionMs, NSInteger delayMs,
-                                    CGFloat width, UIFont *font, double rate, NSInteger rows);
+// A compact line clears when the singing stops. The larger sizes keep the
+// line until a new lead takes over. In both cases the next portion can win.
+extern const NSTimeInterval SGRLyricMinWait;
+NSInteger SGRLyricLineAt(NSArray<SGKaraokeLine *> *ordered, NSInteger position, BOOL compact, NSInteger *boundary);
+// Zero means there is no reason to schedule a timer. A boundary crossed
+// during text layout asks for a short catch-up instead of skipping a line.
+NSTimeInterval SGRLyricLineWait(NSInteger boundary, NSInteger positionMs, NSInteger delayMs, double rate);
 
 // How far a playing report may land from where the armed timer was heading before it is taken for a seek.
-extern const NSInteger SGRLyricReportSlack;   // 500 ms
+extern const NSInteger SGRLyricReportSlack;   // 100 ms
 
 // Whether the player's report of `reportedMs` at `reportedRate` asks the timer to be aimed again, the timer having
 // been armed at `armedMs` at `armedRate` `elapsed` seconds ago. A rate below 1 that is not the armed one is a pause or

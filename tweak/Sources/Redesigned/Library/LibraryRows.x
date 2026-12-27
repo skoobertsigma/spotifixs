@@ -283,7 +283,7 @@ static void pinnedGroup(UIView *cell, UIView *item) {
     if (!group) {
         group = [CALayer layer];
         group.cornerCurve = kCACornerCurveContinuous;
-        group.cornerRadius = SGRRadiusArtwork;
+        group.cornerRadius = SGRModeTileRadius(SGRRadiusArtwork);
         if (!SGRThemeEnabled()) paintRowLayers(cell, group, nil);
         objc_setAssociatedObject(cell, &kGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -395,8 +395,9 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
     if (attached && !art) art = artworkIn(item);
     BOOL grid = libraryCard(item, art);
     // The native image can arrive after both the cell and its row have finished layout.
+    BOOL playlist = attached && !navigation && (grid || [row isEqual:@"Playlist.Row.Library"]);
     UIImageView *native = nil;
-    if (attached && (grid || [row isEqual:@"Playlist.Row.Library"])) {
+    if (playlist) {
         native = (id)SGFirstView(art, ^BOOL(UIView *view) {
             return [view isKindOfClass:UIImageView.class] && SGClassEndsWith(view.class, @"EncoreImageView");
         });
@@ -413,7 +414,9 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
             });
         }
     }
-    BOOL liked = likedArtwork(cell, attached && !navigation ? art : nil, grid);
+    // Avoid reflecting through Swift artwork fields for albums, artists and
+    // podcasts. A reused playlist cell still needs to retire its old badge.
+    BOOL liked = likedArtwork(cell, playlist ? art : nil, grid);
     // A stock image can come to the front after layout. Keep its source intact for the next bind.
     if (liked && native != art) {
         if (native.alpha > 0) {

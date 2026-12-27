@@ -31,6 +31,14 @@ static UIView *headingButton(UICollectionView *list, NSInteger section) {
     });
 }
 
+static UIAction *restoreChoice(UICollectionView *list, NSString *name) {
+    for (UIMenuElement *item in SGRHomeOptionsMenu(list).children) {
+        if (![item isKindOfClass:UIMenu.class] || ![item.title isEqual:@"Restore shelf"]) continue;
+        for (UIAction *choice in ((UIMenu *)item).children) if ([choice.title isEqual:name]) return choice;
+    }
+    return nil;
+}
+
 static UIContextMenuConfiguration *menuAt(UIView *button, CGPoint point) {
     for (id interaction in button.interactions) {
         if (![interaction isKindOfClass:UIContextMenuInteraction.class]) continue;
@@ -214,6 +222,45 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         expectTop(1);
         HARNESS_CHECK([settingsRow(nil).value() isEqual:@"First shelf"] && ![prefs objectForKey:SGRKeyHomeTopPicksFrom]);
         perform(headingButton(list, 2), use);
+        expectTop(2);
+        // The Focus menu and Settings share one source. Hidden pins must never be
+        // active, and restoring an old selection must not undo a newer choice.
+        SGRHomeSetShelfHidden(list, group, YES);
+        HARNESS_CHECK(SGRHomeShelfHidden(group) && !SGRHomeTopPicksFrom());
+        HARNESS_CHECK([[prefs stringForKey:SGRKeyHomeTopPicksFrom] isEqual:group]);
+        HARNESS_CHECK([settingsRow(nil).value() isEqual:@"First shelf"]);
+        waitFor(@"hidden pin falls back to the first visible shelf", ^BOOL{
+            [list layoutIfNeeded];
+            return [layout layoutAttributesForItemAtIndexPath:slot(2)].size.height == 0 &&
+                SGRHomeInTopPicks(headingButton(list, 1));
+        });
+        UIAction *bringBack = restoreChoice(list, group);
+        HARNESS_CHECK(bringBack.image && [bringBack.subtitle isEqual:@"Keep at the top"]);
+        [bringBack performWithSender:list target:nil];
+        HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group]);
+        expectTop(2);
+        settingsRow(group).storeSwitch(NO);
+        HARNESS_CHECK(!SGRHomeTopPicksFrom());
+        settingsRow(restore).action();
+        HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group]);
+        expectTop(2);
+        SGRHomeSetShelfHidden(list, group, YES);
+        SGRHomePinShelf(list, @"First");
+        bringBack = restoreChoice(list, group);
+        HARNESS_CHECK(bringBack && !bringBack.image && !bringBack.subtitle);
+        [bringBack performWithSender:list target:nil];
+        HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:@"First"]);
+        expectTop(1);
+        SGRHomePinShelf(list, group);
+        SGRHomeSetShelfHidden(list, group, YES);
+        SGRHomePinShelf(list, nil);
+        settingsRow(group).storeSwitch(YES);
+        HARNESS_CHECK(!SGRHomeTopPicksFrom());
+        expectTop(1);
+        settingsRow(group).storeSwitch(NO);
+        SGModRow *picker = settingsRow(nil);
+        picker.chosen([picker.menu indexOfObject:group]);
+        HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group] && !SGRHomeShelfHidden(group));
         expectTop(2);
         feed = @[@[@"shortcuts"], @[@"shelf", @[@"", @"First"]], @[@"shelf", @[@"", @"Today"]]];
         apply(10);

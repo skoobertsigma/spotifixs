@@ -16,6 +16,52 @@ void SGShaderPortCancelLockClip(void) {
     sg_current = nil;
 }
 
+// A failed writer or a cancelled job may never receive another readiness
+// callback. Wake the store worker in either case, including during finalisation.
+@interface SGPortMovieStatus : NSObject
+@property (nonatomic, strong) dispatch_semaphore_t wake;
+@end
+@implementation SGPortMovieStatus
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object
+                        change:(NSDictionary *)change context:(void *)context {
+    if ([key isEqual:@"cancelled"]) {
+        if ([object isCancelled]) dispatch_semaphore_signal(_wake);
+        return;
+    }
+    AVAssetWriterStatus status = [(AVAssetWriter *)object status];
+    if (status == AVAssetWriterStatusFailed || status == AVAssetWriterStatusCancelled)
+        dispatch_semaphore_signal(_wake);
+}
+@end
+
+static BOOL appendFrame(AVAssetWriterInputPixelBufferAdaptor *adaptor, CVMetalTextureCacheRef cache,
+                        NSProgress *job, SGPortRenderer *renderer, SGPortFrame frame, int index) {
+    frame.index = index;
+    frame.delta = 1.f / kFPS;
+    frame.time = (float)index / kFPS;
+    frame.motion = frame.sinceTrackChange = frame.time;
+    CVPixelBufferRef pixels = NULL;
+    CVPixelBufferPoolRef pool = adaptor.pixelBufferPool;
+    if (!pool || CVPixelBufferPoolCreatePixelBuffer(NULL, pool, &pixels) != kCVReturnSuccess) return NO;
+    CVMetalTextureRef surface = NULL;
+    BOOL ok = CVMetalTextureCacheCreateTextureFromImage(NULL, cache, pixels, NULL,
+        MTLPixelFormatBGRA8Unorm, kWidth, kHeight, 0, &surface) == kCVReturnSuccess;
+    if (ok) {
+        id<MTLCommandBuffer> command = job.cancelled ? nil : [renderer draw:frame into:CVMetalTextureGetTexture(surface) opaque:YES];
+        ok = command != nil;
+        if (ok) {
+            [command commit];
+            [command waitUntilCompleted];
+            ok = command.status == MTLCommandBufferStatusCompleted;
+            if (!ok) SGLog(@"shader port: movie GPU error: %@", command.error);
+        }
+        CFRelease(surface);
+        if (ok) ok = !job.cancelled && [adaptor appendPixelBuffer:pixels withPresentationTime:CMTimeMake(index, kFPS)];
+    }
+    CVPixelBufferRelease(pixels);
+    return ok;
+}
+
 static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SGPortFrame frame) {
     AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeMPEG4 error:nil];
     AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:@{
@@ -33,55 +79,54 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
     [writer addInput:input];
     if (![writer startWriting]) return NO;
     [writer startSessionAtSourceTime:kCMTimeZero];
-    double deadline = CACurrentMediaTime() + 30;
     CVMetalTextureCacheRef cache = NULL;
     NSDictionary *attributes = @{(id)kCVMetalTextureUsage: @(MTLTextureUsageRenderTarget)};
-    BOOL ok = adaptor.pixelBufferPool && CVMetalTextureCacheCreate(NULL, NULL, renderer.device,
-        (__bridge CFDictionaryRef)attributes, &cache) == kCVReturnSuccess;
-    for (int i = 0; i < kFPS * kSeconds && ok; i++) @autoreleasepool {
-        while (!input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting &&
-               !job.cancelled && CACurrentMediaTime() < deadline) [NSThread sleepForTimeInterval:.002];
-        if (job.cancelled || SGCloverPaused() || CACurrentMediaTime() >= deadline || writer.status != AVAssetWriterStatusWriting) {
-            ok = NO;
-            break;
-        }
-        frame.index = i;
-        frame.delta = 1.f / kFPS;
-        frame.time = (float)i / kFPS;
-        frame.motion = frame.sinceTrackChange = frame.time;
-        CVPixelBufferRef pixels = NULL;
-        if (CVPixelBufferPoolCreatePixelBuffer(NULL, adaptor.pixelBufferPool, &pixels) != kCVReturnSuccess) {
-            ok = NO;
-            break;
-        }
-        CVMetalTextureRef surface = NULL;
-        ok = CVMetalTextureCacheCreateTextureFromImage(NULL, cache, pixels, NULL,
-             MTLPixelFormatBGRA8Unorm, kWidth, kHeight, 0, &surface) == kCVReturnSuccess;
-        if (ok) {
-            id<MTLCommandBuffer> command = job.cancelled ? nil : [renderer draw:frame into:CVMetalTextureGetTexture(surface) opaque:YES];
-            ok = command != nil;
-            if (ok) {
-                [command commit];
-                [command waitUntilCompleted];
-                ok = command.status == MTLCommandBufferStatusCompleted;
-                if (!ok) SGLog(@"shader port: movie GPU error: %@", command.error);
-            }
-            CFRelease(surface);
-            if (ok && !job.cancelled) ok = [adaptor appendPixelBuffer:pixels withPresentationTime:CMTimeMake(i, kFPS)];
-        }
-        CVPixelBufferRelease(pixels);
-    }
-    if (cache) CFRelease(cache);
-    if (!ok || job.cancelled) { [writer cancelWriting]; return NO; }
-    [input markAsFinished];
-    [writer endSessionAtSourceTime:CMTimeMake(kSeconds, 1)];
-    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-    [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(finished); }];
-    if (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC))) {
+    if (!adaptor.pixelBufferPool || CVMetalTextureCacheCreate(NULL, NULL, renderer.device,
+        (__bridge CFDictionaryRef)attributes, &cache) != kCVReturnSuccess) {
         [writer cancelWriting];
         return NO;
     }
-    return writer.status == AVAssetWriterStatusCompleted;
+
+    // SGMotionMakeFile owns the serial encoder until this stage is complete.
+    // Let AVFoundation drive a separate serial queue when it has capacity.
+    dispatch_queue_t queue = dispatch_queue_create("retrine.shader.movie",
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    dispatch_semaphore_t wake = dispatch_semaphore_create(0);
+    SGPortMovieStatus *observer = [SGPortMovieStatus new];
+    observer.wake = wake;
+    [writer addObserver:observer forKeyPath:@"status" options:NSKeyValueObservingOptionInitial context:NULL];
+    [job addObserver:observer forKeyPath:@"cancelled" options:NSKeyValueObservingOptionInitial context:NULL];
+    __block BOOL stopped = NO;
+    __block int count = 0;
+    double deadline = CACurrentMediaTime() + 30;
+    [input requestMediaDataWhenReadyOnQueue:queue usingBlock:^{
+        while (!stopped && input.readyForMoreMediaData) @autoreleasepool {
+            if (job.cancelled || SGCloverPaused() || writer.status != AVAssetWriterStatusWriting ||
+                CACurrentMediaTime() >= deadline ||
+                !appendFrame(adaptor, cache, job, renderer, frame, count)) {
+                stopped = YES;
+            } else if (++count == kFPS * kSeconds) {
+                stopped = YES;
+                [input markAsFinished];
+            }
+            if (stopped) dispatch_semaphore_signal(wake);
+        }
+    }];
+    BOOL timedOut = dispatch_semaphore_wait(wake, dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC)) != 0;
+    // A cancellation can race a frame already in Metal. Drain it before
+    // releasing the texture cache, and make late readiness callbacks inert.
+    dispatch_sync(queue, ^{ stopped = YES; });
+    CFRelease(cache);
+    if (!timedOut && count == kFPS * kSeconds && !job.cancelled && !SGCloverPaused() &&
+        writer.status == AVAssetWriterStatusWriting) {
+        [writer endSessionAtSourceTime:CMTimeMake(kSeconds, 1)];
+        [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(wake); }];
+        timedOut = dispatch_semaphore_wait(wake, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC)) != 0;
+    }
+    [job removeObserver:observer forKeyPath:@"cancelled"];
+    [writer removeObserver:observer forKeyPath:@"status"];
+    if (writer.status == AVAssetWriterStatusWriting) [writer cancelWriting];
+    return !timedOut && !job.cancelled && writer.status == AVAssetWriterStatusCompleted;
 }
 
 void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRender, void (^done)(NSURL *file)) {

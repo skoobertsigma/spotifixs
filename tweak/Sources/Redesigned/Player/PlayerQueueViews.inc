@@ -62,9 +62,8 @@
 
 @end
 
-// The Up Next heading and, under it, the blend into the first song. A header view of the table's own kind, so the
-// table gives it the margins it gives its own headers (History, Now Playing): the heading and the blend stand where
-// their headings do, over the rows' covers.
+// Use the table's own margins above the covers. Up Next may include a blend. In visual modes
+// History and Now Playing use the same heading without the blend.
 @interface SGRQueueUpNextHeader : UITableViewHeaderFooterView
 @property (nonatomic, readonly) UILabel *title;
 @property (nonatomic, readonly) SGRQueueBlendView *blend;
@@ -76,11 +75,20 @@
     if (!(self = [super initWithReuseIdentifier:identifier])) return nil;
     _title = [UILabel new];
     _title.text = SGL(@"settings.player.queue.up_next", @"Up Next");
+    _title.font = queueEmphasis(UIFontTextStyleHeadline, UIContentSizeCategoryAccessibilityMedium);
     _title.textColor = SGRSecondary();
+    _title.accessibilityTraits |= UIAccessibilityTraitHeader;
+    self.isAccessibilityElement = NO;
     _blend = [SGRQueueBlendView new];
     [self.contentView addSubview:_title];
     [self.contentView addSubview:_blend];
     return self;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    _title.font = queueEmphasis(UIFontTextStyleHeadline, UIContentSizeCategoryAccessibilityMedium);
+    [self setNeedsLayout];
 }
 
 - (CGFloat)headingHeight {
@@ -92,6 +100,8 @@
     UIView *content = self.contentView;
     UIEdgeInsets margins = content.layoutMargins;
     CGFloat width = content.bounds.size.width;
+    _title.textAlignment = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft
+        ? NSTextAlignmentRight : NSTextAlignmentLeft;
     _title.frame = CGRectMake(margins.left, kBlendPadding, MAX(0, width - margins.left - margins.right), ceil(_title.font.lineHeight));
     _blend.layoutMargins = UIEdgeInsetsMake(0, margins.left, 0, margins.right);
     _blend.frame = CGRectMake(0, [self headingHeight], width, _blend.hidden ? 0 : [_blend heightForWidth:width]);
@@ -116,16 +126,16 @@
 - (instancetype)initWithReuseIdentifier:(NSString *)identifier {
     if (!(self = [super initWithReuseIdentifier:identifier])) return nil;
     self.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
+    SGRThemePalette *palette = queueModePalette(YES);
     _title = [UILabel new];
-    _title.textColor = SGRPrimary();
     _subtitle = [UILabel new];
-    _subtitle.textColor = SGRSecondary();
+    _subtitle.textColor = palette.secondary ?: SGRSecondary();
     _blend = [SGRQueueBlendView new];
     [_blend setInk:_subtitle.textColor];
     _blend.layoutMargins = UIEdgeInsetsMake(0, SGRPlayerSideMargin, 0, SGRPlayerSideMargin);
     // Its Clear is a plain button with its title only.
     UIButtonConfiguration *clear = [UIButtonConfiguration plainButtonConfiguration];
-    clear.baseForegroundColor = SGRPrimary();
+    clear.baseForegroundColor = palette.primary ?: SGRPrimary();
     _action = [UIButton buttonWithConfiguration:clear primaryAction:nil];
     _action.hidden = YES;
     [_action addTarget:self action:@selector(acted) forControlEvents:UIControlEventTouchUpInside];
@@ -149,7 +159,7 @@
 
 - (void)takeFonts {
     // Its title is Headline and the line under it Footnote, both capped at XXXL.
-    _title.font = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
+    _title.font = queueEmphasis(UIFontTextStyleHeadline, UIContentSizeCategoryExtraExtraExtraLarge);
     _subtitle.font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
     [self setNeedsLayout];
 }

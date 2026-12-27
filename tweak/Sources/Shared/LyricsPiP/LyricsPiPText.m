@@ -22,17 +22,11 @@ SGLyricsPiPTextKind SGLyricsPiPTextFor(NSArray<SGKaraokeLine *> *lines, NSIntege
             source = lines.firstObject;
             shown = SGKaraokeLineText(lines.firstObject);
         } else {
-            NSInteger index = SGKaraokeLeadLine(lines, positionMs);
+            SGKaraokeLeadInterval lead = SGKaraokePublishedInterval(lines, positionMs);
+            NSInteger index = lead.index;
             SGKaraokeLine *line = index >= 0 ? lines[index] : nil;
-            if (index >= 0) {
-                startBoundary = line.start;
-                for (NSInteger j = 0; j < index; j++) {
-                    NSInteger prevStart = lines[j].start;
-                    if (prevStart > startBoundary) startBoundary = prevStart;
-                    NSInteger prevEnd = SGKaraokeSungEnd(lines[j]);
-                    if (prevEnd > startBoundary) startBoundary = prevEnd;
-                }
-            }
+            startBoundary = lead.from;
+            boundary = lead.until;
             // LeadLine keeps the last line between verses and after the song's final lyric. Only a word-timed
             // line's end is the source's; a line-timed one's is an estimate (KaraokeTiming.m timedLine) that
             // can run out mid-note, and its breaks come as their own empty or ♪ lines.
@@ -45,7 +39,6 @@ SGLyricsPiPTextKind SGLyricsPiPTextFor(NSArray<SGKaraokeLine *> *lines, NSIntege
             if (index + 1 < (NSInteger)lines.count) {
                 SGKaraokeLine *nextLine = lines[index + 1];
                 following = SGKaraokeLineText(nextLine);
-                boundary = line ? MAX(nextLine.start, SGKaraokeSungEnd(line)) : nextLine.start;
             }
             if (!text.length || [text isEqualToString:@"♪"]) {
                 kind = SGLyricsPiPTextInstrumental;

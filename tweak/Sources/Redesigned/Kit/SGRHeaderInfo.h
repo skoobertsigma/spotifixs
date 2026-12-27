@@ -47,6 +47,11 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 
 @interface SGRHeaderInfo : UIView
 - (void)sgr_refreshTheme;
+// A page can supply its own headline before measurement, and style the
+// action row once its final stacked, narrow or Beside geometry is known.
+- (UIFont *)sgr_titleFace:(UIFont *)font;
+- (BOOL)sgr_leadingLayout;
+- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators

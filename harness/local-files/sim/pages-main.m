@@ -17,7 +17,8 @@ static NSUInteger imports;
 void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
 BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }
-NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity) { return nil; }
+NSDictionary *SGLocalMusicPlaybackMappings(void) { return nil; }
+NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity) { return nil; }
 BOOL SGLocalMusicCanPlaySongs(NSArray *songs) { return NO; }
 void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture played"); }
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture queued"); }

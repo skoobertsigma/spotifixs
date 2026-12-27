@@ -57,6 +57,14 @@ def validate(path, kind):
               "expected a self-contained lyric visualiser with a background pass")
         check(path, "audio" in manifest["uses"] and "chromaSoundTexture [[texture(3)]]" in source and
               "chromaSoundTexture.sample(" in source, "missing live sound input")
+        # Only bundled backgrounds opt in to individual rows of the audio
+        # texture. Keep the text-only pass independent of the sound feed.
+        words, _, backdrop = source.partition("fragment float4 chromaBackgroundFragment")
+        row = ".75f" if path.stem == "Trace" else ".25f"
+        taps = re.findall(r"chromaSoundTexture\.sample\([^\n]+?,\s*(\.\d+f)\)", backdrop)
+        check(path, "chromaSoundTexture" not in words and taps and set(taps) == {row} and
+              len(taps) == source.count("chromaSoundTexture.") and manifest.get("backgroundScale") == .2,
+              "update the renderer's audio rows or background resolution for this effect")
         check(path, manifest.get("smoothAudio") is True and manifest["font"].get("system") is True
               and manifest["params"][-1]["type"] == "toggle" and "f.paramSlots[1].z" in source,
               "missing native lyric styling or visualiser switch")

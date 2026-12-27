@@ -182,7 +182,7 @@ jobs:
       - name: Check DJ picks, memory backups and Echo Stage
         run: sh harness/mix-dj/check.sh
 
-      - name: Check lyric word timing and provider credits
+      - name: Check lyric timing, cached track changes and provider credits
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
         run: sh harness/lyrics-sources/state-build.sh --word-sync
 
@@ -226,6 +226,17 @@ jobs:
         run: python3 -B scripts/validate-ipa.py ipa/spotify.ipa --github-output "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-theos
+
+      - name: Check player, mode and browsing changes on Mac Catalyst
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: |
+          python3 -B scripts/harness-plan.py run --jobs 2 --names \
+            "Player lyric line" "Mode controls" "Player visualiser" "Settings search" \
+            "Player title notification" "Queue playing bars" "Redesigned podcast" \
+            "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
+            "Mode preview" "Playlist header and rows" "Local files and LRC"
 
       # Never build against an iOS SDK older than the one the code is known to build with (Xcode 26.6's): if an
       # image ever ships an older newest Xcode, this stops here and says so instead of failing on a missing API.

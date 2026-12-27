@@ -13,6 +13,7 @@ extern double landscapeSeek;
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver>
 - (void)rest;
 - (void)wake;
+- (void)updateModeRail:(BOOL)interactive;
 @end
 
 static NSInteger subscriptions = 1; // An independent UIKit client stays subscribed.
@@ -105,7 +106,70 @@ static void checkBackground(SGRLandscapeLyricsController *screen) {
     puts("PASS landscape artwork modes, pause, local backdrops and no-clip field");
 }
 
+// Deterministic thumb centres, including a different disabled inset. Count
+// only work during the synchronous playback burst, outside UIKit layout.
+@interface LandscapeRailSlider : UISlider
+@property(nonatomic) NSUInteger probes;
+@property(nonatomic) BOOL reversed;
+@end
+@implementation LandscapeRailSlider
+- (UIUserInterfaceLayoutDirection)effectiveUserInterfaceLayoutDirection {
+    return _reversed ? UIUserInterfaceLayoutDirectionRightToLeft : UIUserInterfaceLayoutDirectionLeftToRight;
+}
+- (CGRect)thumbRectForBounds:(CGRect)bounds trackRect:(CGRect)track value:(float)value {
+    ++_probes;
+    CGFloat inset = self.enabled ? 10 : 20;
+    CGFloat share = self.maximumValue > 0 ? value / self.maximumValue : 0;
+    CGFloat x = inset + (bounds.size.width - 2 * inset) * (_reversed ? 1 - share : share);
+    return CGRectMake(x - 5, 0, 10, 10);
+}
+@end
+
+static void checkRail(void) {
+    SGRLandscapeLyricsController *screen = [SGRLandscapeLyricsController new];
+    LandscapeRailSlider *slider = [[LandscapeRailSlider alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
+    slider.traitOverrides.displayScale = 3;
+    slider.maximumValue = 180;
+    slider.value = 0;
+    CALayer *rail = [CALayer layer], *fill = [CALayer layer];
+    [rail addSublayer:fill];
+    [screen setValue:slider forKey:@"progress"];
+    [screen setValue:rail forKey:@"modeRail"];
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(rail.frame.size.width == 300 && !fill.frame.size.width);
+    NSUInteger probes = slider.probes;
+    for (NSUInteger i = 0; i < 120; i++) [screen updateModeRail:NO];
+    HARNESS_CHECK(slider.probes == probes);
+    slider.value = .001;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(slider.value > 0 && !fill.frame.size.width);
+    [screen updateModeRail:YES];
+    HARNESS_CHECK(fill.frame.size.width > 0);
+    slider.value = 45;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(fill.frame.size.width == 75 && !fill.frame.origin.x);
+    slider.bounds = CGRectMake(0, 0, 420, 44);
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(rail.frame.size.width == 400 && fill.frame.size.width == 100);
+    slider.reversed = YES;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(fill.frame.origin.x == 300);
+    slider.maximumValue = 90;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(fill.frame.origin.x == 200 && fill.frame.size.width == 200);
+    slider.enabled = NO;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(rail.frame.size.width == 380 && fill.frame.origin.x == 190);
+    slider.value = 89.999;
+    [screen updateModeRail:YES];
+    slider.value = 90;
+    [screen updateModeRail:NO];
+    HARNESS_CHECK(!fill.frame.origin.x && fill.frame.size.width == 380);
+    puts("PASS 120 stable rail updates reuse endpoints, with precise drag, resize, RTL, duration and state changes");
+}
+
 static void checkDetails(UIWindowScene *scene) {
+    checkRail();
     UIApplication *app = UIApplication.sharedApplication;
     SGRPlayerShowLandscape(NO);
     SGTitleHarnessLyricsClosed = YES;
@@ -183,7 +247,12 @@ static void checkDetails(UIWindowScene *scene) {
     UIView *shield = [screen valueForKey:@"_shield"], *controls = [screen valueForKey:@"_controls"];
     [screen rest];
     HARNESS_CHECK(shield.superview && !controls.alpha && !tick.valid);
+    float hiddenValue = progress.value;
+    [SGPlayerState() setValue:@74 forKey:@"position"];
+    [screen playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(progress.value == hiddenValue);
     [screen wake];
+    HARNESS_CHECK(progress.value == 74);
     HARNESS_CHECK(!shield.superview && controls.alpha && ![screen valueForKey:@"_rest"]);
     tick = [screen valueForKey:@"_progressTimer"];
     SGTitleHarnessState(@"spotify:track:A", @"Song", @"Artist", YES);
@@ -251,6 +320,39 @@ static void finishDismissal(TestPlayer *player, BOOL cancelled) {
     player.dismissal = nil;
 }
 
+static void checkManualClose(UIWindow *window, TestPlayer *player, dispatch_block_t reopened) {
+    UIWindowScene *scene = window.windowScene;
+    LandscapeDevice *device = LandscapeDevice.currentDevice;
+    startDismissal(player);
+    HARNESS_CHECK(subscriptions == 1);
+    finishDismissal(player, YES);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        post(UIDeviceOrientationDidChangeNotification);
+        HARNESS_CHECK(!landscape(scene) && subscriptions == 2);
+        [player viewWillDisappear:NO];
+        window.rootViewController = nil;
+        [player viewDidDisappear:NO];
+        HARNESS_CHECK(subscriptions == 1);
+        post(UIApplicationWillResignActiveNotification);
+        HARNESS_CHECK(subscriptions == 1);
+        // No portrait notification reaches the dismissed player.
+        device.orientation = UIDeviceOrientationPortrait;
+        device.orientation = UIDeviceOrientationLandscapeLeft;
+        post(UIApplicationDidBecomeActiveNotification);
+        post(UIDeviceOrientationDidChangeNotification);
+        HARNESS_CHECK(!landscape(scene) && subscriptions == 1);
+        window.rootViewController = player;
+        [player viewDidLayoutSubviews];
+        HARNESS_CHECK(subscriptions == 2);
+        post(SGPlayerTransitionEndedNotification);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(landscape(scene));
+            puts("PASS manual close survives cancellation and expires on actual dismissal, even without a portrait event");
+            reopened();
+        });
+    });
+}
+
 static void checkReplacement(UIWindow *window, TestPlayer *player) {
     UIWindowScene *scene = window.windowScene;
     [player viewDidLayoutSubviews];
@@ -292,13 +394,14 @@ static void checkDismissal(UIWindow *window, TestPlayer *player) {
     LandscapeDevice *device = LandscapeDevice.currentDevice;
     settings(NO, YES);
     startDismissal(player);
+    HARNESS_CHECK(subscriptions == 1);
     device.orientation = UIDeviceOrientationLandscapeLeft;
     post(UIDeviceOrientationDidChangeNotification);
     HARNESS_CHECK(!landscape(scene));
     finishDismissal(player, YES);
     HARNESS_CHECK(!landscape(scene));
     dispatch_async(dispatch_get_main_queue(), ^{
-        HARNESS_CHECK(landscape(scene));
+        HARNESS_CHECK(landscape(scene) && subscriptions == 2);
         SGRPlayerShowLandscape(NO);
         landscapeTransitioning = YES;
         startDismissal(player);
@@ -436,20 +539,7 @@ void checkLandscapeLifecycle(UIWindowScene *scene) {
     HARNESS_CHECK(shown && [shown.rootViewController accessibilityPerformEscape]);
     post(UIDeviceOrientationDidChangeNotification);
     HARNESS_CHECK(!landscape(scene) && !UIApplication.sharedApplication.idleTimerDisabled);
-    [player viewWillDisappear:NO];
-    window.rootViewController = nil;
-    post(UIApplicationWillResignActiveNotification);
-    HARNESS_CHECK(subscriptions == 1);
-    device.orientation = UIDeviceOrientationPortrait;
-    post(UIApplicationDidBecomeActiveNotification);
-    device.orientation = UIDeviceOrientationLandscapeLeft;
-    post(UIDeviceOrientationDidChangeNotification);
-    HARNESS_CHECK(!landscape(scene));
-    window.rootViewController = player;
-    [player viewDidLayoutSubviews];
-    post(SGPlayerTransitionEndedNotification);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        HARNESS_CHECK(landscape(scene));
+    checkManualClose(window, player, ^{
         settings(NO, NO);
         HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
         SGRPlayerShowLandscape(YES);

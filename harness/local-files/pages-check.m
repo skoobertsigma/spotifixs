@@ -24,6 +24,8 @@ static SGLocalMusicSong *song(NSString *name, NSDictionary *tags, NSDictionary *
 @implementation ObservationTrack
 @end
 
+#import "playback-check.inc"
+
 int main(void) {
     @autoreleasepool {
         SGLocalMusicSong *a = song(@"Live/A.flac", @{@"title": @"A", @"artist": @"Guest", @"albumArtist": @"Ensemble", @"album": @"Night", @"disc": @2, @"track": @1}, @{});
@@ -57,12 +59,16 @@ int main(void) {
         SGLocalMusicObservations *observations = [SGLocalMusicObservations new];
         NSArray *originalIdentity = @[@1, @10, @100, @42, @0, @42, @0];
         NSArray *replacementIdentity = @[@1, @11, @100, @42, @0, @42, @0];
-        NSDictionary *pending = [observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"first"
+        NSDictionary *pending = [observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"first" session:nil
             readIdentity:^{ return originalIdentity; }];
         HARNESS_CHECK([observations verifiedObservation:pending currentIdentity:replacementIdentity] == nil);
-        HARNESS_CHECK([observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"first"
+        HARNESS_CHECK([observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"first" session:nil
             readIdentity:^{ HARNESS_FAIL(@"Position report reread a replaced file"); return replacementIdentity; }] == nil);
-        NSDictionary *replayed = [observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"second"
+        SGAccountScope *session = [SGAccountScope new];
+        NSDictionary *retry = [observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"first" session:session
+            readIdentity:^{ HARNESS_FAIL(@"Account resolution recaptured a replaced file"); return replacementIdentity; }];
+        HARNESS_CHECK([retry isEqual:pending] && ![observations verifiedObservation:retry currentIdentity:replacementIdentity]);
+        NSDictionary *replayed = [observations captureURI:@"spotify:local:::same:180" path:@"/same.m4a" playbackID:@"second" session:session
             readIdentity:^{ return replacementIdentity; }];
         HARNESS_CHECK(([[observations verifiedObservation:replayed currentIdentity:replacementIdentity]
             isEqual:@{@"uri": @"spotify:local:::same:180", @"identity": @[@1, @11, @100, @42, @0, @42, @0]}]));
@@ -93,6 +99,7 @@ int main(void) {
         SGLocalMusicArtworkCache *artwork = [SGLocalMusicArtworkCache new];
         [artwork imageForReference:one.artwork pixelSize:2 decode:^{ return red; }];
         HARNESS_CHECK([artwork imageForReference:two.artwork pixelSize:2 decode:^{ return (UIImage *)nil; }] == red);
+        checkPlaybackMappings();
         NSLog(@"[harness] PASS local pages: grouping, ordering, edit overlay, artist lookup, build gating and Spotify refusal messages");
         NSLog(@"[harness] PASS reimport identity/pending replacement and shared album artwork cache entry");
         NSLog(@"[harness] PASS stale playback observation rejection, fresh-load verification and missing-selector gating");

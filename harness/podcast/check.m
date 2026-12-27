@@ -30,6 +30,7 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri ab
 @interface TestSnapshot : NSObject
 @property id URI;
 @property double position, duration, playbackSpeed;
+@property BOOL isPlaying, isPaused, isLoading, isBuffering;
 @end
 @implementation TestSnapshot
 - (id)track { return self; }
@@ -341,7 +342,8 @@ static NSTimer *sheetClock(UIViewController *sheet) {
 static void checkClock(UIViewController *sheet, UITableView *list) {
     [sheet viewDidAppear:NO];
     NSTimer *first = sheetClock(sheet);
-    HARNESS_CHECK(first.valid && first.timeInterval == 0.25);
+    // Next line starts at 23s, 8.5s from here. Effective rate is 1.25x.
+    HARNESS_CHECK(first.valid && fabs(first.fireDate.timeIntervalSinceNow - 6.8) < .25);
     [sheet viewDidAppear:NO];
     NSTimer *second = sheetClock(sheet);
     HARNESS_CHECK(!first.valid && second.valid);
@@ -358,9 +360,39 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
     NSTimer *resumed = sheetClock(sheet);
     HARNESS_CHECK(resumed.valid && (cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected));
+    HARNESS_CHECK(fabs(resumed.fireDate.timeIntervalSinceNow - 11.6) < .25);
     snapshot.position = 14.5;
     [resumed fire];
-    HARNESS_CHECK(cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected);
+    HARNESS_CHECK(!resumed.valid && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    NSTimer *afterCue = sheetClock(sheet);
+    HARNESS_CHECK(afterCue.valid && !(cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected));
+    id<SGPlayerStateObserver> observer = (id)sheet;
+    // Seek without a track or transport change, first inside a line, then over its end.
+    snapshot.position = 19;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!afterCue.valid && fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 3.2) < .25);
+    snapshot.position = 23;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 2).accessibilityTraits & UIAccessibilityTraitSelected));
+    snapshot.isPaused = YES;
+    snapshot.position = 1;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected));
+    snapshot.position = 14.5;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    snapshot.isPaused = NO;
+    snapshot.isBuffering = YES;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.isBuffering = NO;
+    [observer playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(sheetClock(sheet).valid);
+    snapshot.playbackSpeed = 2;
+    publish();
+    HARNESS_CHECK(fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 3.4) < .25);
+    snapshot.playbackSpeed = 1;
+    publish();
 
     [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:app];
     HARNESS_CHECK(!resumed.valid && !sheetClock(sheet));
@@ -409,6 +441,12 @@ static void checkClockRelease(UIView *host, Class sheetClass) {
     __weak UIViewController *released = sheet;
     [host addSubview:sheet.view];
     [sheet viewDidAppear:NO];
+    HARNESS_CHECK(!sheetClock(sheet)); // No transcript yet.
+    NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"section":@[
+        @{@"startMs":@90000, @"text":@{@"sentence":@{@"text":@"Later"}}}
+    ]} options:0 error:nil];
+    [sheet setValue:[[SGREpisodeTimeline alloc] initWithData:data] forKey:@"timeline"];
+    [[sheet valueForKey:@"sections"] sendActionsForControlEvents:UIControlEventValueChanged];
     NSTimer *timer = sheetClock(sheet);
     HARNESS_CHECK(timer.valid);
     SheetRelease *release = [SheetRelease new];
@@ -425,6 +463,21 @@ static void checkClockRelease(UIView *host, Class sheetClass) {
     objc_setAssociatedObject(sheet, &releaseKey, release, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static void checkReportOnlyReplacement(UIViewController *sheet) {
+    TestPlayer *original = player;
+    NSTimer *timer = sheetClock(sheet);
+    HARNESS_CHECK(!sheet.view.hidden);
+    player = [TestPlayer new];
+    player.state = original.state;
+    [(id<SGPlayerStateObserver>)sheet playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK(sheet.view.hidden && !timer.valid && !sheetClock(sheet));
+    // Reattach the fixture to keep checking the original episode.
+    player = original;
+    sheet.view.hidden = NO;
+    [sheet viewDidAppear:NO];
+    HARNESS_CHECK(!sheet.view.hidden);
+}
+
 static void checkSheet(PodcastPage *owner) {
     UIViewController *sheet = owner.sheet.topViewController;
     [sheet.view layoutIfNeeded];
@@ -434,6 +487,7 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK(cue.accessibilityTraits & UIAccessibilityTraitSelected);
     UIButton *speed = speedButton(sheet);
     HARNESS_CHECK(snapshot.playbackSpeed == 1.25 && [speed.currentTitle isEqual:@"1×"] && !player.requested);
+    HARNESS_CHECK([speed.accessibilityLabel isEqual:@"Playback speed"] && [speed.accessibilityValue isEqual:@"1×"]);
     HARNESS_CHECK(preset(speed, @"1×").state == UIMenuElementStateOn && preset(speed, @"1.25×").state == UIMenuElementStateOff);
     HARNESS_CHECK(!sheetClock(sheet));
     [owner.view addSubview:owner.sheet.view];
@@ -442,9 +496,23 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK(cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected);
     checkClock(sheet, list);
     UISearchBar *search = kind(sheet.view, UISearchBar.class);
+    search.text = @"nothing here";
+    [search.delegate searchBar:search textDidChange:search.text];
+    HARNESS_CHECK(!sheetClock(sheet) && [list numberOfRowsInSection:0] == 0);
+    checkReportOnlyReplacement(sheet);
+    snapshot.position = 0;
+    search.text = @"Goodbye";
+    [search.delegate searchBar:search textDidChange:search.text];
+    HARNESS_CHECK(fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 18.4) < .25);
+    checkReportOnlyReplacement(sheet);
+    snapshot.position = 14.5;
+    search.text = @"Hello";
+    [search.delegate searchBar:search textDidChange:search.text];
+    HARNESS_CHECK(!sheetClock(sheet)); // No upcoming match.
     search.text = @"SECOND";
     [search.delegate searchBar:search textDidChange:search.text];
     HARNESS_CHECK([list numberOfRowsInSection:0] == 1);
+    HARNESS_CHECK(fabs(sheetClock(sheet).fireDate.timeIntervalSinceNow - 6.8) < .25);
     [list.delegate tableView:list didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
     HARNESS_CHECK(player.sought == 14.5);
     snapshot.position = 40;
@@ -456,6 +524,8 @@ static void checkSheet(PodcastPage *owner) {
     sections.selectedSegmentIndex = 1;
     [sections sendActionsForControlEvents:UIControlEventValueChanged];
     HARNESS_CHECK([list numberOfRowsInSection:0] == 2 && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    HARNESS_CHECK(!sheetClock(sheet)); // Last chapter.
+    checkReportOnlyReplacement(sheet);
     HARNESS_CHECK([((UIListContentConfiguration *)cellAt(list, 1).contentConfiguration).text isEqual:@"Finale"]);
     [list.delegate tableView:list didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
     HARNESS_CHECK(player.sought == 30);
@@ -477,6 +547,8 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.playbackSpeed = 0;
     publish();
     HARNESS_CHECK([speed.currentTitle isEqual:@"1.75×"] && speed.enabled && !player.requested);
+    snapshot.position = 0;
+    publish();
     NSTimer *playing = sheetClock(sheet);
     HARNESS_CHECK(playing.valid);
     snapshot.URI = music;
@@ -529,6 +601,7 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.URI = [NSURL URLWithString:episode];
     snapshot.duration = 120;
     snapshot.playbackSpeed = 1;
+    snapshot.isPlaying = YES;
     pages(owner);
     collapsedShow(owner);
     transport();

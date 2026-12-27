@@ -5,6 +5,7 @@
 // is a mock the harness drives: SGRHarnessSetTrack reports a track change to every observer.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "../shared/no-profile-storage.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
@@ -33,7 +34,6 @@ NSUInteger SGSleepTimerRevision(void) { return 0; }
 void SGSleepTimerAdd(NSTimeInterval seconds) {}
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
-void SGSleepTimerAdd(NSTimeInterval seconds) {}
 
 #pragma mark - LyricsSettings.m's lyrics sources and Pixie lyrics queue
 

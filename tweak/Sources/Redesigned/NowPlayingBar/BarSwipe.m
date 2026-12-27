@@ -11,9 +11,22 @@
 static const CGFloat kPageMidpoint = 0.5;
 // A rejected skip or a local file may never supply a tagged image.
 static const NSTimeInterval kSwipeHandoffSeconds = 3;
+static const NSTimeInterval kSwipeHandoffGrace = .15;
 
 static NSString *queueID(SPTPlayerTrack *track) {
-    return track.UID.length ? track.UID : [track.URI description];
+    NSString *uid = track.UID;
+    return uid.length ? uid : [track.URI description];
+}
+
+// A second swipe can start before the player acknowledges the first.
+// Look up only the destination and its neighbours, preserving placeholders.
+static NSUInteger queueIndex(NSArray *items, Class track, NSString *origin) {
+    NSUInteger count = items.count;
+    for (NSUInteger index = 0; index < count; ++index) {
+        id item = items[index];
+        if ([item isKindOfClass:track] && [queueID(item) isEqual:origin]) return index;
+    }
+    return NSNotFound;
 }
 
 static BOOL singleNativeCover(UIView *view, UIImageView **host) {
@@ -30,6 +43,7 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
     __weak UIScrollView *_pager;
     __weak UIView *_artwork;
     CADisplayLink *_link;
+    NSTimer *_handoffTimer;
     CGFloat _startX, _pageWidth, _lastOffsetX, _lastDrag;
     NSInteger _armed;
     BOOL _released, _blocked, _coasting;
@@ -43,6 +57,22 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
     UIView *_textClip, *_outgoingText, *_forwardText, *_backText;
     CALayer *_mask, *_textMask;
     NSUInteger _generation;
+}
+
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged:)
+        name:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    return self;
+}
+
+- (void)dealloc {
+    [_handoffTimer invalidate];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)artworkChanged:(NSNotification *)note {
+    if (_handoffDeadline) [self refreshArtwork];
 }
 
 - (UIView *)preview { return _clip; }
@@ -59,10 +89,13 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
 - (void)stopFollowing {
     [_link invalidate];
     _link = nil;
+    [_handoffTimer invalidate];
+    _handoffTimer = nil;
     _current = _previous = _next = nil;
 }
 
 - (void)releaseMetadata {
+    if (!_textClip && !_textMask) return;
     [_textClip removeFromSuperview];
     if (_textMask && _pager.layer.mask == _textMask) _pager.layer.mask = nil;
     _textClip = _outgoingText = _forwardText = _backText = nil;
@@ -82,6 +115,8 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
     _mask = nil;
     _destination = nil;
     _expected = nil;
+    _coverMetadata = nil;
+    _coverKeys = nil;
 }
 
 - (void)followPager:(UIScrollView *)pager artwork:(UIView *)artwork {
@@ -158,8 +193,26 @@ static BOOL singleNativeCover(UIView *view, UIImageView **host) {
 
 - (void)followFrames {
     if (_link) return;
+    [_handoffTimer invalidate];
+    _handoffTimer = nil;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(sample:)];
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+// The preview has settled. Reports, layout and the artwork bridge still wake
+// it immediately. Only an unannounced native image change needs a fallback.
+- (void)waitForArtwork {
+    [_link invalidate];
+    _link = nil;
+    __weak SGRBarSwipe *weak = self;
+    _handoffTimer = [NSTimer timerWithTimeInterval:.1 repeats:YES block:^(NSTimer *timer) {
+        SGRBarSwipe *swipe = weak;
+        if (!swipe || swipe->_handoffTimer != timer) { [timer invalidate]; return; }
+        if (swipe->_pager.bounds.size.width != swipe->_pageWidth) [swipe reset];
+        else [swipe refreshArtwork];
+    }];
+    _handoffTimer.tolerance = .02;
+    [NSRunLoop.mainRunLoop addTimer:_handoffTimer forMode:NSRunLoopCommonModes];
 }
 
 - (void)refreshArtwork {
@@ -351,6 +404,8 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
     }
     if (_handoffDeadline) {
         [self refreshArtwork];
+        if (_link && _handoffDeadline && SG_MEDIA_CLOCK() >= _handoffDeadline - kSwipeHandoffSeconds + kSwipeHandoffGrace)
+            [self waitForArtwork];
         return;
     }
     if (_settlingSince) {
@@ -410,19 +465,25 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
         _lastOffsetX = pager.contentOffset.x;
         _lastDrag = -[pan translationInView:pager].x / _pageWidth;
         _startX = round(_lastOffsetX / _pageWidth) * _pageWidth;
-        _current = _destination ?: state.track;
+        SPTPlayerTrack *playing = state.track;
+        _current = _destination ?: playing;
         Class track = NSClassFromString(@"SPTPlayerTrack");
+        NSArray *history = state.reverse, *future = SGPlayerFuture(state);
+        if (![history isKindOfClass:NSArray.class]) history = nil;
+        id before = nil, after = nil;
         NSString *origin = queueID(_current);
-        id before = state.reverse.lastObject, after = state.future.firstObject;
-        if (![origin isEqual:queueID(state.track)]) {
-            NSMutableArray *queue = [NSMutableArray arrayWithArray:state.reverse];
-            if (state.track) [queue addObject:state.track];
-            [queue addObjectsFromArray:state.future];
-            NSUInteger index = [queue indexOfObjectPassingTest:^BOOL(id item, NSUInteger i, BOOL *stop) {
-                return [item isKindOfClass:track] && [queueID(item) isEqual:origin];
-            }];
-            before = index != NSNotFound && index ? queue[index - 1] : nil;
-            after = index != NSNotFound && index + 1 < queue.count ? queue[index + 1] : nil;
+        if (origin && (_current == playing || [origin isEqual:queueID(playing)])) {
+            before = history.lastObject;
+            after = future.firstObject;
+        } else if (origin) {
+            NSUInteger index = queueIndex(history, track, origin);
+            if (index != NSNotFound) {
+                before = index ? history[index - 1] : nil;
+                after = index + 1 < history.count ? history[index + 1] : (playing ?: future.firstObject);
+            } else if ((index = queueIndex(future, track, origin)) != NSNotFound) {
+                before = index ? future[index - 1] : (playing ?: history.lastObject);
+                after = index + 1 < future.count ? future[index + 1] : nil;
+            }
         }
         _next = [after isKindOfClass:track] ? after : nil;
         _previous = [before isKindOfClass:track] ? before : nil;

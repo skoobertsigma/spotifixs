@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "../shared/mode-color.h"
 #ifdef EXTRA_COVERS_FIXTURE
 #import <objc/runtime.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
@@ -92,6 +93,12 @@ static NSUInteger historyReads;
     copy.nextTracks = self.nextTracks;
     return copy;
 }
+@end
+static NSUInteger snapshotReads;
+@interface CountedQueueSnapshot : QueueSnapshot
+@end
+@implementation CountedQueueSnapshot
+- (NSArray *)nextTracks { snapshotReads++; return super.nextTracks; }
 @end
 @interface QueuePlayer : NSObject
 @property QueueSnapshot *currentQueue;
@@ -189,7 +196,7 @@ UIViewController *SGTopController(void) { return window.rootViewController; }
 static BOOL lightPlayer;
 @interface QueuePlayerPalette : NSObject
 @property (nonatomic) UIUserInterfaceStyle style;
-@property (nonatomic, strong) UIColor *primary, *secondary;
+@property (nonatomic, strong) UIColor *primary, *secondary, *accent;
 @end
 @implementation QueuePlayerPalette
 @end
@@ -922,6 +929,117 @@ static void searchQueue(SGRPlayerQueueController *list, NSString *text) {
     field.text = text;
     [field sendActionsForControlEvents:UIControlEventEditingChanged];
     [list.tableView layoutIfNeeded];
+}
+
+static UIAccessibilityCustomAction *moveAction(UITableView *table, NSIndexPath *path, NSString *name) {
+    UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+    HARNESS_CHECK(cell.window);
+    for (UIAccessibilityCustomAction *action in cell.accessibilityCustomActions)
+        if ([action.name isEqual:name]) return action;
+    return nil;
+}
+
+static BOOL performMove(UIAccessibilityCustomAction *action) {
+    return action.actionHandler && action.actionHandler(action);
+}
+
+static void checkAccessibleMoves(SGRPlayerQueueController *list) {
+    QueueState *savedState = state;
+    QueuePlayer *savedPlayer = player;
+    BOOL savedMotion = reduceMotion;
+    reduceMotion = YES;
+    state = [QueueState new];
+    state.playbackId = @"accessible";
+    state.queueRevision = @"moves-1";
+    player = [QueuePlayer new];
+    player.currentQueue = [CountedQueueSnapshot new];
+    player.currentQueue.track = song(@"now", @"Current");
+    [state setValue:player.currentQueue.track forKey:@"track"];
+    QueueTrack *a = song(@"a", @"Copy A"), *b = song(@"b", @"Copy B"), *c = song(@"c", @"Copy C");
+    NSMutableArray *songs = [@[a, b, c] mutableCopy];
+    for (NSInteger i = 0; i < 52; i++) {
+        QueueTrack *tail = song([NSString stringWithFormat:@"tail-%ld", (long)i], @"Autoplay");
+        [tail setValue:@"autoplay" forKey:@"provider"];
+        [songs addObject:tail];
+    }
+    player.currentQueue.nextTracks = songs;
+    [state setValue:@[a, b, c] forKey:@"future"];
+    [list playerStateDidReport:state];
+    UITableView *table = list.tableView;
+    NSInteger section = table.numberOfSections - 2;
+    NSIndexPath *first = row(section, 0), *middle = row(section, 1), *last = row(section, 2);
+    [table scrollToRowAtIndexPath:middle atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    [table layoutIfNeeded];
+    NSUInteger reads = player.fetches, metadata = metadataReads, history = historyReads, snapshots = snapshotReads;
+    [list scrollViewDidScroll:table];
+    UIAccessibilityCustomAction *down = moveAction(table, first, @"Move Down");
+    check(down && !moveAction(table, first, @"Move Up") && moveAction(table, middle, @"Move Up") &&
+          moveAction(table, middle, @"Move Down") && moveAction(table, last, @"Move Up") && !moveAction(table, last, @"Move Down"),
+          @"VoiceOver moves stop at each end of the section, before autoplay");
+    check(player.fetches == reads && metadataReads == metadata && historyReads == history && snapshotReads == snapshots,
+          @"scrolling and asking for actions read no queue metadata, History or additional snapshot");
+    state.playbackId = @"other";
+    check(!performMove(down), @"an unreported playback change invalidates a move");
+    state.playbackId = @"accessible";
+    state.queueRevision = @"other";
+    check(!performMove(down), @"an unreported queue revision invalidates a move");
+    state.queueRevision = @"moves-1";
+    [state setValue:@"spotify:playlist:37i9dQZF1EYkqdzj48dyYq" forKey:@"contextURI"];
+    check(!performMove(down), @"entering DJ invalidates regular queue actions before its report");
+    [state setValue:nil forKey:@"contextURI"];
+    player.currentQueue.track = song(@"different", @"New current");
+    check(!performMove(down), @"a changed current occurrence invalidates the snapshot");
+    player.currentQueue.track = state.track;
+    reportedPlayer = [QueuePlayer new];
+    check(!performMove(down) && !reportedPlayer.moves, @"a move never follows a different reporting player");
+    reportedPlayer = nil;
+    player.withoutQueueAPI = YES;
+    check(!performMove(down), @"losing the queue API invalidates an offered move");
+    player.withoutQueueAPI = NO;
+    player.currentQueue.nextTracks = [songs arrayByAddingObject:song(@"a", @"Ambiguous source")];
+    check(!performMove(down), @"a repeated source UID beyond the visible queue fails closed");
+    player.currentQueue.nextTracks = [songs arrayByAddingObject:b];
+    check(!performMove(down), @"a repeated destination object beyond the visible queue fails closed");
+    NSMutableArray *expected = [songs mutableCopy];
+    [expected exchangeObjectAtIndex:0 withObjectAtIndex:1];
+    player.currentQueue.nextTracks = expected;
+    check(!performMove(down), @"an edited snapshot cannot silently reverse an offered move");
+    player.currentQueue.nextTracks = songs;
+    [list tableView:table willBeginReorderingRowAtIndexPath:first];
+    check(!moveAction(table, first, @"Move Down") && !performMove(down), @"a drag owns its lift exclusively");
+    [list tableView:table didCancelReorderingRowAtIndexPath:first];
+    drainMainQueue();
+    down = moveAction(table, first, @"Move Down");
+    searchQueue(list, @"Copy");
+    check(down && !performMove(down) && !moveAction(table, row(table.numberOfSections - 1, 0), @"Move Down"),
+          @"search hides move actions and rejects a previously offered action");
+    searchQueue(list, @"");
+    down = moveAction(table, first, @"Move Down");
+    player.currentQueue = [player.currentQueue copy];
+    [list refreshQueue];
+    check(down && !performMove(down) && !player.moves, @"a visually identical snapshot invalidates old actions");
+    down = moveAction(table, first, @"Move Down");
+    check(performMove(down) && player.moves == 1 && player.sentOverrideRestrictions &&
+          [player.sentNextTracks isEqual:expected] && player.currentQueue.nextTracks.firstObject == a &&
+          [list trackAt:middle] == a && [[[table cellForRowAtIndexPath:middle] accessibilityValue] isEqual:@"Position 2 of 3"],
+          @"Move Down moves one duplicate URI occurrence, preserves the full tail and exposes the new position");
+    check(!performMove(down) && !moveAction(table, middle, @"Move Up") && player.moves == 1,
+          @"a pending command cannot be resubmitted through a retained or newly requested action");
+    player.delayFetch = YES;
+    player.currentQueue.nextTracks = player.sentNextTracks;
+    state.queueRevision = @"moves-2";
+    [list playerStateDidReport:state];
+    check(player.reply && !moveAction(table, middle, @"Move Up"), @"the next revision needs its own confirmed queue");
+    player.delayFetch = NO;
+    player.reply(player.currentQueue);
+    [table layoutIfNeeded];
+    check(performMove(moveAction(table, middle, @"Move Up")) && player.moves == 2 && [player.sentNextTracks isEqual:songs] &&
+          [list trackAt:first] == a, @"Move Up uses the confirmed snapshot and returns the same occurrence");
+    state = savedState;
+    player = savedPlayer;
+    [list playerStateDidReport:state];
+    [table layoutIfNeeded];
+    reduceMotion = savedMotion;
 }
 
 static void checkFilteredReplay(SGRPlayerQueueController *list) {
@@ -1796,6 +1914,9 @@ static void run(void) {
           @"the queue sheet obscures the player from the navigation bar to the bottom inset");
     until(@"Up Next section mounted", ^BOOL { return [table headerViewForSection:2].window != nil; });
     UITableViewCell *currentCell = [table cellForRowAtIndexPath:row(1,0)];
+    check([currentCell.accessibilityValue isEqual:@"Now Playing"] &&
+          (labelIn([table headerViewForSection:2], @"Up Next").accessibilityTraits & UIAccessibilityTraitHeader) &&
+          !moveAction(table, row(2, 0), @"Move Down"), @"the sheet identifies the current song and Up Next without offering reordering");
     UIListContentConfiguration *currentInk = (id)currentCell.contentConfiguration;
     check([currentInk.textProperties.color isEqual:UIColor.whiteColor] &&
           [currentInk.secondaryTextProperties.color isEqual:[UIColor colorWithWhite:1 alpha:0.65]],
@@ -2166,6 +2287,7 @@ static void run(void) {
            (long)upcomingSection, canMove, firstCell != nil, reorderGrip, musicTable.delaysContentTouches]);
     check(!outer.delaysContentTouches && outer.panGestureRecognizer.enabled,
           @"Music queue clears outer scroll view touch delay while mounted");
+    checkAccessibleMoves(musicList);
     NSIndexPath *first = row(upcomingSection,0), *second = row(upcomingSection,1);
     QueuePlayer *bPlayer = [QueuePlayer new];
     bPlayer.currentQueue = [player.currentQueue copy];

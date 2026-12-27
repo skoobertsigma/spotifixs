@@ -147,16 +147,30 @@ static void artistRecords(NSArray *artist, NSArray *rows, SGRDiscLoad *load, NSU
     }
 }
 
-static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
+static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
+
+// Only cards still displaying this cover retain its request. Leaving the
+// shelf cancels the task when the last subscriber is reused or released.
+@interface SGRDiscCoverRequest : NSObject
+@property (nonatomic, strong) NSHashTable<UIImageView *> *targets;
+@property (nonatomic, strong) NSURLSessionDataTask *task;
+@end
+@implementation SGRDiscCoverRequest
+- (void)dealloc { [_task cancel]; }
+@end
+
+@interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, SGRArtistReleaseTitles>
+- (SGRDiscCoverRequest *)loadCover:(NSURL *)url into:(UIImageView *)target;
+@end
 
 @interface SGRDiscCard : UICollectionViewCell
-- (void)show:(SGRDiscRecord *)record artist:(NSString *)artist;
+- (void)show:(SGRDiscRecord *)record shelf:(SGRArtistDiscography *)shelf;
 @end
 
 @implementation SGRDiscCard {
     UIImageView *_art;
     UILabel *_title, *_year;
-    NSURLSessionDataTask *_task;
+    SGRDiscCoverRequest *_request;
     SGRDiscRecord *_record;
     NSString *_artist;
 }
@@ -169,11 +183,11 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
     _art.contentMode = UIViewContentModeScaleAspectFill;
     _art.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.1];
     SGRModeFinishCover(_art);
-    _title = [[UILabel alloc] initWithFrame:CGRectMake(0, coverSide + SGRGrid, coverSide, 19)];
-    _title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _title = [UILabel new];
+    _title.numberOfLines = 2;
+    _title.lineBreakMode = NSLineBreakByTruncatingTail;
     _title.textColor = SGRPrimary();
-    _year = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(_title.frame), coverSide, 17)];
-    _year.font = [UIFont systemFontOfSize:13];
+    _year = [UILabel new];
     _year.textColor = SGRSecondary();
     for (UIView *part in @[_art, _title, _year]) [self.contentView addSubview:part];
     self.isAccessibilityElement = YES;
@@ -187,31 +201,41 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
     });
     return self;
 }
-- (void)dealloc { [_task cancel]; }
+- (void)layoutCaption {
+    _title.font = SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
+    _year.font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
+    CGFloat year = _year.text.length ? ceil(_year.font.lineHeight) : 0;
+    CGFloat room = captionHeight - SGRGrid - year;
+    CGFloat title = ceil([_title sizeThatFits:CGSizeMake(coverSide, CGFLOAT_MAX)].height);
+    _title.frame = CGRectMake(0, coverSide + SGRGrid, coverSide, MIN(title, room));
+    _year.frame = CGRectMake(0, CGRectGetMaxY(_title.frame), coverSide, year);
+}
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (_record && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory])
+        [self layoutCaption];
+}
+- (void)detachCover {
+    [_request.targets removeObject:_art];
+    _request = nil;
+}
 - (void)prepareForReuse {
     [super prepareForReuse];
-    [_task cancel];
-    _task = nil;
+    [self detachCover];
     _record = nil;
+    _artist = nil;
     _art.image = nil;
 }
-- (void)show:(SGRDiscRecord *)item artist:(NSString *)artist {
-    _artist = artist;
+- (void)show:(SGRDiscRecord *)item shelf:(SGRArtistDiscography *)shelf {
+    [self detachCover];
+    _artist = shelf.artist;
     _record = item;
     _title.text = item.title;
     _year.text = item.year;
     self.accessibilityLabel = item.title;
     self.accessibilityValue = item.year;
-    __weak SGRDiscCard *weakSelf = self;
-    _task = [NSURLSession.sharedSession dataTaskWithURL:item.image completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (error || !data.length || ![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 200) return;
-        UIImage *image = [[UIImage imageWithData:data] imageByPreparingForDisplay];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            SGRDiscCard *cell = weakSelf;
-            if (cell && cell->_record == item) cell->_art.image = image;
-        });
-    }];
-    [_task resume];
+    [self layoutCaption];
+    _request = [shelf loadCover:item.image into:_art];
 }
 @end
 
@@ -220,20 +244,65 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
 - (BOOL)flipsHorizontallyInOppositeLayoutDirection { return YES; }
 @end
 
-@interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, SGRArtistReleaseTitles>
-@end
-
 @implementation SGRArtistDiscography {
     dispatch_block_t _cancel;
     NSArray<SGRDiscRecord *> *_records;
     NSDictionary *_hidden;
     NSMutableDictionary<NSNumber *, NSArray<SGRDiscRecord *> *> *_sections;
+    NSCache<NSURL *, UIImage *> *_covers;
+    NSMapTable<NSURL *, SGRDiscCoverRequest *> *_pending;
+}
+- (SGRDiscCoverRequest *)loadCover:(NSURL *)url into:(UIImageView *)target {
+    target.image = [_covers objectForKey:url];
+    if (target.image) return nil;
+    SGRDiscCoverRequest *request = [_pending objectForKey:url];
+    if (request) {
+        [request.targets addObject:target];
+        return request;
+    }
+    request = [SGRDiscCoverRequest new];
+    request.targets = NSHashTable.weakObjectsHashTable;
+    [request.targets addObject:target];
+    [_pending setObject:request forKey:url];
+    __weak SGRDiscCoverRequest *weakRequest = request;
+    __weak SGRArtistDiscography *weakSelf = self;
+    request.task = [NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (!weakRequest) return;
+        UIImage *image = nil;
+        if (!error && data.length && [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200) {
+            UIImage *source = [UIImage imageWithData:data];
+            // Keep the entire cover at up to 3x the displayed size. Small
+            // sources stay at their native resolution and never upscale.
+            CGFloat side = coverSide * 3;
+            if (MIN(source.size.width, source.size.height) > side)
+                image = [source imageByPreparingThumbnailOfSize:CGSizeMake(side, side)];
+            if (!image) image = [source imageByPreparingForDisplay];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRArtistDiscography *shelf = weakSelf;
+            SGRDiscCoverRequest *live = weakRequest;
+            if (!shelf || !live || [shelf->_pending objectForKey:url] != live) return;
+            [shelf->_pending removeObjectForKey:url];
+            live.task = nil;
+            if (!image) return;
+            [shelf->_covers setObject:image forKey:url cost:CGImageGetBytesPerRow(image.CGImage) * CGImageGetHeight(image.CGImage)];
+            for (UIImageView *view in live.targets.allObjects) {
+                if ([live.targets containsObject:view]) view.image = image;
+            }
+        });
+    }];
+    [request.task resume];
+    return request;
 }
 - (instancetype)initWithArtist:(NSString *)artist rows:(NSArray<NSString *> *)rows finished:(dispatch_block_t)finished {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _artist = [artist copy];
     _required = [NSSet setWithArray:rows];
     _sections = [NSMutableDictionary dictionary];
+    _covers = [NSCache new];
+    _covers.totalCostLimit = 12 * 1024 * 1024;
+    _covers.countLimit = 24;
+    _pending = NSMapTable.strongToWeakObjectsMapTable;
     SGRDiscLoad *load = [SGRDiscLoad new];
     load.finished = finished;
     __weak SGRArtistDiscography *weakSelf = self;
@@ -359,9 +428,10 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
     [super layoutSubviews];
     CGFloat y = 0;
     for (UIView *part in self.subviews) {
-        part.semanticContentAttribute = self.semanticContentAttribute;
+        if (part.semanticContentAttribute != self.semanticContentAttribute) part.semanticContentAttribute = self.semanticContentAttribute;
         CGFloat height = [part isKindOfClass:UIButton.class] ? headingHeight : coverSide + captionHeight;
-        part.frame = CGRectMake(0, y, self.bounds.size.width, height);
+        CGRect frame = CGRectMake(0, y, self.bounds.size.width, height);
+        if (!CGRectEqualToRect(part.frame, frame)) part.frame = frame;
         y += height;
     }
 }
@@ -370,7 +440,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 56;
 }
 - (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
     SGRDiscCard *cell = [list dequeueReusableCellWithReuseIdentifier:@"release" forIndexPath:path];
-    [cell show:_sections[@(list.tag)][path.item] artist:_artist];
+    [cell show:_sections[@(list.tag)][path.item] shelf:self];
     return cell;
 }
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {

@@ -58,6 +58,9 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 @interface SGSettingsIndex : NSObject
 // Reads the page itself now, and lines up the pages its rows open.
 - (void)startWithRoot:(SGModPage *)root;
+// An empty field only needs the paths to saved destinations. Start a full index for the first typed query.
+- (void)startWithRoot:(SGModPage *)root recentsOnly:(BOOL)recentsOnly;
+@property (nonatomic, readonly) BOOL recentsOnly;
 // Builds and reads the next page in line, then asks for the pass after it at once; NO when none is left.
 - (BOOL)step;
 @property (nonatomic, readonly) BOOL running;   // started, and pages are still to be read

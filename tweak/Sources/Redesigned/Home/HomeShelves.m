@@ -159,18 +159,18 @@ NSArray<NSString *> *SGRHomeHiddenShelves(void) {
 void SGRHomeSelectShelf(NSString *identity) {
     if (identity) {
         SGRHomeNoteShelf(identity);
+        // The settings picker includes every known shelf. Explicitly choosing one makes it visible.
+        if (SGRHomeShelfHidden(identity)) SGSetEnabled(SGRHomeShelfHideKey(identity), NO);
         [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
     } else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
+    SGPrefsChanged();
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeShelvesChanged object:nil];
 }
 
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {
-    if (!shown && [identity isEqualToString:SGRHomeTopPicksFrom()])
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
-    for (NSString *name in identity ? @[identity] : SGRHomeHiddenShelves()) {
-        SGRHomeNoteShelf(name);
-        SGSetEnabled(SGRHomeShelfHideKey(name), !shown);
-    }
+    NSArray<NSString *> *names = identity ? @[identity] : SGRHomeHiddenShelves();
+    SGRHomeNoteShelves(names);
+    for (NSString *name in names) SGSetEnabled(SGRHomeShelfHideKey(name), !shown);
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeShelvesChanged object:nil];
 }
 
@@ -197,6 +197,8 @@ BOOL SGRHomeShortcutGlass(void) {
 }
 
 NSString *SGRHomeTopPicksFrom(void) {
-    NSString *from = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyHomeTopPicksFrom];
-    return from.length ? from : nil;
+    // Hiding suspends a pin. Restoring the shelf brings it back unless the listener
+    // picked a different shelf or explicitly reset the order in the meantime.
+    NSString *from = SGString(SGRKeyHomeTopPicksFrom);
+    return from.length && !SGRHomeShelfHidden(from) ? from : nil;
 }

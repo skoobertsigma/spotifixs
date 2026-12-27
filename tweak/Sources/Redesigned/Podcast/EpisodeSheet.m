@@ -22,7 +22,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     NSURLSessionDataTask *_request;
     SGREpisodeTimeline *_timeline;
     NSArray<SGREpisodeCue *> *_results;
-    SGREpisodeCue *_active;
+    SGREpisodeCue *_active, *_next;
     UITableView *_list;
     UISegmentedControl *_sections;
     UISearchBar *_search;
@@ -31,8 +31,9 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     UILabel *_empty;
     UIActivityIndicatorView *_spinner;
     NSTimer *_clock;
+    CFTimeInterval _due;
     SGREpisodeSheetPhase _phase;
-    BOOL _appPaused;
+    BOOL _appPaused, _centerOnNextSync;
     __weak UIScene *_pausedScene;
 }
 
@@ -60,6 +61,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     NSString *title = [NSString stringWithFormat:@"%g×", rate];
     if ([title isEqual:_speed.currentTitle]) return;
     [_speed setTitle:title forState:UIControlStateNormal];
+    _speed.accessibilityValue = title;
     SGREpisode *episode = _episode;
     NSMutableArray *items = [NSMutableArray array];
     for (NSNumber *speed in episode.speeds) {
@@ -98,6 +100,8 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     _empty = [UILabel new];
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.numberOfLines = 0;
+    _empty.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _empty.adjustsFontForContentSizeCategory = YES;
     _empty.textColor = UIColor.secondaryLabelColor;
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     [_spinner startAnimating];
@@ -106,10 +110,10 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     _speed.showsMenuAsPrimaryAction = YES;
     _speed.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightSemibold];
     _speed.titleLabel.adjustsFontSizeToFitWidth = YES;
-    _speed.accessibilityHint = SGL(@"podcast.speed", @"Playback speed");
+    _speed.accessibilityLabel = SGL(@"podcast.speed", @"Playback speed");
     _transport = [[UIStackView alloc] initWithArrangedSubviews:@[[self skipButton:NO], _speed, [self skipButton:YES]]];
     _transport.distribution = UIStackViewDistributionFillEqually;
-    _transport.tintColor = UIColor.whiteColor;
+    _transport.tintColor = UIColor.labelColor;
     UILayoutGuide *area = self.view.safeAreaLayoutGuide;
     for (UIView *child in @[_search, _list, _transport]) {
         [self.view addSubview:child];
@@ -124,10 +128,13 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
         [_list.trailingAnchor constraintEqualToAnchor:area.trailingAnchor],
         [_list.bottomAnchor constraintEqualToAnchor:_transport.topAnchor constant:-8],
         [_transport.heightAnchor constraintEqualToConstant:52],
-        [_transport.widthAnchor constraintEqualToConstant:240],
+        [_transport.widthAnchor constraintLessThanOrEqualToAnchor:area.widthAnchor constant:-16],
         [_transport.centerXAnchor constraintEqualToAnchor:area.centerXAnchor],
         [_transport.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
     ]];
+    NSLayoutConstraint *preferredWidth = [_transport.widthAnchor constraintEqualToConstant:240];
+    preferredWidth.priority = UILayoutPriorityDefaultHigh;
+    preferredWidth.active = YES;
     SGAddPlayerStateObserver(self);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
@@ -197,8 +204,14 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     content.textProperties.numberOfLines = 0;
     content.textProperties.color = playing ? UIColor.labelColor : UIColor.secondaryLabelColor;
     content.secondaryText = SGREpisodeTime(cue.seconds);
+    content.secondaryTextProperties.color = playing ? UIColor.labelColor : UIColor.secondaryLabelColor;
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(10, 20, 10, 20);
     cell.contentConfiguration = content;
-    cell.backgroundColor = playing ? UIColor.tertiarySystemFillColor : UIColor.clearColor;
+    UIBackgroundConfiguration *background = [UIBackgroundConfiguration clearConfiguration];
+    background.backgroundInsets = NSDirectionalEdgeInsetsMake(2, 8, 2, 8);
+    background.cornerRadius = 12;
+    background.backgroundColor = playing ? UIColor.tertiarySystemFillColor : UIColor.clearColor;
+    cell.backgroundConfiguration = background;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (playing ? UIAccessibilityTraitSelected : 0);
 }
 
@@ -218,7 +231,18 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     _clock = nil;
 }
 
-- (BOOL)sync {
+// The transcript has no continuously moving UI. Aim at the next cue using the effective playback
+// rate (including Speed and pitch), while the speed menu continues to show the native rate.
+- (NSTimeInterval)delayFor:(SPTPlayerState *)state position:(double)position {
+    if (!_next || !isfinite(position) || state.isPaused || !state.isPlaying ||
+        ([state respondsToSelector:@selector(isLoading)] && state.isLoading) ||
+        ([state respondsToSelector:@selector(isBuffering)] && state.isBuffering)) return 0;
+    double rate = state.playbackSpeed;
+    if (!isfinite(rate) || rate <= 0) rate = 1;
+    return MAX(.05, (_next.seconds - position) / rate);
+}
+
+- (void)sync {
     UIWindow *window = self.viewIfLoaded.window;
     UIScene *scene = window.windowScene;
     if (_phase == SGREpisodeSheetDisappeared || (!window && _phase != SGREpisodeSheetPreparing) ||
@@ -227,38 +251,71 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         (scene && (_pausedScene == scene || scene.activationState != UISceneActivationStateForegroundActive))) {
         [self stopClock];
-        return NO;
+        return;
     }
     SPTPlayerState *state = _episode.live;
     if (!state) {
         [self stopClock];
         self.view.hidden = YES;
         [self.navigationController dismissViewControllerAnimated:NO completion:nil];
-        return NO;
+        return;
     }
     [self updateSpeed:SGPlayerNativePlaybackSpeed(state)];
-    SGREpisodeCue *cue = [SGREpisodeTimeline activeIn:self.cues position:state.position];
-    if (_active == cue) return YES;
-    _active = cue;
-    for (NSIndexPath *path in _list.indexPathsForVisibleRows)
-        [self style:[_list cellForRowAtIndexPath:path] cue:_results[path.row]];
-    if (cue && _results == self.cues && !_list.dragging && !_list.decelerating && _list.window) {
-        NSUInteger row = [_results indexOfObjectIdenticalTo:cue];
-        [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    NSArray<SGREpisodeCue *> *cues = self.cues;
+    double position = state.position;
+    NSUInteger next = [SGREpisodeTimeline nextIndexIn:cues position:position];
+    SGREpisodeCue *cue = next ? cues[next - 1] : nil;
+    _next = next < cues.count ? cues[next] : nil;
+    if (_results != cues) {
+        // Search results still end at the next spoken line. Between matches
+        // there is no visible highlight to update until the next result.
+        NSUInteger match = [SGREpisodeTimeline nextIndexIn:_results position:position];
+        if (!match || _results[match - 1] != cue)
+            _next = match < _results.count ? _results[match] : nil;
     }
-    return YES;
+    [self stopClock];
+    NSTimeInterval delay = [self delayFor:state position:position];
+    if (_phase == SGREpisodeSheetVisible && _results.count && delay > 0 && isfinite(delay)) {
+        _due = CACurrentMediaTime() + delay;
+        __weak SGREpisodeSheet *weak = self;
+        _clock = [NSTimer scheduledTimerWithTimeInterval:delay repeats:NO block:^(NSTimer *timer) { [weak sync]; }];
+        _clock.tolerance = MIN(.04, delay * .05);
+    }
+    if (_active == cue && !_centerOnNextSync) return;
+    _centerOnNextSync = NO;
+    SGREpisodeCue *previous = _active;
+    _active = cue;
+    for (NSIndexPath *path in _list.indexPathsForVisibleRows) {
+        if (path.row >= _results.count) continue;
+        SGREpisodeCue *line = _results[path.row];
+        if (line == previous || line == cue) [self style:[_list cellForRowAtIndexPath:path] cue:line];
+    }
+    if (cue && _results == cues && !_list.tracking && !_list.decelerating && _list.window && !UIAccessibilityIsVoiceOverRunning()) {
+        [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:next - 1 inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    }
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (self.viewIfLoaded.window) [self sync];
 }
 
-- (void)startClock {
-    [self stopClock];
-    if (![self sync]) return;
-    // Position advances between player reports. Keep the highlight within a quarter second of playback.
-    __weak SGREpisodeSheet *weak = self;
-    _clock = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { [weak sync]; }];
+// A seek need not change the player's identity. Ignore ordinary reports between cue boundaries
+// unless they move the expected fire time substantially (for example, a seek inside a chapter).
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (_phase != SGREpisodeSheetVisible || _appPaused || _pausedScene || !self.viewIfLoaded.window || self.view.hidden) return;
+    // A new player can report the identical episode and transport without a change
+    // callback. Even an empty search or the final chapter must retire the old sheet.
+    if (![_episode belongsToPlayer:SGPlayer()]) {
+        [self sync];
+        return;
+    }
+    if (!_results.count) return;
+    double position = state.position;
+    NSTimeInterval delay = [self delayFor:state position:position];
+    if ((_active && position < _active.seconds) || (_next && position >= _next.seconds) ||
+        (delay > 0) != (_clock != nil) || (_clock && fabs(_due - CACurrentMediaTime() - delay) > .1)) {
+        [self sync];
+    }
 }
 
 - (void)activityChanged:(NSNotification *)notification {
@@ -271,15 +328,15 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     } else {
         _appPaused = !active;
     }
-    if (active && _phase == SGREpisodeSheetVisible) [self startClock];
+    if (active && _phase == SGREpisodeSheetVisible) [self sync];
     else [self stopClock];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     _phase = SGREpisodeSheetVisible;
-    _active = nil;
-    [self startClock];
+    _centerOnNextSync = YES;
+    [self sync];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

@@ -1,4 +1,5 @@
 #import "Shared/ShaderPort/SGPortRenderer.h"
+#import "Shared/ShaderPort/SGPortLyricMotion.h"
 #import <AVFoundation/AVFoundation.h>
 #import "metal-failure.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -44,6 +45,32 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
     return (SGPortFrame){.size = size, .scale = scale};
 }
+
+// Only the clip writer below uses these selectors. Withhold its first
+// readiness callback without changing AVFoundation for any other caller.
+static BOOL blockMovie;
+static AVAssetWriter *blockedWriter;
+static dispatch_block_t lateReady;
+@implementation AVAssetWriter (ShaderFixture)
++ (instancetype)fixtureWriterWithURL:(NSURL *)url fileType:(AVFileType)type error:(NSError **)error {
+    AVAssetWriter *writer = [self assetWriterWithURL:url fileType:type error:error];
+    if (blockMovie) blockedWriter = writer;
+    return writer;
+}
+@end
+@implementation AVAssetWriterInput (ShaderFixture)
+- (void)fixtureRequestOnQueue:(dispatch_queue_t)queue usingBlock:(dispatch_block_t)feed {
+    if (!blockMovie) { [self requestMediaDataWhenReadyOnQueue:queue usingBlock:feed]; return; }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        lateReady = ^{ dispatch_sync(queue, feed); };
+    });
+}
+@end
+#define assetWriterWithURL fixtureWriterWithURL
+#define requestMediaDataWhenReadyOnQueue fixtureRequestOnQueue
+#import "Shared/ShaderPort/SGShaderPortClip.m"
+#undef requestMediaDataWhenReadyOnQueue
+#undef assetWriterWithURL
 
 static NSURL *makeFolder(NSURL *base, NSString *name) {
     NSURL *url = [base URLByAppendingPathComponent:name isDirectory:YES];
@@ -180,7 +207,7 @@ static void checkBarEffects(void) {
         HARNESS_CHECK(renderer.wantsAudio);
         if (cinema) HARNESS_CHECK(!renderer.wantsDetailedAudio);
         if ([shader.identifier isEqual:@"spotifix.tab.waveform"]) {
-            HARNESS_CHECK(renderer.wantsSound && !renderer.wantsSpectrum && !renderer.wantsKeys);
+            HARNESS_CHECK(renderer.wantsSound && renderer.wantsWaveform && !renderer.wantsSpectrum && !renderer.wantsKeys);
         }
         SGShaderPortFeed *feed = [SGShaderPortFeed new];
         feed.barPrimary = feed.barSecondary = UIColor.redColor;
@@ -347,7 +374,7 @@ static void checkFilmMotion(SGPortShader *shader) {
 
 static void checkFilmBars(void) {
     SGShaderPortSpot tab = SGShaderPortSpotTabBar;
-    NSArray *saved = sg_library;
+    SGPortCatalog *saved = sg_library;
     NSURL *folder = [resources.resourceURL URLByAppendingPathComponent:@"SpotifixTabs"];
     SGShaderPortSetPick(tab, @"spotifix.tab.sheen");
     int linked = 0, custom = 0;
@@ -361,7 +388,7 @@ static void checkFilmBars(void) {
         // Rescan just the bar folder as if each film had launched separately.
         NSMutableDictionary *effects = [NSMutableDictionary dictionary];
         collect(folder, YES, @"SpotifixTabs", effects);
-        sg_library = effects.allValues;
+        sg_library = [[SGPortCatalog alloc] initWithItems:effects.allValues];
         SGPortShader *pick = SGShaderPortPick(tab);
         HARNESS_CHECK(pick.bundledTabEffect && [pick.collection isEqual:@"Cinema"]);
         if (SGModeFilmStyle(mode)) {
@@ -391,6 +418,105 @@ static void checkFilmBars(void) {
     SGShaderPortSetPick(tab, nil);
 }
 
+// Render the actual bundled effects and the same source as a Workshop import.
+// Only the bundled copy may skip unused audio rows and the full-screen upscale.
+static void checkLyricEffects(void) {
+    NSUInteger count = 0;
+    for (SGPortShader *effect in SGShaderPortShadersForSpot(SGShaderPortSpotLyrics)) @autoreleasepool {
+        if (!effect.bundledLyricVisualiser) continue;
+        count++;
+        SGPortShader *copy = [SGPortShader new];
+        copy.identifier = effect.identifier;
+        copy.source = effect.source;
+        copy.spot = effect.spot;
+        copy.linePass = copy.backgroundPass = YES;
+        copy.backgroundScale = effect.backgroundScale;
+        copy.params = effect.params;
+        SGPortRenderer *live = [[SGPortRenderer alloc] initWithShader:effect];
+        SGPortRenderer *reference = [[SGPortRenderer alloc] initWithShader:copy];
+        HARNESS_CHECK(!live.problem && !reference.problem && live.wantsSound && !live.wantsKeys);
+        BOOL trace = [effect.identifier isEqual:@"workshop:spotifix.lyrics.trace"];
+        HARNESS_CHECK(live.wantsWaveform == trace && live.wantsSpectrum == !trace);
+        HARNESS_CHECK(reference.wantsWaveform && reference.wantsSpectrum);
+        HARNESS_CHECK(live.lyricBackdropScale == .2f && reference.lyricBackdropScale == 1);
+
+        SGShaderPortFeed *feed = [SGShaderPortFeed new];
+        feed.color0 = UIColor.redColor;
+        UIGraphicsImageRenderer *image = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(4, 4)];
+        feed.artwork = [image imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [UIColor.redColor setFill]; UIRectFill(CGRectMake(0, 0, 4, 4));
+        }];
+        float bins[128], pcm[256];
+        for (int i = 0; i < 256; ++i) { bins[i%128] = .65f; pcm[i] = sinf(i * .08f); }
+        SGPortWord *word = [SGPortWord new];
+        word.text = @"Glow"; word.bounds = CGRectMake(0,0,90,32); word.end = 2;
+        SGPortLine *line = [[SGPortLine alloc] initWithDevice:live.device words:@[word]
+            size:word.bounds.size em:24 scale:1 manifest:effect.manifest];
+        HARNESS_CHECK(line);
+        SGPortLineRecord record = line.record;
+        record.rect = (simd_float4){24,88,90,32};
+        record.singing = 1; record.end = record.sungEnd = record.lineTiming = 2;
+        line.record = record;
+        [line updateAt:1];
+        SGPortFrame frame = {.size={160,240}, .scale=1, .time=1, .position=1, .playing=YES,
+                             .em=24, .anchor=88, .bass=.4f, .mid=.3f};
+        NSData *ink = nil, *small = nil;
+        for (SGPortRenderer *renderer in @[live, reference]) {
+            [renderer takeFeed:feed];
+            HARNESS_CHECK(![renderer valueForKey:@"artwork"] && [[renderer valueForKey:@"artworkReady"] boolValue]);
+            [renderer takeSound:renderer.wantsSpectrum ? bins : NULL wave:renderer.wantsWaveform ? pcm : NULL];
+            renderer.lines = @[line];
+            renderer.stagePixels = (CGRect){CGPointZero, frame.size};
+            MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                width:160 height:240 mipmapped:NO];
+            desc.usage = MTLTextureUsageRenderTarget;
+            desc.storageMode = MTLStorageModeShared;
+            id<MTLTexture> text = [renderer.device newTextureWithDescriptor:desc];
+            desc.width = SGPortLyricPixels(160, 1, renderer.lyricBackdropScale);
+            desc.height = SGPortLyricPixels(240, 1, renderer.lyricBackdropScale);
+            renderer.backdrop = [renderer.device newTextureWithDescriptor:desc];
+            id<MTLCommandBuffer> command = [renderer draw:frame into:text opaque:NO];
+            [command commit]; [command waitUntilCompleted];
+            HARNESS_CHECK(command.status == MTLCommandBufferStatusCompleted);
+            HARNESS_CHECK(([renderer valueForKey:@"background"] != nil) == (renderer == reference));
+            NSMutableData *words = [NSMutableData dataWithLength:160*240*4];
+            [text getBytes:words.mutableBytes bytesPerRow:160*4 fromRegion:MTLRegionMake2D(0,0,160,240) mipmapLevel:0];
+            HARNESS_CHECK(![words isEqual:[NSMutableData dataWithLength:words.length]]);
+            NSMutableData *colors = [NSMutableData dataWithLength:desc.width*desc.height*4];
+            [renderer.backdrop getBytes:colors.mutableBytes bytesPerRow:desc.width*4
+                fromRegion:MTLRegionMake2D(0,0,desc.width,desc.height) mipmapLevel:0];
+            if (renderer == live) { ink = words; small = colors; continue; }
+            HARNESS_CHECK([ink isEqual:words] && small.length == 32*48*4);
+            // At a 5x stretch every fifth destination pixel lands exactly on a source texel.
+            const uint8_t *a = small.bytes, *b = colors.bytes;
+            for (int y = 0; y < 48; ++y) for (int x = 0; x < 32; ++x)
+                for (int c = 0; c < 4; ++c)
+                    HARNESS_CHECK(abs(a[(y*32+x)*4+c] - b[((5*y+2)*160+5*x+2)*4+c]) <= 1);
+        }
+    }
+    HARNESS_CHECK(count == 3);
+}
+
+static void checkCatalogIndex(void) {
+    NSArray<SGPortShader *> *items = SGShaderPortLibrary();
+    NSUInteger comparisons = 0;
+    for (SGPortShader *item in items) {
+        SGPortShader *first = nil;
+        for (SGPortShader *candidate in items) {
+            comparisons++;
+            if (candidate.spot == item.spot && [candidate.identifier isEqual:item.identifier]) {
+                first = candidate;
+                break;
+            }
+        }
+        HARNESS_CHECK(lookup(item.spot, item.identifier, NULL) == first);
+    }
+    HARNESS_CHECK(!lookup(SGShaderPortSpotPlayer, @"missing", NULL));
+    HARNESS_CHECK(!lookup(SGShaderPortSpotLyrics, @"off", NULL));
+    NSLog(@"Shader picks matched %lu linear comparisons in %lu indexed lookups",
+          (unsigned long)comparisons, (unsigned long)items.count);
+}
+
 static void checkCombinedPack(NSURL *bundle) {
     NSFileManager *manager = NSFileManager.defaultManager;
     NSArray *folders = @[legacyFolder, @"CinemaCards", @"SpotifixLyrics", @"SpotifixTabs"];
@@ -403,8 +529,10 @@ static void checkCombinedPack(NSURL *bundle) {
     HARNESS_AWAIT(!SGShaderPortLibraryLoading());
     SGShaderPortSpot player = SGShaderPortSpotPlayer, lock = SGShaderPortSpotLockScreen;
     HARNESS_CHECK(SGShaderPortShadersForSpot(player).count == 184);
+    checkCatalogIndex();
     checkBarEffects();
     checkFilmBars();
+    checkLyricEffects();
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 40);
     NSArray<SGPortShader *> *cards = SGShaderPortShadersForSpot(lock);
     HARNESS_CHECK(cards.count == 58);
@@ -599,6 +727,32 @@ static NSURL *clipFor(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRe
     return result;
 }
 
+static void checkBlockedMovie(SGPortShader *shader, SGShaderPortFeed *feed) {
+    for (int fault = 0; fault < 2; ++fault) {
+        blockMovie = YES;
+        __block BOOL delivered = NO;
+        SGShaderPortLockClip(shader, feed, YES, ^(NSURL *file) {
+            HARNESS_CHECK(fault && !file);
+            delivered = YES;
+        });
+        HARNESS_AWAIT(lateReady != nil);
+        HARNESS_CHECK(blockedWriter.status == AVAssetWriterStatusWriting);
+        blockMovie = NO;
+        double start = CACurrentMediaTime();
+        if (fault) {
+            [blockedWriter cancelWriting]; // terminal writer, no more input requests
+            HARNESS_AWAIT(delivered);
+        } else SGShaderPortCancelLockClip();
+        // A miss goes through the same serial encoder as the cancelled job.
+        HARNESS_CHECK(!clipFor(shader, feed, NO));
+        HARNESS_CHECK(CACurrentMediaTime() - start < 15 && delivered == fault);
+        HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:blockedWriter.outputURL.path]);
+        lateReady();
+        lateReady = nil;
+        blockedWriter = nil;
+    }
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
     if (argc != 5) return 2;
     root = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
@@ -653,7 +807,12 @@ int main(int argc, char **argv) { @autoreleasepool {
     SGPortShader *shader = SGShaderPortPick(SGShaderPortSpotLockScreen);
     HARNESS_CHECK([shader.imageFiles[@0] isEqual:asset]);
     HARNESS_CHECK(![manager fileExistsAtPath:SGMotionMadeFile(@"fresh").URLByDeletingLastPathComponent.path]);
+    checkBlockedMovie(shader, feed);
     NSURL *leased = clipFor(shader, feed, YES);
+    AVURLAsset *movie = [AVURLAsset URLAssetWithURL:leased options:nil];
+    AVAssetTrack *video = [movie tracksWithMediaType:AVMediaTypeVideo].firstObject;
+    HARNESS_CHECK(video && CGSizeEqualToSize(video.naturalSize, CGSizeMake(480, 640)));
+    HARNESS_CHECK(fabs(CMTimeGetSeconds(movie.duration) - 6) < .01 && fabs(video.nominalFrameRate - 15) < .01);
     SGShaderPortSetPick(SGShaderPortSpotLockScreen, @"builtin:prism");
     SGPortShader *loop = SGShaderPortPick(SGShaderPortSpotLockScreen);
     dispatch_block_t checkTransient = ^{

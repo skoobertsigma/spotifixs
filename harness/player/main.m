@@ -2233,9 +2233,22 @@ static void loadLyrics(void) {
                 HARNESS_CHECK(CGRectGetMinY(slot) > CGRectGetMaxY([host convertRect:artist.bounds fromView:artist]));
                 HARNESS_CHECK(CGRectGetMaxY(slot) <= CGRectGetMidY(rail) - 8 && CGRectGetMinX(slot) == row.origin.x);
                 HARNESS_CHECK(CGRectIsNull(SGRPlayerVisibleClipLineIn(host)) == ![scenario() hasSuffix:@"-clip"]);
+                if ([scenario() hasSuffix:@"-clip"]) {
+                    covers.alpha = 0;
+                    HARNESS_CHECK(line.userInteractionEnabled && words.text.length && !CGRectIsNull(SGRPlayerVisibleClipLineIn(host)));
+                    covers.alpha = 1;
+                }
                 HARNESS_CHECK([words.attributedText attribute:NSShadowAttributeName atIndex:0 effectiveRange:nil]);
                 HARNESS_CHECK([line pointInside:CGPointMake(6, 8) withEvent:nil]);
                 HARNESS_CHECK(![line pointInside:[line convertPoint:CGPointMake(36, 1) fromView:durationView] withEvent:nil]);
+                HARNESS_CHECK([[(NSTimer *)[line valueForKey:@"timer"] fireDate] timeIntervalSinceNow] > 50);
+                extern NSNotificationName const SGPlayerSpeedDidChangeNotification;
+                [SGPlayerState() setValue:@2 forKey:@"playbackSpeed"];
+                [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
+                NSTimeInterval faster = [[(NSTimer *)[line valueForKey:@"timer"] fireDate] timeIntervalSinceNow];
+                HARNESS_CHECK(faster > 25 && faster < 32);
+                [SGPlayerState() setValue:@1 forKey:@"playbackSpeed"];
+                [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerSpeedDidChangeNotification object:nil];
                 HARNESS_CHECK([[(NSTimer *)[line valueForKey:@"timer"] fireDate] timeIntervalSinceNow] > 50);
                 NSArray *sheet = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
                 SGRHarnessPlayFrom(60200);
@@ -2259,9 +2272,16 @@ static void loadLyrics(void) {
                 HARNESS_CHECK(!line.userInteractionEnabled && ![line valueForKey:@"timer"]);
                 SGKaraokeKeepLines(@"harness", sheet);
                 [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
-                HARNESS_CHECK(line.userInteractionEnabled && [line accessibilityActivate]);
+                HARNESS_CHECK(line.userInteractionEnabled);
+                SGSetEnabled(SGRKeyPlayerLyricLine, NO);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+                HARNESS_CHECK(!line.superview && ![line valueForKey:@"timer"] && !SGRPlayerLyricLineOn());
+                SGSetEnabled(SGRKeyPlayerLyricLine, YES);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+                UIView *restored = firstOfClass(host, @"SGRLyricLineView");
+                HARNESS_CHECK(restored.userInteractionEnabled && restored.accessibilityLabel.length && [restored accessibilityActivate]);
                 afterState(PLAYER_GATE(SGRPlayerLyricsOpen() && !SGRPlayerIsTransitioning()), ^{
-                    HARNESS_CHECK(!line.userInteractionEnabled && ![line valueForKey:@"timer"]);
+                    HARNESS_CHECK(!restored.userInteractionEnabled && ![restored valueForKey:@"timer"]);
                     NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
                     exit(0);
                 });
@@ -4668,7 +4688,7 @@ static void installSettingsWorkProbes(void) {
             [nav.view layoutIfNeeded];
             NSIndexPath *linePath = pathOf(rowTitled(@"Lyrics Line"));
             SGModRow *size = rowTitled(@"Lyrics line size");
-            HARNESS_CHECK([size.waitsOn isEqual:SGRKeyPlayerLyricLine]);
+            HARNESS_CHECK(rowTitled(@"Lyrics Line").changed && [size.waitsOn isEqual:SGRKeyPlayerLyricLine]);
             HARNESS_CHECK(size && linePath && [pathOf(size) isEqual:[NSIndexPath indexPathForRow:linePath.row + 1 inSection:linePath.section]]);
             HARNESS_CHECK(([size.menu isEqual:@[@"Compact", @"19 pt", @"17 pt"]]));
             size.chosen(size.menu.count - 1);

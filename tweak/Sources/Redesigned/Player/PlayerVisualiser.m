@@ -55,7 +55,7 @@
 #import "Redesigned/Kit/SGRFrameClock.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Shared/AudioEffects/AudioEffects.h"
-#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
@@ -245,11 +245,11 @@ static NSDictionary *noActions(void) {
     UILabel *_lyricFront;
     NSArray<SGKaraokeLine *> *_lines;
     BOOL _linesTimed;
+    SGKaraokeLeadInterval _lead;
     NSString *_linesTrack;
     NSInteger _lineIndex;
     BOOL _asked;   // the playing track was asked for lyrics once
-    CFTimeInterval _sampleEpoch, _delayAt;
-    NSInteger _delayMs;
+    CFTimeInterval _sampleEpoch;
     SGRLyricStage *_stage;   // Poster's or Cut's, in the words' host; nil for the other styles
 }
 
@@ -358,6 +358,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [center addObserver:self selector:@selector(styleChanged) name:SGRVisualiserStyleDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(nebulaParamsChanged) name:SGRVisualiserParamsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(lyricsKept:) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:self selector:@selector(lyricOffsetChanged:) name:SGLyricsOffsetsDidChangeNotification object:nil];
     SGAddPlayerStateObserver(self);
     [self styleChanged];
     [self artworkChanged];
@@ -580,7 +581,8 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _asked = YES;
         _lines = _sample ? SGRLyricsSampleLines() : SGKaraokeLinesForTrack(_linesTrack);
         // Classify only when taking a new array, never on the frame clock.
-        _linesTimed = _lines && SGKaraokeLinesTiming(_lines) != SGKaraokeTimingNone;
+        _linesTimed = SGKaraokePublishedTiming(_lines) != SGKaraokeTimingNone;
+        _lead = (SGKaraokeLeadInterval){0};
         if (!_sample && !_lines) SGKaraokeRequestLyrics(_linesTrack);
     }
     return _lines;
@@ -609,14 +611,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     }
     NSInteger ms = SGKaraokePositionMs();
     if (ms < 0) return ms;
-    // The delay takes a lock and reads the offsets; once a second is enough for a change of it to land, and it
-    // keeps a lock off every frame. The frame itself only needs a line to move when the clock passes it.
-    CFTimeInterval now = CACurrentMediaTime();
-    if (!_delayAt || now - _delayAt > 1) {
-        _delayAt = now;
-        _delayMs = SGKaraokeDelayMs();
-    }
-    return ms - _delayMs;
+    return ms - SGKaraokeDelayMs();
 }
 
 // The line the clock names, or -1 for the hills alone: no synced lyrics, before the first, in a break, or while
@@ -624,7 +619,8 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 - (NSInteger)lineAt:(NSInteger)ms lines:(NSArray<SGKaraokeLine *> *)lines {
     if (!lines.count || ms < 0 || self.blurred) return -1;
     if (!_linesTimed) return -1;
-    NSInteger index = SGKaraokeLeadLine(lines, ms);
+    if (ms < _lead.from || ms >= _lead.until) _lead = SGKaraokePublishedInterval(lines, ms);
+    NSInteger index = _lead.index;
     if (index < 0) return -1;
     SGKaraokeLine *line = lines[(NSUInteger)index];
     BOOL nextFarOff = index + 1 >= (NSInteger)lines.count || lines[(NSUInteger)index + 1].start - ms > kLyricBreakMs;
@@ -740,6 +736,10 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _ownsCover = ownsCover;
     if (ownsCover) [self tellCover];
     else SGRPlayerLyricStageTakesCover(NO);
+}
+
+- (void)lyricOffsetChanged:(NSNotification *)note {
+    if (!_sample && !_stopped && readsLyrics(_style) && [self presentationEligible]) [self readLine];
 }
 
 - (void)lyricsKept:(NSNotification *)note {

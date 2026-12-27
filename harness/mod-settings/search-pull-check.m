@@ -1,7 +1,6 @@
-// Mod Settings' search field on the root as each look opens it, driven by touches made the way a finger's arrive
-// (harness/tabbar/touch.m). The redesign's root opens with the field scrolled up out of sight and the first row at
-// the top; a drag down brings the field out without opening the keyboard, and a tap on it then opens the search.
-// The native root shows the field at once. Launch with `search-pull`, with `redesign` for the redesign's root.
+// Both settings roots open with Search in view. Enter a category, return,
+// pull down and tap the field without losing search or accessibility focus.
+// Explicitly collapsed pages are exercised separately by the fixtures.
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <objc/message.h>
@@ -139,26 +138,35 @@ static UIViewController *topPresented(void) {
 }
 
 // The Redesigned UI switch flipped the way a tap does and the restart put off with Later: the page stays where it was.
-static void flipLook(SGModPage *page, BOOL hidden, dispatch_block_t then) {
-    NSString *title = SGL(@"settings.redesign.title", @"Redesigned UI");
-    NSIndexPath *path = pathTitled(page.tableView, title);
-    HARNESS_CHECK(path);
-    UIControl *toggle = switchIn([page.tableView cellForRowAtIndexPath:path].accessoryView);
-    HARNESS_CHECK(toggle);
+static void flipLook(SGModPage *page, dispatch_block_t then) {
+    // The switch lives in Look & navigation. Drive the real child, then
+    // verify that postponing the restart left the root at its old offset.
+    SGModPage *look = nil;
+    for (SGModSection *section in page.sections) {
+        for (SGModRow *row in section.rows)
+            if ([row.searchIdentifier isEqual:@"category.look"] && row.page) look = (SGModPage *)row.page();
+    }
+    HARNESS_CHECK(look);
     CGFloat before = page.tableView.contentOffset.y;
-    BOOL stored = SGRedesignedUIStored();
-    [(id)toggle setOn:![(id)toggle isOn] animated:YES];
-    [toggle sendActionsForControlEvents:UIControlEventValueChanged];
-    HARNESS_CHECK(SGRedesignedUIStored() != stored);
-    HarnessWhen(@"the restart alert", ^BOOL { return [topPresented() isKindOfClass:UIAlertController.class]; }, ^{
-        [topPresented() dismissViewControllerAnimated:YES completion:nil];
-        whenStill(@"the page after Later", page, ^{
-            NSLog(@"[harness] look flipped to %@: offset %.1f, was %.1f", SGRedesignedUIStored() ? @"redesigned" : @"native",
-                  page.tableView.contentOffset.y, before);
-            HARNESS_CHECK(fabs(page.tableView.contentOffset.y - before) <= 0.5);
-            if (hidden) checkHidden(@"after the flip", page);
-            else checkShown(@"after the flip", page);
-            then();
+    [sgNav pushViewController:look animated:NO];
+    whenStill(@"the look category", look, ^{
+        NSIndexPath *path = pathTitled(look.tableView, SGL(@"settings.redesign.title", @"Redesigned UI"));
+        HARNESS_CHECK(path);
+        UIControl *toggle = switchIn([look.tableView cellForRowAtIndexPath:path].accessoryView);
+        HARNESS_CHECK(toggle);
+        BOOL stored = SGRedesignedUIStored();
+        [(id)toggle setOn:![(id)toggle isOn] animated:YES];
+        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK(SGRedesignedUIStored() != stored);
+        HarnessWhen(@"the restart alert", ^BOOL { return [topPresented() isKindOfClass:UIAlertController.class]; }, ^{
+            [topPresented() dismissViewControllerAnimated:NO completion:^{
+                [sgNav popToViewController:page animated:NO];
+                whenStill(@"the page after Later", page, ^{
+                    HARNESS_CHECK(fabs(page.tableView.contentOffset.y - before) <= 0.5);
+                    checkShown(@"after the flip", page);
+                    then();
+                });
+            }];
         });
     });
 }
@@ -291,7 +299,7 @@ static void accessibilityAndSelection(void) {
         return page != nil;
     }, ^{
         whenStill(@"the fresh root", page, ^{
-            checkHidden(@"root for accessibility component check", page);
+            checkShown(@"root for accessibility component check", page);
             UISearchTextField *field = fieldOf(page);
             UITableViewCell *first = [page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
             NSString *search = SGL(@"settings.search.placeholder", @"Search");
@@ -407,7 +415,7 @@ static void fixtures(SGModPage *root, dispatch_block_t then) {
     warnings.rows = [@[SGWarningRow(@"Warning", @"Signing fixture", ^{})] arrayByAddingObjectsFromArray:warnings.rows];
     [sgNav pushViewController:fresh animated:YES];
     whenStill(@"the fixture", fresh, ^{
-        logPlace(@"warning-first fixture", fresh);
+        checkHidden(@"warning-first fixture", fresh);
         CGRect warning = [fresh.tableView rectForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
         NSLog(@"[harness] first warning row starts at %.1f", CGRectGetMinY(warning));
         HARNESS_CHECK(fabs(CGRectGetMinY(warning) - CGRectGetMinY(viewport(fresh.tableView))) <= 0.5);
@@ -434,16 +442,16 @@ static void fixtures(SGModPage *root, dispatch_block_t then) {
 
 static void redesignedRoot(SGModPage *page) {
     UITableView *table = page.tableView;
-    checkHidden(@"fresh root", page);
-    shot(@"search-hidden.png");
-    CGFloat tucked = table.contentOffset.y;
+    checkShown(@"fresh root", page);
+    shot(@"search-visible.png");
+    CGFloat initialOffset = table.contentOffset.y;
     [table setNeedsLayout];
     [page.view setNeedsLayout];
     [sgWindow layoutIfNeeded];
     [table reloadData];
     [table layoutIfNeeded];
-    HARNESS_CHECK(fabs(table.contentOffset.y - tucked) <= 0.5);
-    flipLook(page, YES, ^{ flipLook(page, YES, ^{
+    HARNESS_CHECK(fabs(table.contentOffset.y - initialOffset) <= 0.5);
+    flipLook(page, ^{ flipLook(page, ^{
         // A drag down from the first row, released, as a finger would.
         CGRect row = inWindow([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]]);
         CGPoint from = CGPointMake(CGRectGetMidX(row), CGRectGetMidY(row));
@@ -518,10 +526,10 @@ static void nativeRoot(SGModPage *page) {
     checkShown(@"native root", page);
     HARNESS_CHECK(fabs(page.tableView.contentOffset.y + page.tableView.adjustedContentInset.top) <= 0.5);
     // Flipped to the redesign and left so: the page shows again over a pushed page with the field where it was.
-    flipLook(page, NO, ^{
+    flipLook(page, ^{
         pushAndPop(page, ^{
             checkShown(@"native root after push and pop", page);
-            flipLook(page, NO, ^{ finish(); });
+            flipLook(page, ^{ finish(); });
         });
     });
 }

@@ -33,21 +33,53 @@ static void verifyMotion(void) {
     assert(!SGPortLyricMoving(4.5, 4, true));
 
     for (int hz = 30; hz <= 120; hz *= 2) {
-        double last = 0;
+        double last = 1;
+        float elapsed = 0;
         int draws = 0;
-        for (int i = 0; i < hz; i++) {
+        for (int i = 1; i <= hz; i++) {
             double target = 1. + (double)i / hz;
             if (!SGPortReuseLyricBackground(last, target, 30)) {
+                elapsed += SGPortLyricSampleDelta(last, target, 1.f / hz);
                 draws++;
                 last = target;
             }
         }
-        assert(draws == 30);
+        assert(draws == 30 && fabsf(elapsed - 1) < .0001f);
+    }
+    assert(!SGPortReuseLyricBackground(0, 10, 30));
+    assert(SGPortLyricSampleDelta(0, 10, .02f) == .02f);
+    assert(SGPortLyricSampleDelta(10, 10, .02f) == .02f);
+    assert(SGPortLyricSampleDelta(10, 20, .02f) == .1f);
+}
+
+static void verifyBackdrop(void) {
+    for (int extent = 1; extent <= 4096; ++extent) {
+        assert(SGPortLyricPixels(extent / 3., 3, 1) == (unsigned)extent);
+        assert(SGPortLyricPixels(extent / 3., 3, .2f) == (unsigned)ceilf(extent * .2f));
+    }
+    unsigned native = SGPortLyricPixels(390, 3, 1) * SGPortLyricPixels(844, 3, 1);
+    unsigned compact = SGPortLyricPixels(390, 3, .2f) * SGPortLyricPixels(844, 3, .2f);
+    assert(native == 1170u * 2532 && compact == 234u * 507);
+    printf("SDR lyric backdrop at 390x844 @3x: %u -> %u Metal fragments per refresh\n", native + compact, compact);
+}
+
+static void verifyRows(void) {
+    SGPortLyricAudio pcm = {0}, bins = {0}, both = {0};
+    float spectrum[128] = {[127] = .7f}, wave[256] = {[255] = -.4f};
+    for (int i = 0; i < 30; ++i) {
+        SGPortSmoothLyrics(&both, 1.f / 30, .7f, .2f, spectrum, wave);
+        SGPortSmoothLyrics(&pcm, 1.f / 30, .7f, .2f, NULL, wave);
+        SGPortSmoothLyrics(&bins, 1.f / 30, .7f, .2f, spectrum, NULL);
+        assert(pcm.spectrum[127] == 0 && pcm.wave[255] == both.wave[255]);
+        assert(bins.spectrum[127] == both.spectrum[127] && bins.wave[255] == 0);
+        assert(pcm.bass == both.bass && bins.mid == both.mid);
     }
 }
 
 int main(void) {
     verifyMotion();
+    verifyBackdrop();
+    verifyRows();
     assert(SGPortLyricNeedsAudio(false, 1, 1, .9f));
     assert(!SGPortLyricNeedsAudio(true, 1, 1, .9f));
     assert(!SGPortLyricNeedsAudio(false, 0, 1, .9f));

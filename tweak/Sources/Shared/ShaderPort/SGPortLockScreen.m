@@ -366,7 +366,7 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
     }
     syncTranslation(track, lines, NO);
     NSInteger position = SGKaraokePositionMs() - SGKaraokeDelayMs();
-    NSInteger index = SGKaraokeLeadLine(lines, position);
+    NSInteger index = SGKaraokePublishedInterval(lines, position).index;
     SGKaraokeLine *line = index >= 0 ? lines[index] : nil;
     SGKaraokeLine *next = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
     SGPortCue timing = SGPortCueAt(position, line != nil, line ? SGKaraokeSungEnd(line) : 0, next != nil, next.start, SGKaraokeBreakMs);
@@ -429,8 +429,7 @@ static SGPortTrace *traceForState(SPTPlayerState *state, BOOL enabled) API_AVAIL
     cueDelay = delay;
     if (position < 0) { stopCue(); return nil; }
     position -= delay;
-    NSInteger ignored;
-    NSInteger index = SGKaraokePublishedLead(lines, position, &ignored);
+    NSInteger index = SGKaraokePublishedInterval(lines, position).index;
     SGKaraokeLine *line = index >= 0 ? lines[index] : nil;
     SGKaraokeLine *next = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
     // A backing voice can keep the current lead through the next start.

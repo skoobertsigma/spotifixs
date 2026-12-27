@@ -3,19 +3,23 @@
 #import "Core/SGUIMode.h"
 #import <objc/runtime.h>
 #import <ImageIO/ImageIO.h>
+#import <stdatomic.h>
 
 static char kSGSpotifyImageKey24, kOwned, kBinding;
 static char portraitKey, portraitHost;
 static void (^updateArtist)(UIImageView *, NSString *);
+static atomic_bool artistImagesActive;
 void SGObserveArtistImages(void (^update)(UIImageView *, NSString *)) {
     updateArtist = [update copy];
 }
 static NSString *portraitID(id url) {
     NSString *value = [url isKindOfClass:NSURL.class] ? [url absoluteString] : url;
     if (![value isKindOfClass:NSString.class]) return nil;
-    for (NSString *prefix in @[@"spotify:image:", @"https://i.scdn.co/image/"])
-        if ([value hasPrefix:prefix]) return SGArtistPortraitKey([value substringFromIndex:prefix.length]);
-    return nil;
+    NSUInteger offset;
+    if ([value hasPrefix:@"spotify:image:ab676161"]) offset = @"spotify:image:".length;
+    else if ([value hasPrefix:@"https://i.scdn.co/image/ab676161"]) offset = @"https://i.scdn.co/image/".length;
+    else return nil;
+    return SGArtistPortraitKey([value substringFromIndex:offset]);
 }
 @interface SGStoredField : NSObject
 + (NSURL *)loadedContentURLOn:(id)holder;
@@ -24,12 +28,13 @@ static NSString *portraitID(id url) {
 + (id)field:(NSString *)name on:(id)object ofClass:(Class)expected;
 @end
 static BOOL encoreBitmap(UIImageView *host) {
-    return [NSStringFromClass(host.class) hasSuffix:@"EncoreImageView"];
+    return host.class != UIImageView.class && [NSStringFromClass(host.class) hasSuffix:@"EncoreImageView"];
 }
 static void artistImageChanged(UIImageView *host) {
-    NSString *key = objc_getAssociatedObject(host.image, &portraitKey);
-    UIView *holder = host.superview;
-    if (!key && host.image && host.window) {
+    UIImage *image = host.image;
+    NSString *key = objc_getAssociatedObject(image, &portraitKey);
+    if (!key && image && host.window) {
+        UIView *holder = host.superview;
         NSString *identifier = holder.accessibilityIdentifier;
         if ([identifier isEqual:@"Encore.ImageView"]) {
             key = portraitID([SGStoredField loadedContentURLOn:holder]);
@@ -44,6 +49,18 @@ static void artistImageChanged(UIImageView *host) {
     if (!key && !previous) return;
     if (previous != key) objc_setAssociatedObject(host, &portraitHost, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     updateArtist(host, key);
+}
+static void discoverArtistImages(UIView *view) {
+    if ([view isKindOfClass:UIImageView.class]) artistImageChanged((UIImageView *)view);
+    for (UIView *child in view.subviews) discoverArtistImages(child);
+}
+void SGSetArtistImagesActive(BOOL active) {
+    if (atomic_exchange(&artistImagesActive, active) || !active) return;
+    // A processed bitmap can predate both login and the first local replacement.
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) discoverArtistImages(window);
+    }
 }
 static NSDictionary<NSString *, NSURL *> *snapshot;
 static NSHashTable<UIImageView *> *hosts;
@@ -236,6 +253,7 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
 @end
 %hook SPTImageLoaderImplementation
 - (void)dispatchSuccessCallbackWithImage:(UIImage *)original forURL:(NSURL *)url startTime:(id)start context:(id)context {
+    // Keep the source identity on the bitmap even while view observation is off.
     NSString *portrait = updateArtist ? portraitID(url) : nil;
     if (original && (portrait || objc_getAssociatedObject(original, &portraitKey)))
         objc_setAssociatedObject(original, &portraitKey, portrait, OBJC_ASSOCIATION_COPY);
@@ -256,28 +274,28 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
 %hook UIImageView
 - (void)setImage:(UIImage *)image {
     %orig;
-    if (updateArtist && (image || objc_getAssociatedObject(self, &portraitHost))) {
+    if (atomic_load(&artistImagesActive) && (image || objc_getAssociatedObject(self, &portraitHost))) {
         if (NSThread.isMainThread) artistImageChanged(self);
-        else dispatch_async(dispatch_get_main_queue(), ^{ artistImageChanged(self); });
+        else dispatch_async(dispatch_get_main_queue(), ^{ if (atomic_load(&artistImagesActive)) artistImageChanged(self); });
     }
-    if (SGAlbumCoverDigest(image) || objc_getAssociatedObject(self, &kBinding)) {
+    if (decoded && (SGAlbumCoverDigest(image) || objc_getAssociatedObject(self, &kBinding))) {
         if (NSThread.isMainThread) refresh(self);
         else dispatch_async(dispatch_get_main_queue(), ^{ refresh(self); });
     }
 }
 - (void)didMoveToWindow {
     %orig;
-    if (updateArtist && NSThread.isMainThread) artistImageChanged(self);
-    if (NSThread.isMainThread && (objc_getAssociatedObject(self, &kBinding) || SGAlbumCoverDigest(self.image))) refresh(self);
+    if (atomic_load(&artistImagesActive) && NSThread.isMainThread) artistImageChanged(self);
+    if (decoded && NSThread.isMainThread && (objc_getAssociatedObject(self, &kBinding) || SGAlbumCoverDigest(self.image))) refresh(self);
 }
 - (void)layoutSubviews {
     %orig;
     // A processed bitmap can arrive before Encore publishes its loaded URL.
-    if (updateArtist && (objc_getAssociatedObject(self, &portraitHost) ||
+    if (atomic_load(&artistImagesActive) && (objc_getAssociatedObject(self, &portraitHost) ||
         (self.image && self.window && ([self.superview.accessibilityIdentifier isEqual:@"Encore.ImageView"] ||
                                       encoreBitmap(self))))) artistImageChanged(self);
-    SGCoverBinding *binding = objc_getAssociatedObject(self, &kBinding);
-    placeOverlay(self, binding);
+    SGCoverBinding *binding = decoded ? objc_getAssociatedObject(self, &kBinding) : nil;
+    if (binding) placeOverlay(self, binding);
 }
 %end
 

@@ -1,0 +1,176 @@
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Kit/SGRModeRail.h"
+#import "Shared/Fonts/Fonts.h"
+
+// Count just the static key faces. UIKit owns the glyph's view and layer.
+static BOOL previewKeysMatch(UIView *row, SGVisualMode mode) {
+    if (row.subviews.count != 3) return NO;
+    for (UIButton *key in row.subviews) {
+        if (!key.currentImage || key.userInteractionEnabled || key.isAccessibilityElement) return NO;
+        NSUInteger faces = 0;
+        for (CALayer *layer in key.layer.sublayers) {
+            if (layer.delegate || !layer.contents || layer.hidden) continue;
+            if (!CGRectEqualToRect(layer.frame, key.bounds) || layer.animationKeys.count) return NO;
+            ++faces;
+        }
+        if (faces != (mode ? 1 : 0)) return NO;
+    }
+    return YES;
+}
+
+// Exercise the real draft picker with the harness's no-track snapshot. Keep
+// the photo queue suspended so switching frames also tests a pending decode.
+static void checkModePreview(UIViewController *picker, UISegmentedControl *frame,
+                             NSDictionary<NSNumber *, UIButton *> *chips, void (^check)(BOOL, NSString *)) {
+    UIView *sample = frame.superview;
+    if (!sample) { check(NO, @"missing preview"); return; }
+    UIView *panel = [sample valueForKey:@"panel"];
+    UIImageView *scene = [sample valueForKey:@"scene"], *art = [sample valueForKey:@"art"];
+    UIImage *snapshot = art.image;
+    UILabel *track = [sample valueForKey:@"track"], *artist = [sample valueForKey:@"artist"];
+    UIButton *eye = [picker valueForKey:@"eye"];
+    NSOperationQueue *photos = [picker valueForKey:@"images"];
+    photos.suspended = YES;
+    picker.view.frame = CGRectMake(0, 0, 320, 568);
+    void (^layout)(void) = ^{
+        [picker.view layoutIfNeeded];
+        [sample layoutIfNeeded];
+    };
+    void (^show)(NSInteger) = ^(NSInteger index) {
+        frame.selectedSegmentIndex = index;
+        [frame sendActionsForControlEvents:UIControlEventValueChanged];
+        layout();
+    };
+
+    [chips[@(SGModeAeroDay)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    NSOperation *inFlight = [picker valueForKey:@"requestedPhoto"];
+    check(!frame.hidden && inFlight != nil, @"Classic offers a player frame");
+    show(1);
+    check(inFlight == [picker valueForKey:@"requestedPhoto"] && !inFlight.cancelled,
+          @"switching Classic frames shares the pending photo");
+    UIView *keys = [sample valueForKey:@"transport"];
+    UIButton *play = [sample valueForKey:@"play"];
+    UIView *mini = [sample valueForKey:@"glyph"];
+    check(panel.isAccessibilityElement && panel.accessibilityLabel.length && keys.accessibilityElementsHidden &&
+          !keys.userInteractionEnabled && keys.subviews.count == 3, @"one accessible sample without playback actions");
+    check(!keys.hidden && mini.hidden && CGRectGetHeight(panel.bounds) > 92, @"full player replaces the mini");
+    [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(panel.hidden && scene.alpha == 1 && !frame.hidden, @"photo only hides the entire player");
+    [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+    show(0);
+    check(keys.hidden && !mini.hidden && CGRectGetWidth(art.bounds) == 52 && CGRectGetHeight(panel.bounds) == 92,
+          @"Home restores the mini and original sleeve");
+
+    sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    if (@available(iOS 17.0, *))
+        sample.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
+    show(1);
+    UISegmentedControl *collection = [picker valueForKey:@"collection"];
+    for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; ++mode) {
+        if (mode == SGModeAfterHours) {
+            collection.selectedSegmentIndex = 1;
+            [collection sendActionsForControlEvents:UIControlEventValueChanged];
+            show(1);
+        }
+        [chips[@(mode)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+        layout();
+        CALayer *rail = [sample valueForKey:@"rail"], *fill = rail.sublayers.firstObject;
+        check(frame.selectedSegmentIndex == 1 && !keys.hidden && !panel.hidden && art.image == snapshot,
+              @"comparison keeps the player and opening artwork");
+        check(CGRectContainsRect(panel.bounds, keys.frame) && CGRectContainsRect(panel.bounds, art.frame) &&
+              CGRectContainsRect(panel.bounds, track.frame) && CGRectContainsRect(panel.bounds, artist.frame) &&
+              !CGRectIntersectsRect(art.frame, track.frame) && !CGRectIntersectsRect(art.frame, artist.frame) &&
+              CGRectGetMaxY(artist.frame) < CGRectGetMinY(rail.frame) && CGRectGetMaxY(rail.frame) < CGRectGetMinY(keys.frame),
+              @"small RTL player fits artwork, large type, rail and keys");
+        check(rail.mask && rail.bounds.size.height == SGRModeRailHeight(mode) &&
+              CGColorEqualToColor(fill.backgroundColor, SGRModeRailInk(mode).CGColor) &&
+              fabs(CGRectGetMaxX(fill.frame) - rail.bounds.size.width) < .01 && fill.frame.origin.x > 0,
+              @"selected player rail fills from the right");
+        check(previewKeysMatch(keys, mode) && [keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+              [play.tintColor isEqual:SGRModePlayInk(mode)], @"transport uses the draft surface and ink");
+        if (SGInt(SGKeyAppFont, -1) == -1) {
+            UIFont *expected = SGRModeLabelFontFor(mode, [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], UIFontWeightSemibold);
+            check([track.font.familyName isEqual:expected.familyName], @"draft mode sets the player typeface");
+        }
+        if (mode == SGModeLunaXP) {
+            UISlider *strength = [picker valueForKey:@"strength"];
+            strength.value = 0;
+            [strength sendActionsForControlEvents:UIControlEventValueChanged];
+            check(scene.alpha == 0 && !keys.hidden, @"zero strength keeps the player");
+        }
+    }
+    collection.selectedSegmentIndex = 0;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    show(1);
+    [chips[@(SGModeNormal)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    layout();
+    CALayer *plain = [sample valueForKey:@"rail"];
+    check(!plain.mask && previewKeysMatch(keys, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+          !keys.hidden && play.currentImage && !scene.image && eye.hidden, @"Normal keeps plain transport glyphs");
+    photos.suspended = NO;
+}
+
+static void findViews(UIView *root, Class kind, NSMutableArray *found) {
+    if ([root isKindOfClass:kind]) [found addObject:root];
+    for (UIView *sub in root.subviews) findViews(sub, kind, found);
+}
+
+// Simulate choosing two different strengths and backing out of the page.
+// A swipe or a thumbnail tap is only a preview, including after a restart was deferred.
+static void checkModeDraft(UIViewController *(^makePicker)(void), void (^check)(BOOL, NSString *)) {
+    if (!makePicker) { check(NO, @"missing mode picker"); return; }
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id oldChoice = [defaults objectForKey:SGKeyVisualMode];
+    id oldStrengths = [defaults objectForKey:SGKeyModeStrengths];
+    UIViewController *picker = makePicker();
+    NSMutableArray *controls = [NSMutableArray array];
+    findViews(picker.view, UIControl.class, controls);
+    NSMutableDictionary *chips = [NSMutableDictionary dictionary];
+    UISlider *strength = nil;
+    UISegmentedControl *collection = nil, *frame = nil;
+    for (UIControl *control in controls) {
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.collection"]) collection = (id)control;
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.cinema.frame"]) frame = (id)control;
+        if ([control.accessibilityIdentifier isEqual:@"spotifix.mode.strength"]) strength = (UISlider *)control;
+        else if ([control.accessibilityIdentifier hasPrefix:@"spotifix.mode."]) chips[@(control.tag)] = control;
+    }
+    check(chips.count == SGModeCount && strength && picker.navigationItem.rightBarButtonItem, @"all modes, slider and Save");
+    [chips[@(SGModeNightCity)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    strength.value = 36;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeLunaXP)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    strength.value = 0;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeNightCity)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(strength.value == 36, @"each mode keeps its draft strength");
+    check(collection && frame, @"Cinema collection and player preview");
+    collection.selectedSegmentIndex = 1;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    NSInteger count = 0;
+    for (UIButton *chip in chips.allValues) {
+        if (chip.hidden) continue;
+        check(SGModeCinema(chip.tag) != NULL, @"only films in Cinema");
+        ++count;
+    }
+    check(count == 20, @"all twenty Cinema scenes are available");
+    [chips[@(SGModeArrakis)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    frame.selectedSegmentIndex = 1;
+    [frame sendActionsForControlEvents:UIControlEventValueChanged];
+    strength.value = 51;
+    [strength sendActionsForControlEvents:UIControlEventValueChanged];
+    collection.selectedSegmentIndex = 0;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    check(strength.value == 36 && frame.selectedSegmentIndex == 0, @"return to the original draft");
+    collection.selectedSegmentIndex = 1;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    check(strength.value == 51, @"the film draft survived the collection switch");
+    collection.selectedSegmentIndex = 0;
+    [collection sendActionsForControlEvents:UIControlEventValueChanged];
+    [chips[@(SGModeNormal)] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(strength.superview.hidden, @"Normal has no mode wallpaper");
+    checkModePreview(picker, frame, chips, check);
+    picker = nil;
+    check([([defaults objectForKey:SGKeyVisualMode] ?: NSNull.null) isEqual:oldChoice ?: NSNull.null] &&
+          [([defaults objectForKey:SGKeyModeStrengths] ?: NSNull.null) isEqual:oldStrengths ?: NSNull.null],
+          @"backing out of a preview does not write preferences");
+}
