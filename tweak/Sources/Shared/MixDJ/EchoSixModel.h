@@ -1,6 +1,6 @@
 #pragma once
 #include "EchoSixAudio.h"
-#include <onnxruntime_c_api.h>
+#include "EchoSixScratch.h"
 
 enum { SixMemoryRequired = 1450000000 };
 
@@ -12,6 +12,8 @@ typedef struct {
     OrtSession *session;
     OrtRunOptions *run;
     OrtValue *input, *output;
+    SixScratch scratch;
+    bool registered;
     char error[384];
 } EchoSixModel;
 
@@ -29,7 +31,13 @@ static inline void SixClose(EchoSixModel *m) {
     a->ReleaseValue(m->input);
     a->ReleaseRunOptions(m->run);
     a->ReleaseSession(m->session);
+    if (m->registered) {
+        OrtStatus *status = a->UnregisterAllocator(m->env, m->scratch.info);
+        if (status) a->ReleaseStatus(status);
+    }
+    a->ReleaseMemoryInfo(m->scratch.info);
     a->ReleaseEnv(m->env);
+    SixTrim(&m->scratch);
     m->api = NULL;
 }
 
@@ -38,7 +46,10 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
     const OrtApi *a = m->api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!a) return false;
     OrtSessionOptions *options = NULL;
-    OrtMemoryInfo *cpu = NULL;
+    SixScratch *pool = &m->scratch;
+    pool->allocator = (OrtAllocator){ .version = ORT_API_VERSION, .Alloc = SixAlloc,
+        .Free = SixFree, .Info = SixScratchInfo, .Reserve = SixAlloc };
+    for (int i = 0; i < SixScratchSlots; ++i) atomic_init(&pool->spare[i], NULL);
     const int64_t in[] = {1, 2, SixWindow}, out[] = {1, SixCount, 2, SixWindow};
     // Bound CPU use, disable busy-waiting and avoid retaining large scratch
     // tensors across predictions. Preallocated outputs enforce the exact ABI.
@@ -52,16 +63,17 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
         SixCheck(m, a->SetInterOpNumThreads(options, 1)) &&
         SixCheck(m, a->AddSessionConfigEntry(options, "session.intra_op.allow_spinning", "0")) &&
         SixCheck(m, a->AddSessionConfigEntry(options, "session.inter_op.allow_spinning", "0")) &&
+        SixCheck(m, a->CreateCpuMemoryInfo(OrtDeviceAllocator, OrtMemTypeDefault, &pool->info)) &&
+        (m->registered = SixCheck(m, a->RegisterAllocator(m->env, &pool->allocator))) &&
+        SixCheck(m, a->AddSessionConfigEntry(options, "session.use_env_allocators", "1")) &&
         SixCheck(m, a->DisableCpuMemArena(options)) &&
         SixCheck(m, a->DisableMemPattern(options)) &&
         SixCheck(m, a->CreateSession(m->env, path, options, &m->session)) &&
         SixCheck(m, a->CreateRunOptions(&m->run)) &&
-        SixCheck(m, a->CreateCpuMemoryInfo(OrtDeviceAllocator, OrtMemTypeDefault, &cpu)) &&
-        SixCheck(m, a->CreateTensorWithDataAsOrtValue(cpu, audio->input, sizeof audio->input, in, 3,
+        SixCheck(m, a->CreateTensorWithDataAsOrtValue(pool->info, audio->input, sizeof audio->input, in, 3,
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &m->input)) &&
-        SixCheck(m, a->CreateTensorWithDataAsOrtValue(cpu, audio->output, sizeof audio->output, out, 4,
+        SixCheck(m, a->CreateTensorWithDataAsOrtValue(pool->info, audio->output, sizeof audio->output, out, 4,
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &m->output));
-    a->ReleaseMemoryInfo(cpu);
     a->ReleaseSessionOptions(options);
     if (!ok) SixClose(m);
     return ok;
@@ -70,7 +82,9 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
 static inline bool SixPredict(EchoSixModel *m) {
     const char *input = "mix", *output = "stems";
     const OrtValue *value = m->input;
-    return SixCheck(m, m->api->Run(m->session, m->run, &input, &value, 1, &output, 1, &m->output));
+    bool ok = SixCheck(m, m->api->Run(m->session, m->run, &input, &value, 1, &output, 1, &m->output));
+    SixTrim(&m->scratch);
+    return ok;
 }
 
 static inline void SixInterrupt(EchoSixModel *m) {

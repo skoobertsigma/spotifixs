@@ -66,6 +66,39 @@ static void render(int total, int channels) {
 }
 
 #ifdef SIX_MODEL
+static void checkEmpty(SixScratch *scratch) {
+    for (int i = 0; i < SixScratchSlots; ++i) assert(!atomic_load(&scratch->spare[i]));
+}
+
+static void checkScratch(void) {
+    SixScratch scratch = {0};
+    OrtAllocator *allocator = &scratch.allocator;
+    assert(!SixAlloc(allocator, 0) && !SixAlloc(allocator, SIZE_MAX));
+    SixFree(allocator, NULL);
+    size_t sizes[] = {SixMiB, 2 * SixMiB, 4 * SixMiB, 6 * SixMiB, 10 * SixMiB};
+    void *buffers[SixScratchSlots];
+    for (int i = 0; i < SixScratchSlots; ++i) {
+        buffers[i] = SixAlloc(allocator, sizes[i]);
+        assert(buffers[i] && (uintptr_t)buffers[i] % SixAlignment == 0);
+        for (int j = 0; j < i; ++j) assert(buffers[j] != buffers[i]);
+    }
+    for (int i = 0; i < SixScratchSlots; ++i) SixFree(allocator, buffers[i]);
+    for (int i = 0; i < SixScratchSlots; ++i) {
+        size_t size = (i < 3 ? 4 : i == 3 ? 8 : 16) * SixMiB;
+        void *reused = SixAlloc(allocator, size);
+        assert(reused == buffers[i]);
+        ((volatile uint8_t *)reused)[size - 1] = 42;
+    }
+    checkEmpty(&scratch);
+    for (int i = 0; i < SixScratchSlots; ++i) SixFree(allocator, buffers[i]);
+    void *large = SixAlloc(allocator, 64 * SixMiB);
+    assert(large);
+    checkEmpty(&scratch);
+    SixFree(allocator, large);
+    checkEmpty(&scratch);
+    puts("PASS bounded six-source scratch reuse, alignment and large tensor release");
+}
+
 static void checkPeak(const char *phase) {
 #ifdef __APPLE__
     // The Mac model test runs in its own process. Darwin reports bytes and
@@ -91,6 +124,7 @@ static void predict(const ORTCHAR_T *path) {
     }
     if (!SixPredict(&model)) { fprintf(stderr, "%s\n", model.error); exit(1); }
     checkPeak("prediction");
+    checkEmpty(&model.scratch);
     for (int s = 0; s < SixCount; s++) {
         double energy = 0;
         for (int c = 0; c < 2; c++) for (int i = 0; i < SixWindow; i++) {
@@ -100,9 +134,16 @@ static void predict(const ORTCHAR_T *path) {
         assert(isfinite(energy) && energy > 0);
         printf("%s has finite stereo output, energy %.4f\n", SixFiles[s], energy);
     }
+    // A long recording has many hops. Keep the memory limit for the next one,
+    // after all six output buffers have been touched, and for an interrupted one.
+    if (!SixPredict(&model)) { fprintf(stderr, "%s\n", model.error); exit(1); }
+    checkPeak("second prediction");
+    checkEmpty(&model.scratch);
     SixInterrupt(&model);
     assert(!SixPredict(&model));
+    checkEmpty(&model.scratch);
     SixClose(&model);
+    checkEmpty(&model.scratch);
     free(audio);
 }
 #endif
@@ -120,6 +161,7 @@ int main(int argc, char **argv) {
     puts("PASS six WAVs, exact length, mono, stereo, seam fades, residual, invalid output and size limit");
 #ifdef SIX_MODEL
     assert(argc == 2);
+    checkScratch();
     predict(argv[1]);
 #else
     (void)argc; (void)argv;
