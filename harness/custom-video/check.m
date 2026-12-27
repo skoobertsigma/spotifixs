@@ -168,11 +168,23 @@ static dispatch_block_t delayedSelection(SGCustomVideoStore *store, NSString *ur
     };
 }
 
-static void checkBackupExclusion(NSURL *folder) {
-    NSNumber *excluded;
-    [folder removeCachedResourceValueForKey:NSURLIsExcludedFromBackupKey];
-    check([folder getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil] && excluded.boolValue,
-          @"video folder excluded from device backup");
+static void checkBackupExclusion(NSURL *folder, BOOL expected, NSString *phase) {
+    // The store and the simulated older install write through different URLs.
+    // Observe each transition from a new reader before starting the next one.
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
+    for (;;) {
+        NSURL *reader = [NSURL fileURLWithPath:folder.path isDirectory:YES];
+        NSNumber *excluded = nil;
+        NSError *error = nil;
+        BOOL read = [reader getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:&error];
+        if (read && excluded && excluded.boolValue == expected) return;
+        if (deadline.timeIntervalSinceNow <= 0) {
+            check(NO, [NSString stringWithFormat:@"video backup exclusion %@: expected %d, read %@ (%@)",
+                       phase, expected, excluded, error]);
+            return;
+        }
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
 }
 
 static void onlyFiles(NSURL *folder, NSArray<NSURL *> *files) {
@@ -543,7 +555,7 @@ static void checkStationary(MovieClock *clock, double position, NSString *messag
         check(store && attach(store, track, @"one.mp4", NO), @"streaming import");
         NSURL *old = [store fileForTrack:track];
         NSURL *folder = old.URLByDeletingLastPathComponent;
-        checkBackupExclusion(folder);
+        checkBackupExclusion(folder, YES, @"after first import");
         check(attach(store, edited, @"two.mov", NO), @"local import");
         NSURL *second = [store fileForTrack:local];
         onlyFiles(folder, @[old, second]);
@@ -557,8 +569,10 @@ static void checkStationary(MovieClock *clock, double position, NSString *messag
         late();
         onlyFiles(folder, @[first, second]);
         check([folder setResourceValue:@NO forKey:NSURLIsExcludedFromBackupKey error:nil], @"simulate pre-exclusion folder");
+        checkBackupExclusion(folder, NO, @"before reopening");
         store = [SGCustomVideoStore new];
-        checkBackupExclusion(folder);
+        check(store != nil, @"reopen the pre-exclusion store");
+        checkBackupExclusion(folder, YES, @"after reopening");
         check(![first isEqual:old] && [[store fileForTrack:track] isEqual:first] && [[store fileForTrack:edited] isEqual:second],
               @"newer replacement survives delayed import and reload");
         late = delayedSelection(store, edited);
