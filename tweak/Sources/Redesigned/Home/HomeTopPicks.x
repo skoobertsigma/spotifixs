@@ -464,7 +464,7 @@ static NSUInteger firstShelf(UICollectionView *list, SGRHomeShelfPositions *posi
 }
 
 // Resolve a changed selection once, even when the chosen cell is offscreen.
-static void topFromFeed(UICollectionView *list) {
+static void topFromFeed(UICollectionView *list, BOOL fitting) {
     SGRHomeShelfPositions *positions = positionsFor(list);
     if (positions.topIndex != NSIntegerMax) return;
     NSString *from = SGRHomeTopPicksFrom();
@@ -477,7 +477,9 @@ static void topFromFeed(UICollectionView *list) {
     positions.topIndex = (NSInteger)section * 10000;
     positions.topFeed = identities;
     sg_blocksKnown = NO;
-    // Mid-measure here: the list lays out again once this pass is over, so the swap shows now and not on a scroll.
+    // Explicit shelf edits already invalidate the whole list in SGRHomeRefreshShelves.
+    // Only a change discovered mid-measure needs a separate pass.
+    if (!fitting) return;
     __weak UICollectionView *weakList = list;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakList.collectionViewLayout invalidateLayout]; });
 }
@@ -609,7 +611,7 @@ CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInte
         }
     }
     UICollectionViewLayoutAttributes *result = %orig;
-    if (list) topFromFeed((UICollectionView *)list);
+    if (list) topFromFeed((UICollectionView *)list, YES);
     if (!shelf || ![root isKindOfClass:shelf] || result.size.height <= kHeading) {
         // The top's place holds something else now (the feed came again): the next shelf measured takes it.
         if (index == positions.topIndex) topLost((UICollectionView *)list);
@@ -794,7 +796,7 @@ void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
     sg_pinRevision++;
     sg_feed = nil;
     topLost(list);
-    topFromFeed(list);
+    topFromFeed(list, NO);
     SGRHomeRefreshShelves(list);
 }
 
@@ -802,13 +804,13 @@ void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidd
     if (!list.window || !SGRHomeCanEditShelves(list) || !identity.length || SGRHomeShelfHidden(identity) == hidden) return;
     SGRHomeNoteShelf(identity);
     SGSetEnabled(SGRHomeShelfHideKey(identity), hidden);
-    SGRHomeRefreshShelves(list);
     if (SGEnabled(SGRKeyHomeTopPicks)) {
         sg_pinRevision++;
         sg_feed = nil;
         topLost(list);
-        topFromFeed(list);
+        topFromFeed(list, NO);
     }
+    SGRHomeRefreshShelves(list);
 }
 
 static UIMenu *pinMenu(UICollectionView *list) {

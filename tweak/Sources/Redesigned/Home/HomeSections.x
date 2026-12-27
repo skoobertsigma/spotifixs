@@ -63,6 +63,7 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @property CGFloat shelfEstimate;
 @property (nonatomic, strong) NSNumber *gridSection;
 @property CGFloat gridHeight;
+@property (nonatomic, strong) NSNumber *shelfRestY;
 @property (nonatomic, strong) NSIndexSet *modelSections;
 @property (nonatomic, copy) NSArray *model;
 @property (nonatomic, strong) NSIndexPath *banner;
@@ -207,6 +208,7 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
         state.shelfHeights = [NSMutableDictionary dictionary];
         state.shelfEstimate = 0;
         state.gridSection = nil;
+        state.shelfRestY = nil;
     }
     if (state.layout != list.collectionViewLayout) {
         state.layout = list.collectionViewLayout;
@@ -270,6 +272,10 @@ NSArray *SGRHomeFeedModel(UICollectionView *list) {
 static BOOL settled(SGRHomeSectionsState *state) {
     return state.receipt.returned && !sendIfAnswered(state.source, @"currentTransaction") && !state.list.hasUncommittedUpdates &&
         state.receipt == objc_getAssociatedObject(state.source, &kLatestReceipt);
+}
+
+static BOOL shelfListIdle(UICollectionView *list) {
+    return list.window && !list.tracking && !list.dragging && !list.decelerating;
 }
 
 id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath **shelf, NSIndexPath **playlist) {
@@ -379,6 +385,8 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         return;
     }
     BOOL geometry = _dirty, notify = _notify;
+    NSNumber *restY = _shelfRestY;
+    _shelfRestY = nil;
     _dirty = _notify = NO;
     [_refit removeAllObjects];
     if (paths.count) {
@@ -389,6 +397,17 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     if (geometry && stateForList(list) == self && epoch == _receipt && layout == list.collectionViewLayout) {
         if (settled(self)) [layout invalidateLayout];
         else { _dirty = YES; [self requestDrain]; }
+    }
+    // UIKit can keep the old first cell anchored as it moves below the grid,
+    // scrolling the new pin out of view. Finish this refit before restoring the
+    // resting edge, without scheduling a later scroll over the user's next one.
+    if (restY && shelfListIdle(list) && epoch == _receipt && layout == list.collectionViewLayout && settled(self)) {
+        [list layoutIfNeeded];
+        if (shelfListIdle(list) && stateForList(list) == self && epoch == _receipt &&
+            layout == list.collectionViewLayout && settled(self)) {
+            CGFloat y = MAX(restY.doubleValue, -list.adjustedContentInset.top);
+            if (fabs(list.contentOffset.y - y) > 0.5) list.contentOffset = CGPointMake(list.contentOffset.x, y);
+        }
     }
     if (notify && SGBelowiOS26()) SGRHomeContentChanged(list);
 }
@@ -412,7 +431,11 @@ BOOL SGRHomeCanEditShelves(UICollectionView *list) {
 void SGRHomeRefreshShelves(UICollectionView *list) {
     // The renderer can have advanced beyond the committed snapshot. Preserve all
     // non-shelf classifications, especially previews unsafe to construct on demand.
-    if (!stateForList(list)) [list.collectionViewLayout invalidateLayout];
+    SGRHomeSectionsState *current = stateForList(list);
+    if (!current) [list.collectionViewLayout invalidateLayout];
+    CGFloat y = list.contentOffset.y;
+    current.shelfRestY = current && settled(current) && shelfListIdle(list) &&
+        y >= -list.adjustedContentInset.top - 0.5 && y <= 0.5 ? @(y) : nil;
     for (SGRHomeSectionsState *state in sg_homeStates.allObjects) {
         if (stateForList(state.list) != state) continue;
         for (NSNumber *section in state.shelves) {
@@ -561,7 +584,8 @@ static void finishStore(id source, SGRHomeStoreReceipt *receipt) {
 - (void)didMoveToWindow {
     %orig;
     SGRHomeSectionsState *state = objc_getAssociatedObject(self, &kListState);
-    if (self.window) [state requestDrain]; else [state stopLink];
+    if (self.window) [state requestDrain];
+    else { state.shelfRestY = nil; [state stopLink]; }
 }
 %end
 

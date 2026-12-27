@@ -345,8 +345,19 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == topHeight);
         }
         expectTop(1, @"scrolling back to the top");
+        CGPoint beforePin = list.contentOffset;
         perform(headingButton(list, 2), use);
         expectTop(2, @"pinning in the long feed");
+        // A prefetched cell can still have a heading after UIKit scrolls past it.
+        // Both shelves must actually be on screen after the old card shrinks.
+        waitFor(@"pin keeps the new Top Picks visible at the original offset", ^BOOL{
+            [list layoutIfNeeded];
+            NSArray *visible = list.indexPathsForVisibleItems;
+            return CGPointEqualToPoint(list.contentOffset, beforePin) &&
+                [layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 84 &&
+                list.contentSize.height == 24 * 84 &&
+                [visible containsObject:slot(1)] && [visible containsObject:slot(2)];
+        });
         [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
         waitFor(@"offscreen first shelf", ^BOOL{
             [list layoutIfNeeded];
