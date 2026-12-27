@@ -3,6 +3,16 @@
 #import "../harness-wait.h"
 #import "Core/SGGlass.h"
 #import "Settings/SGPageStyle.h"
+#import "Core/SGBrand.h"
+
+// AboutSettings also defines the About header. Storage tests construct
+// only the storage rows and do not link the application theme or brand.
+id<SGPageTheme> SGPageColors;
+UIImage *SGBrandLogo(CGFloat side) { return nil; }
+UIFont *SGBrandDisplayFont(CGFloat size, UIFontTextStyle style) { return [UIFont systemFontOfSize:size]; }
+UIFont *SGTitleFont(void) { return [UIFont systemFontOfSize:13]; }
+UIFont *SGStatusFont(void) { return [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote]; }
+UIColor *SGQuietText(void) { return UIColor.secondaryLabelColor; }
 
 @implementation SGPage
 @end
