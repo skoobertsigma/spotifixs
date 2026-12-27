@@ -145,8 +145,8 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         [source applySnapshot:snapshot animatingDifferences:NO completion:^{ applied = YES; }];
         waitFor(@"shelf snapshot", ^BOOL{ [list layoutIfNeeded]; return applied && headingButton(list, 2) != nil; });
     };
-    void (^expectTop)(NSInteger) = ^(NSInteger section) {
-        waitFor([NSString stringWithFormat:@"live Top Picks at %ld", (long)section], ^BOOL{
+    void (^expectTop)(NSInteger, NSString *) = ^(NSInteger section, NSString *event) {
+        if (waitUntil(^BOOL{
             [list layoutIfNeeded];
             for (NSInteger i = 1; i <= 2; i++) {
                 UIView *button = headingButton(list, i);
@@ -161,11 +161,21 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                 if (CGRectGetMaxY(large) > CGRectGetMinY(grid)) return NO;
             }
             return YES;
-        });
+        })) return;
+        NSMutableString *details = [NSMutableString stringWithFormat:@"pin %@, offset %.1f, grid %.1f",
+            SGRHomeTopPicksFrom(), list.contentOffset.y, [layout layoutAttributesForItemAtIndexPath:slot(0)].frame.origin.y];
+        for (NSInteger i = 1; i <= 2; i++) {
+            UIView *button = headingButton(list, i);
+            CGRect frame = [layout layoutAttributesForItemAtIndexPath:slot(i)].frame;
+            [details appendFormat:@", %ld: y %.1f h %.1f button %d top %d collapsed %d alpha %.1f",
+                (long)i, frame.origin.y, frame.size.height, button != nil, SGRHomeInTopPicks(button),
+                SGRHomeSectionCollapsed([list cellForItemAtIndexPath:slot(i)]), button.superview.alpha];
+        }
+        HARNESS_FAIL(@"live Top Picks at %ld after %@ (%@)", (long)section, event, details);
     };
     apply(0);
     [home viewDidLayoutSubviews];
-    expectTop(top ? 1 : 0);
+    expectTop(top ? 1 : 0, @"initial snapshot");
     HARNESS_CHECK(([layout layoutAttributesForItemAtIndexPath:slot(0)].size.height == 0) == SGHidden(SGRKeyHomeHideShortcuts));
     UIView *button = headingButton(list, 2);
     CGPoint titlePoint = CGPointMake(180, 32);
@@ -213,16 +223,16 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     [home viewDidLayoutSubviews];
     if (top) {
         perform(button, use);
-        expectTop(2);
+        expectTop(2, @"pinning from the heading");
         HARNESS_CHECK([settingsRow(nil).value() isEqual:group] && [[prefs stringForKey:SGRKeyHomeTopPicksFrom] isEqual:group]);
         HARNESS_CHECK([settingsRow(nil).menu containsObject:group] && [prefs dictionaryForKey:SGRKeyHomeShelvesSeen][group]);
         if (aside) HARNESS_CHECK(!menuAt(headingButton(list, 2), titlePoint));
         else HARNESS_CHECK(!choice(headingButton(list, 2), use) && choice(headingButton(list, 2), reset));
         perform(headingButton(list, 1), reset);
-        expectTop(1);
+        expectTop(1, @"resetting from the heading");
         HARNESS_CHECK([settingsRow(nil).value() isEqual:@"First shelf"] && ![prefs objectForKey:SGRKeyHomeTopPicksFrom]);
         perform(headingButton(list, 2), use);
-        expectTop(2);
+        expectTop(2, @"pinning again");
         // The Focus menu and Settings share one source. Hidden pins must never be
         // active, and restoring an old selection must not undo a newer choice.
         SGRHomeSetShelfHidden(list, group, YES);
@@ -238,36 +248,36 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         HARNESS_CHECK(bringBack.image && [bringBack.subtitle isEqual:@"Keep at the top"]);
         [bringBack performWithSender:list target:nil];
         HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group]);
-        expectTop(2);
+        expectTop(2, @"restoring from the menu");
         settingsRow(group).storeSwitch(NO);
         HARNESS_CHECK(!SGRHomeTopPicksFrom());
         settingsRow(restore).action();
         HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group]);
-        expectTop(2);
+        expectTop(2, @"restoring from Settings");
         SGRHomeSetShelfHidden(list, group, YES);
         SGRHomePinShelf(list, @"First");
         bringBack = restoreChoice(list, group);
         HARNESS_CHECK(bringBack && !bringBack.image && !bringBack.subtitle);
         [bringBack performWithSender:list target:nil];
         HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:@"First"]);
-        expectTop(1);
+        expectTop(1, @"restoring with a newer pin");
         SGRHomePinShelf(list, group);
         SGRHomeSetShelfHidden(list, group, YES);
         SGRHomePinShelf(list, nil);
         settingsRow(group).storeSwitch(YES);
         HARNESS_CHECK(!SGRHomeTopPicksFrom());
-        expectTop(1);
+        expectTop(1, @"restoring after a reset");
         settingsRow(group).storeSwitch(NO);
         SGModRow *picker = settingsRow(nil);
         picker.chosen([picker.menu indexOfObject:group]);
         HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:group] && !SGRHomeShelfHidden(group));
-        expectTop(2);
+        expectTop(2, @"choosing a hidden shelf");
         feed = @[@[@"shortcuts"], @[@"shelf", @[@"", @"First"]], @[@"shelf", @[@"", @"Today"]]];
         apply(10);
-        expectTop(0);
+        expectTop(0, @"loading a feed without the pin");
         HARNESS_CHECK(!stale.actionHandler(stale));
         perform(headingButton(list, 2), reset);
-        expectTop(1);
+        expectTop(1, @"resetting the missing pin");
     }
     if (!aside) {
         perform(headingButton(list, 2), hide);
@@ -276,7 +286,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         SGModRow *row = settingsRow(name);
         HARNESS_CHECK(row.inverted && [prefs boolForKey:row.key]);
         perform(headingButton(list, 1), restore);
-        expectTop(top ? 1 : 0);
+        expectTop(top ? 1 : 0, @"restoring from the heading");
         HARNESS_CHECK(![prefs boolForKey:row.key]);
         perform(headingButton(list, 2), hide);
         perform(headingButton(list, 1), hide);
@@ -288,7 +298,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         SGModRow *bulk = settingsRow(restore);
         HARNESS_CHECK(bulk.visible());
         bulk.action();
-        expectTop(top ? 1 : 0);
+        expectTop(top ? 1 : 0, @"restoring all shelves");
         HARNESS_CHECK(!bulk.visible() && ![prefs boolForKey:row.key]);
         settingsRow(@"First").storeSwitch(NO);
         waitFor(@"Settings hide", ^BOOL{ [list layoutIfNeeded]; return [layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 0; });
@@ -297,7 +307,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             [list layoutIfNeeded];
             return [layout layoutAttributesForItemAtIndexPath:slot(1)].size.height > 0 && choice(headingButton(list, 1), hide) != nil;
         });
-        expectTop(top ? 1 : 0);
+        expectTop(top ? 1 : 0, @"showing First in Settings");
     }
     if (aside && !SGHidden(SGRKeyHomeHideShortcuts)) {
         NSMutableArray *longFeed = [feed mutableCopy];
@@ -312,7 +322,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             if (history[@"Shelf 22"] || history[@"Shelf 23"]) firstHistory = history;
         }];
         apply(20);
-        expectTop(1);
+        expectTop(1, @"loading the long feed");
         [center removeObserver:observer];
         HARNESS_CHECK(firstHistory[@"Shelf 22"] && firstHistory[@"Shelf 23"]);
         // Classic at 320pt uses the 200pt minimum card width. The artwork
@@ -334,9 +344,9 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             HARNESS_CHECK(list.contentSize.height == feedHeight);
             HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == topHeight);
         }
-        expectTop(1);
+        expectTop(1, @"scrolling back to the top");
         perform(headingButton(list, 2), use);
-        expectTop(2);
+        expectTop(2, @"pinning in the long feed");
         [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
         waitFor(@"offscreen first shelf", ^BOOL{
             [list layoutIfNeeded];

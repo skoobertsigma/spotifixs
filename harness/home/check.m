@@ -67,12 +67,17 @@ void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 }
 @end
 
-static void waitFor(NSString *event, BOOL (^ready)(void)) {
+static BOOL waitUntil(BOOL (^ready)(void)) {
     CFTimeInterval deadline = CACurrentMediaTime() + 5;
     while (!ready()) {
-        if (CACurrentMediaTime() >= deadline) HARNESS_FAIL(@"%@", event);
+        if (CACurrentMediaTime() >= deadline) return NO;
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, .01, true);
     }
+    return YES;
+}
+
+static void waitFor(NSString *event, BOOL (^ready)(void)) {
+    if (!waitUntil(ready)) HARNESS_FAIL(@"%@", event);
 }
 
 static UIControl *chip(NSString *identifier) {
@@ -220,6 +225,16 @@ static void check(UIWindow *window) {
         [reuse prepareForReuse];
         [inactive addSubview:reuse];
         HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 0);
+        // The same prepared cell can become a kept shelf without a reuse pass.
+        // Its first fit must already be usable as the newly pinned shelf.
+        HARNESS_CHECK(SGRHomeSectionCollapsed(reuse) && reuse.contentView.hidden);
+        [element.subviews.firstObject removeFromSuperview];
+        UICollectionView *shelf = [[_TtC16Home_CarouselKit29TouchCancellingCollectionView alloc]
+            initWithFrame:reuse.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+        [element addSubview:shelf];
+        HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 84);
+        HARNESS_CHECK(!SGRHomeSectionCollapsed(reuse) && !reuse.contentView.hidden &&
+                      !reuse.accessibilityElementsHidden && !reuse.clipsToBounds);
     }
     selectChip(following, NO);
     [home viewDidLayoutSubviews];

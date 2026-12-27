@@ -798,8 +798,12 @@ void SGRHomeMeasureAgain(UIView *view) {
         result.size = CGSizeMake(result.size.width, 0);
         if (log) SGLog(@"redesign home: dropped a section of %@", rootName);
     } else if (kind == SGRHomeKindKeep) {
-        // Cells are reused across kinds: one collapsed before holds a section to keep now.
-        if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
+        // UIKit can retain a collapsed cell across a hide and restore. A fit
+        // made while its content was hidden can still report zero to Top Picks.
+        if (collapsed) {
+            SGRRestoreCell(cell, &kCollapsedKey);
+            if (result.size.height <= 0) result = %orig;
+        }
         // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
