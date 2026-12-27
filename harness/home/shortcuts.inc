@@ -315,14 +315,24 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         expectTop(1);
         [center removeObserver:observer];
         HARNESS_CHECK(firstHistory[@"Shelf 22"] && firstHistory[@"Shelf 23"]);
-        HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 268);
-        for (NSNumber *offset in @[@720, @256, @0]) {
+        // Classic at 320pt uses the 200pt minimum card width. The artwork
+        // ends one 6pt mat above that width, followed by a 58pt caption.
+        // This fixture has no boundary header or top inset.
+        const CGFloat topHeight = 200 - 6 + 58;
+        const CGFloat feedHeight = topHeight + 23 * 84;
+        UICollectionView *carousel = (id)headingButton(list, 1).superview.superview;
+        HARNESS_CHECK([carousel isKindOfClass:UICollectionView.class]);
+        CGSize card = [carousel.collectionViewLayout layoutAttributesForItemAtIndexPath:slot(0)].size;
+        HARNESS_CHECK(CGSizeEqualToSize(card, CGSizeMake(200, topHeight)));
+        HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == topHeight);
+        // Cross the shelf boundary and leave its final 12pt visible before returning.
+        for (NSNumber *offset in @[@720, @256, @(topHeight - 12), @0]) {
             list.contentOffset = CGPointMake(0, offset.doubleValue);
             if (offset.integerValue == 720) [layout invalidateLayout];
             [list layoutIfNeeded];
             HARNESS_CHECK(list.contentOffset.y == offset.doubleValue);
-            HARNESS_CHECK(list.contentSize.height == 2200);
-            HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 268);
+            HARNESS_CHECK(list.contentSize.height == feedHeight);
+            HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == topHeight);
         }
         expectTop(1);
         perform(headingButton(list, 2), use);
