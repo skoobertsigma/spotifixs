@@ -81,8 +81,11 @@ static UICollectionViewLayoutAttributes *attributes(NSIndexPath *path, CGFloat h
 
 @interface PageListProbe : UICollectionView
 @property(nonatomic, strong) PageLayoutProbe *probe;
+@property(nonatomic, strong) UITraitCollection *probeTraits;
 @end
 @implementation PageListProbe
+// Detached collections do not reliably apply traitOverrides on Catalyst.
+- (UITraitCollection *)traitCollection { return _probeTraits ?: super.traitCollection; }
 - (UICollectionViewLayout *)collectionViewLayout { return _probe ?: super.collectionViewLayout; }
 - (NSInteger)numberOfSections { return 2; }
 - (NSInteger)numberOfItemsInSection:(NSInteger)section { return sectionSize; }
@@ -107,8 +110,12 @@ static void check(CGFloat scale) {
     PageListProbe *list = [[PageListProbe alloc] initWithFrame:CGRectMake(0, 0, 390, 300)
                                        collectionViewLayout:[UICollectionViewFlowLayout new]];
     [page addSubview:list];
-    list.traitOverrides.displayScale = scale;
-    list.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    list.probeTraits = [list.traitCollection traitCollectionByModifyingTraits:^(id<UIMutableTraits> traits) {
+        traits.displayScale = scale;
+        traits.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    }];
+    HARNESS_CHECK(list.traitCollection.displayScale == scale);
+    HARNESS_CHECK([list.traitCollection.preferredContentSizeCategory isEqual:UIContentSizeCategoryLarge]);
     PageLayoutProbe *layout = [[PageLayoutProbe alloc] initWithSectionProvider:
         ^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) { return nil; }];
     layout.owner = list;
@@ -141,7 +148,7 @@ static void check(CGFloat scale) {
     HARNESS_CHECK(SGRPageMeasurements(layout).sgr_pageRowHeights.count == rowCount);
     HARNESS_CHECK(layout.reads <= 1 && layout.writes == rowCount);
     HARNESS_CHECK(fabs(layout.collectionViewContentSize.height - expected) < .001);
-    printf("album %.0fx: %ld attribute reads for %d preferred changes\n", scale, (long)layout.reads, rowCount);
+    printf("album %.0fx: %ld attribute read(s) for %d preferred changes\n", scale, (long)layout.reads, rowCount);
 
     // A full rebuild can forget two different heights without changing the sum.
     layout.reads = layout.writes = 0;
@@ -193,18 +200,21 @@ static void check(CGFloat scale) {
     layout.extra += 41;
     layout.writes = 0;
     __block NSIndexPath *changed;
+    __weak PageLayoutProbe *weakLayout = layout;
     layout.duringRead = ^(NSIndexPath *path) {
+        PageLayoutProbe *active = weakLayout;
+        HARNESS_CHECK(active);
         changed = path;
         [track removeFromSuperview];
         [cell.contentView addSubview:placeholder];
         [cell preferredLayoutAttributesFittingAttributes:attributes(path, 64)];
-        HARNESS_CHECK(!SGRPageMeasurements(layout).sgr_pageRowHeights[path]);
+        HARNESS_CHECK(!SGRPageMeasurements(active).sgr_pageRowHeights[path]);
         [placeholder removeFromSuperview];
         [cell.contentView addSubview:track];
         cell.answer = 79;
         [cell preferredLayoutAttributesFittingAttributes:attributes(path, 64)];
-        layout->heights[position(path)] = 79;
-        [layout prepareLayout];
+        active->heights[position(path)] = 79;
+        [active prepareLayout];
     };
     [layout prepareLayout];
     HARNESS_CHECK(changed && layout.writes == 0 && layout->heights[position(changed)] == 79);
@@ -218,11 +228,22 @@ static void check(CGFloat scale) {
     layout->heights[position(changed)] = 64;
     [layout prepareLayout];
     HARNESS_CHECK(layout->heights[position(changed)] == 79 && layout.writes == 2);
-    list.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryExtraLarge;
+    HARNESS_CHECK([SGRPageMeasurements(layout).category isEqual:UIContentSizeCategoryLarge]);
+    list.probeTraits = [list.traitCollection traitCollectionByModifyingTraits:^(id<UIMutableTraits> traits) {
+        traits.preferredContentSizeCategory = UIContentSizeCategoryExtraLarge;
+    }];
+    HARNESS_CHECK([list.traitCollection.preferredContentSizeCategory isEqual:UIContentSizeCategoryExtraLarge]);
     [layout prepareLayout];
     HARNESS_CHECK(!SGRPageMeasurements(layout));
     [cell preferredLayoutAttributesFittingAttributes:old];
-    HARNESS_CHECK(SGRPageMeasurements(layout) != nil);
+    HARNESS_CHECK([SGRPageMeasurements(layout).category isEqual:UIContentSizeCategoryExtraLarge]);
+    CGRect bounds = list.bounds;
+    bounds.size.width += 60;
+    list.bounds = bounds;
+    [layout prepareLayout];
+    HARNESS_CHECK(!SGRPageMeasurements(layout));
+    [cell preferredLayoutAttributesFittingAttributes:old];
+    HARNESS_CHECK(SGRPageMeasurements(layout).width == bounds.size.width);
     [list reloadData];
     HARNESS_CHECK(!SGRPageMeasurements(layout));
 }

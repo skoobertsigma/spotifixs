@@ -34,7 +34,7 @@ static __weak FrameClock *lastClock;
 - (void)invalidate { links--; }
 @end
 
-// Render into a readable Metal texture without a WindowServer drawable. Only presentation
+// Render offscreen without a WindowServer drawable. Only presentation
 // and the command-buffer result are controlled by the fixture.
 static NSError *injected;
 static dispatch_block_t deliverFailure, deliverSuccess;
@@ -143,6 +143,30 @@ static void dispatchForFixture(dispatch_queue_t queue, dispatch_block_t block) {
 - (NSInteger)maximumFramesPerSecond { return 120; }
 - (CGFloat)scale { return 2; }
 @end
+// OffscreenCommand waits for rendering to finish. Copy just the tested region
+// into shared linear memory, since a rendered texture can live in GPU memory
+// on Intel Macs. Keep the same pixel assertions on both host architectures.
+static void readTestPixels(id<MTLTexture> texture, void *output, NSUInteger rowBytes, NSUInteger width, NSUInteger height) {
+    HARNESS_CHECK(width && height && width <= texture.width && height <= texture.height);
+    HARNESS_CHECK(rowBytes == width * (texture.pixelFormat == MTLPixelFormatRGBA16Float ? 8 : 4));
+    NSUInteger stride = (rowBytes + 255) & ~255UL;
+    id<MTLBuffer> pixels = [texture.device newBufferWithLength:stride * height options:MTLResourceStorageModeShared];
+    id<MTLCommandQueue> queue = [texture.device newCommandQueue];
+    id<MTLCommandBuffer> command = [queue commandBuffer];
+    id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];
+    HARNESS_CHECK(pixels && copy);
+    [copy copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
+               sourceSize:MTLSizeMake(width, height, 1) toBuffer:pixels destinationOffset:0
+    destinationBytesPerRow:stride destinationBytesPerImage:stride * height];
+    [copy endEncoding];
+    [command commit];
+    [command waitUntilCompleted];
+    if (command.status != MTLCommandBufferStatusCompleted)
+        HARNESS_FAIL(@"Could not read rendered pixels on %@ (%@)", texture.device.name, command.error);
+    for (NSUInteger y = 0; y < height; y++)
+        memcpy((uint8_t *)output + y * rowBytes, (uint8_t *)pixels.contents + y * stride, rowBytes);
+}
+
 @implementation TestLayer
 + (instancetype)layer {
     TestLayer *layer = [super layer];
@@ -160,14 +184,15 @@ static void dispatchForFixture(dispatch_queue_t queue, dispatch_block_t block) {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:self.pixelFormat
         width:pixels.width height:pixels.height mipmapped:NO];
     desc.usage = MTLTextureUsageRenderTarget;
-    desc.storageMode = MTLStorageModeShared;
+    desc.storageMode = MTLStorageModePrivate;
     self.texture = [self.device newTextureWithDescriptor:desc];
+    HARNESS_CHECK(self.texture);
     return (id)self;
 }
 - (NSInteger)firstInk {
     NSUInteger width = _texture.width, height = _texture.height;
     NSMutableData *rgba = [NSMutableData dataWithLength:width*height*4];
-    [_texture getBytes:rgba.mutableBytes bytesPerRow:width*4 fromRegion:MTLRegionMake2D(0,0,width,height) mipmapLevel:0];
+    readTestPixels(_texture, rgba.mutableBytes, width * 4, width, height);
     for (NSUInteger i = 0; i < width*height; i++)
         if (((const uint8_t *)rgba.bytes)[4*i+3]) return i/width;
     HARNESS_FAIL(@"missing shader glyphs");
@@ -512,7 +537,7 @@ static void checkDeallocation(SGPortShader *shader) {
 static void checkHDRPixels(TestLayer *layer, SGPortRenderer *renderer) {
     HARNESS_CHECK(layer.texture.pixelFormat == MTLPixelFormatRGBA16Float && layer.texture.width >= 2);
     __fp16 pixels[8] = {0};
-    [layer.texture getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    readTestPixels(layer.texture, pixels, sizeof(pixels), 2, 1);
     // The first pixel is premultiplied red. Gray is below the gain threshold.
     double mid = 128.0 / 255.0, gray = pow((mid + .055) / 1.055, 2.4);
     check(renderer.headroom == 3 && fabs(pixels[0] - 3 * mid) < .01 && fabs(pixels[3] - mid) < .005 &&
@@ -567,7 +592,7 @@ static void checkHDR(void) {
     }
     uint8_t sdr[8] = {0};
     HARNESS_CHECK(layer.texture.width >= 2);
-    [layer.texture getBytes:sdr bytesPerRow:sizeof(sdr) fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    readTestPixels(layer.texture, sdr, sizeof(sdr), 2, 1);
     check(!memcmp(sdr, (uint8_t[]){0,0,128,128,128,128,128,255}, sizeof(sdr)),
           [NSString stringWithFormat:@"SDR BGRA samples %u,%u,%u,%u and %u,%u,%u,%u",
            sdr[0], sdr[1], sdr[2], sdr[3], sdr[4], sdr[5], sdr[6], sdr[7]]);
@@ -679,7 +704,7 @@ static void checkBackdropRecovery(SGPortShader *line) {
         HARNESS_CHECK(layer.superlayer == view.layer && layer.wantsExtendedDynamicRangeContent &&
                       layer.texture.pixelFormat == MTLPixelFormatRGBA16Float);
         __fp16 pixel[4];
-        [layer.texture getBytes:pixel bytesPerRow:sizeof(pixel) fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        readTestPixels(layer.texture, pixel, sizeof(pixel), 1, 1);
         HARNESS_CHECK(pixel[2] > 0 && pixel[3] == 1);
     }
     HARNESS_AWAIT(SGShaderPortFieldCoverage(view) == SGShaderPortFieldOnly);
