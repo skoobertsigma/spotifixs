@@ -644,6 +644,17 @@ static void hideForMore(UIView *slot) {
     if (!slot.accessibilityElementsHidden) slot.accessibilityElementsHidden = YES;
 }
 
+// PlayerTitle can translate either button to the other side of a centered
+// title. Lay out its underlying slot without resetting that translation.
+static BOOL setActionSlot(UIView *button, CGRect frame) {
+    CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+    BOOL resized = !CGSizeEqualToSize(button.bounds.size, frame.size);
+    if (!resized && CGPointEqualToPoint(button.center, center)) return NO;
+    if (resized) button.bounds = (CGRect){button.bounds.origin, frame.size};
+    button.center = center;
+    return YES;
+}
+
 void SGRPlayerMenuInTitleRow(UIView *title) {
     UIView *row = title.superview;
     if (!row) return;
@@ -705,17 +716,14 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     frame = CGRectInset(frame, MIN(0, (frame.size.width - 44) / 2), MIN(0, (frame.size.height - 44) / 2));
     CGFloat offset = mode ? 0 : rtl ? kMoreTowardTitle : -kMoreTowardTitle;
     more.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
-    BOOL moved = !CGRectEqualToRect(more.frame, frame);
-    if (moved) more.frame = frame;
+    BOOL moved = setActionSlot(more, frame);
     if (mode) {
         placeModeSurface(more);
         if (!heartStyle && SGRStarAddOn()) placeModeSurface(add);
     } else placeMoreSurface(more, offset);
-    // PlayerTitle moves the mode action into the free leading slot and
-    // returns it beside More when lyrics need that space for the thumbnail.
-    if (uri && (!mode || CGRectIsEmpty(heart.bounds))) {
+    if (uri) {
         CGRect heartFrame = CGRectOffset(frame, rtl ? kMoreSlot : -kMoreSlot, 0);
-        if (!CGRectEqualToRect(heart.frame, heartFrame)) heart.frame = heartFrame;
+        moved |= setActionSlot(heart, heartFrame);
     }
     if (mode && uri) placeModeSurface(heart);
     if (created || moved || visibilityChanged) {

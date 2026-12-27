@@ -87,6 +87,15 @@ static NSString *const kAddGlyph[] = {
     [SGRPlayerAddStyleStar] = @"star", [SGRPlayerAddStyleSpotify] = @"plus.circle", [SGRPlayerAddStyleHeart] = @"heart",
     [SGRPlayerAddStyleEchoHeart] = @"heart",
 };
+
+// Match PlayerMenu's default star without overwriting a saved style or the old switch.
+static SGRPlayerAddStyle displayedAddStyle(void) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    if (SGCurrentVisualMode() && ![prefs objectForKey:SGRKeyPlayerAddStyle] && ![prefs objectForKey:SGRKeyPlayerStarAdd])
+        return SGRPlayerAddStyleStar;
+    return SGRPreferredAddStyle();
+}
+
 static const CGFloat kTransportRow = 44, kSkipGlyph = 22, kPlayGlyph = 30, kSideGlyph = 17;
 static const CGFloat kProgressLine = 4;
 // The cover's foot under the full-screen cover, darkened for the words over it.
@@ -212,6 +221,15 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
                       round(mix(a.size.width, b.size.width, t)), round(mix(a.size.height, b.size.height, t)));
 }
 
+// Fit short lines to their text. Long lines keep the marquee's entire viewport.
+static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
+    if (width <= 0 || width >= box.size.width) return box;
+    CGFloat spare = box.size.width - width;
+    box.origin.x += centered ? round(spare / 2) : rtl ? spare : 0;
+    box.size.width = width;
+    return box;
+}
+
 @interface SGRPlayerPreview : UIView <SGPlayerStateObserver>
 // The height the compact layout needs at the card's text size.
 @property (nonatomic, readonly) CGFloat minimumHeight;
@@ -241,7 +259,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     UIImageView *_chipGlyph;
     UILabel *_chipLabel;
     SGMarqueeLabel *_title, *_artist;
-    UIImageView *_more, *_star;   // the add button, before the ⋯, in the Add button style unless it is Off
+    UIImageView *_more, *_star;
     SGRPlayerAddStyle _starAdd;
     UIView *_progress, *_progressFill;
     UILabel *_elapsed, *_remaining;
@@ -249,10 +267,11 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     UIContentSizeCategory _fontsFor;
     CGSize _demoSize;
     NSString *_demoText;
-    CGFloat _chipWidth, _chipHeight, _titleHeight, _artistHeight, _timeHeight;
+    CGFloat _chipWidth, _chipHeight, _titleHeight, _artistHeight, _timeHeight, _titleWidth, _artistWidth;
     CGFloat _position;
     BOOL _paused, _active, _demo, _previewMiss, _advancing;
     BOOL _hideShuffle, _hideRepeat, _hideVideo;
+    BOOL _centerTitle, _addLeading, _moreLeading;
     NSString *_track;      // the shown track
     NSString *_albumURI;
     NSString *_artworkOf;  // the last track whose cover the card asked for
@@ -482,6 +501,12 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     else [_field clearArtwork];
 }
 
+// Measure only when the text or Dynamic Type changes, never on a scroll tick.
+- (void)measureWords {
+    _titleWidth = ceil([_title.text sizeWithAttributes:@{NSFontAttributeName: _title.font}].width);
+    _artistWidth = ceil([_artist.text sizeWithAttributes:@{NSFontAttributeName: _artist.font}].width);
+}
+
 - (void)readFonts {
     UITraitCollection *traits = self.traitCollection;
     if ([_fontsFor isEqualToString:traits.preferredContentSizeCategory]) return;
@@ -495,6 +520,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _remaining.font = time;
     _titleHeight = ceil(_title.font.lineHeight);
     _artistHeight = ceil(_artist.font.lineHeight);
+    [self measureWords];
     _timeHeight = ceil(time.lineHeight);
     _chipHeight = ceil(_chipLabel.font.lineHeight) + 8;
     _chipWidth = ceil(_chipGlyph.bounds.size.width + 4 + [_chipLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, _chipHeight)].width) + 16;
@@ -517,7 +543,10 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _shuffle.alpha = _hideShuffle ? 0 : 1;
     _repeat.alpha = _hideRepeat ? 0 : 1;
     _chip.hidden = _hideVideo;
-    _starAdd = SGRPreferredAddStyle();
+    _centerTitle = SGFlag(SGRKeyPlayerCenterTitle, NO);
+    _addLeading = _centerTitle && SGInt(SGRKeyPlayerTitleAddSide, 0) != 1;
+    _moreLeading = _centerTitle && SGInt(SGRKeyPlayerTitleMoreSide, 1) == 0;
+    _starAdd = displayedAddStyle();
     _star.hidden = _starAdd == SGRPlayerAddStyleOff;
     if (_starAdd != SGRPlayerAddStyleOff) setGlyph(_star, kAddGlyph[_starAdd]);
     [self setNeedsLayout];
@@ -536,6 +565,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _albumURI = shown.albumURI;
     _title.text = shown.title ?: SGL(@"settings.player.not_playing", @"Not Playing");
     _artist.text = shown.artist ?: @"";
+    [self measureWords];
     _context.text = shown.album ?: @"";
     BOOL timed = shown.current && state.duration > 0;
     _position = timed ? MIN(1, MAX(0, state.position / state.duration)) : 0;
@@ -764,30 +794,38 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     CGFloat textBottom = lineY - 12;
     CGFloat chipWidth = _chipWidth;
 
-    // Expanded: the words across under the cover, which is as large a square as fits between them and the header.
-    // The words end before the ⋯, and before the star too while it stands in front of the ⋯.
-    CGFloat trailing = kMoreSlot * (_starAdd != SGRPlayerAddStyleOff ? 2 : 1) + 8;
-    CGFloat textWidth = inner - trailing;
-    CGRect bigArtist = CGRectMake(p, textBottom - artistHeight, textWidth, artistHeight);
-    CGRect bigTitle = CGRectMake(p, CGRectGetMinY(bigArtist) - titleHeight, textWidth, titleHeight);
-    CGRect bigChip = CGRectMake(p, CGRectGetMinY(bigTitle) - chipGap - chipHeight, MIN(chipWidth, textWidth), chipHeight);
+    // The title stays centered even with both buttons on one side. The video
+    // chip can use the empty space opposite those buttons on compact cards.
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL addLeft = _addLeading != rtl, moreLeft = _moreLeading != rtl;
+    CGFloat left = kMoreSlot * (moreLeft + (addLeft && !_star.hidden));
+    CGFloat right = kMoreSlot * (!moreLeft + (!addLeft && !_star.hidden));
+    if (left) left += 8;
+    if (right) right += 8;
+    CGFloat textLeft = _centerTitle ? MAX(left, right) : left;
+    CGFloat textRight = _centerTitle ? MAX(left, right) : right;
+    CGFloat textWidth = MAX(0, inner - textLeft - textRight);
+    CGRect bigArtist = CGRectMake(p + textLeft, textBottom - artistHeight, textWidth, artistHeight);
+    CGRect bigTitle = CGRectMake(p + textLeft, CGRectGetMinY(bigArtist) - titleHeight, textWidth, titleHeight);
+    CGRect bigChip = CGRectMake(p + left, CGRectGetMinY(bigTitle) - chipGap - chipHeight, MAX(0, inner - left - right), chipHeight);
     CGFloat coverTop = kCardTop + kHeaderRow + 12, coverBottom = CGRectGetMinY(bigChip) - 14;
     CGFloat bigSide = MAX(0, MIN(coverBottom - coverTop, inner));
     CGRect bigCover = CGRectMake(round((w - bigSide) / 2), coverTop + round((coverBottom - coverTop - bigSide) / 2), bigSide, bigSide);
 
     // Compact: the cover beside the words, the two centered on each other.
     CGFloat rowHeight = MAX(kCompactCover, textHeight), rowTop = textBottom - rowHeight;
-    CGRect smallCover = CGRectMake(p, rowTop + round((rowHeight - kCompactCover) / 2), kCompactCover, kCompactCover);
-    CGFloat textX = CGRectGetMaxX(smallCover) + 12, smallWidth = MAX(0, w - p - trailing - textX);
+    CGRect smallCover = CGRectMake(rtl ? w - p - kCompactCover : p, rowTop + round((rowHeight - kCompactCover) / 2), kCompactCover, kCompactCover);
+    CGFloat coverRoom = kCompactCover + 12, start = p + (rtl ? 0 : coverRoom);
+    CGFloat textX = start + textLeft, smallWidth = MAX(0, textWidth - coverRoom);
     CGFloat textTop = rowTop + round((rowHeight - textHeight) / 2);
-    CGRect smallChip = CGRectMake(textX, textTop, MIN(chipWidth, smallWidth), chipHeight);
+    CGRect smallChip = CGRectMake(start + left, textTop, MAX(0, bigChip.size.width - coverRoom), chipHeight);
     CGRect smallTitle = CGRectMake(textX, textTop + chipHeight + chipGap, smallWidth, titleHeight);
     CGRect smallArtist = CGRectMake(textX, CGRectGetMaxY(smallTitle), smallWidth, artistHeight);
 
     // From expanded the cover first shrinks to the compact size above the words, at the leading edge; the words then
     // move to the side, and the cover comes down beside them. It never lies over them on the way.
     CGFloat wordsTop = MIN(CGRectGetMinY(_hideVideo ? bigTitle : bigChip), textTop);
-    CGRect parked = CGRectMake(p, wordsTop - 12 - kCompactCover, kCompactCover, kCompactCover);
+    CGRect parked = CGRectMake(smallCover.origin.x, wordsTop - 12 - kCompactCover, kCompactCover, kCompactCover);
     CGFloat compactHeight = MAX(self.minimumHeight, kPreviewCompactHeight);
     CGFloat t = MIN(1, MAX(0, (h - compactHeight) / (kPreviewExpandedHeight - compactHeight))), words;
     if (t >= kCoverParkedAbove) {
@@ -813,16 +851,21 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         [_cd removeFromSuperview];
         _cd = nil;
     }
-    _chip.frame = mixRect(smallChip, bigChip, words);
+    _chip.frame = previewLine(mixRect(smallChip, bigChip, words), chipWidth, _centerTitle, rtl);
     _chip.layer.cornerRadius = chipHeight / 2;
     _chipGlyph.center = CGPointMake(8 + _chipGlyph.bounds.size.width / 2, chipHeight / 2);
     CGFloat labelX = CGRectGetMaxX(_chipGlyph.frame) + 4;
     _chipLabel.frame = CGRectMake(labelX, 0, MAX(0, _chip.bounds.size.width - labelX - 8), chipHeight);
-    _title.frame = mixRect(smallTitle, bigTitle, words);
-    _artist.frame = mixRect(smallArtist, bigArtist, words);
+    _title.frame = previewLine(mixRect(smallTitle, bigTitle, words), _titleWidth, _centerTitle, rtl);
+    _artist.frame = previewLine(mixRect(smallArtist, bigArtist, words), _artistWidth, _centerTitle, rtl);
     if (_active) SGRPlayerPlaceControlsBlur(_still, CGRectGetMinY(_title.frame), h);
-    _more.center = CGPointMake(w - p - kMoreSlot / 2, round((CGRectGetMinY(_title.frame) + CGRectGetMaxY(_artist.frame)) / 2));
-    _star.center = CGPointMake(_more.center.x - kMoreSlot, _more.center.y);
+    CGFloat beside = mix(coverRoom, 0, words);
+    CGFloat leftX = p + (rtl ? 0 : beside) + kMoreSlot / 2;
+    CGFloat rightX = w - p - (rtl ? beside : 0) - kMoreSlot / 2;
+    _more.center = CGPointMake(moreLeft ? leftX : rightX, round((CGRectGetMinY(_title.frame) + CGRectGetMaxY(_artist.frame)) / 2));
+    CGFloat addX = addLeft ? leftX : rightX;
+    if (addLeft == moreLeft) addX += addLeft ? kMoreSlot : -kMoreSlot;
+    _star.center = CGPointMake(addX, _more.center.y);
 }
 
 - (CGFloat)minimumHeight {
@@ -1392,6 +1435,22 @@ NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
     return backgroundSections(host, nil, nil, nil);
 }
 
+static SGModRow *titleSideRow(NSString *title, NSString *key, NSInteger fallback, dispatch_block_t changed) {
+    // Store leading/trailing so a change of reading direction mirrors the row.
+    NSString *left = SGL(@"settings.lyrics.pip.left", @"Left"), *right = SGL(@"settings.lyrics.pip.right", @"Right");
+    BOOL rtl = [UIView userInterfaceLayoutDirectionForSemanticContentAttribute:UISemanticContentAttributeUnspecified] == UIUserInterfaceLayoutDirectionRightToLeft;
+    NSArray *sides = rtl ? @[right, left] : @[left, right];
+    SGModRow *row = SGMenuRow(title, sides, ^NSString *{
+        NSInteger side = SGInt(key, fallback);
+        return sides[side == 0 || side == 1 ? side : fallback];
+    }, ^(NSInteger side) {
+        SGSetInt(key, side);
+        changed();
+    });
+    row.waitsOn = SGRKeyPlayerCenterTitle;
+    return SGSearchIdentified(row, key);
+}
+
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSArray *lineSizes = @[SGL(@"settings.lyricslook.choice.compact", @"Compact"),
                            SGL(@"settings.player.lyric_line.size_19", @"19 pt"), SGL(@"settings.player.lyric_line.size_17", @"17 pt")];
@@ -1452,12 +1511,24 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerLookChanged();
         [weakPlayerPage.preview reloadLook];
     };
+    dispatch_block_t updateTitle = ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:nil];
+        [weakPlayerPage.preview reloadLook];
+    };
+    SGModRow *centerTitle = SGOptionRow(SGL(@"settings.player.center_title.title", @"Center song title"),
+        SGL(@"settings.player.center_title.subtitle", @"Center the song title and artist between the player buttons."),
+        SGRKeyPlayerCenterTitle);
+    centerTitle.changed = ^(BOOL on) { updateTitle(); };
+    SGModRow *addSide = titleSideRow(SGL(@"settings.player.title_add_side.title", @"Add button position"),
+        SGRKeyPlayerTitleAddSide, 0, updateTitle);
+    SGModRow *moreSide = titleSideRow(SGL(@"settings.player.title_more_side.title", @"More button position"),
+        SGRKeyPlayerTitleMoreSide, 1, updateTitle);
     // Add button stores only its own key; nothing stored keeps Star add button's switch (SGRPlayerAddStyleFrom).
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
                                        SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart"),
                                        SGL(@"settings.player.add_button.echo", @"Heart for Echo picks")];
     SGModRow *addButton = SGWithNew(SGMenuRow(SGL(@"settings.player.add_button.title", @"Add button"), addStyles,
-        ^NSString *{ return addStyles[(NSUInteger)SGRPreferredAddStyle()]; },
+        ^NSString *{ return addStyles[(NSUInteger)displayedAddStyle()]; },
         ^(NSInteger i) {
             SGSetInt(SGRKeyPlayerAddStyle, i);
             [weakPlayerPage.preview reloadLook];
@@ -1499,7 +1570,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
-                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
+                                      addButton, centerTitle, addSide, moreSide,
+                                      hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
                                       SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
                                       SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),
                                                   SGL(@"settings.podcast.subtitle", @"Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply."),

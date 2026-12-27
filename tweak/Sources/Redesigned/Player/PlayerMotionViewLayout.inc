@@ -19,7 +19,7 @@
     CGFloat width = bounds.size.width, total = MAX(1, bounds.size.height);
     CGFloat screen = _screenHeight > 0 ? _screenHeight : total;
     CGFloat height = round(width * _aspect);
-    if (_aspect > kCanvasAspect) height = MAX(height, screen);
+    if (_canvas || _aspect > kCanvasAspect) height = MAX(height, screen);
     BOOL tall = height < screen - 0.5;
     CGFloat from = tall ? kTallFootFrom : kFootFrom;
     CGFloat seam = round(height * from), blurFrom = MIN(seam, round(screen * kBlurByControls));

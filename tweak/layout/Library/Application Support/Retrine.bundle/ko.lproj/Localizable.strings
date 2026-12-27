@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "선택한 버튼이 플레이어에 표시됩니다. Spotify를 다시 시작한 후에 적용됩니다.";
 "settings.player.buttons.header" = "버튼";
 "settings.player.buttons.video" = "비디오";
+"settings.player.center_title.subtitle" = "곡 제목과 아티스트 이름을 플레이어 버튼 사이에 가운데 정렬합니다.";
+"settings.player.center_title.title" = "곡 제목 가운데 정렬";
 "settings.player.connect_bottom_sheet.title" = "하단 시트 형태의 연결";
 "settings.player.connect_sheet_switcher.title" = "비디오 전환기에서 연결 시트 열기";
 "settings.player.controls.footer" = "음량 설정은 이 iPhone의 음량 슬라이더를 컨트롤 아래에 추가하고, 다른 기기에서 재생 중일 때는 스피커 음량 슬라이더를 추가합니다. '커버 색상 따르기'를 켜면 좋아요, 셔플, 반복 버튼이 재생 중인 노래의 색상으로 표시됩니다. '음악 앱 아이콘'과 '기기 버튼에 색상 표시'는 즉시 적용됩니다. 일부 다른 설정은 Spotify를 다시 시작해야 적용됩니다.";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "곡 카드 공유";
 "settings.player.sound_menu" = "속도, 음정 및 리버브";
 "settings.player.title" = "플레이어";
+"settings.player.title_add_side.title" = "추가 버튼 위치";
+"settings.player.title_more_side.title" = "더 보기 버튼 위치";
 "settings.player.transcript" = "대본";
 "settings.player.visualizer_heat.subtitle" = "iPhone이 뜨거울 때도 비주얼라이저를 계속 움직입니다. 배터리를 더 사용합니다.";
 "settings.player.visualizer_heat.title" = "열 경고 무시";

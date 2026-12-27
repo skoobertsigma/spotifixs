@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "Le lecteur affiche les boutons sélectionnés. S'applique après avoir redémarré Spotify.";
 "settings.player.buttons.header" = "Boutons";
 "settings.player.buttons.video" = "Vidéo";
+"settings.player.center_title.subtitle" = "Centre le titre du morceau et le nom de l’artiste entre les boutons du lecteur.";
+"settings.player.center_title.title" = "Centrer le titre du morceau";
 "settings.player.connect_bottom_sheet.title" = "Se connecter comme une feuille inférieure";
 "settings.player.connect_sheet_switcher.title" = "Connectez la feuille du commutateur vidéo";
 "settings.player.controls.footer" = "Volume met un curseur sous les commandes de cet iPhone, ou celui de l'enceinte pendant que Spotify joue sur un autre appareil. Suivez la couverture peinte comme, mélanger et répéter dans la couleur de la chanson en jouant. Icônes de l'application musicale et couleur, le bouton de l'appareil s'applique immédiatement. Certaines autres commandes nécessitent le redémarrage de Spotify.";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "Partager la carte de la chanson";
 "settings.player.sound_menu" = "Vitesse, emplacement et réverbération";
 "settings.player.title" = "Lecteur";
+"settings.player.title_add_side.title" = "Position du bouton Ajouter";
+"settings.player.title_more_side.title" = "Position du bouton Plus";
 "settings.player.transcript" = "Transcription";
 "settings.player.visualizer_heat.subtitle" = "Garde le Visualizer en mouvement pendant que l'iPhone est chaud. Utilise plus de batterie.";
 "settings.player.visualizer_heat.title" = "Ignorer les avertissements de chaleur";

@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "Il lettore mostra i pulsanti selezionati. Riavvia Spotify per applicare.";
 "settings.player.buttons.header" = "Pulsanti";
 "settings.player.buttons.video" = "Video";
+"settings.player.center_title.subtitle" = "Centra il titolo del brano e il nome dell’artista tra i pulsanti del lettore.";
+"settings.player.center_title.title" = "Centra il titolo del brano";
 "settings.player.connect_bottom_sheet.title" = "Connect come pannello inferiore";
 "settings.player.connect_sheet_switcher.title" = "Pannello Connect dal selettore video";
 "settings.player.controls.footer" = "Volume aggiunge sotto i comandi un cursore per questo iPhone o per l’altoparlante se Spotify riproduce su un altro dispositivo. Segui la copertina usa il colore del brano per Mi piace, Riproduzione casuale e Ripeti. Icone dell’app Musica e Colora il pulsante dispositivi si applicano subito. Altri comandi possono richiedere il riavvio di Spotify.";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "Condividi scheda del brano";
 "settings.player.sound_menu" = "Velocità, tonalità e riverbero";
 "settings.player.title" = "Lettore";
+"settings.player.title_add_side.title" = "Posizione del pulsante Aggiungi";
+"settings.player.title_more_side.title" = "Posizione del pulsante Altro";
 "settings.player.transcript" = "Trascrizione";
 "settings.player.visualizer_heat.subtitle" = "Mantiene in movimento il visualizzatore quando iPhone è caldo. Consuma più batteria.";
 "settings.player.visualizer_heat.title" = "Ignora avvisi di temperatura";

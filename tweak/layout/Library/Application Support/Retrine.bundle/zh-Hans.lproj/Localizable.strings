@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "播放器显示所选的按钮，重启 Spotify 后生效。";
 "settings.player.buttons.header" = "按钮";
 "settings.player.buttons.video" = "视频";
+"settings.player.center_title.subtitle" = "将歌曲名和艺人名居中显示在播放器按钮之间。";
+"settings.player.center_title.title" = "居中显示歌曲名";
 "settings.player.connect_bottom_sheet.title" = "以底部面板显示 Connect";
 "settings.player.connect_sheet_switcher.title" = "从视频切换器打开 Connect 面板";
 "settings.player.controls.footer" = "音量会在控件下方显示滑块：在此 iPhone 上播放时控制本机音量，在其他设备上播放时控制扬声器音量。跟随封面会以正在播放歌曲的颜色为喜欢、随机播放和循环按钮着色。音乐 App 图标和“为设备按钮着色”会立即生效。其他一些控件需要重启 Spotify。";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "分享歌曲卡片";
 "settings.player.sound_menu" = "速度、音高与混响";
 "settings.player.title" = "播放器";
+"settings.player.title_add_side.title" = "添加按钮位置";
+"settings.player.title_more_side.title" = "更多按钮位置";
 "settings.player.transcript" = "文稿";
 "settings.player.visualizer_heat.subtitle" = "iPhone 发热时仍保持可视化效果运行。会增加耗电。";
 "settings.player.visualizer_heat.title" = "忽略发热警告";

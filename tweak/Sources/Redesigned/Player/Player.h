@@ -205,6 +205,12 @@ void SGRPlayerMotionHeaderChanged(void);
 
 #pragma mark - the title (PlayerTitle.x)
 
+// Centering is opt-in. Side choices follow the reading direction, with
+// Add at the start and More at the end until the listener chooses otherwise.
+#define SGRKeyPlayerCenterTitle @"spotifyglass.redesign.player.centerTitle"
+#define SGRKeyPlayerTitleAddSide @"spotifyglass.redesign.player.titleAddSide"
+#define SGRKeyPlayerTitleMoreSide @"spotifyglass.redesign.player.titleMoreSide"
+
 // The title the redesign shows for a track, simplified or translated as the Lyrics page sets, and in
 // \`shownArtist\` the artist; the title as given while neither is on or nothing is in. Main thread.
 NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NSString **shownArtist);

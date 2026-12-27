@@ -3900,6 +3900,8 @@
 "settings.player.buttons.footer" = "The player shows the selected buttons. Applies after you restart Spotify.";
 "settings.player.buttons.header" = "Buttons";
 "settings.player.buttons.video" = "Video";
+"settings.player.center_title.subtitle" = "Center the song title and artist between the player buttons.";
+"settings.player.center_title.title" = "Center song title";
 "settings.player.connect_bottom_sheet.title" = "Connect as a bottom sheet";
 "settings.player.connect_sheet_switcher.title" = "Connect sheet from the video switcher";
 "settings.player.controls.footer" = "Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.";
@@ -4087,6 +4089,8 @@
 "settings.player.song_card.menu" = "Share Song Card";
 "settings.player.sound_menu" = "Speed, Pitch & Reverb";
 "settings.player.title" = "Player";
+"settings.player.title_add_side.title" = "Add button position";
+"settings.player.title_more_side.title" = "More button position";
 "settings.player.transcript" = "Transcript";
 "settings.player.visualizer_heat.subtitle" = "Keeps the Visualizer moving while the iPhone is hot. Uses more battery.";
 "settings.player.visualizer_heat.title" = "Ignore heat warnings";

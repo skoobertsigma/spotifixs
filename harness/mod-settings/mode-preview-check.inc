@@ -146,6 +146,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     check(!frame.hidden && inFlight != nil && frame.numberOfSegments == 3, @"Home, Player and Playlist share a picker");
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id savedGlass = [defaults objectForKey:SGRKeyPlayerHeaderGlass];
+    NSArray *titleKeys = @[SGRKeyPlayerCenterTitle, SGRKeyPlayerTitleAddSide, SGRKeyPlayerTitleMoreSide];
+    NSDictionary *savedTitle = defaults.dictionaryRepresentation;
+    for (NSString *key in titleKeys) [defaults removeObjectForKey:key];
+    SGPrefsChanged();
     SGSetEnabled(SGRKeyPlayerHeaderGlass, YES);
     show(1);
     check(inFlight == [picker valueForKey:@"requestedPhoto"] && !inFlight.cancelled,
@@ -158,6 +162,25 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     check(panel.isAccessibilityElement && panel.accessibilityLabel.length && keys.accessibilityElementsHidden &&
           !keys.userInteractionEnabled && keys.subviews.count == 3, @"one accessible sample without playback actions");
     check(!keys.hidden && mini.hidden && CGRectGetHeight(panel.bounds) > 92, @"full player replaces the mini");
+    BOOL rtl = sample.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    NSTextAlignment natural = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    check(track.textAlignment == natural && artist.textAlignment == natural &&
+          (rtl ? CGRectGetMaxX(favorite.frame) < CGRectGetMinX(track.frame)
+               : CGRectGetMinX(favorite.frame) > CGRectGetMaxX(track.frame)) &&
+          (rtl ? CGRectGetMaxX(other.frame) < CGRectGetMinX(favorite.frame)
+               : CGRectGetMinX(other.frame) > CGRectGetMaxX(favorite.frame)),
+          @"the default preview starts both lines at the leading margin and keeps both buttons at the end");
+    SGSetEnabled(SGRKeyPlayerCenterTitle, YES);
+    SGSetInt(SGRKeyPlayerTitleAddSide, 1);
+    SGSetInt(SGRKeyPlayerTitleMoreSide, 0);
+    [sample setNeedsLayout];
+    layout();
+    check(track.textAlignment == NSTextAlignmentCenter && artist.textAlignment == NSTextAlignmentCenter &&
+          (rtl ? CGRectGetMaxX(favorite.frame) < CGRectGetMinX(track.frame) && CGRectGetMinX(other.frame) > CGRectGetMaxX(track.frame)
+               : CGRectGetMinX(favorite.frame) > CGRectGetMaxX(track.frame) && CGRectGetMaxX(other.frame) < CGRectGetMinX(track.frame)),
+          @"the preview swaps Add and More around the centered song");
+    SGSetInt(SGRKeyPlayerTitleAddSide, 0);
+    SGSetInt(SGRKeyPlayerTitleMoreSide, 1);
     check(previewGlass(favorite, NO) && previewGlass(other, NO), @"Header glass surrounds both title buttons");
     SGSetEnabled(SGRKeyPlayerHeaderGlass, NO);
     [sample setNeedsLayout];
@@ -403,6 +426,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
           heading.textAlignment == NSTextAlignmentCenter, @"Normal clears all themed playlist decoration");
     if (savedGlass) [defaults setObject:savedGlass forKey:SGRKeyPlayerHeaderGlass];
     else [defaults removeObjectForKey:SGRKeyPlayerHeaderGlass];
+    for (NSString *key in titleKeys) {
+        if (savedTitle[key]) [defaults setObject:savedTitle[key] forKey:key];
+        else [defaults removeObjectForKey:key];
+    }
     SGPrefsChanged();
     [picker.view removeFromSuperview];
     photos.suspended = NO;

@@ -575,7 +575,12 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
         return;
     }
     if (!canvas) { apple(); return; }
-    SGMotionFile(canvas, ^(NSURL *file) { if (file) done(file, @"canvas"); else apple(); });
+    // main.m serves both fixture types through the same local video transport.
+    // Square album covers and the 3:4 mirror case both exercise Apple artwork.
+    BOOL albumFixture = [canvas.path hasPrefix:@"/square-"] ||
+        [NSProcessInfo.processInfo.environment[@"HARNESS_SCENARIO"] isEqual:@"motion-mirror"];
+    NSString *source = albumFixture ? SGArtworkApple : SGArtworkCanvas;
+    SGMotionFile(canvas, ^(NSURL *file) { if (file) done(file, source); else apple(); });
 }
 // The Artwork sources row as a link to nowhere, so the Player page's rows under the card can be counted.
 #import "Settings/SGModPage.h"

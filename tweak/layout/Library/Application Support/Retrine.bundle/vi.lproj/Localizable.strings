@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "Trình phát hiển thị các nút đã chọn. Áp dụng sau khi bạn khởi động lại Spotify.";
 "settings.player.buttons.header" = "Nút bấm";
 "settings.player.buttons.video" = "Video";
+"settings.player.center_title.subtitle" = "Căn giữa tên bài hát và nghệ sĩ giữa các nút của trình phát.";
+"settings.player.center_title.title" = "Căn giữa tên bài hát";
 "settings.player.connect_bottom_sheet.title" = "Kết nối dạng bảng trượt từ dưới lên";
 "settings.player.connect_sheet_switcher.title" = "Bảng kết nối từ nút chuyển video";
 "settings.player.controls.footer" = "Âm lượng đặt thanh trượt dưới các nút điều khiển cho iPhone này, hoặc của loa khi Spotify phát trên thiết bị khác. Theo ảnh bìa sẽ tô màu nút thích, trộn bài và lặp lại theo màu bài đang phát. Biểu tượng ứng dụng Nhạc và Tô màu nút thiết bị áp dụng ngay lập tức. Một số nút điều khiển khác yêu cầu khởi động lại Spotify.";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "Chia sẻ thẻ bài hát";
 "settings.player.sound_menu" = "Tốc độ, Cao độ & Vang";
 "settings.player.title" = "Trình phát";
+"settings.player.title_add_side.title" = "Vị trí nút Thêm";
+"settings.player.title_more_side.title" = "Vị trí nút Tùy chọn khác";
 "settings.player.transcript" = "Bản ghi lời";
 "settings.player.visualizer_heat.subtitle" = "Giữ Hiệu ứng hình ảnh chuyển động khi iPhone bị nóng. Tốn pin hơn.";
 "settings.player.visualizer_heat.title" = "Bỏ qua cảnh báo nhiệt";

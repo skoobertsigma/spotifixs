@@ -11,6 +11,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGPlayerClock.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
+#import "Shared/AnimatedArtwork/SGArtworkSources.h"
 #import "Core/SGPowerMode.h"
 #import "Core/SGVisualMode.h"
 #import "harness-wait.h"
@@ -116,7 +117,7 @@ static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
 
 @interface SGRPlayerMotionView : UIView
 @property (nonatomic, strong) UIImage *stillImage;
-@property (nonatomic) BOOL inCover, stopped;
+@property (nonatomic) BOOL inCover, canvas, stopped;
 @property (nonatomic, copy) void (^gaveUp)(NSString *);
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)showStill:(UIImage *)cover;
@@ -158,6 +159,7 @@ static SGRPlayerMotionView *sg_motion, *sg_coverClip;
 static NSString *sg_track, *sg_shown, *sg_stillOf;
 static NSURL *sg_motionFile;
 static UIImage *sg_motionPoster;
+static BOOL sg_motionCanvas;
 static NSDictionary *sg_shownChoice;
 #define SGAlbumCoverChoice(uri, error) nil
 static NSUInteger sg_begun;
@@ -174,6 +176,7 @@ static void forget(void) {
     sg_shown = sg_stillOf = nil;
     sg_motionFile = nil;
     sg_motionPoster = nil;
+    sg_motionCanvas = NO;
 }
 
 static NSString *sg_noClip, *sg_handoverTimedOut;
@@ -437,6 +440,63 @@ static void modeArtwork(void) {
     puts("motion lifecycle: all modes inherit the player, wallpaper releases Canvas and reused pagers keep their covers");
 }
 
+static void canvasArtwork(void) {
+    seat();
+    forget();
+    harnessPlayingURI = kTrack;
+    sg_follower.walks = YES;
+    coverList = [[UIView alloc] initWithFrame:screen.bounds];
+    post(UIApplicationDidBecomeActiveNotification);
+    sg_follower.foundSource = SGArtworkCanvas;
+    motion_found(kTrack, fileA);
+    SGRPlayerMotionView *full = sg_motion;
+    HARNESS_CHECK(full.canvas && !sg_coverClip && SGRPlayerCoverHidden() && coverList.layer.mask);
+    int walks = sg_follower.restarts;
+    setCoverage(SGShaderPortFieldOnly);
+    HARNESS_CHECK(full.stopped && !sg_motion && !sg_coverClip && sg_field.covered);
+    HARNESS_CHECK(!coverList.layer.mask && !SGRPlayerCoverHidden() && alreadyShowing(kTrack, fileA));
+    setCoverage(SGShaderPortFieldOnly);
+    motion_found(kTrack, fileA);
+    HARNESS_CHECK(!sg_motion && !sg_coverClip && posterReads == 1 && sg_follower.restarts == walks);
+    setCoverage(SGShaderPortUncovered);
+    HARNESS_CHECK(sg_motion.canvas && !sg_coverClip && SGRPlayerCoverHidden() && coverList.layer.mask);
+    HARNESS_CHECK(posterReads == 1 && sg_follower.restarts == walks);
+
+    // Even a square Canvas uses the field. Capture its source before the
+    // asynchronous poster arrives, including a shader taking the field mid-read.
+    holdPoster = YES;
+    motion_found(kTrack, fileB);
+    setCoverage(SGShaderPortFieldOnly);
+    HARNESS_CHECK(pendingPoster);
+    sg_follower.foundSource = SGArtworkApple;
+    pendingPoster(imageOf(100, 100));
+    pendingPoster = nil;
+    holdPoster = NO;
+    HARNESS_CHECK(!sg_motion && !sg_coverClip && !coverList.layer.mask && alreadyShowing(kTrack, fileB));
+    setCoverage(SGShaderPortUncovered);
+    HARNESS_CHECK(sg_motion.canvas && !sg_coverClip && SGRPlayerCoverHidden() && coverList.layer.mask);
+
+    // A deferred Canvas must never move onto a new track or a selected cover.
+    setCoverage(SGShaderPortFieldOnly);
+    harnessPlayingURI = @"spotify:track:next";
+    HARNESS_CHECK(beginTrack(harnessPlayingURI) && !sg_motionFile && !sg_motionPoster);
+    setCoverage(SGShaderPortUncovered);
+    HARNESS_CHECK(!sg_motion && !sg_coverClip && !coverList.layer.mask);
+    holdPoster = YES;
+    motion_found(harnessPlayingURI, fileB);
+    HARNESS_CHECK(pendingPoster);
+    pendingPoster(imageOf(100, 100));
+    pendingPoster = nil;
+    holdPoster = NO;
+    HARNESS_CHECK(sg_coverClip.inCover && !sg_motion && !sg_motionCanvas && !coverList.layer.mask);
+    clear(NO);
+    sg_follower.walks = NO;
+    sg_follower.foundSource = nil;
+    coverList = nil;
+    harnessPlayingURI = nil;
+    puts("motion lifecycle: Canvas fills the player, defers to a chosen effect and releases on skip");
+}
+
 static void shaderArtwork(void) {
     seat();
     forget();
@@ -444,19 +504,20 @@ static void shaderArtwork(void) {
     sg_follower.walks = YES;
     coverList = [[UIView alloc] initWithFrame:screen.bounds];
     post(UIApplicationDidBecomeActiveNotification);
+    sg_follower.foundSource = SGArtworkApple;
     show(kTrack, fileA);
     SGRPlayerMotionView *full = sg_motion;
     HARNESS_CHECK(full && coverList.layer.mask && SGRPlayerCoverHidden());
     int walks = sg_follower.restarts;
     setCoverage(SGShaderPortFieldOnly);
-    SGRPlayerMotionView *canvas = sg_coverClip;
-    HARNESS_CHECK(full.stopped && !sg_motion && canvas.inCover && sg_field.covered);
+    SGRPlayerMotionView *album = sg_coverClip;
+    HARNESS_CHECK(full.stopped && !sg_motion && album.inCover && sg_field.covered);
     HARNESS_CHECK(!coverList.layer.mask && !SGRPlayerCoverHidden() && alreadyShowing(kTrack, fileA));
     setCoverage(SGShaderPortFieldOnly);
     show(kTrack, fileA);
-    HARNESS_CHECK(sg_coverClip == canvas && posterReads == 1 && sg_follower.restarts == walks);
+    HARNESS_CHECK(sg_coverClip == album && posterReads == 1 && sg_follower.restarts == walks);
     setCoverage(SGShaderPortUncovered);
-    HARNESS_CHECK(canvas.stopped && sg_motion && !sg_coverClip && SGRPlayerCoverHidden());
+    HARNESS_CHECK(album.stopped && sg_motion && !sg_coverClip && SGRPlayerCoverHidden());
     HARNESS_CHECK(coverList.layer.mask && posterReads == 1 && sg_follower.restarts == walks);
 
     // A field change while the next poster is pending must use the current slot.
@@ -506,6 +567,7 @@ static void shaderArtwork(void) {
     HARNESS_CHECK(!coverList.layer.mask && !sg_field.covered);
     coverList = nil;
     sg_follower.walks = NO;
+    sg_follower.foundSource = nil;
     harnessArtwork = nil;
     harnessArtworkURI = harnessArtworkIdentity = harnessPlayingURI = nil;
     puts("motion lifecycle: Prism leaves artwork visible, releases the full-screen sampler and restores the selected presentation");
@@ -1207,6 +1269,7 @@ int main(void) { @autoreleasepool {
     motion_observe();
 
     modeArtwork();
+    canvasArtwork();
     shaderArtwork();
     playbackHolds();
     coveredInk();

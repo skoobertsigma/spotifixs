@@ -3,10 +3,10 @@
 static SGRPlayerMotionView *sg_previewView;
 static NSURL *sg_previewViewFile;
 
-static UIView *previewOf(NSURL *file, UIImage *poster) {
+static UIView *previewOf(NSURL *file, UIImage *poster, BOOL canvas) {
     // A view the card has just taken off is still the one for this file: it comes back as it is, so nothing it
     // was playing is let go while it plays. Out of whatever held it before, in case it is another card's.
-    if (sg_previewView && [sg_previewViewFile isEqual:file]) {
+    if (sg_previewView && [sg_previewViewFile isEqual:file] && sg_previewView.canvas == canvas) {
         SGRPlayerMotionView *preview = sg_previewView;
         [preview removeFromSuperview];
         [preview appear:NO then:^{}];
@@ -15,6 +15,7 @@ static UIView *previewOf(NSURL *file, UIImage *poster) {
     [sg_previewView stop];
     [sg_previewView removeFromSuperview];
     SGRPlayerMotionView *preview = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
+    preview.canvas = canvas;
     [preview playFile:file poster:poster];
     [preview appear:NO then:^{}];
     sg_previewView = preview;
@@ -29,6 +30,7 @@ static UIView *previewOf(NSURL *file, UIImage *poster) {
 static NSString *sg_previewTrack;
 static NSURL *sg_previewFile;
 static UIImage *sg_previewPoster;
+static BOOL sg_previewCanvas;
 static void (^sg_previewArrived)(BOOL);
 static SGMotionTicket *sg_previewTicket;
 static BOOL sg_previewLooking;
@@ -43,6 +45,7 @@ void SGRPlayerMotionPreviewStop(void) {
     sg_previewTrack = nil;
     sg_previewFile = nil;
     sg_previewPoster = nil;
+    sg_previewCanvas = NO;
     [sg_previewView stop];
     [sg_previewView removeFromSuperview];
     sg_previewView = nil;
@@ -61,8 +64,8 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(BOOL)) {
     NSError *error = nil;
     NSDictionary *choice = SGAlbumCoverChoice(shown.albumURI, &error);
     if (!error && sg_motionFile && [track isEqualToString:sg_shown] && (choice == sg_shownChoice || [choice isEqual:sg_shownChoice]))
-        return previewOf(sg_motionFile, sg_motionPoster);
-    if (sg_previewFile) return previewOf(sg_previewFile, sg_previewPoster);
+        return previewOf(sg_motionFile, sg_motionPoster, sg_motionCanvas);
+    if (sg_previewFile) return previewOf(sg_previewFile, sg_previewPoster, sg_previewCanvas);
     if (!arrived) return nil;
     // The newest page's to be told; a walk already out for this track is waited on rather than asked again.
     sg_previewArrived = [arrived copy];
@@ -91,6 +94,7 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(BOOL)) {
             }
             sg_previewFile = file;
             sg_previewPoster = poster;
+            sg_previewCanvas = [source isEqual:SGArtworkCanvas];
             SGLog(@"redesign player: the Player page's clip from %@, %@", source, file.lastPathComponent);
             if (done) done(YES);
         });

@@ -8,6 +8,7 @@
 @property (nonatomic) CGFloat screenHeight;
 // Plays inside the cover, filling it: no foot, dim or blur. Set before -playFile:poster:.
 @property (nonatomic) BOOL inCover;
+@property (nonatomic) BOOL canvas;
 // Runs when the clip is given up: it drew nothing kGiveUp seconds after it was first on screen in front, or
 // its item or the looper failed kRebuildsMost times. The owner takes the clip away, so the poster or Fluid
 // shows instead; `why` says which, for the log.

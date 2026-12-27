@@ -3899,6 +3899,8 @@
 "settings.player.buttons.footer" = "В плеере отображаются выбранные кнопки. Применяется после перезапуска Spotify.";
 "settings.player.buttons.header" = "Кнопки";
 "settings.player.buttons.video" = "Видео";
+"settings.player.center_title.subtitle" = "Название трека и имя исполнителя будут по центру между кнопками плеера.";
+"settings.player.center_title.title" = "Название трека по центру";
 "settings.player.connect_bottom_sheet.title" = "Подключение в виде нижней панели";
 "settings.player.connect_sheet_switcher.title" = "Панель подключения из переключателя видео";
 "settings.player.controls.footer" = "«Громкость» добавляет ползунок под элементами управления для этого iPhone или динамика при воспроизведении на другом устройстве. «В цвете обложки» окрашивает кнопки лайка, перемешивания и повтора в цвет играющей песни. Значки приложения «Музыка» и цвет кнопки устройств применяются сразу. Некоторые другие элементы требуют перезапуска Spotify.";
@@ -4086,6 +4088,8 @@
 "settings.player.song_card.menu" = "Поделиться карточкой песни";
 "settings.player.sound_menu" = "Скорость, тон и реверберация";
 "settings.player.title" = "Плеер";
+"settings.player.title_add_side.title" = "Положение кнопки «Добавить»";
+"settings.player.title_more_side.title" = "Положение кнопки «Ещё»";
 "settings.player.transcript" = "Расшифровка";
 "settings.player.visualizer_heat.subtitle" = "Не останавливает визуализатор при нагреве iPhone. Повышает расход заряда.";
 "settings.player.visualizer_heat.title" = "Игнорировать перегрев";

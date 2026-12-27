@@ -19,16 +19,22 @@
 
 static SGAppFont drawn = SGAppFontSystem;
 static BOOL lyricsOpen, starAdd;
+static NSNumber *centerTitle, *addSide, *moreSide;
 static int checked, failed;
 
 SGAppFont SGAppFontDrawn(void) { return drawn; }
 BOOL SGRStarAddOn(void) { return starAdd; }
 BOOL SGRedesignedUI(void) { return YES; }
-BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqual:SGRKeyPlayerCenterTitle] && centerTitle) return centerTitle.boolValue;
+    return fallback;
+}
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 static NSInteger badgeStyle = -1;
 static NSUInteger badgeReads;
 NSInteger SGInt(NSString *key, NSInteger fallback) {
+    if ([key isEqual:SGRKeyPlayerTitleAddSide] && addSide) return addSide.integerValue;
+    if ([key isEqual:SGRKeyPlayerTitleMoreSide] && moreSide) return moreSide.integerValue;
     if (![key isEqual:SGRKeyExplicitBadgeStyle]) return fallback;
     badgeReads++;
     return badgeStyle;
@@ -942,6 +948,106 @@ static BOOL hitAction(Row r, UIView *button) {
     return hit == button || [hit isDescendantOfView:button];
 }
 
+// Measure the actual controls after transforms, including the native arranged
+// Add slot. More stays on the outside when both buttons share an edge.
+static BOOL actionsAt(Row r, UIView *add, BOOL rtl, BOOL addTrailing, BOOL moreTrailing) {
+    CGFloat width = r.row.bounds.size.width;
+    CGRect more = inRow(r, r.more);
+    if (fabs(CGRectGetMidX(more) - (moreTrailing != rtl ? width - 24 : 24)) > 0.5 ||
+        !hitAction(r, r.more) || CGRectIntersectsRect(inRow(r, r.element), more)) return NO;
+    if (!add) return YES;
+    CGFloat inset = addTrailing == moreTrailing ? 72 : 24;
+    CGRect frame = inRow(r, add);
+    return fabs(CGRectGetMidX(frame) - (addTrailing != rtl ? width - inset : inset)) <= 0.5 &&
+        hitAction(r, add) && !CGRectIntersectsRect(frame, more) && !CGRectIntersectsRect(inRow(r, r.element), frame);
+}
+
+static void updateTitleChoices(Row r) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:r.row];
+    settle();
+}
+
+static void checkTitleChoices(UIWindow *window, BOOL rtl, BOOL heart) {
+    centerTitle = addSide = moreSide = nil;
+    starAdd = YES;
+    Row r = buildRow(window, @"U Fancy ?", rtl, heart ? RowAddSlot : RowStar, @"Nine Vicious");
+    r.unit.frame = CGRectMake(0, 200, 393, 64);
+    r.row.frame = CGRectMake(20, 8, 353, 48);
+    r.row.insetsLayoutMarginsFromSafeArea = NO;
+    r.row.layoutMarginsRelativeArrangement = YES;
+    r.row.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 12, 0, 0);
+    r.more.frame = CGRectMake(rtl ? 0 : 305, 0, 48, 48);
+    UIView *add = r.addSlot;
+    if (heart) {
+        add = [UIButton buttonWithType:UIButtonTypeCustom];
+        add.accessibilityIdentifier = SGRPlayerHeartIdentifier;
+        add.frame = CGRectOffset(r.more.frame, rtl ? 48 : -48, 0);
+        [r.row addSubview:add];
+    }
+    [r.row layoutIfNeeded];
+    SGRShownTitleWatch(r.unit);
+    settle();
+    CGFloat edge = leadOf(r.row.bounds, rtl) + 12;
+    CGRect original = inRow(r, r.element);
+    check(!SGRShownTitleInset(r.row) && fabs(leadOf(inRow(r, r.title), rtl) - edge) < 0.5 &&
+          fabs(leadOf(inRow(r, r.artist), rtl) - edge) < 0.5 &&
+          CATransform3DIsIdentity(r.title.layer.sublayerTransform) && CATransform3DIsIdentity(r.artist.layer.sublayerTransform) &&
+          actionsAt(r, add, rtl, YES, YES), @"without a preference both lines start at the native inset and both buttons trail");
+
+    centerTitle = @YES;
+    for (int pair = 0; pair < 4; ++pair) {
+        // Start with no side preferences. Then change one or both choices
+        // while the same player is visible, without remounting its views.
+        BOOL addTrailing = pair & 1, moreTrailing = pair < 2;
+        if (pair) {
+            addSide = @(addTrailing);
+            moreSide = @(moreTrailing);
+        }
+        updateTitleChoices(r);
+        CGFloat middle = CGRectGetMidX(r.row.bounds);
+        CGFloat gutter = addTrailing == moreTrailing ? 96 : 48;
+        CGRect slot = inRow(r, r.element);
+        NSString *configuration = [NSString stringWithFormat:@"%@ %@, Add %d, More %d",
+            rtl ? @"RTL" : @"LTR", heart ? @"Like" : @"Star", addTrailing, moreTrailing];
+        check(fabs(CGRectGetMidX(slot) - middle) < 0.5 && fabs(slot.size.width - (353 - 2 * gutter)) < 0.5 &&
+              fabs(textCenter(r, r.title) - middle) < 0.5 && fabs(textCenter(r, r.artist) - middle) < 0.5 &&
+              !r.title.layer.mask && actionsAt(r, add, rtl, addTrailing, moreTrailing),
+              [NSString stringWithFormat:@"%@ centers both lines and keeps both actions tappable, title %@, Add %@, More %@",
+               configuration, NSStringFromCGRect(slot), NSStringFromCGRect(inRow(r, add)), NSStringFromCGRect(inRow(r, r.more))]);
+        slideRow(r, kLyricsSlide);
+        check(!SGRShownTitleInset(r.row) && actionsAt(r, add, rtl, YES, YES),
+              [configuration stringByAppendingString:@" returns both actions to the end for lyrics"]);
+        slideRow(r, 0);
+        check(CGRectEqualToRect(slot, inRow(r, r.element)) && actionsAt(r, add, rtl, addTrailing, moreTrailing),
+              [configuration stringByAppendingString:@" restores the chosen sides after lyrics"]);
+    }
+    centerTitle = @NO;
+    updateTitleChoices(r);
+    check(CGRectEqualToRect(original, inRow(r, r.element)) && !SGRShownTitleInset(r.row) &&
+          CATransform3DIsIdentity(r.title.layer.sublayerTransform) && CATransform3DIsIdentity(r.artist.layer.sublayerTransform) &&
+          actionsAt(r, add, rtl, YES, YES), @"turning centering off restores the same row with both actions trailing");
+    [r.unit removeFromSuperview];
+    starAdd = NO;
+    centerTitle = addSide = moreSide = nil;
+}
+
+static void checkMoreWithoutAdd(UIWindow *window, BOOL rtl) {
+    centerTitle = @YES;
+    Row r = buildRow(window, @"One Weak", rtl, RowNoAddSlot, @"Deftones");
+    SGRShownTitleWatch(r.unit);
+    settle();
+    for (int trailing = 0; trailing <= 1; ++trailing) {
+        moreSide = @(trailing);
+        updateTitleChoices(r);
+        CGFloat middle = CGRectGetMidX(r.row.bounds);
+        check(actionsAt(r, nil, rtl, NO, trailing) && fabs(textCenter(r, r.title) - middle) < 0.5 &&
+              fabs(textCenter(r, r.artist) - middle) < 0.5 && fabs(r.element.bounds.size.width - (338 - 96)) < 0.5,
+              @"a missing Add button leaves one tappable More button on the requested side");
+    }
+    [r.unit removeFromSuperview];
+    centerTitle = moreSide = nil;
+}
+
 // Draw the composed stack, including the marquee's clipping, mask and content
 // offset. Read only this line between the two 96 pt gutters, never the buttons.
 static CGFloat visibleTextWidth(Row r, MarqueeMock *line) {
@@ -1133,7 +1239,13 @@ static void checkModeRelayout(UIWindow *window, BOOL rtl) {
 static void runModeRows(UIWindow *window) {
     HARNESS_CHECK(SGCurrentVisualMode() == SGModeAurora);
     for (int rtl = 0; rtl <= 1; ++rtl) {
+        checkTitleChoices(window, rtl, NO);
+        checkTitleChoices(window, rtl, YES);
+        checkMoreWithoutAdd(window, rtl);
+        centerTitle = @YES;
+        addSide = moreSide = @1;
         checkModeRelayout(window, rtl);
+        addSide = moreSide = nil;
         for (int style = 0; style < 3; ++style) {
             starAdd = style != 0;
             Row r = buildRow(window, @"Is It a Crime", rtl, style == 1 ? RowStar : RowAddSlot, @"Sade");
@@ -1261,6 +1373,7 @@ static void run(UIWindow *window) {
     runShapes(window);
     runPill(window);
     runStar(window);
+    for (int rtl = 0; rtl <= 1; ++rtl) checkTitleChoices(window, rtl, NO);
     printf("title style checks: %d of %d right -- %s\n", checked - failed, checked, failed ? "FAIL" : "PASS");
     fflush(stdout);
     exit(failed ? 1 : 0);
