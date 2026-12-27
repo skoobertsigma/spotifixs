@@ -296,9 +296,15 @@
 
 "marks.community" = "Enable community artwork";
 
+"marks.connect" = "Connect Apple Music";
+
+"marks.connected" = "MusicKit connected. Artist pages can now use available Apple Music logos.";
+
 "marks.contrast" = "Automatic contrast";
 
 "marks.credit" = "Source or credit (optional)";
+
+"marks.denied" = "Allow Media & Apple Music access in iOS Settings, then try again.";
 
 "marks.down" = "Move down";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "Check the credential and try saving it to Keychain again.";
 
+"marks.kit" = "Use MusicKit to look up logos without entering a token.";
+
 "marks.larger" = "Larger";
 
 "marks.local" = "Community artwork · On this device";
+
+"marks.manual" = "Manual Apple Music token";
 
 "marks.name" = "Artist name";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "Reported · Hidden";
 
+"marks.retry" = "Apple Music did not respond. Check your connection and try again.";
+
 "marks.review" = "Review autograph";
 
 "marks.rights" = "Use only files you have permission to use. Contributions, votes and reports stay on this device. Signed photos are processed locally and discarded.";
 
 "marks.sample" = "Drag around the signature, then tap the ink. Adjust the slider to remove noise. Approve only if the strokes match the photograph.";
+
+"marks.service" = "MusicKit is unavailable. This build needs an app ID with MusicKit enabled.";
 
 "marks.signature" = "Wikimedia signature";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "Artist Artwork";
 
-"marks.token" = "Authorised Apple Music developer token";
+"marks.token" = "Optional developer token for builds without MusicKit.";
 
 "marks.tolerance" = "Ink colour tolerance";
 

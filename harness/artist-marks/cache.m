@@ -9,7 +9,13 @@ static NSString *const artist = @"spotify:artist:0000000000000000000001";
 static int mappings, calls, fetches;
 static BOOL offline, promoted, holdIdentity, disabled;
 static SGMarkIdentityReply held;
-static int fanartRequests;
+static int fanartRequests, nativeRequests;
+static BOOL connected;
+@interface SGArtistMusicKit : NSObject
+@end
+@implementation SGArtistMusicKit
++ (BOOL)authorized { return connected; }
+@end
 static NSData *png;
 static void check(BOOL ok, const char *message) {
     if (!ok) { fprintf(stderr, "Artist cache failed: %s\n", message); exit(1); }
@@ -37,7 +43,11 @@ void SGMarkBrainz(NSString *sid, NSString *name, SGMarkIdentityReply done) {
     });
 }
 void SGMarkWikidata(NSDictionary *identity, SGMarkIdentityReply done) { done(@{},!offline); }
-void SGMarkApple(NSDictionary *identity, SGMarkReply done) { check(NO,"Apple queried without token"); }
+void SGMarkApple(NSDictionary *identity, SGMarkReply done) {
+    check(connected,"Apple queried without a connection");
+    nativeRequests++;
+    done(@[@{@"url":@"https://example.test/apple.png"}], YES);
+}
 void SGMarkFanart(NSDictionary *identity, SGMarkReply done) {
     check(!disabled,"Fanart contacted after opt-out");
     fanartRequests++;
@@ -156,6 +166,19 @@ int main(int argc, char **argv) {
             check(SGMarkPin(artist,@"studio",nil) && !SGMarkChoice(artist,@"studio")[@"automatic"], "restore studio logo");
             check(SGMarkLocal(artist).count==1,"reset removed local artwork");
         });
+        connected=YES; promoted=NO;
+        SGMarkSourcesChanged();
+        SGMarkLookup(artist,@"Test",NO,NO,callback);
+        waitFor(^BOOL{ return received==9; });
+        check(nativeRequests==1 && [first[@"provider"] isEqual:@"apple"],"native MusicKit skipped");
+        SGMarkLookup(artist,@"Test",NO,NO,callback);
+        waitFor(^BOOL{ return received==10; });
+        check(nativeRequests==1 && [first[@"provider"] isEqual:@"apple"],"native response not cached");
+        connected=NO;
+        SGMarkSourcesChanged();
+        SGMarkLookup(artist,@"Test",NO,NO,callback);
+        waitFor(^BOOL{ return received==11; });
+        check(nativeRequests==1 && [first[@"provider"] isEqual:@"audio"],"permission revocation left Apple visible");
         puts("Artist artwork cache and overrides passed");
     }
     return 0;

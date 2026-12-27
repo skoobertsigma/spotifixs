@@ -296,9 +296,15 @@
 
 "marks.community" = "Activer les visuels de la communauté";
 
+"marks.connect" = "Connecter Apple Music";
+
+"marks.connected" = "MusicKit est connecté. Les pages des artistes peuvent désormais afficher les logos disponibles sur Apple Music.";
+
 "marks.contrast" = "Contraste automatique";
 
 "marks.credit" = "Source ou crédit (facultatif)";
+
+"marks.denied" = "Autorisez l’accès à Multimédia et Apple Music dans les réglages iOS, puis réessayez.";
 
 "marks.down" = "Descendre";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "Vérifiez vos identifiants et réessayez de les enregistrer dans le trousseau.";
 
+"marks.kit" = "Utilisez MusicKit pour trouver des logos sans saisir de jeton.";
+
 "marks.larger" = "Agrandir";
 
 "marks.local" = "Visuels de la communauté · Sur cet appareil";
+
+"marks.manual" = "Jeton Apple Music manuel";
 
 "marks.name" = "Nom de l’artiste";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "Signalé · Masqué";
 
+"marks.retry" = "Apple Music n’a pas répondu. Vérifiez la connexion et réessayez.";
+
 "marks.review" = "Vérifier l’autographe";
 
 "marks.rights" = "Utilisez uniquement des fichiers que vous avez le droit d’utiliser. Vos contributions, votes et signalements restent sur cet appareil. Les photos dédicacées sont traitées sur l’appareil, puis supprimées.";
 
 "marks.sample" = "Délimitez la signature avec le doigt, puis touchez un trait d’encre. Ajustez le curseur pour éliminer les parasites. Ne validez que si les traits correspondent à ceux de la photo.";
+
+"marks.service" = "MusicKit est indisponible. Cette version nécessite un identifiant d’app avec MusicKit activé.";
 
 "marks.signature" = "Signature de Wikimedia";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "Visuels des artistes";
 
-"marks.token" = "Jeton de développeur Apple Music autorisé";
+"marks.token" = "Jeton de développeur facultatif pour les versions sans MusicKit.";
 
 "marks.tolerance" = "Tolérance de couleur de l’encre";
 

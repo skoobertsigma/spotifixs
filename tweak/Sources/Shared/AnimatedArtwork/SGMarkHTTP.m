@@ -1,4 +1,5 @@
 #import "SGMarkProvider.h"
+#import "SGArtistMusicKit.h"
 #import "AnimatedArtwork.h"
 #import "Core/SGPrefs.h"
 
@@ -29,6 +30,7 @@ enum { byteLimit = 4 * 1024 * 1024 };
 @property (nonatomic, strong) NSURLRequest *request;
 @property (nonatomic, strong) NSMutableArray<SGMarkHTTPReply> *listeners;
 @property (nonatomic, strong) NSURLSession *session;
+- (void)finish:(NSData *)bytes response:(NSHTTPURLResponse *)http status:(NSInteger)status;
 @end
 
 static NSMutableDictionary<NSArray *, SGMarkTransfer *> *transfers;
@@ -78,6 +80,26 @@ static void startNext(NSString *host) {
         return;
     }
     nextStart[host] = @(now + spacing(host));
+    if ([host isEqual:@"api.music.apple.com"] && ![t.request valueForHTTPHeaderField:@"Authorization"]) {
+        // Route only authenticated catalogue requests through MusicKit. Keep
+        // the same queue, generation, rate limits and timeouts as other work.
+        Class<SGArtistMusicKitBridge> kit = SGArtistKit();
+        if (![kit authorized]) {
+            [t finish:nil response:nil status:0];
+        } else {
+            __weak SGMarkTransfer *weak = t;
+            [kit send:t.request reply:^(NSData *data, NSHTTPURLResponse *http, NSInteger status) {
+                dispatch_async(SGMarkQueue(), ^{
+                    [weak finish:data response:http status:status];
+                });
+            }];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12*NSEC_PER_SEC), SGMarkQueue(), ^{
+                [weak finish:nil response:nil status:0];
+            });
+        }
+        startNext(host);
+        return;
+    }
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.URLCache = nil;
     config.URLCredentialStorage = nil;
@@ -108,17 +130,23 @@ static void startNext(NSString *host) {
     NSHTTPURLResponse *http = [task.response isKindOfClass:NSHTTPURLResponse.class] ? (id)task.response : nil;
     NSInteger status = error ? 0 : http.statusCode;
     dispatch_async(SGMarkQueue(), ^{
-        NSString *host = self.request.URL.host.lowercaseString;
-        if (status == 429 || status == 503) {
-            NSTimeInterval wait = MAX(60, [http valueForHTTPHeaderField:@"Retry-After"].doubleValue);
-            retry[host] = @(NSProcessInfo.processInfo.systemUptime + wait);
-        }
-        [transfers removeObjectForKey:requestKey(self.request,self.generation)];
-        for (SGMarkHTTPReply callback in self.listeners) {
-            if (self.generation == SGMarkGeneration()) callback(status == 200 ? self.bytes : nil, status);
-            else callback(nil, 0);
-        }
+        [self finish:self.bytes response:http status:status];
     });
+}
+- (void)finish:(NSData *)bytes response:(NSHTTPURLResponse *)http status:(NSInteger)status {
+    NSArray *key = requestKey(self.request,self.generation);
+    if (transfers[key] != self) return;
+    NSString *host = self.request.URL.host.lowercaseString;
+    if (status == 429 || status == 503) {
+        NSTimeInterval wait = MAX(60, [http valueForHTTPHeaderField:@"Retry-After"].doubleValue);
+        retry[host] = @(NSProcessInfo.processInfo.systemUptime + wait);
+    }
+    if (bytes.length > byteLimit) status = 0;
+    [transfers removeObjectForKey:key];
+    for (SGMarkHTTPReply callback in self.listeners) {
+        if (self.generation == SGMarkGeneration()) callback(status == 200 ? bytes : nil, status);
+        else callback(nil, 0);
+    }
 }
 @end
 

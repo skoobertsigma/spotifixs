@@ -296,9 +296,15 @@
 
 "marks.community" = "커뮤니티 아트워크 사용";
 
+"marks.connect" = "Apple Music 연결";
+
+"marks.connected" = "MusicKit에 연결되었습니다. 이제 아티스트 페이지에 Apple Music의 로고가 있는 경우 표시됩니다.";
+
 "marks.contrast" = "대비 자동 조절";
 
 "marks.credit" = "출처 또는 제작자(선택 사항)";
+
+"marks.denied" = "iOS 설정에서 미디어 및 Apple Music 접근을 허용한 후 다시 시도하세요.";
 
 "marks.down" = "아래로 이동";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "인증 정보를 확인한 후 키체인에 다시 저장해 보세요.";
 
+"marks.kit" = "토큰을 입력하지 않고 MusicKit으로 로고를 찾습니다.";
+
 "marks.larger" = "크게";
 
 "marks.local" = "커뮤니티 아트워크 · 이 기기에만 저장";
+
+"marks.manual" = "Apple Music 토큰 직접 입력";
 
 "marks.name" = "아티스트 이름";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "신고됨 · 숨김";
 
+"marks.retry" = "Apple Music이 응답하지 않았습니다. 연결을 확인하고 다시 시도하세요.";
+
 "marks.review" = "서명 검토";
 
 "marks.rights" = "사용 허가를 받은 파일만 사용하세요. 제출한 아트워크와 추천 및 신고 내역은 이 기기에만 저장됩니다. 서명이 있는 사진은 기기에서 처리한 후 삭제합니다.";
 
 "marks.sample" = "드래그해 서명 영역을 선택한 다음 잉크 부분을 탭하세요. 슬라이더를 조절해 잡티를 제거하세요. 획이 사진과 일치할 때만 승인하세요.";
+
+"marks.service" = "MusicKit을 사용할 수 없습니다. 이 빌드에는 MusicKit이 활성화된 앱 ID가 필요합니다.";
 
 "marks.signature" = "위키미디어 서명";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "아티스트 아트워크";
 
-"marks.token" = "사용 권한이 있는 Apple Music 개발자 토큰";
+"marks.token" = "MusicKit이 없는 빌드에서 선택적으로 사용할 수 있는 개발자 토큰입니다.";
 
 "marks.tolerance" = "잉크 색상 허용 범위";
 

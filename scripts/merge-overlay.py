@@ -57,6 +57,8 @@ def merge(app, overlay):
         overlay['NSBonjourServices'] = services
     else:
         overlay.pop('NSBonjourServices', None)
+    if app.get('NSAppleMusicUsageDescription'):
+        overlay.pop('NSAppleMusicUsageDescription', None)
     if app.get('NSLocalNetworkUsageDescription'):
         overlay.pop('NSLocalNetworkUsageDescription', None)
     if 'NSAppTransportSecurity' in overlay:
@@ -98,6 +100,9 @@ def self_test():
     result = merge(app, overlay)
     assert result['NSBonjourServices'] == ['_spotify-connect._tcp', '_googlecast._tcp']
     assert 'NSLocalNetworkUsageDescription' not in result
+    music = {'NSAppleMusicUsageDescription': 'Artist logos'}
+    assert merge({}, music) == music
+    assert merge({'NSAppleMusicUsageDescription': 'Existing usage'}, music) == {}
     assert result['NSMotionUsageDescription'] == 'Ours'
     assert result['NSAppTransportSecurity']['NSAllowsArbitraryLoads'] is False
     assert result['NSAppTransportSecurity']['NSExceptionDomains']['100.64.0.0/10']

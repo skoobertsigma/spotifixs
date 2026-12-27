@@ -1,4 +1,5 @@
 #import "SGMarks.h"
+#import "SGArtistMusicKit.h"
 #import "SGFanart.h"
 #import "Core/SGDataRoot.h"
 #import "Core/SGPrefs.h"
@@ -122,7 +123,7 @@ static BOOL enabled(NSString *key) {
     if ([key isEqual:@"signature"] || [key isEqual:@"extract"]) return SGEnabled(SGMarkSignatures);
     if ([key isEqual:@"community"]) return SGEnabled(SGMarkCommunity);
     if ([key isEqual:@"fanart"]) return SGEnabled(SGKeyFanartLogos) && (SGFanartProjectKey().length || SGFanartKey().length);
-    if ([key isEqual:@"apple"]) return SGEnabled(SGMarkAppleEnabled) && SGMarkHasAppleToken();
+    if ([key isEqual:@"apple"]) return SGEnabled(SGMarkAppleEnabled) && ([SGArtistKit() authorized] || SGMarkHasAppleToken());
     return YES;
 }
 SGArtistLogoAdjustments SGMarkStyle(NSDictionary *row) {

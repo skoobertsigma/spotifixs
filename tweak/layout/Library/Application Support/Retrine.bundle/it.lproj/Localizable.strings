@@ -296,9 +296,15 @@
 
 "marks.community" = "Attiva le immagini della community";
 
+"marks.connect" = "Connetti Apple Music";
+
+"marks.connected" = "MusicKit connesso. Le pagine degli artisti ora possono mostrare i loghi disponibili su Apple Music.";
+
 "marks.contrast" = "Contrasto automatico";
 
 "marks.credit" = "Fonte o autore (facoltativo)";
+
+"marks.denied" = "Consenti l’accesso a File multimediali e Apple Music nelle impostazioni di iOS e riprova.";
 
 "marks.down" = "Sposta in basso";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "Controlla le credenziali e riprova a salvarle nel portachiavi.";
 
+"marks.kit" = "Usa MusicKit per cercare loghi senza inserire un token.";
+
 "marks.larger" = "Più grande";
 
 "marks.local" = "Immagini della community · Su questo dispositivo";
+
+"marks.manual" = "Token manuale di Apple Music";
 
 "marks.name" = "Nome dell’artista";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "Segnalata · Nascosta";
 
+"marks.retry" = "Apple Music non ha risposto. Controlla la connessione e riprova.";
+
 "marks.review" = "Verifica autografo";
 
 "marks.rights" = "Usa solo file che hai il permesso di utilizzare. Contributi, voti e segnalazioni restano su questo dispositivo. Le foto con autografo vengono elaborate sul dispositivo e poi eliminate.";
 
 "marks.sample" = "Trascina per delimitare la firma, poi tocca un tratto d’inchiostro. Regola il cursore per ridurre il rumore. Approva solo se i tratti corrispondono a quelli della foto.";
+
+"marks.service" = "MusicKit non è disponibile. Questa versione richiede un ID app con MusicKit attivo.";
 
 "marks.signature" = "Firma da Wikimedia";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "Immagini degli artisti";
 
-"marks.token" = "Token sviluppatore autorizzato per Apple Music";
+"marks.token" = "Token sviluppatore facoltativo per le versioni senza MusicKit.";
 
 "marks.tolerance" = "Tolleranza del colore dell’inchiostro";
 

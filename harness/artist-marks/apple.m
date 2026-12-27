@@ -2,8 +2,17 @@
 // developer's Keychain, and capture the exact catalog and search requests.
 #import "Core/SGKeychain.h"
 
+static BOOL manual = YES, allowed;
+static NSInteger manualFailure;
+NSUInteger SGMarkGeneration(void) { return 1; }
+@interface SGArtistMusicKit : NSObject
+@end
+@implementation SGArtistMusicKit
++ (BOOL)authorized { return allowed; }
+@end
 static NSString *const sampleToken = @"test.token.only";
 static OSStatus fakeRead(CFDictionaryRef query, CFTypeRef *item) {
+    if (!manual) return errSecItemNotFound;
     *item = CFBridgingRetain([sampleToken dataUsingEncoding:NSASCIIStringEncoding]);
     return errSecSuccess;
 }
@@ -38,7 +47,10 @@ void SGMarkGET(NSURL *url, NSDictionary *headers, SGMarkHTTPReply done) {
     }
     check([url.host isEqual:@"api.music.apple.com"] && [url.path isEqual:@"/v1/catalog/us/artists/1234"] &&
           [url.query isEqual:@"extend=editorialArtwork"], "unexpected request");
-    check([headers[@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:sampleToken]], "missing API token");
+    if (headers[@"Authorization"]) {
+        check(manual && [headers[@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:sampleToken]], "unexpected API token");
+        if (manualFailure) { done(nil,manualFailure); return; }
+    } else check(allowed && headers.count==0, "unsigned catalogue request");
     done(catalogStatus == 200 ? [NSJSONSerialization dataWithJSONObject:catalog options:0 error:nil] : nil, catalogStatus);
 }
 
@@ -110,6 +122,21 @@ int main(void) {
         check(lookup(unlinked, 3, YES).count == 2, "distinct release evidence ignored");
         results = [results arrayByAddingObjectsFromArray:@[album(@9999, @"One"), album(@9999, @"Two")]];
         check(!lookup(unlinked, 2, YES).count, "unresolved namesakes");
+        manual=NO;
+        check(!lookup(artist,0,NO).count, "queried without consent or credentials");
+        allowed=YES;
+        catalog=response(@"1234",@"Test'",editorial);
+        check(lookup(artist,1,YES).count==2, "MusicKit without manual token");
+        catalog=response(@"9999",@"Test'",editorial);
+        check(!lookup(artist,1,YES).count, "native ID mismatch");
+        catalog=response(@"1234",@"Test'",@{});
+        check(!lookup(artist,1,YES).count, "native portrait fallback");
+        catalog=response(@"1234",@"Test'",editorial);
+        manual=YES;
+        manualFailure=401;
+        check(lookup(artist,2,YES).count==2, "expired manual token blocked MusicKit");
+        manualFailure=429;
+        check(!lookup(artist,1,NO).count, "bypassed rate limit");
         puts("Apple Music artist wordmark checks passed.");
     }
     return 0;

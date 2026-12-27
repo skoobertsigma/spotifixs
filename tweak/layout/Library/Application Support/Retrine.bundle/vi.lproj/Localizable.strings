@@ -296,9 +296,15 @@
 
 "marks.community" = "Bật hình ảnh từ cộng đồng";
 
+"marks.connect" = "Kết nối Apple Music";
+
+"marks.connected" = "Đã kết nối MusicKit. Trang nghệ sĩ có thể hiển thị logo có sẵn trên Apple Music.";
+
 "marks.contrast" = "Tự động điều chỉnh độ tương phản";
 
 "marks.credit" = "Nguồn hoặc tác giả (không bắt buộc)";
+
+"marks.denied" = "Cho phép truy cập Phương tiện và Apple Music trong Cài đặt iOS rồi thử lại.";
 
 "marks.down" = "Di chuyển xuống";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "Kiểm tra thông tin xác thực rồi thử lưu lại vào Chuỗi khóa.";
 
+"marks.kit" = "Dùng MusicKit để tìm logo mà không cần nhập mã thông báo.";
+
 "marks.larger" = "Phóng to";
 
 "marks.local" = "Hình ảnh từ cộng đồng · Trên thiết bị này";
+
+"marks.manual" = "Nhập mã Apple Music thủ công";
 
 "marks.name" = "Tên nghệ sĩ";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "Đã báo cáo · Đã ẩn";
 
+"marks.retry" = "Apple Music không phản hồi. Kiểm tra kết nối rồi thử lại.";
+
 "marks.review" = "Kiểm tra chữ ký";
 
 "marks.rights" = "Chỉ dùng tệp bạn được phép sử dụng. Hình ảnh đóng góp, lượt bình chọn và báo cáo chỉ được lưu trên thiết bị này. Ảnh có chữ ký được xử lý trên thiết bị rồi xóa.";
 
 "marks.sample" = "Kéo để khoanh vùng chữ ký rồi chạm vào nét mực. Kéo thanh trượt để loại bỏ nhiễu. Chỉ duyệt nếu các nét khớp với ảnh chụp.";
+
+"marks.service" = "Không có MusicKit. Bản dựng này cần ID ứng dụng đã bật MusicKit.";
 
 "marks.signature" = "Chữ ký từ Wikimedia";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "Hình ảnh nghệ sĩ";
 
-"marks.token" = "Mã thông báo dành cho nhà phát triển Apple Music đã được cấp quyền";
+"marks.token" = "Mã thông báo nhà phát triển không bắt buộc cho các bản dựng không có MusicKit.";
 
 "marks.tolerance" = "Dung sai màu mực";
 

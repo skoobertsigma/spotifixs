@@ -1,4 +1,5 @@
 #import "SGMarks.h"
+#import "SGArtistMusicKit.h"
 #import "SGFanart.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -42,9 +43,37 @@ static SGModRow *toggle(NSString *title, NSString *key) {
     row.changed = ^(BOOL on){ SGMarkSourcesChanged(); };
     return row;
 }
+static SGModRow *connectMusicKit(void) {
+    NSString *title = SGL(@"marks.connect", @"Connect Apple Music");
+    static BOOL connecting;
+    return SGActionRow(title, SGL(@"marks.kit", @"Use MusicKit to look up logos without entering a token."), ^{
+        if (connecting) return;
+        __weak UIViewController *owner = SGTopController();
+        void (^finish)(NSInteger) = ^(NSInteger status) {
+            connecting = NO;
+            NSString *message;
+            if (status == 200) {
+                message = SGL(@"marks.connected", @"MusicKit connected. Artist pages can now use available Apple Music logos.");
+                SGSetEnabled(SGMarkAppleEnabled,YES);
+                SGMarkRefresh(nil,NO);
+            } else if (status == -2) {
+                message = SGL(@"marks.denied", @"Allow Media & Apple Music access in iOS Settings, then try again.");
+            } else if (status == -1 || status == 401 || status == 403) {
+                message = SGL(@"marks.service", @"MusicKit is unavailable. This build needs an app ID with MusicKit enabled.");
+            } else {
+                message = SGL(@"marks.retry", @"Apple Music did not respond. Check your connection and try again.");
+            }
+            if (owner && owner == SGTopController()) SGPresentInformation(owner,title,message);
+        };
+        Class<SGArtistMusicKitBridge> kit = SGArtistKit();
+        if (!kit) { finish(-1); return; }
+        connecting = YES;
+        [kit connect:finish];
+    });
+}
 static SGModRow *secret(NSString *provider, BOOL (*has)(void), BOOL (*save)(NSString *)) {
-    NSString *name = SGMarkLabel(provider);
-    NSString *description = [provider isEqual:@"apple"] ? SGL(@"marks.token", @"Authorised Apple Music developer token") :
+    NSString *name = [provider isEqual:@"apple"] ? SGL(@"marks.manual", @"Manual Apple Music token") : SGMarkLabel(provider);
+    NSString *description = [provider isEqual:@"apple"] ? SGL(@"marks.token", @"Optional developer token for builds without MusicKit.") :
         [provider isEqual:@"audio"] ? SGL(@"marks.audio", @"Optional premium key. Uses the development API by default.") :
         SGL(@"marks.fanart", @"Personal API key. Some builds also include a project key.");
     return SGStatActionRow(name,description,^NSString *{
@@ -95,8 +124,9 @@ SGModRow *SGMarkSettingsRow(void) {
             SGNotedSection(SGL(@"marks.providers", @"Sources"),@[
                 toggle(SGL(@"settings.artist.fanart.title", @"Fanart.tv logos"), SGKeyFanartLogos),
                 toggle(SGL(@"settings.artist.logos.title", @"Use Apple Music logos"), SGMarkAppleEnabled),
-                secret(@"fanart",SGFanartHasPersonalKey,SGFanartSaveKey),
+                connectMusicKit(),
                 secret(@"apple",SGMarkHasAppleToken,SGMarkSaveAppleToken),
+                secret(@"fanart",SGFanartHasPersonalKey,SGFanartSaveKey),
                 secret(@"audio",SGMarkHasAudioKey,SGMarkSaveAudioKey)
             ], SGL(@"marks.privacy", @"Lookups use public artist IDs, names and linked releases with MusicBrainz, Wikidata and artwork providers. Personal keys stay in Keychain. Local submissions are never uploaded.")),
             SGSection(SGL(@"marks.storage", @"Artwork cache"),@[

@@ -1,6 +1,7 @@
-// Use only a separately authorized Apple Music developer token. The catalog
-// may omit editorial artwork entirely. The ordinary artwork is a portrait.
+// MusicKit signs catalogue requests for supported app IDs. An explicit
+// credential remains optional for installations without that service.
 #import "SGMarkProvider.h"
+#import "SGArtistMusicKit.h"
 #import "Core/SGKeychain.h"
 
 static NSDictionary *appleAccount(void) {
@@ -147,7 +148,8 @@ static NSArray *logos(NSDictionary *record, NSString *identifier, NSSet *names) 
 
 void SGMarkApple(NSDictionary *identity, SGMarkReply done) {
     NSString *token = appleToken();
-    if (!token) { done(@[], NO); return; }
+    BOOL native = [SGArtistKit() authorized];
+    if (!token && !native) { done(@[], NO); return; }
     NSString *name = nameKey(identity[@"name"]);
     NSString *identifier = artistID(identity[@"appleID"]);
     if (!name.length || (identity[@"appleID"] && !identifier)) { done(@[], YES); return; }
@@ -159,7 +161,7 @@ void SGMarkApple(NSDictionary *identity, SGMarkReply done) {
     void (^fetch)(NSString *) = ^(NSString *verified) {
         NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:
             @"https://api.music.apple.com/v1/catalog/us/artists/%@?extend=editorialArtwork", verified]];
-        SGMarkGET(url, @{@"Authorization": [@"Bearer " stringByAppendingString:token]}, ^(NSData *data, NSInteger status) {
+        SGMarkHTTPReply parse = ^(NSData *data, NSInteger status) {
             if (status != 200 || !data.length) { done(@[], status == 404); return; }
             NSDictionary *body = object([NSJSONSerialization JSONObjectWithData:data options:0 error:nil]);
             NSArray *records = body[@"data"];
@@ -169,6 +171,13 @@ void SGMarkApple(NSDictionary *identity, SGMarkReply done) {
                 return;
             }
             done(logos(records.firstObject, verified, names), YES);
+        };
+        if (!token) { SGMarkGET(url, nil, parse); return; }
+        NSUInteger generation = SGMarkGeneration();
+        SGMarkGET(url, @{@"Authorization":[@"Bearer " stringByAppendingString:token]}, ^(NSData *data, NSInteger status) {
+            if ((status == 401 || status == 403) && native && generation == SGMarkGeneration() && [SGArtistKit() authorized])
+                SGMarkGET(url, nil, parse);
+            else parse(data,status);
         });
     };
     if (identifier) { fetch(identifier); return; }

@@ -296,9 +296,15 @@
 
 "marks.community" = "启用社区图片";
 
+"marks.connect" = "连接 Apple Music";
+
+"marks.connected" = "已连接 MusicKit。艺人页面现在可以显示 Apple Music 提供的标志。";
+
 "marks.contrast" = "自动调整对比度";
 
 "marks.credit" = "来源或署名（可选）";
+
+"marks.denied" = "请在 iOS 设置中允许访问“媒体与 Apple Music”，然后重试。";
 
 "marks.down" = "下移";
 
@@ -322,9 +328,13 @@
 
 "marks.key_error" = "请检查凭据，然后重试保存到钥匙串。";
 
+"marks.kit" = "使用 MusicKit 查找标志，无需输入令牌。";
+
 "marks.larger" = "放大";
 
 "marks.local" = "社区图片 · 仅限本机";
+
+"marks.manual" = "手动输入 Apple Music 令牌";
 
 "marks.name" = "艺人名称";
 
@@ -354,11 +364,15 @@
 
 "marks.reported" = "已举报 · 已隐藏";
 
+"marks.retry" = "Apple Music 未响应。请检查网络连接，然后重试。";
+
 "marks.review" = "审核签名";
 
 "marks.rights" = "请仅使用获准使用的文件。提交的图片、点赞和举报记录仅保存在此设备上。签名照片在本机处理后即会丢弃。";
 
 "marks.sample" = "拖动框选签名，再轻点墨迹。调整滑块以去除杂点。请确认笔画与照片一致后再批准。";
+
+"marks.service" = "MusicKit 不可用。此版本需要已启用 MusicKit 的 App ID。";
 
 "marks.signature" = "维基媒体签名";
 
@@ -376,7 +390,7 @@
 
 "marks.title" = "艺人图片";
 
-"marks.token" = "已获授权的 Apple Music 开发者令牌";
+"marks.token" = "未启用 MusicKit 的版本可选用开发者令牌。";
 
 "marks.tolerance" = "墨迹颜色容差";
 

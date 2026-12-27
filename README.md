@@ -274,9 +274,14 @@ artwork the artist name stays visible.
 
 - [Fanart.tv](https://fanart.tv/get-an-api-key/) accepts a personal client key.
   Builds can also supply a project key. No developer key is included here.
-- The [Apple Music catalog](https://developer.apple.com/documentation/applemusicapi/get-a-catalog-artist)
-  requires an authorised developer token and permission for this use. Logo
-  fields are optional. Spotifix skips portraits, album art and page scraping.
+- For Apple Music, tap **Connect Apple Music** and allow the iOS permission.
+  [MusicKit handles catalogue authentication](https://developer.apple.com/documentation/musickit/using-automatic-token-generation-for-apple-music-api)
+  when MusicKit is enabled for the app ID used to sign the installed build.
+  Re-signing with another ID can remove access. The connection check tests
+  catalogue access. It never reads your library. The optional manual developer
+  token still works on builds without MusicKit. Remove it to use MusicKit alone.
+  [Artist records](https://developer.apple.com/documentation/applemusicapi/get-a-catalog-artist)
+  may omit logo fields. Spotifix skips portraits, album art and page scraping.
   Apple image data stays in memory. A selected version may need a connection.
 - [TheAudioDB](https://www.theaudiodb.com/free_music_api) uses its development
   endpoint by default. Supply a premium key for v2. Keep trademark colours
