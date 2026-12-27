@@ -34,6 +34,14 @@ static UICollectionViewLayoutAttributes *attributes(NSIndexPath *path, CGFloat h
 @end
 @implementation PageUpdate @end
 
+static UICollectionViewUpdateItem *batchItem(UICollectionUpdateAction action, NSIndexPath *before, NSIndexPath *after) {
+    PageUpdate *update = [PageUpdate new];
+    update.updateAction = action;
+    update.indexPathBeforeUpdate = before;
+    update.indexPathAfterUpdate = after;
+    return (id)update;
+}
+
 @interface PageLayoutProbe : UICollectionViewCompositionalLayout {
 @public
     CGFloat heights[rowCount];
@@ -105,6 +113,100 @@ static UICollectionViewLayoutAttributes *attributes(NSIndexPath *path, CGFloat h
 }
 @end
 
+static UICollectionViewLayoutInvalidationContext *preferredChange(PageLayoutProbe *layout,
+    _TtC12Element_List18CollectionViewCell *cell, NSInteger n, CGFloat height) {
+    UICollectionViewLayoutAttributes *old = attributes(item(n), layout->heights[n]);
+    cell.answer = height;
+    UICollectionViewLayoutAttributes *next = [cell preferredLayoutAttributesFittingAttributes:old];
+    return [layout invalidationContextForPreferredLayoutAttributes:next withOriginalAttributes:old];
+}
+
+static void checkCollapsedReplacement(PageLayoutProbe *layout, _TtC12Element_List18CollectionViewCell *cell) {
+    const NSInteger a = 37, b = 138;
+    CGFloat original = layout->heights[a], other = layout->heights[b];
+    [layout invalidateLayoutWithContext:preferredChange(layout, cell, a, 0)];
+    [layout prepareLayout];
+    HARNESS_CHECK(layout->heights[a] == 0 && [SGRPageMeasurements(layout).sgr_pageRowHeights[item(a)] isEqual:@0]);
+
+    // A is now a song, but UIKit only applies B's preferred change.
+    layout.reads = layout.writes = 0;
+    cell.answer = 79;
+    [cell preferredLayoutAttributesFittingAttributes:attributes(item(a), 0)];
+    [layout prepareLayout];
+    HARNESS_CHECK(!layout.reads && !layout.writes && layout->heights[a] == 0);
+    [layout invalidateLayoutWithContext:preferredChange(layout, cell, b, other + 4)];
+    [layout prepareLayout];
+    HARNESS_CHECK(layout->heights[a] == 79 && layout->heights[b] == other + 4);
+    HARNESS_CHECK(layout.reads == 1 && layout.writes == 2);
+    for (int i = 0; i < 6; ++i) [layout prepareLayout];
+    HARNESS_CHECK(layout.reads == 1 && layout.writes == 2);
+
+    // B can also resize before A is measured in the same pass. A speculative
+    // context does not settle A. A collapse during the lookup supersedes it.
+    [layout invalidateLayoutWithContext:preferredChange(layout, cell, a, 0)];
+    [layout prepareLayout];
+    layout.reads = layout.writes = 0;
+    [layout invalidateLayoutWithContext:preferredChange(layout, cell, b, other)];
+    preferredChange(layout, cell, a, 79);
+    layout.duringRead = ^(NSIndexPath *path) {
+        HARNESS_CHECK([path isEqual:item(a)]);
+        cell.answer = 0;
+        [cell preferredLayoutAttributesFittingAttributes:attributes(path, 0)];
+    };
+    [layout prepareLayout];
+    HARNESS_CHECK(layout.reads == 1 && layout.writes == 1 && layout->heights[a] == 0);
+    // UIKit applying A's own new height needs no further attribute lookup.
+    [layout invalidateLayoutWithContext:preferredChange(layout, cell, a, original)];
+    [layout prepareLayout];
+    HARNESS_CHECK(layout.reads == 1 && layout.writes == 2 && layout->heights[a] == original);
+}
+
+static void checkBatches(PageLayoutProbe *layout, UICollectionViewUpdateItem *section) {
+    SGRPageRowSizes *rows = SGRPageMeasurements(layout);
+    NSDictionary *saved = [rows.sgr_pageRowHeights copy];
+    UICollectionViewUpdateItem *move = batchItem(UICollectionUpdateActionMove, item(190), item(191));
+    CGFloat first = layout->heights[0], anchor = layout->heights[101];
+    CGFloat source = layout->heights[190], destination = layout->heights[191];
+    // Keep the total unchanged. Only the offscreen anchor should be repaired.
+    for (NSArray *batch in @[@[section, move], @[move, section]]) {
+        HARNESS_CHECK([SGRFirstChangedItem(batch) isEqual:item(0)]); // ArtistSections includes reloads.
+        [layout prepareForCollectionViewUpdates:batch];
+        HARNESS_CHECK(rows.sgr_pageRowHeights.count == 90 && rows.sgr_pageRowHeights[item(189)]);
+        layout->heights[0] = first + 3;
+        layout->heights[101] = anchor - 3;
+        layout->heights[190] = destination;
+        layout->heights[191] = source;
+        layout.reads = layout.writes = 0;
+        [layout prepareLayout];
+        HARNESS_CHECK(layout.reads == 90 && layout.writes == 1 && layout->heights[101] == anchor);
+        HARNESS_CHECK(layout->heights[0] == first + 3);
+        HARNESS_CHECK(layout->heights[190] == destination && layout->heights[191] == source);
+        [rows.sgr_pageRowHeights setDictionary:saved];
+        layout->heights[0] = first;
+        layout->heights[190] = source;
+        layout->heights[191] = destination;
+    }
+
+    // Reloading single tracks on either side of a backwards move preserves their neighbours.
+    UICollectionViewUpdateItem *song = batchItem(UICollectionUpdateActionReload, item(7), nil);
+    UICollectionViewUpdateItem *late = batchItem(UICollectionUpdateActionReload, nil, item(111));
+    UICollectionViewUpdateItem *back = batchItem(UICollectionUpdateActionMove, item(191), item(190));
+    [layout prepareForCollectionViewUpdates:@[song, back, late]];
+    HARNESS_CHECK(rows.sgr_pageRowHeights.count == 188 && !rows.sgr_pageRowHeights[item(190)]);
+    HARNESS_CHECK(!rows.sgr_pageRowHeights[item(7)] && !rows.sgr_pageRowHeights[item(111)]);
+    HARNESS_CHECK(rows.sgr_pageRowHeights[item(8)] && rows.sgr_pageRowHeights[item(112)]);
+
+    // A known change cannot supply a safe cutoff for another update with a missing path.
+    UICollectionViewUpdateItem *unknown = batchItem(UICollectionUpdateActionReload, nil, nil);
+    UICollectionViewUpdateItem *partial = batchItem(UICollectionUpdateActionMove, item(190), nil);
+    for (NSArray *batch in @[@[move, unknown], @[unknown, song], @[partial, section]]) {
+        [rows.sgr_pageRowHeights setDictionary:saved];
+        [layout prepareForCollectionViewUpdates:batch];
+        HARNESS_CHECK(!rows.sgr_pageRowHeights.count);
+    }
+    [rows.sgr_pageRowHeights setDictionary:saved];
+}
+
 static void check(CGFloat scale) {
     CreativeWorkTemplateListView *page = [CreativeWorkTemplateListView new];
     PageListProbe *list = [[PageListProbe alloc] initWithFrame:CGRectMake(0, 0, 390, 300)
@@ -149,6 +251,7 @@ static void check(CGFloat scale) {
     HARNESS_CHECK(layout.reads <= 1 && layout.writes == rowCount);
     HARNESS_CHECK(fabs(layout.collectionViewContentSize.height - expected) < .001);
     printf("album %.0fx: %ld attribute read(s) for %d preferred changes\n", scale, (long)layout.reads, rowCount);
+    checkCollapsedReplacement(layout, cell);
 
     // A full rebuild can forget two different heights without changing the sum.
     layout.reads = layout.writes = 0;
@@ -168,11 +271,11 @@ static void check(CGFloat scale) {
     [layout prepareLayout];
     HARNESS_CHECK(layout->heights[0] == first && fabs(layout.collectionViewContentSize.height - expected) < .001);
 
-    // Replacing section zero leaves the offscreen rows in section one valid.
-    PageUpdate *update = [PageUpdate new];
-    update.updateAction = UICollectionUpdateActionReload;
-    update.indexPathBeforeUpdate = [NSIndexPath indexPathForItem:NSNotFound inSection:0];
-    [layout prepareForCollectionViewUpdates:@[(id)update]];
+    UICollectionViewUpdateItem *section = batchItem(UICollectionUpdateActionReload,
+        [NSIndexPath indexPathForItem:NSNotFound inSection:0], nil);
+    checkBatches(layout, section);
+    // Replacing section zero alone leaves all offscreen rows in section one valid.
+    [layout prepareForCollectionViewUpdates:@[section]];
     layout.reads = 0;
     layout->heights[0] += 3;
     layout->heights[101] -= 3;
@@ -252,7 +355,7 @@ int main(void) {
     @autoreleasepool {
         check(2);
         check(3);
-        puts("PASS album measurement, reset, late sections and reentrant replacement");
+        puts("PASS album measurement, collapsed rows, reset, mixed batches, late sections and reentrant replacement");
     }
     return 0;
 }

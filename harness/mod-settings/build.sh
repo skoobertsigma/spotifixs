@@ -13,7 +13,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$(dirname "$0")/main.m" "$(dirname "$0")/background-check.m" "$(dirname "$0")/information-check.m" "$(dirname "$0")/prompt-check.m" "$(dirname "$0")/search-pull-check.m" "$(dirname "$0")/../tabbar/touch.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" \
     "$SRC"/App/RootHeader.m "$SRC"/App/ModePicker.m "$SRC"/App/Onboarding/LayoutChoice.m "$SRC"/Core/SGBrand.m "$SRC"/Core/SGBrandLight.m \
     "$SRC"/Shared/MixDJ/MixDJBadge.m "$SRC"/Shared/AutoMix/AutoMixMark.m \
-    "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" \
+    "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" "$SRC/Shared/AnimatedArtwork/SGMarkSettings.m" \
     "$OUT"/gen/ModSettings.m "$(dirname "$0")/playback-probe.m" "$SRC"/App/About/Signing.m "$SRC"/App/About/AboutSettings.m "$SRC"/Shared/AnimatedArtwork/AnimatedArtworkSettings.m \
     "$SRC"/App/Appearance/Studio.m "$SRC"/Core/SGAccentWash.m "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Shared/Navigation/LinkURL.m \
     "${APP_ICON_SOURCE:-$SRC/Shared/AppIcon/AppIcon.m}" "$SRC"/Shared/ArtistBlock/ArtistBlockSettings.m \

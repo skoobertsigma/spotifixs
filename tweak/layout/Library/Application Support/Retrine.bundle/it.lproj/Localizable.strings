@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "Gesti";
 "settings.player.glass_header_buttons.title" = "Pulsanti dell’intestazione in vetro";
 "settings.player.glass_lyrics.title" = "Testo su vetro";
-"settings.player.header_glass.subtitle" = "Cerchi di vetro dietro i pulsanti Chiudi e ⋯ in alto nel lettore del DJ IA. Nel lettore normale lì c’è solo la maniglia.";
+"settings.player.header_glass.subtitle" = "Cerchi di vetro dietro i pulsanti in alto nel lettore del DJ IA e, nelle modalità visive, dietro quelli accanto al titolo del brano.";
 "settings.player.header_glass.title" = "Vetro nell’intestazione";
 "settings.player.hide.about_artist.title" = "Informazioni sull’artista";
 "settings.player.hide.add_to_playlist.title" = "Aggiungi alla playlist";

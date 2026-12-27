@@ -215,7 +215,7 @@ static CAReplicatorLayer *softCopy(void) {
     [self addSubview:_seamBlur];
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    SGRObserveSceneChanges(self, @selector(updateMotion));
+    [center addObserver:self selector:@selector(sceneActivityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                                       NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                                       UIAccessibilityReduceMotionStatusDidChangeNotification]) {
@@ -430,6 +430,12 @@ static CAReplicatorLayer *softCopy(void) {
 - (void)updateMotionSoon {
     __weak SGRPlayerMotionView *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf updateMotion]; });
+}
+
+// The scene gate has already recorded will-deactivate, even while UIKit
+// still reports this window as active. App-wide changes use updateMotionSoon.
+- (void)sceneActivityChanged:(NSNotification *)note {
+    if (note.object && note.object == self.window.windowScene) [self updateMotion];
 }
 
 - (BOOL)clipVisible {

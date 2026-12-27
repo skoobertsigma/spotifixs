@@ -24,6 +24,7 @@ NSDictionary *SGMarkAsset(NSURL *url, NSString *sourceURL, CGFloat score) {
 // on-disk URL cache (some metadata endpoints contain a key in the path).
 enum { byteLimit = 4 * 1024 * 1024 };
 @interface SGMarkTransfer : NSObject <NSURLSessionDataDelegate>
+@property (nonatomic) NSUInteger generation;
 @property (nonatomic, strong) NSMutableData *bytes;
 @property (nonatomic, strong) NSURLRequest *request;
 @property (nonatomic, strong) NSMutableArray<SGMarkHTTPReply> *listeners;
@@ -35,8 +36,8 @@ static NSMutableDictionary<NSString *, NSMutableArray<SGMarkTransfer *> *> *pend
 static NSMutableDictionary<NSString *, NSNumber *> *nextStart, *retry;
 static NSMutableSet<NSString *> *scheduled;
 
-static NSArray *requestKey(NSURLRequest *request) {
-    return @[request.URL, request.allHTTPHeaderFields ?: @{}];
+static NSArray *requestKey(NSURLRequest *request, NSUInteger generation) {
+    return @[request.URL, request.allHTTPHeaderFields ?: @{}, @(generation)];
 }
 
 static NSTimeInterval spacing(NSString *host) {
@@ -54,7 +55,7 @@ static void startNext(NSString *host) {
         NSArray *skipped = pending[host].copy;
         [pending removeObjectForKey:host];
         for (SGMarkTransfer *t in skipped) {
-            [transfers removeObjectForKey:requestKey(t.request)];
+            [transfers removeObjectForKey:requestKey(t.request,t.generation)];
             for (SGMarkHTTPReply callback in t.listeners) callback(nil, 429);
         }
         return;
@@ -70,6 +71,12 @@ static void startNext(NSString *host) {
     }
     SGMarkTransfer *t = pending[host].firstObject;
     [pending[host] removeObjectAtIndex:0];
+    if (t.generation != SGMarkGeneration()) {
+        [transfers removeObjectForKey:requestKey(t.request,t.generation)];
+        for (SGMarkHTTPReply callback in t.listeners) callback(nil, 0);
+        startNext(host);
+        return;
+    }
     nextStart[host] = @(now + spacing(host));
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.URLCache = nil;
@@ -106,8 +113,11 @@ static void startNext(NSString *host) {
             NSTimeInterval wait = MAX(60, [http valueForHTTPHeaderField:@"Retry-After"].doubleValue);
             retry[host] = @(NSProcessInfo.processInfo.systemUptime + wait);
         }
-        [transfers removeObjectForKey:requestKey(self.request)];
-        for (SGMarkHTTPReply callback in self.listeners) callback(status == 200 ? self.bytes : nil, status);
+        [transfers removeObjectForKey:requestKey(self.request,self.generation)];
+        for (SGMarkHTTPReply callback in self.listeners) {
+            if (self.generation == SGMarkGeneration()) callback(status == 200 ? self.bytes : nil, status);
+            else callback(nil, 0);
+        }
     });
 }
 @end
@@ -127,11 +137,13 @@ void SGMarkGET(NSURL *url, NSDictionary *headers, SGMarkHTTPReply done) {
     request.allowsConstrainedNetworkAccess = SGFlag(SGKeyMotionLowData, NO);
     request.allHTTPHeaderFields = headers;
     [request setValue:@"Spotifix/" SG_VERSION " (https://gitlab.com/picklerickroll123/spotifix)" forHTTPHeaderField:@"User-Agent"];
-    NSArray *key = requestKey(request);
+    NSUInteger generation = SGMarkGeneration();
+    NSArray *key = requestKey(request,generation);
     if (transfers[key]) { [transfers[key].listeners addObject:[done copy]]; return; }
     if (transfers.count >= 40 || retry[host].doubleValue > NSProcessInfo.processInfo.systemUptime) { done(nil, 429); return; }
     SGMarkTransfer *t = [SGMarkTransfer new];
     t.request = request;
+    t.generation = generation;
     t.bytes = [NSMutableData data];
     t.listeners = [NSMutableArray arrayWithObject:[done copy]];
     transfers[key] = t;

@@ -112,6 +112,8 @@
 @end
 @interface _TtC21NowPlaying_ScrollImpl23NPVScrollViewController : UIViewController @end
 @implementation _TtC21NowPlaying_ScrollImpl23NPVScrollViewController @end
+@interface SGRLandscapeLyricsController : UIViewController @end
+@implementation SGRLandscapeLyricsController @end
 @interface _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController : UIViewController @end
 @implementation _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
 - (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
@@ -2733,6 +2735,19 @@ static void checkPlayerMedia(UIWindow *window, UIImage *image) {
 }
 
 static void checkModeEditorAndTransport(UIWindow *window, SGVisualMode mode) {
+    // The landscape controller has its own window, outside Spotify’s portrait
+    // player tree. Light browsing palettes must not bleed into its transport.
+    SGRLandscapeLyricsController *landscape = [SGRLandscapeLyricsController new];
+    [window addSubview:landscape.view];
+    UIButton *play = [[UIButton alloc] initWithFrame:CGRectMake(0, 0, 64, 64)];
+    [landscape.view addSubview:play];
+    SGRThemePalette *palette = SGRThemeForView(play);
+    HARNESS_CHECK(palette == SGRThemeForPage(@"player"));
+    HARNESS_CHECK(brightness(SGRModeTint()) / brightness(palette.glass) >= 4.5);
+    static char transportKey;
+    UIView *surface = SGRPlaybackGlassInside(play, &transportKey, play.bounds.size);
+    HARNESS_CHECK(surface && surface.superview == play);
+    [landscape.view removeFromSuperview];
     UIViewController *player = [_TtC21NowPlaying_ScrollImpl23NPVScrollViewController new];
     [window addSubview:player.view];
     NSMutableArray *glyphs = [NSMutableArray array];

@@ -33,13 +33,13 @@ static NSString *orderTitle(void) { return SGL(@"marks.order", @"Provider priori
     [_providers removeObjectAtIndex:from.row];
     [_providers insertObject:key atIndex:to.row];
     [NSUserDefaults.standardUserDefaults setObject:_providers forKey:SGMarkPriority];
-    SGMarkNotify(nil);
+    SGMarkSourcesChanged();
 }
 @end
 
 static SGModRow *toggle(NSString *title, NSString *key) {
     SGModRow *row = SGSwitchRow(title,nil,key);
-    row.changed = ^(BOOL on){ SGMarkNotify(nil); };
+    row.changed = ^(BOOL on){ SGMarkSourcesChanged(); };
     return row;
 }
 static SGModRow *secret(NSString *provider, BOOL (*has)(void), BOOL (*save)(NSString *)) {
@@ -75,7 +75,7 @@ static SGModRow *secret(NSString *provider, BOOL (*has)(void), BOOL (*save)(NSSt
 }
 SGModRow *SGMarkSettingsRow(void) {
     NSString *title = SGL(@"marks.title", @"Artist Artwork");
-    return SGPageRow(title, ^UIViewController *{
+    return SGSearchIdentified(SGPageRow(title, ^UIViewController *{
         NSArray *colors = @[SGL(@"marks.contrast", @"Automatic contrast"), SGL(@"settings.artist.logo.original", @"Original"),
             SGL(@"settings.artist.logo.white", @"White")];
         SGModRow *color = SGMenuRow(SGL(@"marks.color", @"Preferred artwork colour"), colors,
@@ -105,5 +105,5 @@ SGModRow *SGMarkSettingsRow(void) {
             ])
         ];
         return [[SGModPage alloc] initWithTitle:title intro:nil sections:sections footer:nil];
-    });
+    }), @"page.artistMarks");
 }

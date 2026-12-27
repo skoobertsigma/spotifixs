@@ -31,6 +31,12 @@ static const double kPiPClockDriftEpsilonSeconds = 1e-9; // absorbs IEEE-754 rou
 static BOOL sg_enabled;
 static void *kPossibleContext = &kPossibleContext;
 
+// Match SGKaraokePlayingTrack and SGKaraokePositionMs. The first player can
+// remain alive after another player starts reporting the same track.
+static SPTPlayerState *pipClockState(void) {
+    return SGPlayerState() ?: [(id<SPTPlayer>)SGKaraokePlayer() state];
+}
+
 // A stalled song still offers Pause in PiP. Only the media clock and its deadlines stop.
 static BOOL playingForControls(SPTPlayerState *state, double rate) {
     return rate > 0 || (state.isPlaying && !state.isPaused && !state.isLoading);
@@ -427,7 +433,7 @@ static NSArray *stylePreferences(void) {
         _waitingLayer || _poolObserver || !_timebase) return NO;
     if (self.displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) return NO;
     NSString *track = SGKaraokePlayingTrack();
-    SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
+    SPTPlayerState *state = pipClockState();
     NSString *artworkTrack = SGURIString(state.track.URI);
     if ((_track || track) && ![_track isEqualToString:track]) return NO;
     if ((_artworkTrack || artworkTrack) && ![_artworkTrack isEqualToString:artworkTrack]) return NO;
@@ -519,7 +525,7 @@ static NSArray *stylePreferences(void) {
         return;
     }
     NSString *track = SGKaraokePlayingTrack();
-    SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
+    SPTPlayerState *state = pipClockState();
     NSString *artworkTrack = SGURIString(state.track.URI);
     NSInteger positionMs = SGKaraokePositionMs();
     double position = MAX(0, positionMs) / 1000.0;
@@ -821,7 +827,7 @@ static NSArray *stylePreferences(void) {
 - (void)pictureInPictureController:(AVPictureInPictureController *)controller
     skipByInterval:(CMTime)interval completionHandler:(void (^)(void))completionHandler {
     double delta = CMTimeGetSeconds(interval);
-    SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
+    SPTPlayerState *state = pipClockState();
     NSString *track = SGURIString(state.track.URI);
     double duration = state.duration;
     if (controller == _pip && !_stopping && _timebase && isfinite(delta) && isfinite(duration) && duration > 0) {
@@ -868,7 +874,7 @@ static NSArray *stylePreferences(void) {
     if (completion) {
         // Success, timeout, replacement, stop and track switch all acknowledge with the actual
         // player clock/rate, never the optimistic target or a stale loading state.
-        SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
+        SPTPlayerState *state = pipClockState();
         _position = MAX(0, SGKaraokePositionMs()) / 1000.0;
         _speed = SGPlayerClockRate(state);
         _playing = playingForControls(state, _speed);

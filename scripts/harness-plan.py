@@ -149,7 +149,7 @@ HARNESSES = [
     {"name": "Free fonts registration", "dir": "fonts",
      "run": "sh harness/fonts/build.sh"},
     {"name": "Player visualiser", "dir": "player-visualiser",
-     "run": "sh harness/player-visualiser/build.sh"},
+     "run": "sh harness/player-visualiser/build.sh && sh harness/player/visualiser-coverage-check.sh"},
     {"name": "Now playing bar text", "dir": "now-playing-bar", "theos": True,
      "run": "bash harness/now-playing-bar/check.sh"},
     {"name": "Artwork clear", "dir": "artwork-clear",

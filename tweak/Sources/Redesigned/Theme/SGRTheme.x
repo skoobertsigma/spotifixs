@@ -129,6 +129,7 @@ ThemeClass(textStyleClass, "SGRLyricsTextStylePage")
 ThemeClass(scrollClass, "_TtC21NowPlaying_ScrollImpl23NPVScrollViewController")
 ThemeClass(tapScrollClass, "_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController")
 ThemeClass(playerBackgroundClass, "_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController")
+ThemeClass(landscapeLyricsClass, "SGRLandscapeLyricsController")
 ThemeClass(searchHeaderClass, "_TtC18Search_FeatureImpl20HeaderViewController")
 ThemeClass(settingsClass, "_TtC21Settings_PlatformImpl26SettingsListViewController")
 ThemeClass(appBackgroundClass, "SGAppBackgroundView")
@@ -195,7 +196,7 @@ static NSString *rootPage(UIView *view) {
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
     if ([owner isKindOfClass:scrollClass()] || [owner isKindOfClass:tapScrollClass()] ||
-        [owner isKindOfClass:playerBackgroundClass()]) return @"player";
+        [owner isKindOfClass:playerBackgroundClass()] || [owner isKindOfClass:landscapeLyricsClass()]) return @"player";
     if ([owner isKindOfClass:searchHeaderClass()] || [owner isKindOfClass:settingsClass()]) return @"";
     return nil;
 }

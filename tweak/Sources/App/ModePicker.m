@@ -301,8 +301,9 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
         CGFloat other = width - inset - button;
         _favorite.frame = CGRectMake(rtl ? other : inset, y + (block - button) / 2, button, button);
         _more.frame = CGRectMake(rtl ? inset : other, y + (block - button) / 2, button, button);
-        sampleGlass(_favorite, YES, NO);
-        sampleGlass(_more, YES, NO);
+        BOOL headerGlass = SGEnabled(SGRKeyPlayerHeaderGlass);
+        sampleGlass(_favorite, headerGlass, NO);
+        sampleGlass(_more, headerGlass, NO);
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

@@ -39,6 +39,7 @@ static dispatch_source_t sg_timer;
 static CFAbsoluteTime sg_due;
 // Main-thread snapshot of the state last evaluated by tick() or main-thread setNowPlayingInfo:.
 static BOOL sg_rowArmed;
+static BOOL sg_missingPosition;
 static NSUInteger sg_armedInfoRevision;
 static NSString *sg_armedTrack;
 static NSArray<SGKaraokeLine *> *sg_armedLines;
@@ -476,10 +477,21 @@ static void lookNow(void) {
     NSString *track = SGKaraokePlayingTrack();
     NSArray *lines = track ? SGKaraokeLinesForTrack(track) : nil;
     NSInteger delayMs = SGKaraokeDelayMs();
+    BOOL publishClock = NO;
     @synchronized (sg_lock) {
-        if (!sg_spotifyInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime]) return;
-        if ([title isEqual:sg_spotifyInfo[MPMediaItemPropertyTitle]] && isfinite(clock.seconds) && clock.seconds >= 0 &&
-            isfinite(clock.rate) && clock.rate >= 0) {
+        if (!sg_spotifyInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime]) {
+            sg_missingPosition = NO;
+            return;
+        }
+        if ([title isEqual:sg_spotifyInfo[MPMediaItemPropertyTitle]]) {
+            double sample = clock.seconds;
+            clock.seconds = SGNowPlayingResolveElapsed(state.track.URI, clock.seconds, sg_clock.seconds, &clock.rate);
+            // The same lyric can span the entire stall. Stop and restart the
+            // system's elapsed time on the two edges even without a new line.
+            BOOL missing = sample != clock.seconds;
+            publishClock = (missing && sg_clock.rate > 0) ||
+                (sg_missingPosition && sg_clock.rate == 0 && clock.rate > 0);
+            sg_missingPosition = missing;
             BOOL sameSnapshot = sg_rowArmed && sg_armedInfoRevision == sg_infoRevision && sg_armedLines == lines &&
                 (sg_armedTrack == track || [sg_armedTrack isEqualToString:track]) && sg_armedDelayMs == delayMs;
             if (sameSnapshot) {
@@ -495,9 +507,10 @@ static void lookNow(void) {
             sg_clock = clock;
         } else {
             sg_rowArmed = NO;
+            sg_missingPosition = NO;
         }
     }
-    tick(NO);
+    tick(publishClock);
 }
 @end
 

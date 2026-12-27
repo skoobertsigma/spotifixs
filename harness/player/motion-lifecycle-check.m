@@ -10,11 +10,13 @@
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGPlayerClock.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
 #import "Core/SGPowerMode.h"
 #import "Core/SGVisualMode.h"
 #import "harness-wait.h"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
+NSNotificationName const SGSceneActivityDidChangeNotification = @"spotifyglass.sceneActivityDidChange";
 static UIApplicationState harnessAppState = UIApplicationStateActive;
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 @interface FieldClock : NSObject
@@ -56,6 +58,7 @@ NSInteger SGInt(NSString *key, NSInteger fallback) {
 }
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;
+#define SGSetEnabled(key, enabled) (visualiserOn = (enabled))
 static SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void) { return storedNoClip; }
 static BOOL SGRPlayerStillOn(void) { return stillOn; }
 static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
@@ -72,11 +75,15 @@ static BOOL inScreen;
 static UIWindow *fixtureWindow(UIView *view) {
     return view && inScreen ? (UIWindow *)screen : nil;
 }
+BOOL SGViewForegroundActive(UIView *view) {
+    return fixtureWindow(view) && harnessAppState == UIApplicationStateActive &&
+        screen.activationState == UISceneActivationStateForegroundActive;
+}
 // Each change of what the field draws (flows, fluid) is counted: one is a blur or palette read again.
 static int redraws, holdWrites;
 @interface SGRArtworkField : UIView
 @property (nonatomic) BOOL offscreen, motionHeld;
-@property (nonatomic) BOOL artworkMoving, backdropCovered;
+@property (nonatomic) BOOL artworkMoving, backdropCovered, covered;
 @property (nonatomic) BOOL flows, fluid, showsBackdrop;
 @end
 @implementation SGRArtworkField
@@ -95,6 +102,14 @@ static int redraws, holdWrites;
 #include "field.inc"
 
 #pragma mark - doubles for PlayerMotion.x
+
+NSNotificationName const SGShaderPortMotionChanged = @"SGShaderPortMotionChanged";
+static SGShaderPortCoverage coverage;
+SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *view) { return view == sg_field ? coverage : SGShaderPortUncovered; }
+static void setCoverage(SGShaderPortCoverage next) {
+    coverage = next;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortMotionChanged object:sg_field];
+}
 
 #define SGLog(...) do {} while (0)
 static const CGFloat kSquareAspect = 1.05, kStillLeastPixels = 300;
@@ -191,7 +206,6 @@ static const NSTimeInterval SGRCrossfade = 0;
 static BOOL SGRPlayerPageOpen(void) { return NO; }
 static void SGRPlayerCoverRolesChanged(void) {}
 static void SGRPlayerLyricClipChanged(void) {}
-static void cover(BOOL covering) {}
 static UIView *coverList;
 static UIView *SGRPlayerCoverList(void) { return coverList; }
 static void SGRPlayerRefreshCoverSpin(void) {}
@@ -423,6 +437,80 @@ static void modeArtwork(void) {
     puts("motion lifecycle: all modes inherit the player, wallpaper releases Canvas and reused pagers keep their covers");
 }
 
+static void shaderArtwork(void) {
+    seat();
+    forget();
+    harnessPlayingURI = kTrack;
+    sg_follower.walks = YES;
+    coverList = [[UIView alloc] initWithFrame:screen.bounds];
+    post(UIApplicationDidBecomeActiveNotification);
+    show(kTrack, fileA);
+    SGRPlayerMotionView *full = sg_motion;
+    HARNESS_CHECK(full && coverList.layer.mask && SGRPlayerCoverHidden());
+    int walks = sg_follower.restarts;
+    setCoverage(SGShaderPortFieldOnly);
+    SGRPlayerMotionView *canvas = sg_coverClip;
+    HARNESS_CHECK(full.stopped && !sg_motion && canvas.inCover && sg_field.covered);
+    HARNESS_CHECK(!coverList.layer.mask && !SGRPlayerCoverHidden() && alreadyShowing(kTrack, fileA));
+    setCoverage(SGShaderPortFieldOnly);
+    show(kTrack, fileA);
+    HARNESS_CHECK(sg_coverClip == canvas && posterReads == 1 && sg_follower.restarts == walks);
+    setCoverage(SGShaderPortUncovered);
+    HARNESS_CHECK(canvas.stopped && sg_motion && !sg_coverClip && SGRPlayerCoverHidden());
+    HARNESS_CHECK(coverList.layer.mask && posterReads == 1 && sg_follower.restarts == walks);
+
+    // A field change while the next poster is pending must use the current slot.
+    holdPoster = YES;
+    show(kTrack, fileB);
+    setCoverage(SGShaderPortFieldOnly);
+    HARNESS_CHECK(pendingPoster);
+    pendingPoster(tallPoster);
+    holdPoster = NO;
+    pendingPoster = nil;
+    HARNESS_CHECK(sg_coverClip.inCover && alreadyShowing(kTrack, fileB) && !coverList.layer.mask);
+    SGRPlayerMotionCoverReplaced(YES);
+    HARNESS_CHECK(!consumerVisible() && !sg_motion && !sg_coverClip && !sg_follower.lookup);
+    SGRPlayerMotionCoverReplaced(NO);
+    HARNESS_CHECK(sg_follower.lookup && !SGRPlayerCoverHidden());
+    show(kTrack, fileB);
+
+    // Full-screen fallback cannot draw behind Prism. Keep the real sleeve
+    // visible and respect the saved switch, including under Reduce Motion.
+    stillOn = YES;
+    SGRPlayerStillChanged();
+    harnessArtworkURI = kTrack;
+    harnessArtworkIdentity = @"shader-cover";
+    harnessArtwork = imageOf(600, 600);
+    harnessMotionAllowed = NO;
+    HARNESS_CHECK(!showStill() && !sg_motion && !sg_coverClip && !sg_follower.lookup);
+    HARNESS_CHECK(!SGRPlayerCoverHidden() && !coverList.layer.mask && sg_field.covered && stillOn);
+    setCoverage(SGShaderPortUncovered);
+    HARNESS_CHECK(sg_motion.stillImage == harnessArtwork && coverList.layer.mask && SGRPlayerCoverHidden());
+    setCoverage(SGShaderPortFieldOnly);
+    HARNESS_CHECK(!sg_motion && !SGRPlayerCoverHidden() && !coverList.layer.mask);
+    stillOn = NO;
+    SGRPlayerStillChanged();
+    HARNESS_CHECK(!sg_follower.lookup && !SGRPlayerCoverHidden());
+
+    CALayer *foreign = [CALayer layer];
+    coverList.layer.mask = foreign;
+    harnessMotionAllowed = YES;
+    setCoverage(SGShaderPortFieldAndCover);
+    HARNESS_CHECK(!consumerVisible() && !sg_follower.lookup && coverList.layer.mask == foreign);
+    coverList.layer.mask = nil;
+    setCoverage(SGShaderPortVideo);
+    show(kTrack, fileA);
+    HARNESS_CHECK(sg_motion && !sg_coverClip && SGRPlayerCoverHidden() && coverList.layer.mask);
+    setCoverage(SGShaderPortUncovered);
+    clear(NO);
+    HARNESS_CHECK(!coverList.layer.mask && !sg_field.covered);
+    coverList = nil;
+    sg_follower.walks = NO;
+    harnessArtwork = nil;
+    harnessArtworkURI = harnessArtworkIdentity = harnessPlayingURI = nil;
+    puts("motion lifecycle: Prism leaves artwork visible, releases the full-screen sampler and restores the selected presentation");
+}
+
 static void playbackHolds(void) {
     seat();
     sg_motion = nil;
@@ -460,13 +548,22 @@ static void owningScene(void) {
     SGRPlayerMotionView *clip = seat();
     harnessPlayingURI = kTrack;
     sg_follower.walks = YES;
+    screen.activationState = UISceneActivationStateForegroundInactive;
+    HARNESS_CHECK(!consumerVisible() && !beginTrack(kTrack) && sg_motion == clip && !clip.stopped);
+    motion_found(kTrack, fileB);
+    HARNESS_CHECK(!posterReads && !clears);
     screen.activationState = UISceneActivationStateBackground;
     [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidEnterBackgroundNotification object:screen];
     motion_found(kTrack, fileB);
     HARNESS_CHECK(!sg_follower.lookup && sg_motion == clip && !posterReads);
+    int walks = sg_follower.restarts;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSceneActivityDidChangeNotification object:screen];
+    HARNESS_CHECK(sg_follower.restarts == walks);
     screen.activationState = UISceneActivationStateForegroundActive;
-    [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidActivateNotification object:screen];
-    HARNESS_CHECK(sg_follower.lookup && sg_motion == clip);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSceneActivityDidChangeNotification object:overlay];
+    HARNESS_CHECK(sg_follower.restarts == walks);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSceneActivityDidChangeNotification object:screen];
+    HARNESS_CHECK(sg_follower.lookup && sg_motion == clip && sg_follower.restarts == walks + 1);
     sg_follower.walks = NO;
     harnessPlayingURI = nil;
     puts("motion lifecycle: the owning scene suspends lookup without an app-wide background transition");
@@ -1110,6 +1207,7 @@ int main(void) { @autoreleasepool {
     motion_observe();
 
     modeArtwork();
+    shaderArtwork();
     playbackHolds();
     coveredInk();
     coveredSkip();

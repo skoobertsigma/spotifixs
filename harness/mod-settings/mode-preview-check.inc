@@ -128,6 +128,9 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     [chips[@(SGModeAeroDay)] sendActionsForControlEvents:UIControlEventTouchUpInside];
     NSOperation *inFlight = [picker valueForKey:@"requestedPhoto"];
     check(!frame.hidden && inFlight != nil && frame.numberOfSegments == 3, @"Home, Player and Playlist share a picker");
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id savedGlass = [defaults objectForKey:SGRKeyPlayerHeaderGlass];
+    SGSetEnabled(SGRKeyPlayerHeaderGlass, YES);
     show(1);
     check(inFlight == [picker valueForKey:@"requestedPhoto"] && !inFlight.cancelled,
           @"switching Classic frames shares the pending photo");
@@ -135,10 +138,22 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     UIButton *play = [sample valueForKey:@"play"];
     UIImageView *mini = [sample valueForKey:@"glyph"];
     UIImageView *backdrop = [sample valueForKey:@"backdrop"];
-    UIView *favorite = [sample valueForKey:@"favorite"], *other = [sample valueForKey:@"more"];
+    UIButton *favorite = [sample valueForKey:@"favorite"], *other = [sample valueForKey:@"more"];
     check(panel.isAccessibilityElement && panel.accessibilityLabel.length && keys.accessibilityElementsHidden &&
           !keys.userInteractionEnabled && keys.subviews.count == 3, @"one accessible sample without playback actions");
     check(!keys.hidden && mini.hidden && CGRectGetHeight(panel.bounds) > 92, @"full player replaces the mini");
+    check(previewGlass(favorite, NO) && previewGlass(other, NO), @"Header glass surrounds both title buttons");
+    SGSetEnabled(SGRKeyPlayerHeaderGlass, NO);
+    [sample setNeedsLayout];
+    layout();
+    check(previewGlass(play, NO) && !favorite.hidden && !other.hidden && favorite.currentImage && other.currentImage &&
+          !previewPane(favorite) && !previewPane(other) && [favorite.backgroundColor isEqual:UIColor.clearColor] &&
+          [other.backgroundColor isEqual:UIColor.clearColor], @"Header glass off keeps both glyphs and the separate Play glass");
+    SGSetEnabled(SGRKeyPlayerHeaderGlass, YES);
+    [sample setNeedsLayout];
+    layout();
+    check(previewGlass(favorite, NO) && previewGlass(other, NO) && previewGlass(play, NO),
+          @"Header glass returns on the existing player sample");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     check(panel.hidden && scene.alpha == 1 && !frame.hidden, @"photo only hides the entire player");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -361,7 +376,8 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     layout();
     CALayer *plain = [sample valueForKey:@"rail"];
     check(!plain.mask && previewKeysMatch(keys, play, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
-          !keys.hidden && play.currentImage && !scene.image && eye.hidden, @"Normal keeps plain transport glyphs");
+          !keys.hidden && play.currentImage && !scene.image && eye.hidden && favorite.hidden && other.hidden,
+          @"Normal keeps plain transport glyphs without the mode's side buttons");
     show(2);
     [playlist layoutIfNeeded];
     check(!previewPane(playKey) && [playKey.backgroundColor isEqual:UIColor.whiteColor] &&
@@ -369,6 +385,9 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     check(![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           ![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&
           heading.textAlignment == NSTextAlignmentCenter, @"Normal clears all themed playlist decoration");
+    if (savedGlass) [defaults setObject:savedGlass forKey:SGRKeyPlayerHeaderGlass];
+    else [defaults removeObjectForKey:SGRKeyPlayerHeaderGlass];
+    SGPrefsChanged();
     [picker.view removeFromSuperview];
     photos.suspended = NO;
 }

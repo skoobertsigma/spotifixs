@@ -19,10 +19,10 @@ NSString *SGREpisodeStatus(double position, double duration);
 
 @interface SGREpisode : NSObject
 @property (nonatomic, readonly) NSString *uri;
+@property (nonatomic, readonly) BOOL hasCurrentPlayer;
 @property (nonatomic, readonly) SPTPlayerState *live;
 @property (nonatomic, readonly) NSArray<NSNumber *> *speeds;
 + (instancetype)current;
-- (BOOL)belongsToPlayer:(id)player;
 - (void)skipForward:(BOOL)forward;
 - (void)seek:(SGREpisodeCue *)cue;
 - (void)selectSpeed:(NSNumber *)speed;

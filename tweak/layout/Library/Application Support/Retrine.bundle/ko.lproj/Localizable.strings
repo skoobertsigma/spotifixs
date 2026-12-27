@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "제스처";
 "settings.player.glass_header_buttons.title" = "글래스 헤더 버튼";
 "settings.player.glass_lyrics.title" = "글래스 가사";
-"settings.player.header_glass.subtitle" = "AI DJ 플레이어 상단의 닫기 및 ⋯ 버튼 뒤에 글래스 원형 배경을 표시합니다. 일반 플레이어 상단에는 그래버만 있습니다.";
+"settings.player.header_glass.subtitle" = "AI DJ 플레이어 상단 버튼에 원형 글래스 배경을 표시합니다. 비주얼 모드에서는 곡 제목 양옆의 버튼에도 적용됩니다.";
 "settings.player.header_glass.title" = "헤더 글래스";
 "settings.player.hide.about_artist.title" = "아티스트 정보";
 "settings.player.hide.add_to_playlist.title" = "플레이리스트에 추가";

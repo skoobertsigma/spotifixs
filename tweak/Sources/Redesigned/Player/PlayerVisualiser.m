@@ -59,6 +59,9 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGPlayerClock.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
 #import "Player.h"
 #import "PlayerLyricLine.h"
 #import "PlayerLyricStages.h"
@@ -353,6 +356,9 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [center addObserver:self selector:@selector(becomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
     SGRObserveSceneChanges(self, @selector(updateMotion));
     [center addObserver:self selector:@selector(updateMotion) name:SGRPlayerVisibilityDidChangeNotification object:nil];
+#if SG_CLOVER
+    [center addObserver:self selector:@selector(shaderMotionChanged:) name:SGShaderPortMotionChanged object:nil];
+#endif
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionNotification object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionEndedNotification object:nil];
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
@@ -725,13 +731,32 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [_stage setField:field centre:CGRectGetMidY(field) lineElsewhere:!CGRectIsNull(line)];
 }
 
+// A shader masks the field's layers without changing the player's visibility. The settings card has its own view.
+static BOOL shaderCoversVisualiser(UIView *view) {
+#if SG_CLOVER
+    UIView *field = SGRPlayerField();
+    return field && SGShaderPortFieldCoverage(field) != SGShaderPortUncovered && [view isDescendantOfView:field];
+#else
+    return NO;
+#endif
+}
+
+#if SG_CLOVER
+- (void)shaderMotionChanged:(NSNotification *)note {
+    UIView *field = SGRPlayerField();
+    if (!field || note.object != field || ![self isDescendantOfView:field]) return;
+    [self updateMotion];
+    [self tellCover];
+}
+#endif
+
 // The player's view tells PlayerMotion.x whether its stage's line takes the cover's place: only while it is in a
 // window with Spotify in front, so a closed player or one in the background gives the cover back. Inactive is
 // still foreground: the stage remains visible there, even while its motion is held, and still owns its space.
 - (void)tellCover {
     if (!_ownsCover) return;
     BOOL front = self.window && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
-    SGRPlayerLyricStageTakesCover(front && _stage.showing);
+    SGRPlayerLyricStageTakesCover(front && _stage.showing && !shaderCoversVisualiser(self));
 }
 
 - (void)setOwnsCover:(BOOL)ownsCover {
@@ -880,7 +905,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         SGRSceneBackgrounded(self.window) || SGRPlayerLandscapeCovers(self.window)) return NO;
     UIView *field = SGRPlayerField();
     for (UIView *view = self; view; view = view.superview) {
-        if (view == field) return SGRPlayerIsVisible();
+        if (view == field) return SGRPlayerIsVisible() && !shaderCoversVisualiser(self);
         if (view.hidden || view.alpha <= 0.01) return NO;
     }
     return YES;

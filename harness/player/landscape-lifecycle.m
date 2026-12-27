@@ -1,6 +1,7 @@
 #import "landscape-lifecycle.h"
 #import "../harness-fail.h"
 #import "../harness-wait.h"
+#import "Core/SGViewTree.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -333,6 +334,7 @@ static void checkManualClose(UIWindow *window, TestPlayer *player, dispatch_bloc
         device.orientation = UIDeviceOrientationLandscapeLeft;
         post(UIApplicationDidBecomeActiveNotification);
         post(UIDeviceOrientationDidChangeNotification);
+        [NSNotificationCenter.defaultCenter postNotificationName:UISceneDidActivateNotification object:scene];
         HARNESS_CHECK(!landscape(scene) && subscriptions == 1);
         window.rootViewController = player;
         [player viewDidLayoutSubviews];
@@ -470,6 +472,48 @@ static void checkGeometry(UIWindow *window, TestPlayer *player) {
     });
 }
 
+// The phone is sideways when the app returns, before the player scene is ready.
+static void checkSceneOrientation(UIWindowScene *scene) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    LandscapeDevice *device = LandscapeDevice.currentDevice;
+    Method state = class_getInstanceMethod(scene.class, @selector(activationState));
+    IMP inactive = imp_implementationWithBlock(^UISceneActivationState(id s) {
+        return UISceneActivationStateForegroundInactive;
+    });
+    IMP actual = method_setImplementation(state, inactive);
+    post(UIApplicationDidBecomeActiveNotification);
+    HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
+    method_setImplementation(state, actual);
+    imp_removeBlock(inactive);
+    [center postNotificationName:SGSceneActivityDidChangeNotification object:[NSObject new]];
+    HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
+    [center postNotificationName:UISceneDidActivateNotification object:scene];
+    UIWindow *shown = landscape(scene);
+    HARNESS_CHECK(subscriptions == 2 && shown);
+
+    // A different client still generates device events. Deactivation must
+    // hold the overlay in place even before activationState catches up.
+    [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+    device.orientation = UIDeviceOrientationPortrait;
+    post(UIDeviceOrientationDidChangeNotification);
+    HARNESS_CHECK(subscriptions == 1 && landscape(scene) == shown);
+    [center postNotificationName:UISceneDidEnterBackgroundNotification object:scene];
+    post(UIApplicationWillResignActiveNotification);
+    [center postNotificationName:UISceneDidActivateNotification object:scene];
+    HARNESS_CHECK(subscriptions == 1 && landscape(scene) == shown);
+    post(UIApplicationDidBecomeActiveNotification);
+    HARNESS_CHECK(subscriptions == 2 && !landscape(scene));
+
+    [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+    device.orientation = UIDeviceOrientationLandscapeRight;
+    post(UIApplicationWillResignActiveNotification);
+    post(UIApplicationDidBecomeActiveNotification);
+    HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
+    [center postNotificationName:UISceneDidActivateNotification object:scene];
+    HARNESS_CHECK(subscriptions == 2 && landscape(scene));
+    puts("PASS rotation waits for both the app and the owning scene in either activation order");
+}
+
 void checkLandscapeLifecycle(UIWindowScene *scene) {
     static UIWindow *window;
     if (window) return;
@@ -516,15 +560,7 @@ void checkLandscapeLifecycle(UIWindowScene *scene) {
     settings(NO, YES);
     post(UIDeviceOrientationDidChangeNotification);
     HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
-    Method state = class_getInstanceMethod(scene.class, @selector(activationState));
-    IMP actual = method_setImplementation(state, imp_implementationWithBlock(^UISceneActivationState(id s) {
-        return UISceneActivationStateForegroundInactive;
-    }));
-    post(UIApplicationDidBecomeActiveNotification);
-    HARNESS_CHECK(subscriptions == 2 && !landscape(scene));
-    method_setImplementation(state, actual);
-    post(UIApplicationWillResignActiveNotification);
-    post(UIApplicationDidBecomeActiveNotification);
+    checkSceneOrientation(scene);
     UIWindow *shown = landscape(scene);
     options(YES);
     [shown.rootViewController viewDidAppear:NO];

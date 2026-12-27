@@ -59,11 +59,7 @@ SGRLab SGRLabInSRGB(CGFloat L, CGFloat c, CGFloat hue) { return (SGRLab){L, 0, 0
 
 @interface _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView : UIView @end
 @implementation _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView @end
-UIView *SGRAlbumPageOf(UIView *view) {
-    for (; view; view = view.superview)
-        if ([view isKindOfClass:_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class]) return view;
-    return nil;
-}
+#include "AlbumPlace.inc"
 
 static NSUInteger passes, rowPasses, titlePasses, hierarchyChanges, animatedPasses, geometryAnimations, resizeAnimations;
 static __weak CALayer *watchRow, *watchCell;
@@ -177,6 +173,15 @@ static void check(UIView *page) {
     UIView *loading = child(row, UIView.class, CGRectMake(16, 8, 310, 22), @"EncoreConsumerMobile.View.Granular.Title");
     UILabel *late = child(loading, UILabel.class, loading.bounds, nil);
     layout(cell);
+    // There is only one cell. No sibling can discover the new page for it.
+    HARNESS_CHECK(!SGRAlbumPageOf(cell) && !isPageCell(cell));
+    page.accessibilityIdentifier = @"CreativeWorkPlatform.CreativeWorkTemplateView";
+    HARNESS_CHECK(SGRAlbumPageOf(cell) == page && isPageCell(cell));
+    wakeUnnamedAlbumRows(page);
+    HARNESS_CHECK(cell.layer.needsLayout);
+    layout(cell);
+    wakeUnnamedAlbumRows(page);
+    HARNESS_CHECK(!cell.layer.needsLayout);
     [row setNeedsLayout];
     [row layoutIfNeeded];
     HARNESS_CHECK(!cell.layer.needsLayout);

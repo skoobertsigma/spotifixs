@@ -29,6 +29,8 @@ void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "Redesigned/Album/Album.h"
 #import "Core/SGViewTree.h"
 #import "Headers/SPTPlayer.h"
+#import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/AutoMixMark.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "../harness-fail.h"
 #import "../background-work.h"
@@ -103,6 +105,10 @@ static BOOL is(NSString *run) {
 }
 
 #import "Redesigned/Kit/SGRRefinements.h"
+BOOL SGAutoMixEditorAvailable(void) { return NO; }
+NSString *SGAutoMixEditorSubtitle(void) { return nil; }
+UIImage *SGAutoMixMark(CGFloat height) { return nil; }
+void SGAutoMixShowEditor(void) { HARNESS_FAIL(@"opened an unavailable AutoMix editor"); }
 NSNotificationName const SGMixDJChangedNotification = @"MixDJChanged";
 BOOL SGMixDJOn(void) { return NO; }
 UIImage *SGMixDJBadge(BOOL on, CGFloat height) { return nil; }

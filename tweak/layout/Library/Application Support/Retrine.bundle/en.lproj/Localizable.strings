@@ -3924,7 +3924,7 @@
 "settings.player.gestures.title" = "Gestures";
 "settings.player.glass_header_buttons.title" = "Glass header buttons";
 "settings.player.glass_lyrics.title" = "Glass lyrics";
-"settings.player.header_glass.subtitle" = "Glass circles behind the close and ⋯ buttons at the top of the AI DJ's player. The player itself has only a grabber there.";
+"settings.player.header_glass.subtitle" = "Glass circles behind the AI DJ header buttons and, in visual modes, the buttons beside the track title.";
 "settings.player.header_glass.title" = "Header glass";
 "settings.player.hide.about_artist.title" = "About the artist";
 "settings.player.hide.add_to_playlist.title" = "Add to playlist";

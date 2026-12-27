@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "Gestes";
 "settings.player.glass_header_buttons.title" = "Boutons d'en-tête en verre";
 "settings.player.glass_lyrics.title" = "Paroles en verre";
-"settings.player.header_glass.subtitle" = "Des cercles de verre derrière les boutons -- et en haut du lecteur de DJ AI. Le lecteur lui-même n'a qu'un attrapeur.";
+"settings.player.header_glass.subtitle" = "Des cercles en verre derrière les boutons en haut du lecteur AI DJ et, dans les modes visuels, à côté du titre du morceau.";
 "settings.player.header_glass.title" = "En-tête de verre";
 "settings.player.hide.about_artist.title" = "À propos de l'artiste";
 "settings.player.hide.add_to_playlist.title" = "Ajouter à la liste de lecture";

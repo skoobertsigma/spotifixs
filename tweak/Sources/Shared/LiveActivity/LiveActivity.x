@@ -102,9 +102,10 @@ static NSString *sg_armedTrack;
 @public
     NSString *uri, *title, *artist;
     NSArray<NSString *> *titles, *artists, *uris;
+    NSDate *trackStart;
     double duration;
     NSInteger view, repeatMode;
-    BOOL explicitBadge, shuffle, heldStart;
+    BOOL explicitBadge, shuffle, followsPosition, mixPlanned;
 }
 @end
 @implementation SGActivitySnapshot
@@ -580,19 +581,17 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     BOOL knownProgress = duration > 0 && position >= 0;
     NSDate *trackStart = nil, *trackEnd = nil;
     NSNumber *pausedAt = nil;
-    static NSDate *sentStart;
     // Sing clamps the new track to zero while the previous track is still audible.
     BOOL heldStart = progressBar && rate > 0 && knownProgress && position == 0 && SGSingLeadOf(state) > 0;
     if (knownProgress && rate > 0) {
         trackStart = [positionDate dateByAddingTimeInterval:-position / 1000.0 / rate];
         if (!heldStart) trackStart = [NSDate dateWithTimeIntervalSince1970:round(trackStart.timeIntervalSince1970)];
-        if (sentStart && fabs([trackStart timeIntervalSinceDate:sentStart]) < kStartSlack) trackStart = sentStart;
-        else sentStart = trackStart;
+        // Smooth rounding only within the same running track. A stall, a new URI
+        // with the same title or a fresh card needs its own start date.
+        NSDate *prior = sg_snapshot && [identity isEqualToString:sg_armedTrack] ? sg_snapshot->trackStart : nil;
+        if (prior && fabs([trackStart timeIntervalSinceDate:prior]) < kStartSlack) trackStart = prior;
         trackEnd = [trackStart dateByAddingTimeInterval:duration / rate];
-    } else {
-        sentStart = nil; // Even a short stall needs a fresh start date when playback resumes.
-        if (knownProgress) pausedAt = @(MIN(1.0, position / 1000.0 / duration));
-    }
+    } else if (knownProgress) pausedAt = @(MIN(1.0, position / 1000.0 / duration));
 
     NSMutableArray<NSString *> *titles = [NSMutableArray array], *artists = [NSMutableArray array], *uris = [NSMutableArray array];
     if (view != SGLiveActivityLyrics) {
@@ -668,7 +667,11 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     snapshot->explicitBadge = showExplicit;
     snapshot->duration = duration;
     snapshot->view = view;
-    snapshot->heldStart = heldStart;
+    snapshot->trackStart = trackStart;
+    // The bar can be hidden independently of the compact ring. A sleep
+    // countdown replaces the ring until the already scheduled expiry.
+    snapshot->followsPosition = view == SGLiveActivityLyrics || (duration > 0 && (progressBar || !sleepEnd));
+    snapshot->mixPlanned = mixPlanned;
     snapshot->shuffle = shuffle;
     snapshot->repeatMode = repeatMode;
     snapshot->titles = titles;
@@ -829,11 +832,15 @@ static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILA
             [self tickSoon];
             return;
         }
-        if (!sg_armedAt) return;
+        if (!sg_armedAt || (!sg_snapshot->followsPosition && !sg_snapshot->mixPlanned)) return;
         double speed = SGPlayerClockRate(state);
-        // Only lyrics and Sing's held start have media deadlines to cancel on a buffer-only report.
-        if (speed == 0 && !sg_armedPaused && sg_snapshot->view != SGLiveActivityLyrics && !sg_snapshot->heldStart &&
-            [state respondsToSelector:@selector(isBuffering)] && state.isBuffering) return;
+        if (sg_snapshot->mixPlanned && !speed) {
+            [self tickSoon];
+            return;
+        }
+        // Even without a lyric deadline, the widget runs the dates it was
+        // sent until a stopped clock replaces them with a held fraction.
+        if (!sg_snapshot->followsPosition) return;
         NSInteger position = SGPlayerClockPositionMs(state);
         if (sg_armedMs < 0 || position < 0) {
             if ((sg_armedMs < 0) != (position < 0)) [self tickSoon];

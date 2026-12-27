@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "手势";
 "settings.player.glass_header_buttons.title" = "玻璃质感页头按钮";
 "settings.player.glass_lyrics.title" = "玻璃质感歌词";
-"settings.player.header_glass.subtitle" = "AI DJ 播放器顶部关闭按钮和 ⋯ 按钮后面的玻璃质感圆形。播放器本身在那里只有一个拖动手柄。";
+"settings.player.header_glass.subtitle" = "为 AI DJ 播放器顶部的按钮添加圆形玻璃背景。在视觉模式下，歌名两侧的按钮也会使用此背景。";
 "settings.player.header_glass.title" = "顶部玻璃质感";
 "settings.player.hide.about_artist.title" = "关于艺人";
 "settings.player.hide.add_to_playlist.title" = "添加到歌单";

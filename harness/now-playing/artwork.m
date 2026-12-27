@@ -805,6 +805,94 @@ static void stalledDeadlines(void) {
     }
 }
 
+// A missing position is a sentinel, including when the buffering flag clears
+// before Spotify publishes the first good sample. Keep the last measured time.
+static void missingClockSamples(void) {
+    extern BOOL harnessBuffering, harnessLoading;
+    extern NSUInteger harnessRowArms, harnessLyricReads;
+    extern void harnessReportWithFirstObserver(SPTPlayerState *, dispatch_block_t);
+    BOOL rows = getenv("LSL") != NULL;
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    harnessPlaying = YES;
+    harnessRate = 2;
+    track(@"clock-missing", SGLockArtworkOff, nil, @[lineOf(@"first", 0, 24000), lineOf(@"second", 24000, 40000)]);
+    harnessExtrasNow = 2100;
+    position = 23999;
+    center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Song", MPMediaItemPropertyArtist:@"Artist",
+        MPNowPlayingInfoPropertyElapsedPlaybackTime:@23.999, MPNowPlayingInfoPropertyPlaybackRate:@2};
+    reportOnly();
+    check(!rows || HarnessRowArmed(), @"valid progress starts the row clock before the missing sample");
+    harnessBuffering = YES;
+    position = -1;
+    reportOnly();
+    check(!HarnessRowArmed() && (!rows || ([harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0] &&
+          [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@23.999])),
+          @"a negative buffering position stops the row and the system clock even before the next resend");
+    harnessExtrasNow += 5;
+    SGNowPlayingResend(nil, nil);
+    check(!HarnessRowArmed() && [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0] &&
+          [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@23.999] &&
+          (!rows || [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"first"]),
+          @"a delayed cover cannot advance a missing position across the cue");
+    NSUInteger reads = harnessLyricReads, arms = harnessRowArms, sets = harnessSets();
+    for (int i = 0; i < 10; i++) {
+        harnessExtrasNow += 0.25;
+        reportOnly();
+    }
+    harnessBuffering = NO;
+    reportOnly();
+    check(!HarnessRowArmed() && reads == harnessLyricReads && arms == harnessRowArms && sets == harnessSets(),
+          @"repeated missing samples and an early positive rate stay quiet until progress returns");
+    position = 23999;
+    reportOnly();
+    check(!rows || (HarnessRowArmed() && harnessRowDelay == (int64_t)(0.001 * NSEC_PER_SEC) &&
+          [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@2]),
+          @"a valid same-position recovery immediately restores the 2x row deadline");
+
+    // The latest report can be newer than the setter even when normal progress
+    // kept the original deadline. Exercise a resend ahead of the row observer.
+    position = 5000;
+    center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Song", MPMediaItemPropertyArtist:@"Artist",
+        MPNowPlayingInfoPropertyElapsedPlaybackTime:@5, MPNowPlayingInfoPropertyPlaybackRate:@2};
+    reportOnly();
+    harnessExtrasNow += 1;
+    position = 7000;
+    reportOnly();
+    if (!rows) SGNowPlayingResend(nil, nil); // no lyric consumer samples ordinary progress
+    harnessExtrasNow += 3;
+    harnessLoading = YES;
+    position = -1;
+    harnessReportWithFirstObserver(state, ^{
+        SGNowPlayingResend(nil, nil);
+        check(!HarnessRowArmed() && [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0] &&
+              [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@7],
+              @"the earliest observer holds the last real sample, without extrapolating or rewinding to the setter");
+    });
+    harnessLoading = NO;
+    harnessPlaying = NO;
+    position = 29000;
+    reportOnly();
+    SGNowPlayingResend(nil, nil);
+    check(!HarnessRowArmed() && [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0] &&
+          [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@29] &&
+          (!rows || [harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"second"]),
+          @"a real paused seek replaces the held sample without starting playback");
+    state = harnessState(@"clock-next", @"Song");
+    position = -1;
+    reportOnly();
+    SGNowPlayingResend(nil, nil);
+    check(!HarnessRowArmed() && [harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] isEqual:@0] &&
+          [harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0],
+          @"an incoming track with the same title never inherits the previous track's held time");
+    center.nowPlayingInfo = @{MPMediaItemPropertyTitle:@"Untimed", MPMediaItemPropertyArtist:@"Artist"};
+    SGNowPlayingResend(nil, nil);
+    check(!harnessSystem()[MPNowPlayingInfoPropertyElapsedPlaybackTime] && !harnessSystem()[MPNowPlayingInfoPropertyPlaybackRate],
+          @"a metadata-only setter cannot acquire a prior track's clock on resend");
+    position = 0;
+    harnessRate = 1;
+    harnessExtrasNow = 0;
+}
+
 static void playerDeadlines(void) {
     harnessPlaying = YES;
     // Artwork also wakes at the current line's sung end and 4 s before the next.
@@ -927,6 +1015,7 @@ static void playerDeadlines(void) {
     harnessPlaying = NO;
     position = 0;
     choose(SGLockArtworkOff);
+    missingClockSamples();
 }
 
 static void interleavedMode(void) {

@@ -310,7 +310,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     if (_phase != SGREpisodeSheetVisible || _appPaused || _pausedScene || !self.viewIfLoaded.window || self.view.hidden) return;
     // A new player can report the identical episode and transport without a change
     // callback. Even an empty search or the final chapter must retire the old sheet.
-    if (![_episode belongsToPlayer:SGPlayer()]) {
+    if (!_episode.hasCurrentPlayer) {
         [self sync];
         return;
     }

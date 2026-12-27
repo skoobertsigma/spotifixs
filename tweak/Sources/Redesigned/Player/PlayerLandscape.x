@@ -60,7 +60,7 @@ static __weak UIViewController *sg_shutPlayer;
 // scene, and only while it is on screen.
 static __weak UIViewController *sg_player;
 static __weak UIViewController *sg_dismissingPlayer;
-static void syncOrientationSubscription(void);
+static BOOL syncOrientationSubscription(void);
 
 // The auxiliary window is only for a full-screen, portrait-locked phone.
 // An unfolded scene handles its own rotation. A compact Split View can have
@@ -935,8 +935,25 @@ void SGRPlayerShowLandscape(BOOL show) {
 // The lyrics open as Landscape lyrics has it, or the player with them closed as Landscape player has it.
 static BOOL sg_generatingOrientation, sg_orientationAllowed;
 
-static void orientationChanged(BOOL active) {
-    if (!active) return;
+static UIView *orientationHost(void) {
+    return (sg_window.rootViewController ?: sg_player).viewIfLoaded;
+}
+
+// Balance only our subscription. The shared foreground gate also remembers
+// a scene's will-deactivate while UIKit still reports it as active.
+static BOOL syncOrientationSubscription(void) {
+    BOOL active = SGViewForegroundActive(orientationHost());
+    BOOL needed = sg_orientationAllowed && active;
+    if (needed != sg_generatingOrientation) {
+        sg_generatingOrientation = needed;
+        if (needed) [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
+        else [UIDevice.currentDevice endGeneratingDeviceOrientationNotifications];
+    }
+    return active;
+}
+
+static void orientationChanged(void) {
+    if (!syncOrientationSubscription()) return;
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (sg_generatingOrientation && UIDeviceOrientationIsLandscape(orientation)) {
         BOOL wanted = SGFlag(SGRKeyPlayerLandscape, NO) || (SGRPlayerLyricsOpen() && SGEnabled(SGRKeyLyricsLandscape));
@@ -945,23 +962,6 @@ static void orientationChanged(BOOL active) {
         sg_shutPlayer = nil;
         SGRPlayerShowLandscape(NO);
     }
-}
-
-// UIKit and Spotify may also own a subscription. Balance only ours, and only
-// while a player that can respond to rotation is actually on screen.
-static void syncOrientationSubscription(void) {
-    BOOL needed = sg_orientationAllowed && (sg_window || sg_player.viewIfLoaded.window);
-    if (needed != sg_generatingOrientation) {
-        sg_generatingOrientation = needed;
-        if (needed) [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
-        else [UIDevice.currentDevice endGeneratingDeviceOrientationNotifications];
-    }
-}
-
-static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
-    sg_orientationAllowed = active && (lyrics || player);
-    syncOrientationSubscription();
-    orientationChanged(active);
 }
 
 %hook _TtC19NowPlaying_ViewImpl24NowPlayingViewController
@@ -996,8 +996,7 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
                     sg_dismissingPlayer = nil;
                     if (!cancelled || !owner.viewIfLoaded.window) return;
                     sg_player = owner;
-                    syncOrientationSubscription();
-                    orientationChanged(sg_generatingOrientation);
+                    orientationChanged();
                 });
             }];
             if (!registered) sg_dismissingPlayer = nil;
@@ -1019,18 +1018,14 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
     if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return;
     %init;
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIApplication *app = UIApplication.sharedApplication;
-        __block BOOL active = app && app.applicationState == UIApplicationStateActive;
         __block BOOL lyrics = SGEnabled(SGRKeyLyricsLandscape), player = SGFlag(SGRKeyPlayerLandscape, NO);
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         NSOperationQueue *main = NSOperationQueue.mainQueue;
-        for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
-                                           UIApplicationDidBecomeActiveNotification]) {
-            [center addObserverForName:name object:nil queue:main usingBlock:^(NSNotification *note) {
-                active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
-                reconcileOrientation(active, lyrics, player);
-            }];
-        }
+        // The app can become active before this scene, with no further turn
+        // of the phone. Retry only for the current owner or an app-wide event.
+        [center addObserverForName:SGSceneActivityDidChangeNotification object:nil queue:main usingBlock:^(NSNotification *note) {
+            if (!note.object || note.object == orientationHost().window.windowScene) orientationChanged();
+        }];
         [center addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_block_t changed = ^{
                 SGPrefsChanged();
@@ -1039,25 +1034,24 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
                 if (newLyrics == lyrics && newPlayer == player) return;
                 lyrics = newLyrics;
                 player = newPlayer;
-                reconcileOrientation(active, lyrics, player);
+                sg_orientationAllowed = lyrics || player;
+                orientationChanged();
                 if (!lyrics && !player && sg_window) SGRPlayerShowLandscape(NO);
             };
             if (NSThread.isMainThread) changed();
             else dispatch_async(dispatch_get_main_queue(), changed);
         }];
         [center addObserverForName:UIDeviceOrientationDidChangeNotification object:nil queue:main
-                                                    usingBlock:^(NSNotification *note) { orientationChanged(active); }];
+                                                    usingBlock:^(NSNotification *note) { orientationChanged(); }];
         [center addObserverForName:SGCustomVideoClosedNotification object:nil queue:main
-                                                    usingBlock:^(NSNotification *note) { orientationChanged(active); }];
+                                                    usingBlock:^(NSNotification *note) { orientationChanged(); }];
         // A player opened on a phone already on its side turns once it is up.
         [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                syncOrientationSubscription();
-                orientationChanged(active);
-            });
+            dispatch_async(dispatch_get_main_queue(), ^{ orientationChanged(); });
         }];
-        reconcileOrientation(active, lyrics, player);
+        sg_orientationAllowed = lyrics || player;
+        orientationChanged();
     });
     SGRequireClasses(@[@"_TtC19NowPlaying_ViewImpl24NowPlayingViewController"]);
 }

@@ -13,6 +13,11 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
 // Recompose the current info with its clock advanced. Main thread.
 void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides);
 
+// Main thread, after matching the player's title to the current info. Share
+// the latest real sample between the lyric row and a possibly earlier resend.
+// A missing sample stops the clock at that position or the setter's anchor.
+double SGNowPlayingResolveElapsed(id trackURI, double seconds, double anchor, double *rate);
+
 // Clears the owner's stored extras for a transition to `nextTitle` without resending while the live
 // info still belongs to the outgoing track. Main thread.
 void SGNowPlayingClearExtrasForTrack(NSString *owner, NSString *nextTitle);

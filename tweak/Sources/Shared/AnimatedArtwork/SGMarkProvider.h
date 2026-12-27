@@ -7,6 +7,7 @@ typedef void (^SGMarkReply)(NSArray<NSDictionary *> *candidates, BOOL definitive
 typedef void (^SGMarkHTTPReply)(NSData *data, NSInteger status);
 void SGMarkGET(NSURL *url, NSDictionary *headers, SGMarkHTTPReply done);
 dispatch_queue_t SGMarkQueue(void);
+NSUInteger SGMarkGeneration(void);
 NSDictionary *SGMarkAsset(NSURL *url, NSString *sourceURL, CGFloat score);
 
 void SGMarkBrainz(NSString *spotifyID, NSString *name, SGMarkIdentityReply done);

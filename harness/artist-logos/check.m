@@ -46,6 +46,10 @@ int fixtureRenameat(int fromFD, const char *from, int toFD, const char *to) {
     if (!result && [interruption isEqual:@"initial-stat"]) failInstalledStat = YES;
     return result;
 }
+// The store compiles with redirected Darwin declarations. Its two stat
+// calls also carry the SDK's inode suffix on Intel Catalyst.
+int fixtureFstat(int, struct stat *) __DARWIN_INODE64(fixtureFstat);
+int fixtureFstatat(int, const char *, struct stat *, int) __DARWIN_INODE64(fixtureFstatat);
 int fixtureFstatat(int dir, const char *name, struct stat *st, int flags) {
     if (failInstalledStat && !strcmp(name, "choices.plist")) {
         failInstalledStat = NO; errno = EIO; return -1;
@@ -139,10 +143,25 @@ static void storageMessages(void) {
     HARNESS_CHECK(!save(begin(a)));
     SGModRow *row = storageLogoRow();
     HARNESS_CHECK([storageUsage(row) hasPrefix:@"Artists: 1 · "]);
+    NSURL *gallery = [file(@"home") URLByAppendingPathComponent:SGMarkLibraryName];
+    HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:gallery withIntermediateDirectories:YES attributes:nil error:nil]);
+    NSURL *pin = [gallery URLByAppendingPathComponent:[[a substringFromIndex:15] stringByAppendingPathExtension:@"choice"]];
+    NSURL *entry = [gallery URLByAppendingPathComponent:[[b substringFromIndex:15] stringByAppendingPathExtension:@"library"]];
+    NSURL *keep = [gallery URLByAppendingPathComponent:@"unrelated.library"];
+    NSData *sample = [@"fixture" dataUsingEncoding:NSUTF8StringEncoding];
+    NSUInteger count; uint64_t before, after;
+    HARNESS_CHECK(SGArtistLogosUsage(&count,&before,nil));
+    for (NSURL *url in @[pin,entry,keep]) HARNESS_CHECK([sample writeToURL:url atomically:YES]);
+    HARNESS_CHECK(SGArtistLogosUsage(&count,&after,nil) && count==2 && after==before+sample.length*2);
+    row = storageLogoRow();
+    HARNESS_CHECK([storageUsage(row) hasPrefix:@"Artists: 2 · "]);
     blockedUnlink = masterURL(begin(a)).lastPathComponent;
     HARNESS_CHECK([confirmClear(row) hasPrefix:@"Your logo choices were removed, but some files remain."]);
     blockedUnlink = nil;
     HARNESS_CHECK([confirmClear(row) isEqual:@"All custom artist logos were removed."]);
+    HARNESS_CHECK(![NSData dataWithContentsOfURL:pin] && ![NSData dataWithContentsOfURL:entry]);
+    HARNESS_CHECK([[NSData dataWithContentsOfURL:keep] isEqual:sample]);
+    HARNESS_CHECK(SGArtistLogosUsage(&count,&after,nil) && !count && !after);
     HARNESS_CHECK([@"unreadable" writeToURL:[library() URLByAppendingPathComponent:@"choices.plist"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
     row = storageLogoRow();
     HARNESS_CHECK([storageUsage(row) isEqual:@"Custom logo storage is unavailable."]);
@@ -243,6 +262,7 @@ NSBundle *SGResourceBundle(void) {
 @end
 
 dispatch_queue_t SGMarkQueue(void) { return dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0); }
+void SGMarkSourcesChanged(void) {}
 NSDictionary *SGMarkChoice(NSString *uri, NSString *revision) { return nil; }
 SGArtistLogoAdjustments SGMarkStyle(NSDictionary *row) { return (SGArtistLogoAdjustments){YES,1,0,SGArtistLogoTintWhite}; }
 void SGMarkPresent(NSString *uri, NSString *name, NSDictionary *pin, void (^done)(NSDictionary *,BOOL)) {

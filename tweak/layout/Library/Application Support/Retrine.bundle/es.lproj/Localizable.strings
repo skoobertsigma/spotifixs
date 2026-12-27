@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "Gestos";
 "settings.player.glass_header_buttons.title" = "Botones de cristal en el encabezado";
 "settings.player.glass_lyrics.title" = "Letras de cristal";
-"settings.player.header_glass.subtitle" = "Círculos de cristal detrás de los botones cerrar y ⋯ en la parte superior del reproductor de AI DJ. El reproductor solo tiene ahí un tirador.";
+"settings.player.header_glass.subtitle" = "Círculos de cristal detrás de los botones del encabezado de AI DJ y, en los modos visuales, de los botones junto al título de la canción.";
 "settings.player.header_glass.title" = "Cristal en el encabezado";
 "settings.player.hide.about_artist.title" = "Acerca del artista";
 "settings.player.hide.add_to_playlist.title" = "Añadir a la playlist";

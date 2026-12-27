@@ -45,8 +45,11 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri ab
 @end
 @implementation SPTPlayerOptionOverrides
 @end
-@interface TestPlayer : NSObject
+@interface TestSource : NSObject
 @property TestSnapshot *state;
+@end
+@implementation TestSource @end
+@interface TestPlayer : TestSource
 @property double sought;
 @property NSNumber *requested;
 @end
@@ -58,12 +61,21 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri ab
 }
 @end
 static TestPlayer *player;
+static __weak id publisher;
+static uint64_t publication;
 static TestSnapshot *snapshot;
 static NSHashTable *observers;
 id SGPlayer(void) { return player; }
-SPTPlayerState *SGPlayerState(void) { return (id)snapshot; }
+id<SPTPlayer> SGPublishedPlayer(void) { return publisher; }
+uint64_t SGPlayerPublicationSerial(void) { return publication; }
+SPTPlayerState *SGPlayerState(void) { return publication ? (id)snapshot : nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { [observers addObject:observer]; }
+static void recordSource(id source) {
+    publisher = source;
+    ++publication;
+}
 static void publish(void) {
+    recordSource(player);
     for (id<SGPlayerStateObserver> observer in observers.allObjects) {
         if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:SGPlayerState()];
         [observer playerStateDidChange:SGPlayerState()];
@@ -283,6 +295,44 @@ static void collapsedShow(PodcastPage *owner) {
     HARNESS_CHECK(tab.layer.mask != original);
     [page removeFromSuperview];
     HARNESS_CHECK(tab.layer.mask == original);
+}
+
+static void checkPlayerOwnership(void) {
+    HARNESS_CHECK(!SGPlayerState() && !SGPublishedPlayer());
+    SGREpisode *first = SGREpisode.current;
+    HARNESS_CHECK(first.hasCurrentPlayer && first.live == (id)snapshot);
+    [first skipForward:YES];
+    HARNESS_CHECK(player.sought == 15);
+    player.sought = -1;
+    recordSource(player);
+    HARNESS_CHECK(first.live == (id)snapshot);
+
+    SGREpisode *second;
+    @autoreleasepool {
+        TestPlayer *replacement = [TestPlayer new];
+        replacement.state = snapshot;
+        recordSource(replacement);
+        second = SGREpisode.current;
+        HARNESS_CHECK(!first.live && second.live == (id)snapshot);
+        [second skipForward:YES];
+        [second selectSpeed:@1.5];
+        HARNESS_CHECK(replacement.sought == 15 && [replacement.requested isEqual:@1.5]);
+    }
+    // The published player has died. The first player still has the same episode.
+    HARNESS_CHECK(!SGPublishedPlayer() && !first.live && !second.live && !SGREpisode.current);
+    [first skipForward:YES];
+    [second selectSpeed:@2];
+    recordSource(NSNull.null);
+    HARNESS_CHECK(!SGREpisode.current);
+    TestSource *readOnly = [TestSource new];
+    readOnly.state = snapshot;
+    recordSource(readOnly);
+    SGREpisode *session = SGREpisode.current;
+    HARNESS_CHECK(session.live == (id)snapshot && !session.speeds.count);
+    [session skipForward:YES];
+    [session selectSpeed:@2];
+    HARNESS_CHECK(SGPublishedPlayer() == (id)readOnly && player.sought == -1 && !player.requested);
+    recordSource(player);
 }
 
 static void transport(void) {
@@ -538,15 +588,22 @@ static void checkClockRelease(UIView *host, Class sheetClass) {
 }
 
 static void checkReportOnlyReplacement(UIViewController *sheet) {
-    TestPlayer *original = player;
+    SGREpisode *original = [sheet valueForKey:@"episode"];
     NSTimer *timer = sheetClock(sheet);
-    HARNESS_CHECK(!sheet.view.hidden);
-    player = [TestPlayer new];
-    player.state = original.state;
+    HARNESS_CHECK(!sheet.view.hidden && original.hasCurrentPlayer);
+    double sought = player.sought;
+    TestPlayer *replacement = [TestPlayer new];
+    replacement.state = player.state;
+    replacement.sought = -1;
+    // Only the publisher changes. The first player remains alive with exactly the same state.
+    recordSource(replacement);
     [(id<SGPlayerStateObserver>)sheet playerStateDidReport:SGPlayerState()];
     HARNESS_CHECK(sheet.view.hidden && !timer.valid && !sheetClock(sheet));
+    [original skipForward:YES];
+    [original selectSpeed:@2];
+    HARNESS_CHECK(player.sought == sought && !player.requested && replacement.sought == -1 && !replacement.requested);
     // Reattach the fixture to keep checking the original episode.
-    player = original;
+    recordSource(player);
     sheet.view.hidden = NO;
     [sheet viewDidAppear:NO];
     HARNESS_CHECK(!sheet.view.hidden);
@@ -600,6 +657,12 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK([list numberOfRowsInSection:0] == 2 && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
     HARNESS_CHECK(!sheetClock(sheet)); // Last chapter.
     checkReportOnlyReplacement(sheet);
+    snapshot.isPaused = YES;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    checkReportOnlyReplacement(sheet);
+    snapshot.isPaused = NO;
+    publish();
     HARNESS_CHECK([((UIListContentConfiguration *)cellAt(list, 1).contentConfiguration).text isEqual:@"Finale"]);
     [list.delegate tableView:list didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
     HARNESS_CHECK(player.sought == 30);
@@ -681,6 +744,7 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.duration = 120;
     snapshot.playbackSpeed = 1;
     snapshot.isPlaying = YES;
+    checkPlayerOwnership();
     pages(owner);
     collapsedShow(owner);
     transport();

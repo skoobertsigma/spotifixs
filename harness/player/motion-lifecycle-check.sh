@@ -85,7 +85,11 @@ field_code = viewport + "\n" + region + "\n" + "\n".join(hooks) + "\n" + configu
 (out / "field.inc").write_text(fixture_windows(field_code).replace(STATE, "harnessAppState"))
 
 parts = []
-parts.append(one(r"^static __weak CALayer \*sg_maskedCovers, \*sg_coverMask;\n", motion, "pager ownership"))
+parts.append(one(r"^static BOOL sg_covering;.*?^static void updateFieldCoverage\(void\) \{\n.*?^\}\n",
+                 motion, "field coverage and pager ownership"))
+parts.append(one(r"^static void cover\(BOOL covering\) \{\n.*?^\}\n", motion, "cover"))
+parts.append(one(r"^static BOOL sg_overlayOwnsCover;.*?^void SGRPlayerMotionCoverReplaced\(BOOL replaced\) \{\n.*?^\}\n",
+                 motion, "overlay ownership"))
 parts.append(one(r"^static void fadeCoverMask\(.*?^\}\n", motion, "fadeCoverMask"))
 parts.append(one(r"^static void setCoverShown\(BOOL shown, BOOL animated\) \{\n.*?^\}\n", motion, "setCoverShown"))
 parts.append(one(r"^static BOOL sg_stageTakesCover;.*?^BOOL SGRPlayerCoverHidden\(void\) \{\n.*?^\}\n",
@@ -97,11 +101,15 @@ for pattern, what in (
         (r"^static BOOL seen\(UIView \*view\) \{\n.*?^\}\n", "seen"),
         (r"^static BOOL consumerVisible\(void\) \{\n.*?^\}\n", "consumerVisible"),
         (r"^static BOOL brieflyUnseen\(void\) \{\n.*?^\}\n", "brieflyUnseen"),
-        (r"^static BOOL alreadyShowing\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "alreadyShowing"),
         (r"^static void clear\(BOOL animated\) \{\n.*?^\}\n", "clear"),
         (r"^static void showInCover\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "showInCover"),
         (r"^static void showBehind\(NSString \*track, NSString \*name, .*?^\}\n", "showBehind"),
+        (r"^static BOOL clipInCover\(UIImage \*poster\) \{\n.*?^\}\n", "clipInCover"),
+        (r"^static void presentClip\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "presentClip"),
+        (r"^static BOOL alreadyShowing\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "alreadyShowing"),
+        (r"^static BOOL repositionClip\(void\) \{\n.*?^\}\n", "repositionClip"),
         (r"^static BOOL showStill\(void\) \{\n.*?^\}\n", "showStill"),
+        (r"^void SGRPlayerStillChanged\(void\) \{\n.*?^\}\n", "SGRPlayerStillChanged"),
         (r"^static void clipFailed\(NSString \*track\) \{\n.*?^\}\n", "clipFailed"),
         (r"^static void show\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "show"),
         (r"^static void lifecycleChanged\(NSNotificationName name\) \{\n.*?^\}\n", "lifecycleChanged"),
@@ -137,6 +145,6 @@ PY
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -Wall -Wno-unused-variable \
-    -Wno-unused-function -I"$SRC" -I"$OUT" -I"$HERE/.." "$HERE/motion-lifecycle-check.m" \
+    -Wno-unused-function -DSG_CLOVER=1 -I"$SRC" -I"$OUT" -I"$HERE/.." "$HERE/motion-lifecycle-check.m" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -o "$OUT/motion-lifecycle"
 "$OUT/motion-lifecycle"

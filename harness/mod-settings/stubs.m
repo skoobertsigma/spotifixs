@@ -12,7 +12,9 @@
 #import "Redesigned/Home/Home.h"
 #import "App/About/About.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
-#import "Shared/AnimatedArtwork/SGArtistLogos.h"
+#import "Shared/AnimatedArtwork/SGMarks.h"
+dispatch_queue_t SGMarkQueue(void) { return dispatch_get_global_queue(QOS_CLASS_UTILITY,0); }
+void SGMarkSourcesChanged(void) {}
 #import "../shared/no-profile-storage.h"
 UIViewController *SGRArtworkManager(void) { return nil; }
 UIViewController *SGRFolderCoverManager(void) { return nil; }
@@ -60,10 +62,20 @@ UIViewController *SGAllFlagsPage(void) {
 }
 PAGE(SGHeadGesturesSettingsPage) PAGE(SGLabsPage)
 PAGE(SGListeningStatsPage) PAGE(SGLiveActivitySettingsPage) PAGE(SGLockScreenWidgetPage) PAGE(SGNavbarSettingsPage)
-PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage) PAGE(SGRArtistSettingsPage)
+PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage)
 PAGE(SGRNavbarSettingsPage)
 PAGE(SGLocalFilesSettingsPage)
-PAGE(SGAlbumSettingsPage) PAGE(SGArtistSettingsPage) PAGE(SGPlaylistSettingsPage)
+PAGE(SGAlbumSettingsPage) PAGE(SGPlaylistSettingsPage)
+// Both artist pages expose the real artwork row. Indexing it needs no provider requests.
+UIViewController *SGArtistSettingsPage(void) {
+    return [[SGModPage alloc] initWithTitle:@"Artists" intro:nil sections:@[SGSection(nil, @[SGMarkSettingsRow()])] footer:nil];
+}
+UIViewController *SGRArtistSettingsPage(void) { return SGArtistSettingsPage(); }
+NSArray<NSString *> *SGMarkOrder(void) { return @[]; }
+NSString *SGMarkLabel(NSString *provider) { return provider; }
+BOOL SGMarkHasAppleToken(void) { return NO; }
+void SGMarkRefresh(NSString *uri, BOOL clear) {}
+void SGMarkNotify(NSString *uri) {}
 PAGE(SGRHomeSettingsPage)
 PAGE(SGSingSettingsPage) PAGE(SGSpatialVoiceSettingsPage) PAGE(SGVibrationsSettingsPage)
 UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }

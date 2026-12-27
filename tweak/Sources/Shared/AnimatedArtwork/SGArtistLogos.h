@@ -1,5 +1,7 @@
 #import <UIKit/UIKit.h>
 
+#define SGMarkLibraryName @"ArtistMarks-v1"
+
 FOUNDATION_EXPORT NSNotificationName const SGArtistLogosDidChangeNotification; // object: artist URI, nil for Remove All
 
 typedef NS_ENUM(NSInteger, SGArtistLogoTint) {

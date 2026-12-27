@@ -16,6 +16,7 @@ static void setAutomaticTranslation(BOOL enabled) {
 extern BOOL harnessPlaying, harnessBuffering, harnessLoading;
 extern BOOL harnessLockReducedMotion;
 extern double harnessRate;
+extern NSInteger harnessTrackOffset;
 extern int64_t cardDeadline;
 extern __weak dispatch_source_t cardTimer;
 
@@ -95,6 +96,50 @@ static void checkLockedPrism(void) {
     NSLog(@"Cached Prism reused across a locked track change without rendering");
 }
 
+// The regular fixture stores integer milliseconds. Exercise a nonfinite
+// Spotify report on the same track without changing the transport flags.
+@interface SGCardUnknownPosition : SPTPlayerState
+@property (nonatomic, strong) SPTPlayerTrack *song;
+@end
+@implementation SGCardUnknownPosition
+- (SPTPlayerTrack *)track { return _song; }
+- (double)position { return NAN; }
+@end
+
+static void checkCardPositionRecovery(void) {
+    id first = artwork();
+    HARNESS_CHECK(first && cardTimer && !dispatch_source_testcancel(cardTimer));
+    position = -1;
+    reportOnly();
+    HARNESS_CHECK(!cardTimer || dispatch_source_testcancel(cardTimer));
+    // A second evaluation used to treat the sentinel as 1 ms before the
+    // first cue and keep scheduling another wake every 50 ms.
+    report();
+    HARNESS_CHECK(artwork() == first && (!cardTimer || dispatch_source_testcancel(cardTimer)));
+    position = 0;
+    reportOnly();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) && cardDeadline > NSEC_PER_SEC);
+
+    SPTPlayerState *valid = state;
+    SGCardUnknownPosition *missing = [SGCardUnknownPosition new];
+    missing.song = valid.track;
+    state = missing;
+    reportOnly();
+    HARNESS_CHECK(artwork() == first && (!cardTimer || dispatch_source_testcancel(cardTimer)));
+    state = valid;
+    reportOnly();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) && cardDeadline > NSEC_PER_SEC);
+
+    NSInteger savedOffset = harnessTrackOffset;
+    harnessTrackOffset += 250 - SGKaraokeDelayMs();
+    report();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) &&
+                  cardDeadline == (int64_t)(255. / (1000. * harnessRate) * NSEC_PER_SEC));
+    harnessTrackOffset = savedOffset;
+    report();
+    HARNESS_CHECK(cardTimer && !dispatch_source_testcancel(cardTimer) && cardDeadline > NSEC_PER_SEC);
+}
+
 static void checkLockedLyrics(void) {
     extern void (^harnessLyricsRequested)(NSString *);
     __block NSString *requested;
@@ -142,6 +187,7 @@ static void checkLockedLyrics(void) {
     HARNESS_CHECK(artwork() && artwork() != first && preview(artwork()));
     position = 0;
     reportOnly();
+    checkCardPositionRecovery();
     NSLog(@"Uncached background card acquired timed lyrics and changed cues");
 }
 

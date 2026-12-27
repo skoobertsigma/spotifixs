@@ -9,7 +9,7 @@
 #import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Shared/AnimatedArtwork/SGMarkProvider.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
-#import "Shared/AnimatedArtwork/SGArtistLogos.h"
+#import "Shared/AnimatedArtwork/SGMarks.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -129,7 +129,7 @@ static SGModRow *artistLogoStorage(void) {
     void (^measure)(void) = ^{
         NSUInteger generation = ++measurement;
         size = SGL(@"settings.artwork_clear.calculating", @"Calculating…");
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        dispatch_async(SGMarkQueue(), ^{
             NSString *value = artistLogoUsage();
             dispatch_async(dispatch_get_main_queue(), ^{ if (measurement == generation) size = value; });
         });
@@ -141,8 +141,9 @@ static SGModRow *artistLogoStorage(void) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.storage.covers.remove", @"Remove all")
             style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                dispatch_async(SGMarkQueue(), ^{
                     NSString *message = clearArtistLogos();
+                    SGMarkSourcesChanged();
                     dispatch_async(dispatch_get_main_queue(), ^{
                         measure();
                         SGPresentInformation(SGTopController(), title, message);

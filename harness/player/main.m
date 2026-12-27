@@ -3604,6 +3604,24 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
             HARNESS_CHECK(player() == held && held.rate > 0 && timer.valid);
             SGRHarnessReportOnly();
             HARNESS_CHECK(timer == [motionView() valueForKey:@"_liveTimer"]);
+            // Another window can keep the app active while this one deactivates.
+            // UIKit may still report foreground-active during willDeactivate.
+            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            UIScene *scene = motionView().window.windowScene;
+            HARNESS_CHECK(scene && SGViewForegroundActive(motionView()));
+            [timer fire];
+            [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+            HARNESS_CHECK(!SGViewForegroundActive(motionView()) && player() == held && held.rate == 0 && !timer.valid);
+            HARNESS_CHECK(![motionView() valueForKey:@"_liveItem"] && ![motionView() valueForKey:@"_liveOutput"]);
+            [SGPlayerState() setValue:@YES forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            [SGPlayerState() setValue:@NO forKey:@"isBuffering"];
+            SGRHarnessReportOnly();
+            HARNESS_CHECK(held.rate == 0 && ![motionView() valueForKey:@"_liveTimer"]);
+            HARNESS_CHECK(![motionView() valueForKey:@"_firstFrameDeadline"]);
+            [center postNotificationName:UISceneDidActivateNotification object:scene];
+            timer = [motionView() valueForKey:@"_liveTimer"];
+            HARNESS_CHECK(SGViewForegroundActive(motionView()) && player() == held && held.rate > 0 && timer.valid);
             // With no decoded frame to show, the deadline must span uninterrupted visible time.
             waitingLayer = [motionView() valueForKey:@"_clip"];
             waitingLayer.player = nil;

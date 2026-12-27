@@ -39,6 +39,7 @@
 #import "Shared/Sing/Sing.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -158,6 +159,10 @@ static NSArray *canonicalPlace(NSArray *place) {
     BOOL player = [root isEqual:@"page.player.native"] || [root isEqual:@"page.player.redesigned"];
     NSArray *prefix = nil;
     if ([root isEqual:@"page.library.redesigned"]) prefix = @[@"page.search.redesigned"];
+    // Keep the original look and insert the new Artist Artwork page only for the former direct switches.
+    else if (place.count == 2 && ([root isEqual:@"page.artists.redesigned"] || [root isEqual:@"page.artists.native"]) &&
+             ([child isEqual:SGRKeyArtistLogo] || [child isEqual:SGKeyFanartLogos]))
+        prefix = @[root, @"page.artistMarks"];
     // Retrine 1.0.2 gave Spotify's own DJ a page, which Spotifix leaves out: its Home rows are Home's again, under the
     // look they were stored for. Its queue rows and Labs flags have no row any more, so a place of theirs finds nothing.
     else if (([root isEqual:@"page.dj.native"] || [root isEqual:@"page.dj.redesigned"]) &&

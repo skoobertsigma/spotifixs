@@ -7,7 +7,9 @@
 static NSURL *base;
 static NSString *const artist = @"spotify:artist:0000000000000000000001";
 static int mappings, calls, fetches;
-static BOOL offline, promoted;
+static BOOL offline, promoted, holdIdentity, disabled;
+static SGMarkIdentityReply held;
+static int fanartRequests;
 static NSData *png;
 static void check(BOOL ok, const char *message) {
     if (!ok) { fprintf(stderr, "Artist cache failed: %s\n", message); exit(1); }
@@ -18,7 +20,7 @@ NSBundle *SGResourceBundle(void) { return nil; }
 NSString *SGFanartProjectKey(void) { return @"project"; }
 NSString *SGFanartKey(void) { return nil; }
 BOOL SGMarkHasAppleToken(void) { return NO; }
-BOOL SGEnabled(NSString *key) { return YES; }
+BOOL SGEnabled(NSString *key) { return ![key isEqual:SGKeyFanartLogos] || !disabled; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 
 dispatch_queue_t SGMarkQueue(void) {
@@ -29,6 +31,7 @@ dispatch_queue_t SGMarkQueue(void) {
 }
 void SGMarkBrainz(NSString *sid, NSString *name, SGMarkIdentityReply done) {
     mappings++;
+    if (holdIdentity) { held = [done copy]; return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10*NSEC_PER_MSEC),SGMarkQueue(), ^{
         done(offline ? @{} : @{@"mbid":@"match"}, !offline);
     });
@@ -36,6 +39,8 @@ void SGMarkBrainz(NSString *sid, NSString *name, SGMarkIdentityReply done) {
 void SGMarkWikidata(NSDictionary *identity, SGMarkIdentityReply done) { done(@{},!offline); }
 void SGMarkApple(NSDictionary *identity, SGMarkReply done) { check(NO,"Apple queried without token"); }
 void SGMarkFanart(NSDictionary *identity, SGMarkReply done) {
+    check(!disabled,"Fanart contacted after opt-out");
+    fanartRequests++;
     calls++;
     done(promoted ? @[@{@"url":@"https://example.test/hd.png"}] : @[], !offline);
 }
@@ -94,13 +99,54 @@ int main(int argc, char **argv) {
         check(fetches == 3,"a photograph was requested as artwork");
         dispatch_sync(SGMarkQueue(), ^{
             check(SGMarkPin(artist,nil,first),"pin");
+            NSURL *local = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:SGMarkLibraryName];
+            NSNumber *excluded = nil;
+            check([local getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil] && excluded.boolValue,
+                "gallery not excluded from device backup");
+            check(SGMarkUpdateLocal(artist,@{@"id":@"test",@"provider":@"community",@"image":first[@"image"]},NO),"store submission");
             check(!SGMarkChoice(artist,@"new-revision"),"old pin displaced custom");
             check(!SGMarkChoice(@"spotify:artist:0000000000000000000002",nil),"namesake");
             check(!SGMarkPin(@"spotify:artist:../../",nil,first),"invalid ID");
         });
+        NSString *cold = @"spotify:artist:0000000000000000000003";
+        __block int cancelled = 0;
+        SGMarkReply stale = ^(NSArray *rows, BOOL definitive) {
+            check(!rows.count && !definitive, "old subscribers received disabled provider");
+            cancelled++;
+        };
+        int fanartBefore = fanartRequests;
+        holdIdentity = YES;
+        SGMarkLookup(cold,@"Test",NO,NO,stale);
+        SGMarkLookup(cold,@"Test",NO,NO,stale);
+        dispatch_sync(SGMarkQueue(), ^{ check(held!=nil,"identity not held"); });
+        disabled=YES; holdIdentity=NO;
+        SGMarkSourcesChanged();
+        SGMarkLookup(cold,@"Test",NO,NO,callback);
+        dispatch_async(SGMarkQueue(), ^{
+            held(@{@"mbid":@"match"},YES);
+            held=nil;
+        });
+        waitFor(^BOOL{ return received==6 && cancelled==2; });
+        check(fanartRequests==fanartBefore && [first[@"provider"] isEqual:@"audio"], "new subscriber reused stale job");
+        int before = calls;
+        dispatch_sync(SGMarkQueue(), ^{
+            check([SGMarkChoice(artist,nil)[@"provider"] isEqual:@"fanart"],"opt-out removed override");
+        });
+        disabled=NO;
+        [NSUserDefaults.standardUserDefaults setObject:@[@"audio",@"fanart"] forKey:SGMarkPriority];
+        SGMarkSourcesChanged();
+        SGMarkLookup(artist,@"Test",NO,NO,callback);
+        waitFor(^BOOL{ return received==7; });
+        check(calls==before && [first[@"provider"] isEqual:@"audio"], "reorder lost warm cache");
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGMarkPriority];
+        SGMarkSourcesChanged();
+        SGMarkLookup(artist,@"Test",NO,NO,callback);
+        waitFor(^BOOL{ return received==8; });
+        check(calls==before && [first[@"provider"] isEqual:@"fanart"],"restored source did not reuse cached mark");
         SGMarkRefresh(nil,YES);
         dispatch_sync(SGMarkQueue(), ^{
             check(SGMarkChoice(artist,nil)[@"image"] != nil,"cache clear removed manual selection");
+            check(SGMarkLocal(artist).count==1,"cache clear removed submissions");
             check(SGMarkPin(artist,nil,@{@"provider":@"name"}),"text override");
             check([SGMarkChoice(artist,nil)[@"provider"] isEqual:@"name"],"text override missing");
             check(SGMarkPin(artist,nil,nil) && !SGMarkChoice(artist,nil)[@"provider"],"reset");
@@ -108,6 +154,7 @@ int main(int argc, char **argv) {
                 [SGMarkChoice(artist,@"studio")[@"automatic"] boolValue], "automatic over existing studio revision");
             check(!SGMarkChoice(artist,@"replacement"), "automatic suppressed a new custom upload");
             check(SGMarkPin(artist,@"studio",nil) && !SGMarkChoice(artist,@"studio")[@"automatic"], "restore studio logo");
+            check(SGMarkLocal(artist).count==1,"reset removed local artwork");
         });
         puts("Artist artwork cache and overrides passed");
     }

@@ -3,6 +3,8 @@
 #import "Core/SGDataRoot.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGLocalize.h"
+#import <sys/stat.h>
+#import <unistd.h>
 
 static NSString *identifier(NSString *uri) {
     if (uri.length != 37 || ![uri hasPrefix:@"spotify:artist:"]) return nil;
@@ -12,8 +14,16 @@ static NSString *identifier(NSString *uri) {
 
 static NSURL *directory(BOOL local) {
     NSURL *base = SGDataRoot(local ? NSApplicationSupportDirectory : NSCachesDirectory);
-    NSURL *dir = [base URLByAppendingPathComponent:@"ArtistMarks-v1" isDirectory:YES];
-    if (!dir || ![NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]) return nil;
+    NSURL *dir = [base URLByAppendingPathComponent:SGMarkLibraryName isDirectory:YES];
+    if (!dir || ![NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES
+        attributes:@{NSFilePosixPermissions:@0700} error:nil]) return nil;
+    struct stat st;
+    if (lstat(dir.fileSystemRepresentation,&st) || !S_ISDIR(st.st_mode)) return nil;
+    if (local) {
+        NSNumber *excluded = nil;
+        if (![dir getResourceValue:&excluded forKey:NSURLIsExcludedFromBackupKey error:nil] || !excluded.boolValue)
+            if (![dir setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return nil;
+    }
     return dir;
 }
 static NSURL *pathFor(NSString *uri, NSString *kind, BOOL local) {
@@ -51,11 +61,14 @@ NSDictionary *SGMarkChoice(NSString *uri, NSString *revision) {
     return unpacked(row);
 }
 BOOL SGMarkPin(NSString *uri, NSString *revision, NSDictionary *row) {
-    NSMutableDictionary *copy = [packed(row ?: @{}) mutableCopy];
+    NSURL *file = pathFor(uri, @"choice", YES);
+    if (!file) return NO;
+    if (!row) return unlink(file.fileSystemRepresentation) == 0 || errno == ENOENT;
+    NSMutableDictionary *copy = [packed(row) mutableCopy];
     copy[@"revision"] = revision ?: @"";
     if (row[@"image"] && !copy[@"png"]) return NO;
     if ([row[@"provider"] isEqual:@"apple"]) [copy removeObjectForKey:@"png"];
-    return saveRecord(pathFor(uri, @"choice", YES), copy);
+    return saveRecord(file, copy);
 }
 NSArray *SGMarkLocal(NSString *uri) {
     NSMutableArray *rows = [NSMutableArray array];
@@ -78,7 +91,10 @@ BOOL SGMarkUpdateLocal(NSString *uri, NSDictionary *row, BOOL remove) {
         if (!obj[@"png"] || rows.count >= 24) return NO;
         [rows addObject:obj];
     }
-    if (!saveRecord(url, @{@"items":rows})) return NO;
+    if (!url) return NO;
+    if (rows.count) {
+        if (!saveRecord(url, @{@"items":rows})) return NO;
+    } else if (unlink(url.fileSystemRepresentation) && errno != ENOENT) return NO;
     NSDictionary *pin = readRecord(pathFor(uri, @"choice", YES));
     if ((remove || [row[@"reported"] boolValue] || ![row[@"approved"] boolValue]) && [pin[@"id"] isEqual:row[@"id"]])
         return SGMarkPin(uri, pin[@"revision"], nil);
@@ -120,7 +136,14 @@ SGArtistLogoAdjustments SGMarkStyle(NSDictionary *row) {
     return (SGArtistLogoAdjustments){YES, MIN(1.4, MAX(.5, size)) * (signature ? 1.08 : 1), MIN(24,MAX(-24,offset)), tint, NO, YES};
 }
 
-static NSUInteger epoch;
+// Settings can change on the main queue while cached or network results
+// are waiting there. Publish cancellation before notifying the headers.
+static _Atomic(NSUInteger) epoch;
+NSUInteger SGMarkGeneration(void) { return epoch; }
+void SGMarkSourcesChanged(void) {
+    epoch++;
+    SGMarkNotify(nil);
+}
 static NSMutableDictionary *jobs;
 static NSCache *volatileCache;
 static NSTimeInterval refreshAfter;
@@ -214,8 +237,12 @@ static NSArray *decodeRows(NSArray *rows) {
     NSArray *listeners = _listeners.copy;
     if (final) [jobs removeObjectForKey:@[_uri,_name,@(_all),@(_refresh),@(_generation)]];
     BOOL definitive = final && !_partial;
+    NSUInteger generation = _generation;
     dispatch_async(dispatch_get_main_queue(), ^{
-        for (SGMarkReply listener in listeners) listener(rows, definitive);
+        for (SGMarkReply listener in listeners) {
+            if (generation == epoch) listener(rows, definitive);
+            else if (final) listener(@[], NO);
+        }
     });
 }
 - (NSArray *)localRows:(NSString *)key {
@@ -251,7 +278,8 @@ static NSArray *decodeRows(NSArray *rows) {
 }
 - (void)download:(NSArray *)assets position:(NSUInteger)i key:(NSString *)key rows:(NSMutableArray *)rows
         definitive:(BOOL)ok done:(SGMarkReply)done {
-    if (i >= MIN(assets.count, 6) || rows.count >= (_all ? 5 : [key isEqual:@"fanart"] ? 2 : 1) || _generation != epoch) {
+    if (_generation != epoch || !SGEnabled(SGMarkLogos) || !enabled(key)) { done(@[], NO); return; }
+    if (i >= MIN(assets.count, 6) || rows.count >= (_all ? 5 : [key isEqual:@"fanart"] ? 2 : 1)) {
         [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b){ return [b[@"score"] compare:a[@"score"]]; }];
         done(rows, ok);
         return;
@@ -272,9 +300,10 @@ static NSArray *decodeRows(NSArray *rows) {
     });
 }
 - (void)step:(NSUInteger)i {
-    if (_generation != epoch) { _partial = YES; [self emit:@[] final:YES]; return; }
+    if (_generation != epoch || !SGEnabled(SGMarkLogos)) { _partial = YES; [self emit:@[] final:YES]; return; }
     if (i >= _order.count || (!_all && _answers.count)) { [self emit:_answers.copy final:YES]; return; }
     NSString *key = _order[i];
+    if (!enabled(key)) { [self step:i+1]; return; }
     if ([key isEqual:@"community"] || [key isEqual:@"extract"]) {
         NSArray *local = [self localRows:key];
         [_answers addObjectsFromArray:local];
@@ -310,6 +339,7 @@ static NSArray *decodeRows(NSArray *rows) {
             [self step:i+1];
         }];
     };
+    if (_generation != epoch || !enabled(key)) { [self step:i+1]; return; }
     if ([key isEqual:@"fanart"]) SGMarkFanart(_identity.copy, providerReply);
     else if ([key isEqual:@"apple"]) SGMarkApple(_identity.copy, providerReply);
     else if ([key isEqual:@"audio"]) SGMarkAudioDB(_identity.copy, providerReply);
@@ -344,18 +374,19 @@ static NSArray *decodeRows(NSArray *rows) {
 @end
 
 void SGMarkLookup(NSString *uri, NSString *name, BOOL all, BOOL refresh, SGMarkReply done) {
-    if (!identifier(uri) || !name.length || (!all && !SGEnabled(SGMarkLogos))) { done(@[], YES); return; }
+    if (!identifier(uri) || !name.length || !SGEnabled(SGMarkLogos)) { done(@[], YES); return; }
     dispatch_async(SGMarkQueue(), ^{
         if (!jobs) {
             jobs = [NSMutableDictionary dictionary];
             volatileCache = [NSCache new]; volatileCache.countLimit = 48;
             refreshAfter = [NSUserDefaults.standardUserDefaults doubleForKey:@"spotifyglass.artistMarks.refreshed"];
         }
-        NSArray *key = @[uri,name,@(all),@(refresh),@(epoch)];
+        NSUInteger generation = epoch;
+        NSArray *key = @[uri,name,@(all),@(refresh),@(generation)];
         SGMarkSearch *search = jobs[key];
         if (search) { [search.listeners addObject:[done copy]]; return; }
         search = [SGMarkSearch new];
-        search.uri = uri; search.name = name; search.generation = epoch;
+        search.uri = uri; search.name = name; search.generation = generation;
         search.all = all; search.refresh = refresh;
         search.listeners = [NSMutableArray arrayWithObject:[done copy]];
         jobs[key] = search;
@@ -368,6 +399,7 @@ void SGMarkPresent(NSString *uri, NSString *name, NSDictionary *choice, void (^d
     if (!choice[@"provider"]) {
         SGMarkLookup(uri, name, NO, NO, ^(NSArray *rows, BOOL definitive){ done(rows.firstObject,definitive); });
     } else if ([choice[@"provider"] isEqual:@"apple"]) {
+        if (!SGEnabled(SGMarkAppleEnabled)) { done(nil,YES); return; }
         // A manual choice is durable, even for volatile Apple pixels. Never
         // substitute a different version if the chosen image disappears.
         SGMarkLookup(uri, name, YES, NO, ^(NSArray *rows, BOOL definitive) {

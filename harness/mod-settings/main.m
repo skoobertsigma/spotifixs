@@ -478,6 +478,32 @@ static NSUInteger searchPlacesChecks(void) {
         NSArray *translation = @[look.boolValue ? @"page.lyrics.redesigned" : @"page.lyrics.native", @"page.lyrics.translation", @"spotifyglass.lyrics.translationPrompt"];
         [legacy rememberPlace:@[@"page.lyrics.redesigned", translation[1], @"page.lyrics.gemini", translation[2]]];
         check([index.recentHits.firstObject.place isEqual:translation], @"both looks resolve the shared translation prompt");
+
+        // 1.5.2 put the provider switches directly under Artists in Redesigned.
+        // Exercise the same paths in Native, where the shared artwork page is new.
+        NSString *artist = look.boolValue ? @"page.artists.redesigned" : @"page.artists.native";
+        NSString *otherArtist = look.boolValue ? @"page.artists.native" : @"page.artists.redesigned";
+        NSString *appleKey = @"spotifyglass.redesign.artist.logo", *fanartKey = @"spotifyglass.redesign.artist.fanartLogos";
+        NSArray *artwork = @[artist, @"page.artistMarks"];
+        NSArray *apple = [artwork arrayByAddingObject:appleKey], *fanart = [artwork arrayByAddingObject:fanartKey];
+        NSArray *otherApple = @[otherArtist, @"page.artistMarks", appleKey];
+        NSString *artworkTitle = SGL(@"marks.title", @"Artist Artwork");
+        check([[[index hitsForQuery:artworkTitle] valueForKey:@"place"] containsObject:artwork],
+              @"Artist Artwork itself has a stable, look-specific search destination");
+        [NSUserDefaults.standardUserDefaults setObject:@[@[artist, appleKey], place, @[artist, fanartKey], apple,
+                                                          @[otherArtist, appleKey], @[@"page.dj"]] forKey:SGKeySearchRecents];
+        [recent startWithRoot:page recentsOnly:YES];
+        while (recent.running) [recent step];
+        NSArray *expected = @[apple, place, fanart, @[@"page.dj"]];
+        check([[recent.recentHits valueForKey:@"place"] isEqual:expected] &&
+              [[index.recentHits valueForKey:@"place"] isEqual:expected],
+              @"both indexes preserve recency, merge duplicate artwork paths and hide the other look");
+        SGSettingsHit *provider = recent.recentHits.firstObject;
+        check(provider.open && !provider.opens && [provider.open().title isEqual:artworkTitle],
+              @"a migrated provider switch opens its new Artist Artwork parent");
+        [recent rememberPlace:fanart];
+        check([SGSearchRecents() isEqual:@[fanart, apple, place, otherApple, @[@"page.dj"]]],
+              @"reopening a provider saves canonical paths once and retains the other look's history");
     }
     SGSearchForgetRecents();
     SGSetEnabled(SGKeyRedesign, savedLook);

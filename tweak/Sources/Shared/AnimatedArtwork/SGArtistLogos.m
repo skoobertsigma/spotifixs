@@ -491,12 +491,50 @@ static BOOL reclaimOrphans(NSError **error) {
 BOOL SGArtistLogosReclaimOrphans(NSError **error) {
     return transaction(error, ^BOOL(NSError **reason) { return reclaimOrphans(reason); });
 }
+// Storage measures and clears both local stores on SGMarkQueue. Match
+// only our per-ID records under Application Support, never cached results,
+// unrelated files or a directory reached through a symbolic link.
+static BOOL galleryFiles(NSMutableSet *artists, uint64_t *bytes, BOOL remove, NSError **error) {
+    NSURL *folder = [root.URLByDeletingLastPathComponent URLByAppendingPathComponent:SGMarkLibraryName];
+    int fd = open(folder.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT || fail(error, systemError());
+    DIR *dir = fdopendir(fd);
+    if (!dir) { NSError *reason = systemError(); close(fd); return fail(error,reason); }
+    BOOL ok = YES;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            if (errno) ok = fail(error,systemError());
+            break;
+        }
+        NSString *file = [NSString stringWithUTF8String:entry->d_name];
+        if (![file.pathExtension isEqual:@"choice"] && ![file.pathExtension isEqual:@"library"]) continue;
+        NSString *sid = file.stringByDeletingPathExtension;
+        if (sid.length != 22 || [sid rangeOfString:@"[^a-zA-Z0-9]" options:NSRegularExpressionSearch].length) continue;
+        struct stat st;
+        if (fstatat(fd,entry->d_name,&st,AT_SYMLINK_NOFOLLOW)) {
+            if (errno != ENOENT) ok = fail(error,systemError());
+            continue;
+        }
+        if (!S_ISREG(st.st_mode)) continue;
+        if (remove) {
+            if (unlinkat(fd,entry->d_name,0) && errno != ENOENT) ok = fail(error,systemError());
+        } else {
+            [artists addObject:[@"spotify:artist:" stringByAppendingString:sid]];
+            *bytes += st.st_size;
+        }
+    }
+    closedir(dir);
+    return ok;
+}
 SGArtistLogoClearResult SGArtistLogosRemoveAll(NSError **error) {
     __block SGArtistLogoClearResult result = SGArtistLogoClearNotCommitted;
     transaction(error, ^BOOL(NSError **reason) {
         if (!commit(nil, nil, nil, reason)) return NO;
         result = SGArtistLogoClearCleanupIncomplete;
         BOOL ok = reclaimOrphans(reason);
+        if (!galleryFiles(nil,NULL,YES,reason)) ok = NO;
         if (ok) result = SGArtistLogoClearComplete;
         return ok;
     });
@@ -516,7 +554,9 @@ BOOL SGArtistLogosUsage(NSUInteger *count, uint64_t *bytes, NSError **error) {
             }
             if (S_ISREG(st.st_mode)) total += st.st_size;
         }
-        if (count) *count = records.count;
+        NSMutableSet *artists = [NSMutableSet setWithArray:records.allKeys];
+        if (!galleryFiles(artists,&total,NO,reason)) return NO;
+        if (count) *count = artists.count;
         if (bytes) *bytes = total;
         return YES;
     });

@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "Жесты";
 "settings.player.glass_header_buttons.title" = "Стеклянные кнопки в шапке";
 "settings.player.glass_lyrics.title" = "Стеклянный текст песни";
-"settings.player.header_glass.subtitle" = "Стеклянные круги за кнопками закрытия и ⋯ вверху плеера AI DJ. В обычном плеере там только полоса захвата.";
+"settings.player.header_glass.subtitle" = "Стеклянные круги за кнопками вверху плеера AI DJ, а в визуальных режимах — и за кнопками по бокам от названия трека.";
 "settings.player.header_glass.title" = "Стекло в шапке";
 "settings.player.hide.about_artist.title" = "Об исполнителе";
 "settings.player.hide.add_to_playlist.title" = "Добавить в плейлист";

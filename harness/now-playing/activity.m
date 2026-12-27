@@ -388,6 +388,103 @@ static void stalledLyricDeadlines(void) {
     harnessPosition(0);
 }
 
+// The panel and queue have no lyric wake to repair stale widget dates.
+// A buffering transition can arrive through DidReport alone.
+static void stalledCardProgress(void) {
+    extern BOOL harnessBuffering;
+    extern double harnessRate;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *saved = [defaults volatileDomainForName:NSArgumentDomain];
+    void (^report)(NSString *) = ^(NSString *uri) {
+        harnessReport(uri, @"Panel");
+        drainMain();
+    };
+    void (^selectView)(NSNumber *, BOOL) = ^(NSNumber *view, BOOL bar) {
+        [defaults setVolatileDomain:@{SGKeyLiveActivityView:view, SGKeyLiveActivityProgressBar:@(bar)}
+                           forName:NSArgumentDomain];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+        drainMain();
+    };
+    started = NSDate.activityDate;
+    NSTimeInterval expiry = now + 28500;
+    harnessDuration = 120;
+    harnessRate = 1;
+    harnessPosition(30000);
+    for (NSNumber *view in @[@(SGLiveActivityPanel), @(SGLiveActivityQueue)]) {
+        selectView(view, YES);
+        report(@"panel");
+        check(sentProgressBar && sentStart.timeIntervalSince1970 == now - 30 && sentEnd.timeIntervalSince1970 == now + 90,
+              @"running card starts at 30 seconds of two minutes");
+        NSUInteger before = sends;
+        harnessBuffering = YES;
+        report(@"panel");
+        check(sends == before + 1 && !sentPaused && [sentPausedAt isEqual:@.25] && !sentStart && !sentEnd && due == expiry,
+              @"a buffer-only report freezes the bar and ring once with Pause still available");
+        NSUInteger scheduled = arms, asked = probes, at = fires;
+        for (NSUInteger i = 0; i < 10; i++) { advance(1); report(@"panel"); }
+        check(sends == before + 1 && arms == scheduled && probes == asked && fires == at && due == expiry,
+              @"ten stationary seconds need no tick, bridge probe, update or wake");
+        harnessBuffering = NO;
+        report(@"panel");
+        report(@"panel");
+        check(sends == before + 2 && !sentPausedAt && sentStart.timeIntervalSince1970 == now - 30 &&
+              sentEnd.timeIntervalSince1970 == now + 90 && due == expiry,
+              @"one resume update excludes all ten buffered seconds");
+        advance(1);
+        report(@"other-uri");
+        check(sends == before + 3 && sentStart.timeIntervalSince1970 == now - 30,
+              @"a same-title track cannot inherit the previous URI's nearby start date");
+    }
+    harnessRate = 0;
+    report(@"other-uri");
+    check(!sentPaused && !sentStart && !sentEnd && [sentPausedAt isEqual:@.25], @"zero playback speed holds the queue");
+    harnessPosition(60000);
+    report(@"other-uri");
+    check([sentPausedAt isEqual:@.5], @"a seek while stalled updates the held fraction");
+    harnessPosition(-1);
+    report(@"other-uri");
+    check(!sentStart && !sentEnd && !sentPausedAt, @"a missing position clears progress");
+    harnessPosition(30000);
+    report(@"other-uri");
+    check([sentPausedAt isEqual:@.25], @"a valid position restores held progress before playback resumes");
+    harnessRate = 1;
+    harnessDuration = INFINITY;
+    report(@"other-uri");
+    NSUInteger scheduled = arms, before = sends;
+    harnessBuffering = YES;
+    report(@"other-uri");
+    check(!sentStart && !sentEnd && !sentPausedAt && arms == scheduled && sends == before,
+          @"a queue with unknown duration ignores buffer-only reports");
+    harnessDuration = 120;
+    harnessBuffering = NO;
+    selectView(@(SGLiveActivityPanel), NO);
+    report(@"panel");
+    harnessBuffering = YES;
+    report(@"panel");
+    check(!sentProgressBar && !sentStart && !sentEnd && [sentPausedAt isEqual:@.25],
+          @"the compact ring still freezes with the panel bar disabled");
+    sleepEnd = [NSDate.activityDate dateByAddingTimeInterval:4];
+    refresh();
+    scheduled = arms; before = sends;
+    harnessBuffering = NO;
+    report(@"panel");
+    harnessPosition(60000);
+    harnessBuffering = YES;
+    report(@"panel");
+    check(arms == scheduled && sends == before && due == now + 4,
+          @"a countdown replacing the only progress indicator needs no media updates");
+    advance(4);
+    check(!sentSleepEnd && [sentPausedAt isEqual:@.5] && due == expiry,
+          @"timer expiry restores the ring at the latest held position");
+    sleepEnd = started = nil;
+    harnessBuffering = NO;
+    harnessDuration = 180;
+    harnessPosition(1000);
+    [defaults setVolatileDomain:saved forName:NSArgumentDomain];
+    [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+    drainMain();
+}
+
 static void cardDeadlines(void) {
     extern BOOL harnessPlaying, harnessActivityOn;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -544,27 +641,8 @@ static void cardDeadlines(void) {
     harnessPlaying = YES;
     harnessReport(@"panel", @"Panel");
     drainMain();
-    armedBefore = arms;
     extern BOOL harnessBuffering, harnessRepeatContext;
-    harnessBuffering = YES;
-    now += 2; // position stays at 1000 while buffering
-    harnessReport(@"panel", @"Panel");
-    drainMain();
-    check(arms == armedBefore, @"buffering stall report does not re-tick");
-    harnessBuffering = NO;
-    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityView:@(SGLiveActivityQueue)} forName:NSArgumentDomain];
-    [center postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
-    drainMain();
-    armedBefore = arms;
-    sent = sends;
-    harnessBuffering = YES;
-    harnessReport(@"panel", @"Panel");
-    drainMain();
-    check(arms == armedBefore && sends == sent, @"a buffer-only queue report has no media deadline to rearm");
-    harnessBuffering = NO;
-    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLiveActivityView:@(SGLiveActivityPanel)} forName:NSArgumentDomain];
-    [center postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
-    drainMain();
+    stalledCardProgress();
     upcoming = @[harnessState(@"next", @"Queued").track, harnessState(@"later", @"Later").track];
     harnessReport(@"panel", @"Panel");
     HARNESS_AWAIT(([sentTitles isEqual:@[@"Queued", @"Later"]]));

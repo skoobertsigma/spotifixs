@@ -15,6 +15,8 @@
 NSArray<NSString *> *SGMarkOrder(void);
 NSString *SGMarkLabel(NSString *provider);
 void SGMarkRefresh(NSString *uri, BOOL clear);
+// Invalidate in-flight work only. Preserve provider caches and manual choices.
+void SGMarkSourcesChanged(void);
 void SGMarkNotify(NSString *uri);
 
 // Main queue replies. May first return a cached image, followed by refreshed

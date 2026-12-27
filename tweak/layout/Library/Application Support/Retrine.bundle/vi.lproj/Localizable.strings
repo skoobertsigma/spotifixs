@@ -3923,7 +3923,7 @@
 "settings.player.gestures.title" = "Cử chỉ";
 "settings.player.glass_header_buttons.title" = "Nút tiêu đề kiểu kính";
 "settings.player.glass_lyrics.title" = "Lời bài hát kiểu kính";
-"settings.player.header_glass.subtitle" = "Vòng tròn kính phía sau nút đóng và ⋯ ở đầu trình phát AI DJ. Bản thân trình phát chỉ có thanh kéo ở đó.";
+"settings.player.header_glass.subtitle" = "Thêm nền kính hình tròn cho các nút ở đầu trình phát AI DJ và các nút hai bên tên bài hát trong chế độ giao diện.";
 "settings.player.header_glass.title" = "Kính tiêu đề";
 "settings.player.hide.about_artist.title" = "Giới thiệu về nghệ sĩ";
 "settings.player.hide.add_to_playlist.title" = "Thêm vào playlist";
