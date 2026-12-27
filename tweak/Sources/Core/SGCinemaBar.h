@@ -1,14 +1,21 @@
 #pragma once
 #import "SGVisualMode.h"
 
-// Shadow and highlight from each Home still. These include the three films
-// shared with the original collection. Player controls use their own palette.
+// One shade and one legible highlight per mode, shared by both glass bars.
 typedef struct {
     NSInteger shade, ink;
 } SGCinemaBarPalette;
 
 static inline SGCinemaBarPalette SGCinemaBarColors(SGVisualMode mode) {
     static const SGCinemaBarPalette colors[SGModeCount] = {
+        [SGModeAeroDay]       = {0x182332, 0xC0E9FF},
+        [SGModeAeroNight]     = {0x121C2B, 0xBEDDFF},
+        [SGModePixelCity]     = {0x221B2E, 0xFFE2A3},
+        [SGModeBubbles]       = {0x13232F, 0xB7F3EE},
+        [SGModeAurora]        = {0x152322, 0xAFEBDC},
+        [SGModeSundown]       = {0x281C1A, 0xFFDCB5},
+        [SGModeLunaXP]        = {0x152036, 0xD1F5BD},
+        [SGModeTokyoStereo]   = {0x152322, 0xB5F1DE},
         [SGModeNightCity]     = {0x221B28, 0xF2D2EB},
         [SGModePeriapsis]     = {0x191A20, 0xEFDECA},
         [SGModeDigitalRain]   = {0x14201C, 0xBDECCF},

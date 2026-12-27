@@ -2,7 +2,8 @@
 # The now playing bar's text split (Redesigned/NowPlayingBar/NowPlayingBar.x placeText) as a Mac Catalyst app; no
 # simulator. NowPlayingBar.x goes through Logos and is included in check.m, which plays Spotify's pages (with and
 # without a device line, titles with and without " • ", the current track, a neighbor in the pager, a track the
-# player does not know) over a player state double. Needs Theos ($THEOS, else ~/theos). The build goes to a
+# player does not know) over a player state double. A second launch checks the Aero Day mini player on glass.
+# Needs Theos ($THEOS, else ~/theos). The build goes to a
 # temporary folder (or OUT) and is removed on exit unless OUT is given.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -54,7 +55,7 @@ xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClo
     "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     -I"$SRC/Redesigned/Kit" "$SRC/Redesigned/Kit/SGRPlayingColour.m" "$OUT/SGRAccent.gen.m" \
     "$SRC/Redesigned/Kit/SGRAccentContext.m" "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Core/SGTopController.m" \
-    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
+    "$SRC/Core/SGVisualMode.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGAccentWash.m" "$SRC"/Core/SG*Glass*.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation -framework CoreImage \
     -o "$APP/Contents/MacOS/now-playing-bar-check"
@@ -92,3 +93,6 @@ sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS now playing bar' \
     ${HARNESS_COMPACT+--env "HARNESS_COMPACT=$HARNESS_COMPACT"} \
     ${HARNESS_RTL+--env "HARNESS_RTL=$HARNESS_RTL"} \
     ${HARNESS_OPTIONS_ACTIVE+--env "HARNESS_OPTIONS_ACTIVE=$HARNESS_OPTIONS_ACTIVE"}
+if [ -z "${HARNESS_CAPSULE:-}" ]; then
+    sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS now playing bar' --env HARNESS_CAPSULE=1 --env HARNESS_AERO_DAY=1
+fi

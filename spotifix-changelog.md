@@ -10,7 +10,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 ### Features
 
 * Compare the mini player, full player and a playlist while choosing a mode. Try different looks without changing the music or saving your edits.
-* Modes now style the player’s previous, play and next buttons and progress bar. Playlists pick up matching titles, controls and a highlight around the song that’s playing.
+* All 28 modes keep your usual Canvas or cover art and add a subtle tint to the player and Liquid Glass playlist controls.
 * Turn Lyrics Line on or off from the player menu. The change takes effect immediately.
 * With VoiceOver, use Move Up and Move Down to reorder songs in your queue. You’ll hear each song’s new position.
 * Preview your tabs and mini player when choosing an app layout. Settings search shows recent destinations as soon as you open it.

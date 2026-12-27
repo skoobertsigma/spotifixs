@@ -17,7 +17,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/Player" -I"$HERE" -I"$OUT" -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
-    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Redesigned/Kit/SGRModeThumb.m" "$SRC/Redesigned/Kit/SGRModeTransport.m" "$SRC/Redesigned/Kit/SGRModeRail.m" "$SRC/Core/SGBrand.m" \
+    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Core/SGBrand.m" \
     "$OUT/PlayerLandscape.m" "$SRC/Redesigned/Player/PlayerCoverCD.m" "$OUT/PlayerTitle.m" "$HERE/title-notification-check.m" "$HERE/title-notification-stubs.m" \
     "$HERE/landscape-lifecycle.m" "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
     "$HERE/../no-restart.m" -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
@@ -42,5 +42,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
 sh "$HERE/../launch-catalyst.sh" "$APP" 'landscape title notifications: \([1-9][0-9]*\)/\1 passed'
+sh "$HERE/../launch-catalyst.sh" "$APP" 'landscape title notifications: \([1-9][0-9]*\)/\1 passed' --env PLAYER_TEST_MODE=8
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS iPhone balanced orientation and foreground reconciliation' --env LANDSCAPE_DEVICE=phone
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS iPad does not acquire or present' --env LANDSCAPE_DEVICE=pad

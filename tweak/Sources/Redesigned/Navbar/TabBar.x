@@ -643,9 +643,10 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 }
 
 - (void)refreshTint:(NSNotification *)note {
-    if ([note.name isEqual:SGPageThemeDidChange]) {
+    if ([note.name isEqual:SGPageThemeDidChange] ||
+        [note.name isEqual:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification]) {
         self.tintColor = SGRBarSelectedInk();
-        self.unselectedItemTintColor = SGRThemeEnabled() ? SGRTabIdleInk() : nil;
+        self.unselectedItemTintColor = (SGCurrentVisualMode() || SGRThemeEnabled()) ? SGRTabIdleInk() : nil;
     }
     [self setNeedsLayout];
 }
@@ -886,7 +887,7 @@ static void logBarOnce(UITabBar *bar) {
 
 // Dim both viewports equally without changing the effect's saved strength.
 - (CGFloat)sg_barLightOpacity {
-    return SGModeCinema(SGCurrentVisualMode()) ? .24 : 1;
+    return SGCurrentVisualMode() ? .24 : 1;
 }
 
 // Spotify can keep an old touch frame while the card is off screen. Use
@@ -1059,11 +1060,12 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // the system is, and so is the bar.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
-    if (SGRThemeEnabled()) bar.unselectedItemTintColor = SGRTabIdleInk();
-    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
+    if (SGCurrentVisualMode() || SGRThemeEnabled()) bar.unselectedItemTintColor = SGRTabIdleInk();
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                             UIAccessibilityDarkerSystemColorsStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
-    // Reuse the draggable platter for modes with a shaped selection and custom ink.
+    // UIKit owns the platter and selection lens starting on iOS 26.
     if (SGRUsesLegacyPlatter()) {
         bar.legacy = [SGRLegacyPlatterView new];
         [bar addSubview:bar.legacy];

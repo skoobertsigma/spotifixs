@@ -128,13 +128,39 @@ static void checkCapsule(void) {
     [root.view layoutIfNeeded];
     NSArray *extras = objc_getAssociatedObject(bar.view, &kCapsuleKey);
     HARNESS_CHECK(wide ? extras.count == 4 : extras.count == 0);
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (getenv("HARNESS_AERO_DAY")) {
+        HARNESS_CHECK(mode == SGModeAeroDay);
+        HARNESS_CHECK([play.tintColor isEqual:SGRModeTintFor(mode)] && !play.layer.borderWidth);
+        for (CALayer *layer in play.layer.sublayers) HARNESS_CHECK(![layer isKindOfClass:CAGradientLayer.class]);
+        HARNESS_CHECK(fabs(cover.layer.cornerRadius - SGRModeMiniCoverRadiusFor(mode, artSide, height)) < .01 && !cover.layer.borderWidth);
+        UIImageView *film = objc_getAssociatedObject(sg_cardGlass, SGRBarFilmKey());
+        HARNESS_CHECK(film.window && !film.userInteractionEnabled && !film.image && film.layer.sublayers.count == 1);
+        CAGradientLayer *tint = (id)film.layer.sublayers.firstObject;
+        HARNESS_CHECK(!tint.borderWidth && tint.opacity == (float)SGRCinemaBarOpacity());
+        HARNESS_CHECK(fabs(tint.cornerRadius - SGRModeSurfaceRadiusFor(mode, SGRModeBar, height)) < .01);
+        reducedTransparency = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+        HARNESS_CHECK(tint.opacity == 1);
+        reducedTransparency = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+        HARNESS_CHECK(tint.opacity == (float)SGRCinemaBarOpacity() && film.layer.sublayers.firstObject == tint);
+        increasedContrast = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+        HARNESS_CHECK(tint.opacity == 1 && whiteTint(SGRTabIdleInk()));
+        increasedContrast = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+        HARNESS_CHECK(tint.opacity == (float)SGRCinemaBarOpacity() && [SGRTabIdleInk() isEqual:SGColorRGB(0xD9DADD)]);
+        SGRBarText *text = [SGRBarText new];
+        HARNESS_CHECK(whiteTint(text.title.textColor) && [text.artists.textColor isEqual:SGColorRGB(0xE0E4EA)]);
+    }
     if (wide) {
         CGFloat radius = 0;
         CGRect capsule = SGRNowPlayingCardFrameIn(root.view, &radius);
-        HARNESS_CHECK(fabs(radius - height / 2) < 1);
+        HARNESS_CHECK(fabs(radius - (mode ? SGRModeSurfaceRadiusFor(mode, SGRModeBar, height) : height / 2)) < 1);
         HARNESS_CHECK(rtl ? CGRectGetMaxX(capsule) <= CGRectGetMinX(tabs.frame) - 16 :
                            CGRectGetMinX(capsule) >= CGRectGetMaxX(tabs.frame) + 16);
-        HARNESS_CHECK(whiteTint(play.tintColor));
+        if (!mode) HARNESS_CHECK(whiteTint(play.tintColor));
         HARNESS_CHECK(whiteTint(sg_shuffle.tintColor) && whiteTint(sg_repeat.tintColor));
         CGRect previous = [play convertRect:play.bounds toView:root.view];
         CGRect artwork = [cover convertRect:cover.bounds toView:root.view];
@@ -167,7 +193,8 @@ static void checkCapsule(void) {
         HARNESS_CHECK(sg_harnessOptionReads == reads);
         CGFloat r, g, b, a;
         for (UIButton *button in @[sg_shuffle, sg_repeat]) {
-            HARNESS_CHECK([button.tintColor getRed:&r green:&g blue:&b alpha:&a] && g > r && g > b);
+            if (mode) HARNESS_CHECK([button.tintColor isEqual:SGRModeAccentFor(mode)]);
+            else HARNESS_CHECK([button.tintColor getRed:&r green:&g blue:&b alpha:&a] && g > r && g > b);
         }
         // A repeat-only report must wait while inactive, then update on activation and on the next active report.
         UIApplication *app = UIApplication.sharedApplication;

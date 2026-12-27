@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "SGRGlass.h"
+#import "SGRPlaybackGlass.h"
 #import "SGRHeldAlpha.h"
 #import "SGRTokens.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -168,7 +169,7 @@ BOOL SGRIsGlassShape(UIView *view) {
     return SGIsGlassSurface(view) || objc_getAssociatedObject(view, &kInsideModeKey) != nil;
 }
 
-typedef NS_ENUM(NSInteger, SGRGlassFilm) { SGRGlassFilmNone, SGRGlassFilmProminent, SGRGlassFilmMuted };
+typedef NS_ENUM(NSInteger, SGRGlassFilm) { SGRGlassFilmNone, SGRGlassFilmProminent, SGRGlassFilmMuted, SGRGlassFilmPlayback };
 
 // The film, inside the effect's own content view so the corners clip it.
 static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
@@ -208,6 +209,15 @@ static void keepFilm(UIView *shape, SGRGlassFilm level, SGRGlassMode mode) {
 static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRGlassFilm film, CGPoint center) {
     if (!control || !key) return nil;
     SGRThemePalette *theme = SGRThemeForView ? SGRThemeForView(control) : nil;
+    if (film == SGRGlassFilmPlayback) {
+        // A page palette would substitute a tinted blur for UIGlassEffect.
+        // Keep its contrast protection for dark ink on light pages and for
+        // accessibility overrides. All other playback controls use real glass.
+        if (theme.style != UIUserInterfaceStyleLight && !UIAccessibilityDarkerSystemColorsEnabled() &&
+            !SGRReduceTransparency() && control.traitCollection.accessibilityContrast != UIAccessibilityContrastHigh)
+            theme = nil;
+        film = SGRGlassFilmNone;
+    }
     SGRGlassMode mode = theme ? SGRGlassModeTheme : glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
     if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode) {
@@ -261,6 +271,10 @@ static CGPoint middleOf(UIView *control) {
 
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) {
     return glassInsideAt(control, key, size, prominent ? SGRGlassFilmProminent : SGRGlassFilmNone, middleOf(control));
+}
+
+UIView *SGRPlaybackGlassInside(UIView *control, const void *key, CGSize size) {
+    return glassInsideAt(control, key, size, SGRGlassFilmPlayback, middleOf(control));
 }
 
 UIView *SGRGlassMutedInside(UIView *control, const void *key, CGSize size) {

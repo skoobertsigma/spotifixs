@@ -114,7 +114,6 @@ static UIImage *storedPhoto(void) {
 @interface SGRPlayerBackdropView : UIView
 // The part of the view the screen shows at rest, which the photo fills; the whole bounds when empty.
 @property (nonatomic) CGRect screen;
-@property (nonatomic, readonly) BOOL cinema;
 // What it draws now, read again by -reload.
 @property (nonatomic, readonly) SGRPlayerBackgroundKind kind;
 - (void)reload;
@@ -165,16 +164,13 @@ static UIImage *storedPhoto(void) {
     [CATransaction setDisableActions:YES];
     BOOL wasPoster = _poster;
     _poster = NO;
-    _cinema = NO;
     if (_kind == SGRPlayerBackgroundScene) {
         _strength = SGModePhotoStrength(SGCurrentVisualMode());
-        // The bundled poster is the resting scene. A live Chroma player
-        // owns the plane above it and keeps its own cover and motion policy.
+        // The poster only supplies the wallpaper behind the track's own artwork.
         const SGCinemaStyle *cinema = _strength ? SGModeCinema(SGCurrentVisualMode()) : NULL;
         NSBundle *bundle = cinema ? SGResourceBundle() : nil;
         UIImage *poster = bundle ? [UIImage imageNamed:cinema->poster inBundle:bundle compatibleWithTraitCollection:nil] : nil;
-        _cinema = poster != nil;
-        _poster = _cinema && SGCurrentVisualMode() != SGModeNightCity;
+        _poster = poster && SGCurrentVisualMode() != SGModeNightCity;
         _photo.image = _strength ? (poster ?: SGModeWallpaper()) : nil;
     } else _photo.image = _kind == SGRPlayerBackgroundPhoto ? storedPhoto() : nil;
     // The shop signs are brightest behind the artist and time labels.
@@ -198,9 +194,7 @@ static UIImage *storedPhoto(void) {
 
 - (void)strengthChanged:(NSNotification *)note {
     if (_kind != SGRPlayerBackgroundScene) return;
-    BOOL showing = _cinema;
     [self reload];
-    if (showing != _cinema && self.superview && self.superview == SGRPlayerField()) SGRPlayerMotionFieldLaidOut();
 }
 
 - (void)contrastChanged {
@@ -321,11 +315,6 @@ CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) {
         default: *feather = .23; break;
     }
     return SGBackgroundSceneIn(container);
-}
-
-BOOL SGRPlayerCinemaShowing(void) {
-    SGRPlayerBackdropView *view = sg_backdrop;
-    return view.cinema && view.superview && view.superview == SGRPlayerField();
 }
 
 BOOL SGRPlayerBackdropShowing(void) {

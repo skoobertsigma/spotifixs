@@ -23,8 +23,10 @@
     if ((self = [super init])) {
         NSDictionary *assets = @{
             @"_i18n.KEYS":@[@"encore:sEncoreShuffleButtonOff", @"encore:sEncoreShuffleButtonOn",
-                             @"encore:sEncoreShuffleButtonOnSmartShuffle"],
-            @"_i18n.ko":@[@"끔", @"켬", @"스마트 셔플 켬"]
+                             @"encore:sEncoreShuffleButtonOnSmartShuffle", @"encore:sEncoreAccessibilityPlay",
+                             @"encore:sEncoreAccessibilityPause"],
+            @"_i18n.ko":@[@"끔", @"켬", @"스마트 셔플 켬", @"재생", @"일시 정지"],
+            @"_i18n.en":@[@"Off", @"On", @"Smart Shuffle", @"Play", @"Pause"]
         };
         if (assets[name]) _data = [NSJSONSerialization dataWithJSONObject:assets[name] options:0 error:NULL];
     }

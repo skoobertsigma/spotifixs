@@ -208,7 +208,6 @@ static void watchCard(UIView *host, CGRect card, CGFloat radius) {
 }
 
 static CGFloat cardRadius(CGFloat height) {
-    if (SGAeroMode()) return MIN(16, height/2);
     if (SGCurrentVisualMode()) return SGRModeSurfaceRadius(SGRModeBar, height);
     return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
 }
@@ -465,22 +464,13 @@ static void restyleCardContent(UIView *card, CGFloat visibleHeight) {
         if (shown) shownArtwork = outer;
         return NO;
     });
-    // A single fine keyline separates a dark sleeve from the glass. Keep Spotify's own borders and
-    // video masks intact, and edge only the outer wrapper when the cover has nested image views.
-    if (shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) && !shownArtwork.layer.borderWidth) {
-        UIColor *edge = SGCurrentVisualMode() == SGModeBubbles ? [UIColor colorWithRed:.72 green:.94 blue:1 alpha:.58] :
-            [UIColor colorWithWhite:1 alpha:.22];
-        shownArtwork.layer.borderColor = edge.CGColor;
+    // Normal mode keeps its hairline on the outer wrapper. Leave Spotify's own borders and video masks intact.
+    if (!SGCurrentVisualMode() && shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) && !shownArtwork.layer.borderWidth) {
+        shownArtwork.layer.borderColor = [UIColor colorWithWhite:1 alpha:.22].CGColor;
         shownArtwork.layer.borderWidth = 1 / MAX(1, shownArtwork.traitCollection.displayScale);
     }
     SGRAnimatedCovers *arbiter = SGRExtraCovers();
     UIView *video = squareCover ? nil : videoCoverIn(card);
-    if (SGCurrentVisualMode() == SGModeTokyoStereo) {
-        if (sg_cardArtwork != shownArtwork) SGRModeRemoveReflection(sg_cardArtwork);
-        if (shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) &&
-            ![arbiter hasOtherVideo:shownArtwork.layer]) SGRModeFinishCover(shownArtwork);
-        else SGRModeRemoveReflection(shownArtwork);
-    }
     __weak UIView *weakCard = card;
     if (shownArtwork || sg_cardArtwork == sg_videoCover || ![sg_cardArtwork isDescendantOfView:card]) sg_cardArtwork = shownArtwork;
     [arbiter barCard:card shape:shownArtwork admission:^BOOL {
@@ -715,7 +705,7 @@ static SGRBarNextButton *makeNextButton(void) {
     SGRBarNextButton *next = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *glyph = [UIImageSymbolConfiguration configurationWithPointSize:kNextGlyphSize weight:UIImageSymbolWeightRegular];
     [next setImage:[UIImage systemImageNamed:@"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
-    next.tintColor = SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
+    next.tintColor = SGRBarTextInk(NO);
     next.accessibilityIdentifier = kNextId;
     next.accessibilityLabel = SGL(@"settings.gestures.action.next", @"Next track");
     [next setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -742,7 +732,8 @@ static SGRBarButtons buttonRow(UIView *bar) {
     if (found) return (SGRBarButtons){row, stack, item, play};
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"now playing bar: play's button stack is not in a row stack (%@)", play.class); });
-    return (SGRBarButtons){0};
+    // A standalone play button can still take the tint. Only a known row can host extra controls.
+    return (SGRBarButtons){.play = play};
 }
 
 // The button right after Spotify's buttons, last in the row, while the switch is on, out of it while it is off; the iPad
@@ -1098,11 +1089,8 @@ static void updatePlayerOptions(SPTPlayerState *state, BOOL report) {
     NSUInteger flags = 1 | (shuffling << 1) | (track << 2) | (context << 3) | (playable << 4);
     if (report && shuffle.displayedOptions == flags && repeat.displayedOptions == flags) return;
     if (!barIsActiveForView(shuffle.window ? shuffle : repeat)) return;
-    // Shuffle and repeat sit directly on the dark housing, outside the selection key.
-    SGVisualMode mode = SGCurrentVisualMode();
-    UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
-    if (mode && !SGModeCinema(mode) && SGRThemeEnabled())
-        lit = mode == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
+    UIColor *lit = SGCurrentVisualMode() ? SGRModeAccent() :
+        SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
     UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
     if (![shuffle.tintColor isEqual:shuffleTint]) shuffle.tintColor = shuffleTint;
@@ -1149,7 +1137,7 @@ static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule)
         for (UIView *button in buttons) [button removeFromSuperview];
         return;
     }
-    layout.play.tintColor = SGRBarTextInk(NO);
+    if (!SGCurrentVisualMode()) layout.play.tintColor = SGRBarTextInk(NO);
     if (!buttons) {
         buttons = makeCapsuleButtons();
         objc_setAssociatedObject(bar, &kCapsuleKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1623,8 +1611,7 @@ static char kUnitLayers;
 // Capped at Large, so a bar made at one text size and shown at another needs them made again.
 static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *family) {
     UIFont *font = SGCategoryCappedFont(style, weight, UIContentSizeCategoryLarge);
-    if (!family.length && SGCurrentVisualMode() == SGModeTokyoStereo && SGInt(SGKeyAppFont, -1) != -1) return font;
-    if (!family.length) return SGModeCinema(SGCurrentVisualMode()) ? font : SGRModeLabelFont(font, weight);
+    if (!family.length) return font;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
         UIFontDescriptorFamilyAttribute: family,
         UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(weight)},
@@ -2156,8 +2143,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     placeCapsuleButtons(bar, layout, capsule);
     if (SGCurrentVisualMode()) {
         layout.buttons.tintColor = SGRBarTextInk(NO);
-        layout.play.tintColor = SGRModeMiniInk(SGCurrentVisualMode());
-        SGRModeControl(layout.play, SGRModeMiniPlay, 36);
+        layout.play.tintColor = SGRModeTint();
     }
     CGFloat trim = placeInline(container, layout, strip);
 
@@ -2344,7 +2330,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
         refreshMiniTint();
     }];
     for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification,
-                             UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
+                             UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                             UIAccessibilityDarkerSystemColorsStatusDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
             usingBlock:^(NSNotification *note) { refreshMiniTint(); }];
     }

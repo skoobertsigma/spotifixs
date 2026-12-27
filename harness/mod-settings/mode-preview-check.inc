@@ -1,36 +1,61 @@
+#import "Core/SGGlass.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
-#import "Redesigned/Kit/SGRModeRail.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
-#import "Shared/Fonts/Fonts.h"
+#import "Redesigned/Kit/SGRPlaybackGlass.h"
+#import "Redesigned/Player/Player.h"
 
-// Count just the static key faces. UIKit owns the glyph's view and layer.
-static BOOL previewKeysMatch(UIView *row, SGVisualMode mode) {
-    if (row.subviews.count != 3) return NO;
+static UIView *previewPane(UIView *host) {
+    for (UIView *view in host.subviews)
+        if (!view.hidden && SGIsGlassSurface(view)) return view;
+    return nil;
+}
+
+static BOOL previewGlass(UIView *host, BOOL flat) {
+    UIView *pane = previewPane(host);
+    if (flat || UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled() ||
+        host.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh) {
+        return !pane && host.layer.cornerRadius == CGRectGetHeight(host.bounds) / 2 &&
+               host.backgroundColor && CGColorGetAlpha(host.backgroundColor.CGColor) == 1;
+    }
+    return pane && !pane.userInteractionEnabled && CGRectEqualToRect(pane.frame, host.bounds);
+}
+
+static BOOL previewKeysMatch(UIView *row, UIButton *play, SGVisualMode mode) {
+    if (row.subviews.count != 3 || [row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class]) return NO;
     for (UIButton *key in row.subviews) {
-        if (!key.currentImage || key.userInteractionEnabled || key.isAccessibilityElement) return NO;
-        NSUInteger faces = 0;
-        for (CALayer *layer in key.layer.sublayers) {
-            if (layer.delegate || !layer.contents || layer.hidden) continue;
-            if (!CGRectEqualToRect(layer.frame, key.bounds) || layer.animationKeys.count) return NO;
-            ++faces;
-        }
-        if (faces != (mode ? 1 : 0)) return NO;
+        if (!key.currentImage || key.userInteractionEnabled || key.isAccessibilityElement || key.allTargets.count) return NO;
+        if (mode && key == play ? !previewGlass(key, NO) : previewPane(key) != nil) return NO;
+        for (CALayer *layer in key.layer.sublayers)
+            if (!layer.delegate && (layer.contents || [layer isKindOfClass:CAShapeLayer.class])) return NO;
     }
     return YES;
 }
 
-static BOOL previewPlayReadable(UIView *playlist, UIButton *play, CGFloat required) {
-    CAGradientLayer *plate = [playlist valueForKey:@"plate"];
-    UIColor *title = [play titleColorForState:UIControlStateNormal];
-    if (![plate isKindOfClass:CAGradientLayer.class] || plate.superlayer != play.layer ||
-        plate.colors.count < 2 || ![title isEqual:play.tintColor]) return NO;
-    CGFloat ink = SGLuminanceRGB(SGRModePlayRGB(title)) + .05;
-    for (id stop in plate.colors) {
-        UIColor *color = [UIColor colorWithCGColor:(__bridge CGColorRef)stop];
-        CGFloat fill = SGLuminanceRGB(SGRModePlayRGB(color)) + .05;
-        if (MAX(fill, ink) / MIN(fill, ink) < required) return NO;
+static CGFloat previewBrightness(UIColor *color) {
+    CGFloat r, g, b, alpha;
+    if (![color getRed:&r green:&g blue:&b alpha:&alpha]) {
+        if (![color getWhite:&r alpha:&alpha]) return 0;
+        g = b = r;
     }
-    return YES;
+    NSInteger rgb = (lround(r*255) << 16) | (lround(g*255) << 8) | lround(b*255);
+    return SGLuminanceRGB(SGMixRGB(0, rgb, alpha)) + .05;
+}
+
+static BOOL previewPlayReadable(UIButton *play, CGFloat required) {
+    UIColor *title = [play titleColorForState:UIControlStateNormal];
+    if (![title isEqual:play.tintColor] || !previewGlass(play, NO)) return NO;
+    for (CALayer *layer in play.layer.sublayers)
+        if ([layer isKindOfClass:CAGradientLayer.class]) return NO;
+    // Measure the bright glass over a black photograph as well as
+    // the solid fallback used for increased contrast.
+    UIView *pane = previewPane(play);
+    if (pane && SGRPlaylistPlaySurface(pane).layer.cornerRadius != CGRectGetHeight(play.bounds) / 2) return NO;
+    UIColor *fill = play.backgroundColor;
+    if ([pane isKindOfClass:UIVisualEffectView.class]) fill = ((UIVisualEffectView *)pane).contentView.backgroundColor;
+    else if ([pane isKindOfClass:SGLegacyGlassView.class]) fill = ((SGLegacyGlassView *)pane).contentView.backgroundColor;
+    CGFloat ink = previewBrightness(title);
+    CGFloat base = previewBrightness(fill);
+    return base > .75 && ink > 0 && base / ink >= required;
 }
 
 static void checkCinemaStrip(UIViewController *picker, NSDictionary<NSNumber *, UIButton *> *chips,
@@ -108,7 +133,9 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
           @"switching Classic frames shares the pending photo");
     UIView *keys = [sample valueForKey:@"transport"];
     UIButton *play = [sample valueForKey:@"play"];
-    UIView *mini = [sample valueForKey:@"glyph"];
+    UIImageView *mini = [sample valueForKey:@"glyph"];
+    UIImageView *backdrop = [sample valueForKey:@"backdrop"];
+    UIView *favorite = [sample valueForKey:@"favorite"], *other = [sample valueForKey:@"more"];
     check(panel.isAccessibilityElement && panel.accessibilityLabel.length && keys.accessibilityElementsHidden &&
           !keys.userInteractionEnabled && keys.subviews.count == 3, @"one accessible sample without playback actions");
     check(!keys.hidden && mini.hidden && CGRectGetHeight(panel.bounds) > 92, @"full player replaces the mini");
@@ -136,7 +163,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     check(panel.hidden && scene.alpha == 1, @"photo only also hides playlist marks");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     show(0);
-    check(playlist.hidden && !art.hidden && keys.hidden && !mini.hidden && CGRectGetWidth(art.bounds) == 52 && CGRectGetHeight(panel.bounds) == 92,
+    check(playlist.hidden && !art.hidden && keys.hidden && !mini.hidden && CGRectGetWidth(art.bounds) == 48 && CGRectGetHeight(panel.bounds) == 76,
           @"Home restores the mini and original sleeve");
 
     sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
@@ -144,6 +171,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         sample.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
     show(1);
     UISegmentedControl *collection = [picker valueForKey:@"collection"];
+    CALayer *stableRail = [sample valueForKey:@"rail"];
+    UIView *miniGlass = [sample valueForKey:@"miniGlass"];
+    BOOL wallpaperSelected = SGInt(SGKeyModePlayerBackground, -1) == SGRPlayerBackgroundScene;
+    BOOL black = SGInt(SGKeyModePlayerBackground, SGInt(SGRKeyPlayerBackground, -1)) == SGRPlayerBackgroundBlack;
     for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; ++mode) {
         if (mode == SGModeAfterHours) {
             collection.selectedSegmentIndex = 1;
@@ -161,27 +192,40 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
               !CGRectIntersectsRect(art.frame, track.frame) && !CGRectIntersectsRect(art.frame, artist.frame) &&
               CGRectGetMaxY(artist.frame) < CGRectGetMinY(rail.frame) && CGRectGetMaxY(rail.frame) < CGRectGetMinY(keys.frame),
               @"small RTL player fits artwork, large type, rail and keys");
-        UIColor *playerInk = mode == SGModeBubbles ? SGColorRGB(0xF3FEFF) : SGRModeRailInk(mode);
-        check(rail.mask && rail.bounds.size.height == SGRModeRailHeight(mode) &&
+        UIColor *playerInk = SGRModeTintFor(mode);
+        check(rail == stableRail && !rail.hidden && !rail.mask && !fill.sublayers.count && rail.bounds.size.height == 4 &&
               CGColorEqualToColor(fill.backgroundColor, playerInk.CGColor) &&
               fabs(CGRectGetMaxX(fill.frame) - rail.bounds.size.width) < .01 && fill.frame.origin.x > 0,
-              @"selected player rail fills from the right");
-        check(previewKeysMatch(keys, mode) && [keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
-              [play.tintColor isEqual:SGRModePlayInk(mode)], @"transport uses the draft surface and ink");
-        if (SGInt(SGKeyAppFont, -1) == -1) {
-            UIFont *expected = SGRModeLabelFontFor(mode, [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], UIFontWeightSemibold);
-            check([track.font.familyName isEqual:expected.familyName], @"draft mode sets the player typeface");
+              @"a single straight player rail fills from the right");
+        check(previewKeysMatch(keys, play, mode) && [play.tintColor isEqual:playerInk] &&
+              !favorite.hidden && !other.hidden && previewGlass(favorite, NO) && previewGlass(other, NO) &&
+              CGRectGetMinX(favorite.frame) > CGRectGetMaxX(track.frame) && CGRectGetMaxX(other.frame) < CGRectGetMinX(track.frame),
+              @"glass Play, plain skips and mirrored side controls");
+        check([track.font.familyName isEqual:[UIFont systemFontOfSize:20 weight:UIFontWeightSemibold].familyName] &&
+              track.textAlignment == NSTextAlignmentCenter && artist.textAlignment == NSTextAlignmentCenter &&
+              CGRectGetMidX(track.frame) == CGRectGetMidX(panel.bounds) && CGRectGetMidX(artist.frame) == CGRectGetMidX(panel.bounds),
+              @"every mode keeps the native player title centered");
+        check(art.image == snapshot && !art.subviews.count && scene.hidden == !wallpaperSelected &&
+              (wallpaperSelected || black || UIAccessibilityIsReduceTransparencyEnabled() ||
+               (backdrop.image == snapshot && !backdrop.hidden)), @"the cover stays in front of the selected player background");
+        if (SGModeCinema(mode)) {
+            if (!wallpaperSelected) check(![picker valueForKey:@"requestedPoster"], @"the normal player does not decode a poster");
+            [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+            layout();
+            check(panel.hidden && !scene.hidden && scene.alpha == 1 && [picker valueForKey:@"requestedPoster"] &&
+                  (!backdrop || backdrop.hidden), @"the eye reveals the original Cinema photo");
+            [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+            layout();
         }
-        if (mode == SGModeBubbles) {
-            UIColor *trackColor = [UIColor colorWithWhite:1 alpha:.28];
-            show(0);
-            CALayer *miniRail = [sample valueForKey:@"rail"];
-            check(!mini.hidden && keys.hidden && CGColorEqualToColor(rail.backgroundColor, trackColor.CGColor) &&
-                  CGColorEqualToColor(miniRail.backgroundColor, trackColor.CGColor) &&
-                  CGColorEqualToColor(miniRail.sublayers.firstObject.backgroundColor, SGColorRGB(0x8DEEDC).CGColor),
-                  @"Bubbles restores mint on Home and keeps the unplayed track on both surfaces");
-            show(1);
-        }
+        show(0);
+        check([sample valueForKey:@"rail"] == stableRail && !mini.hidden && keys.hidden && !miniGlass.hidden &&
+              miniGlass == previewPane(panel) && rail.bounds.size.height == 2 && !rail.mask &&
+              CGColorEqualToColor(fill.backgroundColor, playerInk.CGColor) &&
+              CGRectGetMinX(art.frame) > CGRectGetMaxX(track.frame) && CGRectGetMaxX(mini.frame) < CGRectGetMinX(track.frame),
+              @"Home and Player use the same tint for the Play symbol and timeline");
+        show(1);
+        check(miniGlass.hidden && !keys.hidden && !rail.mask && rail.bounds.size.height == 4 &&
+              CGColorEqualToColor(fill.backgroundColor, playerInk.CGColor), @"Player restores its rail after Home");
         if (mode == SGModeLunaXP) {
             UISlider *strength = [picker valueForKey:@"strength"];
             strength.value = 0;
@@ -194,40 +238,40 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
         [playlist layoutIfNeeded];
         check(cover.image == snapshot && thumb.image == snapshot && keys.hidden && !playlist.hidden &&
               CGRectEqualToRect(playlist.frame, panel.bounds), @"playlist keeps the comparison artwork");
-        check(previewPlayReadable(playlist, playKey, 4.5), @"playlist Play stays readable across every gradient stop");
+        check(previewPlayReadable(playKey, 4.5) && [playKey.tintColor isEqual:SGRPlaylistPlayInk()], @"playlist Play keeps dark ink on bright glass");
         if (@available(iOS 17.0, *)) {
             // Trait propagation and layout are separate UIKit passes. Let the
             // sample invalidate itself as it would for a live settings change.
             [playlist updateTraitsIfNeeded];
             [playlist layoutIfNeeded];
-            NSArray *original = [[playlist valueForKey:@"plate"] colors];
+            UIColor *original = playKey.backgroundColor;
             UIAccessibilityContrast baseline = playlist.traitCollection.accessibilityContrast;
             playlist.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
             [playlist updateTraitsIfNeeded];
             [playlist layoutIfNeeded];
-            NSArray *increased = [[playlist valueForKey:@"plate"] colors];
+            UIColor *increased = playKey.backgroundColor;
             check(playlist.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh &&
-                  previewPlayReadable(playlist, playKey, 7),
+                  previewPlayReadable(playKey, 7),
                   [NSString stringWithFormat:@"higher contrast applies to the current playlist, mode %ld, trait %ld",
                    (long)mode, (long)playlist.traitCollection.accessibilityContrast]);
             [playlist.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
             [playlist updateTraitsIfNeeded];
             [playlist layoutIfNeeded];
             check(playlist.traitCollection.accessibilityContrast == baseline &&
-                  [original isEqual:[[playlist valueForKey:@"plate"] colors]], @"contrast restores the original Play colors");
+                  [original isEqual:playKey.backgroundColor], @"contrast restores the original Play colors");
             if (mode == SGModeTokyoStereo) {
                 show(1);
                 sample.traitOverrides.accessibilityContrast = UIAccessibilityContrastHigh;
                 [sample updateTraitsIfNeeded];
                 show(2);
                 [playlist layoutIfNeeded];
-                check(!playlist.hidden && previewPlayReadable(playlist, playKey, 7) &&
-                      [increased isEqual:[[playlist valueForKey:@"plate"] colors]],
+                check(!playlist.hidden && previewPlayReadable(playKey, 7) &&
+                      [increased isEqual:playKey.backgroundColor],
                       @"playlist revealed after a contrast change matches its visible high-contrast colors");
                 [sample.traitOverrides removeTrait:UITraitAccessibilityContrast.class];
                 [sample updateTraitsIfNeeded];
                 [playlist layoutIfNeeded];
-                check([original isEqual:[[playlist valueForKey:@"plate"] colors]],
+                check([original isEqual:playKey.backgroundColor],
                       @"restoring inherited contrast leaves no high-contrast colors behind");
             }
         }
@@ -236,26 +280,27 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
               (cover.hidden || (CGRectContainsRect(playlist.bounds, cover.frame) && CGRectGetMaxY(cover.frame) < CGRectGetMinY(heading.frame))) &&
               CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame) &&
               !CGRectIntersectsRect(thumb.frame, song.frame), @"compact playlist keeps large text clear of controls and art");
-        check(heading.textAlignment == (SGRModePlaylistLeading(mode) ? NSTextAlignmentRight : NSTextAlignmentCenter),
-              [NSString stringWithFormat:@"mode %ld playlist heading alignment %ld", (long)mode, (long)heading.textAlignment]);
-        check(SGRModePlaylistLeading(mode) ? CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame)
-                                          : CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame),
-              [NSString stringWithFormat:@"mode %ld right-to-left action order %@", (long)mode, NSStringFromCGRect(shuffle.frame)]);
+        check(heading.textAlignment == NSTextAlignmentCenter &&
+              fabs(CGRectGetMidX(actions.frame) - CGRectGetMidX(playlist.bounds)) <= .5 &&
+              CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame) &&
+              fabs(CGRectGetMidX(playKey.frame) - CGRectGetMidX(actions.bounds)) <= .5,
+              @"the stacked playlist heading and actions stay centered in RTL");
         check(CGRectGetMinX(thumb.frame) > CGRectGetMaxX(song.frame),
               [NSString stringWithFormat:@"mode %ld RTL thumb %@ and song %@", (long)mode,
                NSStringFromCGRect(thumb.frame), NSStringFromCGRect(song.frame)]);
-        check([row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && line.sublayers.count == 1 &&
-              line.sublayers.firstObject.transform.m11 < 0 &&
-              [actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] == !SGFlag(SGRKeyFlatHeaderButtons, NO),
-              @"playlist has one playing row, one rail mark and the configured action strip");
+        BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
+        check(![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&
+              ![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+              previewGlass(shuffle, flat) && previewGlass(more, flat) && rail.hidden,
+              @"playlist uses individual side controls, plain separator and undecorated artwork");
         if (mode == SGModeLunaXP) check(scene.alpha == 0, @"playlist keeps the draft photo strength");
         if (mode == SGModeDigitalRain) {
             sample.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
             [sample setNeedsLayout];
             layout();
             [playlist layoutIfNeeded];
-            check(heading.textAlignment == NSTextAlignmentLeft && CGRectGetMaxX(thumb.frame) < CGRectGetMinX(song.frame) &&
-                  CGRectGetMaxX(shuffle.frame) < CGRectGetMinX(more.frame) && line.sublayers.firstObject.transform.m11 > 0,
+            check(heading.textAlignment == NSTextAlignmentCenter && CGRectGetMaxX(thumb.frame) < CGRectGetMinX(song.frame) &&
+                  CGRectGetMaxX(shuffle.frame) < CGRectGetMinX(more.frame) && !line.sublayers.count,
                   @"a visible playlist can return to left-to-right without reselecting a mode");
             sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
             [sample setNeedsLayout];
@@ -295,7 +340,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
                            image.accessibilityLabel]);
                 }
                 check(frame.selectedSegmentIndex == 2 && !playlist.hidden && panel.alpha == 1 &&
-                      heading.textAlignment == NSTextAlignmentRight && CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame) &&
+                      heading.textAlignment == NSTextAlignmentCenter && CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame) &&
                       CGRectContainsRect(playlist.bounds, heading.frame) && CGRectContainsRect(playlist.bounds, actions.frame) &&
                       CGRectContainsRect(playlist.bounds, row.frame) && !CGRectIntersectsRect(frame.frame, eye.frame) &&
                       CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame),
@@ -315,12 +360,11 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     [chips[@(SGModeNormal)] sendActionsForControlEvents:UIControlEventTouchUpInside];
     layout();
     CALayer *plain = [sample valueForKey:@"rail"];
-    check(!plain.mask && previewKeysMatch(keys, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+    check(!plain.mask && previewKeysMatch(keys, play, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           !keys.hidden && play.currentImage && !scene.image && eye.hidden, @"Normal keeps plain transport glyphs");
     show(2);
     [playlist layoutIfNeeded];
-    CALayer *plainPlay = [playlist valueForKey:@"plate"];
-    check(plainPlay.superlayer == playKey.layer && CGColorEqualToColor(plainPlay.backgroundColor, UIColor.whiteColor.CGColor) &&
+    check(!previewPane(playKey) && [playKey.backgroundColor isEqual:UIColor.whiteColor] &&
           [playKey.tintColor isEqual:UIColor.blackColor], @"Normal restores the plain playlist Play button");
     check(![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           ![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&

@@ -63,6 +63,11 @@ static void runLegacy(UIWindow *window) {
     for (UIView *platter in platters) {
         HARNESS_CHECK(platter.window == window && platter.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
         HARNESS_CHECK(CGRectGetHeight(platter.bounds) == 62);
+        if (harnessVisualMode()) {
+            HARNESS_CHECK(SGCurrentVisualMode() == harnessVisualMode() && SGRUsesLegacyPlatter());
+            CAGradientLayer *tabs = checkBarFilm(platter.subviews.firstObject);
+            HARNESS_CHECK([tabs.colors isEqual:SGRModePlateFor(harnessVisualMode(), SGRModeTabs).colors]);
+        }
         BOOL live = NO;
         if ([args containsObject:@"opaque"]) {
             UIView *pane=platter.subviews.firstObject;

@@ -1,14 +1,36 @@
 #import "ModePicker.h"
 #import "Core/SGBrand.h"
+#import "Core/SGGlass.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGVisualMode.h"
 #import "Redesigned/Kit/SGRBridges.h"
-#import "Redesigned/Kit/SGRModeRail.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "Redesigned/Player/PlayerPoster.h"
 #import "Settings/SGPageStyle.h"
-#import "Shared/Fonts/Fonts.h"
+
+// Keep the app's glass across mode switches, without adding touch handlers.
+static UIView *sampleGlass(UIView *host, BOOL visible, BOOL flat) {
+    static char paneKey;
+    UIView *pane = objc_getAssociatedObject(host, &paneKey);
+    BOOL solid = visible && (flat || UIAccessibilityIsReduceTransparencyEnabled() ||
+        UIAccessibilityDarkerSystemColorsEnabled() || host.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh);
+    if (!visible || solid) {
+        pane.hidden = YES;
+        host.backgroundColor = solid ? [UIColor colorWithWhite:.16 alpha:1] : UIColor.clearColor;
+        host.layer.cornerRadius = solid ? CGRectGetHeight(host.bounds) / 2 : 0;
+        return nil;
+    }
+    host.backgroundColor = UIColor.clearColor;
+    pane = SGGlassFor(host, &paneKey);
+    pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    pane.hidden = NO;
+    pane.frame = host.bounds;
+    SGShapeGlass(pane, CGRectGetHeight(host.bounds) / 2, YES);
+    return pane;
+}
+
 #import "ModePlaylistSample.inc"
 
 typedef NS_ENUM(NSInteger, SGModeSampleSurface) {
@@ -24,13 +46,14 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
 @property (nonatomic, readonly) UIImageView *scene;
 @property (nonatomic, readonly) UIView *panel;
 @property (nonatomic, readonly) UISegmentedControl *frameChoice;
-@property (nonatomic, readonly) BOOL player;
+@property (nonatomic, readonly) BOOL player, usesModePhoto;
 @property (nonatomic) BOOL poster;
 - (void)showMode:(SGVisualMode)mode name:(NSString *)name surface:(SGModeSampleSurface)surface;
 @end
 
 @implementation SGModeSample {
-    UIImageView *_art, *_glyph, *_rim;
+    UIImageView *_art, *_glyph, *_backdrop;
+    UIButton *_favorite, *_more;
     UILabel *_track, *_artist;
     UIView *_transport;
     SGModePlaylistSample *_playlist;
@@ -39,11 +62,13 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     BOOL _frameIcons;
     UIButton *_previous, *_play, *_next;
     CALayer *_rail;
-    CALayer *_face, *_key;
+    UIView *_miniGlass;
+    CAGradientLayer *_face;
     CAGradientLayer *_deck, *_shade;
     CGFloat _share;
-    SGVisualMode _mode, _rimMode;
-    BOOL _example, _compactRim;
+    SGVisualMode _mode;
+    BOOL _example, _black, _paused;
+    CGFloat _playPoints;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -72,16 +97,23 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     _art.contentMode = UIViewContentModeScaleAspectFill;
     _art.clipsToBounds = YES;
     _art.image = SGRCurrentTrackArtwork(NULL) ?: SGBrandLogo(kSampleCoverLimit);
-    _rim = [UIImageView new];
-    [_art addSubview:_rim];
+    _art.layer.cornerCurve = kCACornerCurveContinuous;
     _track = [UILabel new];
     _artist = [UILabel new];
     _track.text = state.track.trackTitle;
     _artist.text = _example ? @"Spotifix" : state.track.artistName;
-    _glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(_example || state.isPaused)]];
+    _paused = _example || state.isPaused;
+    _glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(_paused)]];
     _glyph.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold];
     _glyph.contentMode = UIViewContentModeCenter;
     for (UIView *view in @[_art, _track, _artist, _glyph]) [_panel addSubview:view];
+
+    _rail = [CALayer layer];
+    _rail.masksToBounds = YES;
+    [_rail addSublayer:[CALayer layer]];
+    [_panel.layer addSublayer:_rail];
+    _face = [CAGradientLayer layer];
+    [_panel.layer insertSublayer:_face atIndex:0];
 
     _frameTitles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
                      SGL(@"settings.pixie.category.playlist", @"Playlist")];
@@ -112,7 +144,19 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     for (UIButton *key in @[_previous, _play, _next]) {
         key.isAccessibilityElement = NO;
         key.userInteractionEnabled = NO;
+        if (key != _play) [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24
+            weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
         [_transport addSubview:key];
+    }
+    _favorite = [UIButton buttonWithType:UIButtonTypeCustom];
+    _more = [UIButton buttonWithType:UIButtonTypeCustom];
+    for (UIButton *icon in @[_favorite, _more]) {
+        icon.isAccessibilityElement = NO;
+        icon.userInteractionEnabled = NO;
+        [icon setImage:[UIImage systemImageNamed:icon == _favorite ? @"star.fill" : @"ellipsis"] forState:UIControlStateNormal];
+        [icon setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13
+            weight:UIImageSymbolWeightSemibold] forImageInState:UIControlStateNormal];
+        [_panel addSubview:icon];
     }
     _shade = [CAGradientLayer layer];
     _shade.colors = @[(id)UIColor.clearColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:.67].CGColor,
@@ -123,26 +167,22 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
 
 - (void)showMode:(SGVisualMode)mode name:(NSString *)name surface:(SGModeSampleSurface)surface {
     BOOL player = surface == SGSamplePlayer, playlist = surface == SGSamplePlaylist;
-    // Only the cassette sleeve has two sizes. Never draw an invisible rim
-    // while browsing playlists, even when changing modes.
-    BOOL compactRim = !player && mode == SGModeTokyoStereo;
-    if (!playlist && (_rimMode != mode || _compactRim != compactRim)) {
-        _rimMode = mode;
-        _compactRim = compactRim;
-        _rim.image = SGRModeCoverTexture(mode, player ? 160 : 52);
-    }
     _mode = mode;
     _player = player;
-    BOOL cinema = SGModeCinema(mode) != NULL;
+    // Compare one static cover without running a second Canvas player.
+    NSInteger background = mode ? SGInt(SGKeyModePlayerBackground, -1) : -1;
+    _usesModePhoto = mode && (!player || background == SGRPlayerBackgroundScene);
+    if (background < SGRPlayerBackgroundStill || background > SGRPlayerBackgroundScene)
+        background = SGInt(SGRKeyPlayerBackground, SGRPlayerBackgroundAnimated);
+    _black = background == SGRPlayerBackgroundBlack;
     if (_example) _track.text = name;
     NSString *song = _example ? name : [NSString stringWithFormat:@"%@, %@", name, _track.text];
     _panel.accessibilityLabel = _artist.text.length ? [NSString stringWithFormat:@"%@, %@", song, _artist.text] : song;
-    self.backgroundColor = !mode ? UIColor.secondarySystemBackgroundColor :
-        !player && (mode == SGModeAeroDay || mode == SGModeLunaXP) ? UIColor.whiteColor : UIColor.blackColor;
-    [_face removeFromSuperlayer];
-    [_key removeFromSuperlayer];
-    [_rail removeFromSuperlayer];
-    _face = _key = _rail = nil;
+    self.backgroundColor = !mode && !player ? UIColor.secondarySystemBackgroundColor : UIColor.blackColor;
+    _face.hidden = !mode || player || playlist;
+    _miniGlass.hidden = player || playlist;
+    _rail.hidden = playlist;
+    _favorite.hidden = _more.hidden = !player || !mode;
     _art.hidden = _track.hidden = _artist.hidden = playlist;
     _glyph.hidden = player || playlist;
     _transport.hidden = !player;
@@ -160,53 +200,63 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
             SGL(@"settings.pixie.category.playlist", @"Playlist"), _panel.accessibilityLabel];
         return;
     }
-    UIFont *title = [UIFont systemFontOfSize:player ? 20 : 17 weight:UIFontWeightSemibold];
+    UIFont *title = [UIFont systemFontOfSize:player ? 20 : 16 weight:UIFontWeightSemibold];
     UIFont *artist = [UIFont systemFontOfSize:player ? 16 : 14];
-    if (player ? SGInt(SGKeyAppFont, -1) == -1 : !cinema) {
-        title = SGRModeLabelFontFor(mode, title, UIFontWeightSemibold);
-        artist = SGRModeLabelFontFor(mode, artist, UIFontWeightRegular);
-    }
     _track.adjustsFontForContentSizeCategory = _artist.adjustsFontForContentSizeCategory = player;
     _track.font = player ? [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle3]
         scaledFontForFont:title maximumPointSize:28 compatibleWithTraitCollection:self.traitCollection] : title;
     _artist.font = player ? [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCallout]
         scaledFontForFont:artist maximumPointSize:23 compatibleWithTraitCollection:self.traitCollection] : artist;
-    // The previous rail may have the same dimensions but a different mask.
-    _rail = SGRModeMakeRail(mode);
-    [_panel.layer addSublayer:_rail];
+    _track.textColor = UIColor.whiteColor;
+    _artist.textColor = [UIColor colorWithWhite:1 alpha:.76];
     if (player) {
-        // The resting portrait wave uses the Bubbles primary ink. The mini keeps its mint accent.
-        if (mode == SGModeBubbles) _rail.sublayers.firstObject.backgroundColor = SGColorRGB(0xF3FEFF).CGColor;
         [self prepareTransport];
-        _track.textColor = UIColor.whiteColor;
-        _artist.textColor = mode == SGModeTokyoStereo ? SGColorRGB(0x99F3D7) : SGColorRGB(0xE0E4EA);
-        for (UIButton *key in @[_previous, _play, _next]) {
-            BOOL primary = key == _play;
-            CGFloat points = primary ? (mode ? 26 : 38) : (mode ? 18 : 24);
-            key.tintColor = primary ? SGRModePlayInk(mode) : UIColor.whiteColor;
-            [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points
-                weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
+        if (!_usesModePhoto && !_black && !_backdrop) {
+            _backdrop = [[UIImageView alloc] initWithImage:_art.image];
+            _backdrop.contentMode = UIViewContentModeScaleAspectFill;
+            _backdrop.clipsToBounds = YES;
+            UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:
+                [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+            blur.frame = _backdrop.bounds;
+            blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            [_backdrop addSubview:blur];
+            [self insertSubview:_backdrop belowSubview:_panel];
         }
+        _favorite.hidden = _more.hidden = !mode;
+        UIColor *ink = mode ? SGRModeTintFor(mode) : UIColor.whiteColor;
+        _play.tintColor = _previous.tintColor = _next.tintColor = _more.tintColor = ink;
+        _favorite.tintColor = mode ? SGRModeAccentFor(mode) : ink;
         return;
     }
-    _track.textColor = mode == SGModeAeroDay ? SGColorRGB(0x082947) :
-        mode == SGModeTokyoStereo ? SGColorRGB(0x93FFDC) : UIColor.whiteColor;
-    _artist.textColor = cinema ? SGColorRGB(0xE0E4EA) : [_track.textColor colorWithAlphaComponent:0.84];
-    _glyph.tintColor = SGRModeMiniInk(mode);
-    _face = SGRModePlateFor(mode, SGRModeBar);
-    _key = SGRModePlateFor(mode, SGRModeMiniPlay);
-    [_panel.layer insertSublayer:_face atIndex:0];
-    [_panel.layer insertSublayer:_key above:_face];
-    if (cinema) _rail.sublayers.firstObject.backgroundColor = _glyph.tintColor.CGColor;
-    if (mode == SGModeAeroDay) {
-        _rail.backgroundColor = [SGColorRGB(0x18638C) colorWithAlphaComponent:0.24].CGColor;
-        _rail.sublayers.firstObject.backgroundColor = SGColorRGB(0x054D72).CGColor;
+    _glyph.tintColor = mode ? SGRModeTintFor(mode) : UIColor.whiteColor;
+    if (mode) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        SGRModeGradientFor(mode, _face, SGRModeBar);
+        [CATransaction commit];
     }
+}
+
+- (void)placeRail:(CGRect)frame rtl:(BOOL)rtl {
+    BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled() ||
+        self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
+    CGFloat played = frame.size.width * MIN(1, MAX(0, _share));
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _rail.frame = frame;
+    _rail.cornerRadius = frame.size.height / 2;
+    _rail.backgroundColor = [UIColor colorWithWhite:1 alpha:contrast ? .38 : .25].CGColor;
+    CALayer *fill = _rail.sublayers.firstObject;
+    fill.frame = CGRectMake(rtl ? frame.size.width - played : 0, 0, played, frame.size.height);
+    fill.cornerRadius = _rail.cornerRadius;
+    fill.backgroundColor = (_player ? _play.tintColor : _glyph.tintColor).CGColor;
+    [CATransaction commit];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    if (![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) {
+    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast ||
+        ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) {
         [self setNeedsLayout];
         [_playlist setNeedsLayout];
     }
@@ -222,32 +272,38 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     _previous.frame = CGRectMake(rtl ? span - skip - 6 : 6, (play - skip) / 2, skip, skip);
     _next.frame = CGRectMake(rtl ? 6 : span - skip - 6, (play - skip) / 2, skip, skip);
     _play.frame = CGRectMake((span - play) / 2, 0, play, play);
-    SGRModePlaceKey(_previous, _mode, NO, skip, 0);
-    SGRModePlaceKey(_play, _mode, YES, play, 0);
-    SGRModePlaceKey(_next, _mode, NO, skip, 0);
-    SGRModeConnectKeys(_transport, _mode, _previous, _play, _next, NO);
+    CGFloat points = _mode ? SGRTransportPlayPoints(play) : MIN(38, play * .7);
+    if (_playPoints != points) {
+        _playPoints = points;
+        [_play setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points
+            weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
+    }
+    // Move the play triangle optically without shifting the glass or the pause symbol.
+    CGFloat offset = _mode ? SGRTransportPlayOffset(_paused, play) : 0;
+    if (_play.imageView.transform.tx != offset) _play.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
+    sampleGlass(_play, _mode != SGModeNormal, NO);
 
     CGFloat title = ceil(_track.font.lineHeight), artist = _artist.text.length ? ceil(_artist.font.lineHeight) : 0;
     CGFloat lines = title + (artist ? artist + 2 : 0);
-    CGFloat gap = MIN(14, MAX(4, floor((top - lines - 14) / 3)));
-    CGFloat railTop = top - 14 - gap, bottom = railTop - MIN(12, gap);
-    SGRModePlaceRail(_rail, _mode, CGRectMake(inset, railTop, content, 14), _share, rtl);
-    // Leave the Cinema shot clear. With little room above the text, use the
-    // same compact sleeve beside it instead of shrinking the type or keys.
-    BOOL beside = SGModeCinema(_mode) || bottom - lines < 100;
-    CGFloat side = beside ? MIN(52, floor(content / 4)) : MIN(kSampleCoverLimit, floor(bottom - lines - 24));
-    CGFloat block = MAX(lines, beside ? side : 0);
-    CGFloat y = bottom - block;
-    CGFloat offset = beside ? side + 12 : 0;
-    CGFloat x = inset + (rtl ? 0 : offset);
-    _art.frame = beside ? CGRectMake(rtl ? width - inset - side : inset, y + (block - side) / 2, side, side)
-                        : CGRectMake(round((width - side) / 2), round((y - side) / 2), side, side);
+    CGFloat railTop = top - 25, bottom = railTop - 16;
+    [self placeRail:CGRectMake(inset, railTop, content, 4) rtl:rtl];
+    CGFloat button = _mode ? MIN(32, floor(content / 6)) : 0;
+    CGFloat block = MAX(lines, button), y = bottom - block;
+    CGFloat side = MAX(0, MIN(kSampleCoverLimit, MIN(content, floor(y - 24))));
+    _art.frame = CGRectMake(round((width - side) / 2), round((y - side) / 2), side, side);
     _art.layer.cornerRadius = SGRModeCoverRadiusFor(_mode, side);
-    _art.layer.cornerCurve = kCACornerCurveContinuous;
-    _rim.frame = _art.bounds;
-    _track.textAlignment = _artist.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    _track.frame = CGRectMake(x, y + floor((block - lines) / 2), content - offset, title);
-    _artist.frame = CGRectMake(x, CGRectGetMaxY(_track.frame) + 2, content - offset, artist);
+    CGFloat spacing = button ? button + 8 : 0;
+    CGFloat x = inset + spacing;
+    _track.textAlignment = _artist.textAlignment = NSTextAlignmentCenter;
+    _track.frame = CGRectMake(x, y + floor((block - lines) / 2), width - 2 * x, title);
+    _artist.frame = CGRectMake(x, CGRectGetMaxY(_track.frame) + 2, width - 2 * x, artist);
+    if (_mode) {
+        CGFloat other = width - inset - button;
+        _favorite.frame = CGRectMake(rtl ? other : inset, y + (block - button) / 2, button, button);
+        _more.frame = CGRectMake(rtl ? inset : other, y + (block - button) / 2, button, button);
+        sampleGlass(_favorite, YES, NO);
+        sampleGlass(_more, YES, NO);
+    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _shade.frame = CGRectMake(0, y - 40, width, height - y + 40);
@@ -279,7 +335,9 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     [self layoutFrameChoiceForWidth:frame.size.width];
     BOOL photoOnly = _panel.hidden;
     _scene.contentMode = photoOnly ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
-    BOOL cinema = SGModeCinema(_mode) != NULL;
+    _backdrop.hidden = !_player || photoOnly || _usesModePhoto || _black || UIAccessibilityIsReduceTransparencyEnabled();
+    if (_backdrop && !_backdrop.hidden) _backdrop.frame = frame;
+    BOOL cinema = _usesModePhoto && SGModeCinema(_mode) != NULL;
     if (photoOnly || (_player && cinema)) {
         frame.origin.y += kSampleToolbarHeight;
         frame.size.height = MAX(0, frame.size.height - kSampleToolbarHeight);
@@ -298,7 +356,7 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     _deck.frame = _scene.bounds;
     _deck.locations = SGRPosterStops(_scene.bounds.size);
     [CATransaction commit];
-    CGFloat w = CGRectGetWidth(self.bounds) - 28, h = 92;
+    CGFloat w = CGRectGetWidth(self.bounds) - 28, h = 76;
     _panel.alpha = w < 160 ? 0 : 1;
     if (w < 160 || photoOnly) return;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -320,24 +378,28 @@ static const CGFloat kChipWidth = 54, kChipHeight = 80, kChipGap = 10;
     }
     CGFloat top = _mode ? CGRectGetHeight(self.bounds) - h - 14 : (CGRectGetHeight(self.bounds) - h) / 2;
     _panel.frame = CGRectMake(14, MAX(kSampleToolbarHeight, top), w, h);
-    _art.frame = CGRectMake(rtl ? w - 64 : 12, 10, 52, 52);
-    _rim.frame = _art.bounds;
-    _art.layer.cornerRadius = SGRModeMiniCoverRadiusFor(_mode, _art.bounds.size.width, h);
-    _art.layer.cornerCurve = _art.layer.cornerRadius >= _art.bounds.size.width / 2 ? kCACornerCurveCircular : kCACornerCurveContinuous;
-    _glyph.frame = CGRectMake(rtl ? 12 : w - 56, 14, 44, 44);
-    CGFloat x = rtl ? 66 : 74;
-    _track.textAlignment = _artist.textAlignment = NSTextAlignmentNatural;
-    _track.frame = CGRectMake(x, 14, w - 140, 23);
-    _artist.frame = CGRectMake(x, 37, w - 140, 21);
+    static char miniKey;
+    _miniGlass = SGGlassFor(_panel, &miniKey);
+    _miniGlass.hidden = NO;
+    _miniGlass.frame = _panel.bounds;
+    CGFloat radius = _mode ? SGRModeSurfaceRadiusFor(_mode, SGRModeBar, h) : 24;
+    SGShapeGlass(_miniGlass, radius, NO);
+    CGFloat side = w < 215 ? 40 : 48, inset = 12;
+    _art.frame = CGRectMake(rtl ? w - side - inset : inset, (h - side) / 2, side, side);
+    _art.layer.cornerRadius = _mode ? SGRModeMiniCoverRadiusFor(_mode, side, h) : side / 2;
+    _art.layer.cornerCurve = _art.layer.cornerRadius >= side / 2 ? kCACornerCurveCircular : kCACornerCurveContinuous;
+    _glyph.frame = CGRectMake(rtl ? 10 : w - 46, (h - 36) / 2, 36, 36);
+    CGFloat start = inset + side + 10, end = 52, x = rtl ? end : start;
+    _track.textAlignment = _artist.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    _track.frame = CGRectMake(x, 16, w - start - end, 22);
+    _artist.frame = CGRectMake(x, 38, w - start - end, 19);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    if (SGModeCinema(_mode)) _face.opacity = SGRCinemaBarOpacity();
+    _face.opacity = SGRCinemaBarOpacity();
     _face.frame = _panel.bounds;
-    _face.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModeBar, h);
-    _key.frame = _glyph.frame;
-    _key.cornerRadius = SGRModeSurfaceRadiusFor(_mode, SGRModeMiniPlay, 44);
-    SGRModePlaceRail(_rail, _mode, CGRectMake(22, 68, w - 44, 14), _share, rtl);
+    _face.cornerRadius = radius;
     [CATransaction commit];
+    [self placeRail:CGRectMake(20, h - 7, w - 40, 2) rtl:rtl];
 }
 @end
 
@@ -460,7 +522,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-32];
     width.priority = 999;
     _homeHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:0.83];
-    _playerHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:1.22];
+    _playerHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:1.36];
     // Grow vertically inside the scroll view on narrow split-screen layouts.
     _playerHeight.priority = _homeHeight.priority = 998;
     _minimumHeight = [_sample.heightAnchor constraintGreaterThanOrEqualToConstant:174];
@@ -650,6 +712,7 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)setPhotoOnly:(BOOL)photoOnly {
     _sample.panel.hidden = photoOnly;
+    [self loadPhoto];
     [_sample setNeedsLayout];
     _eye.accessibilityLabel = photoOnly ? SGL(@"settings.visual_mode.show_player", @"Show controls")
                                         : SGL(@"settings.visual_mode.show_photo", @"Show photo only");
@@ -700,9 +763,8 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     _detail.text = self.notes[mode];
     _hint.text = mode ? SGL(@"settings.visual_mode.footer", @"Swipe to compare. At 0% you keep the controls without the photo. Choose Default in Background to see photos. Switching modes requires a restart.") : nil;
     _hint.hidden = !mode;
-    _eye.hidden = _adjustment.hidden = !mode;
-    [_strength setThumbImage:SGRModeSliderThumb(mode) forState:UIControlStateNormal];
-    _strength.minimumTrackTintColor = SGRModeRailInk(mode);
+    _eye.hidden = !mode;
+    _strength.minimumTrackTintColor = mode ? SGRModeAccentFor(mode) : UIColor.whiteColor;
     _strength.value = _percent[mode];
     [self loadFrame];
 }
@@ -710,15 +772,28 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 - (void)loadFrame {
     SGVisualMode mode = _choice;
     SGModeSampleSurface surface = (SGModeSampleSurface)_sample.frameChoice.selectedSegmentIndex;
-    BOOL player = surface == SGSamplePlayer, expanded = surface != SGSampleHome;
+    BOOL expanded = surface != SGSampleHome;
     [_sample showMode:mode name:_name.text surface:surface];
     if (_playerHeight.active != expanded) {
-        _minimumHeight.constant = expanded ? 270 : 174;
+        _minimumHeight.constant = expanded ? 320 : 174;
         (expanded ? _homeHeight : _playerHeight).active = NO;
         (expanded ? _playerHeight : _homeHeight).active = YES;
     }
     [self setPhotoOnly:mode && _sample.panel.hidden];
+}
 
+- (void)loadPhoto {
+    SGVisualMode mode = _choice;
+    BOOL player = _sample.player;
+    _adjustment.hidden = !_sample.usesModePhoto;
+    _sample.scene.hidden = !_sample.usesModePhoto && !_sample.panel.hidden;
+    if (_sample.scene.hidden) {
+        _frameAsset = nil;
+        _sample.scene.image = nil;
+        _sample.poster = NO;
+        _credit.hidden = YES;
+        return;
+    }
     // Only Cinema's full player changes the image. Keep the shared photo
     // in place when possible, including a decode that's still in flight.
     const SGCinemaStyle *film = SGModeCinema(mode);

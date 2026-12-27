@@ -11,6 +11,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGPlayerClock.h"
 #import "Core/SGPowerMode.h"
+#import "Core/SGVisualMode.h"
 #import "harness-wait.h"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
@@ -38,16 +39,23 @@ BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
 static BOOL SGRPlayerMotionShowing(void) { return clipMoving; }
 static BOOL SGRPlayerVisualiserShowing(void) { return visualiserMoving; }
-static BOOL SGRPlayerBackdropShowing(void) { return NO; }
+static BOOL backdropShowing;
+static BOOL SGRPlayerBackdropShowing(void) { return backdropShowing; }
 static BOOL SGRPlayerNoClipHoldEnabled(void) { return NO; }
 #include "kinds.inc"
 static BOOL harnessOptimized;
 #define SGOptimizedModeActive() (harnessOptimized)
-static SGRPlayerBackgroundKind backgroundChoice = SGRPlayerBackgroundAnimated;
-static SGRPlayerBackgroundKind SGRPlayerBackground(void) { return backgroundChoice; }
+static SGVisualMode activeMode;
+static NSInteger backgroundChoice = SGRPlayerBackgroundAnimated, modeChoice = -1, oldMotion = -1;
+SGVisualMode SGCurrentVisualMode(void) { return activeMode; }
+NSInteger SGInt(NSString *key, NSInteger fallback) {
+    NSInteger value = [key isEqual:SGRKeyPlayerBackground] ? backgroundChoice :
+        [key isEqual:SGKeyModePlayerBackground] ? modeChoice :
+        [key isEqual:SGRKeyPlayerMotion] ? oldMotion : -1;
+    return value == -1 ? fallback : value;
+}
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;
-static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return backgroundChoice; }
 static SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void) { return storedNoClip; }
 static BOOL SGRPlayerStillOn(void) { return stillOn; }
 static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
@@ -140,6 +148,7 @@ static NSDictionary *sg_shownChoice;
 static NSUInteger sg_begun;
 static BOOL sg_inactive;
 static FollowerDouble *sg_follower;
+static void startFollower(void) { sg_follower = [FollowerDouble new]; }
 
 static int clears, rebuilds, posterReads;
 static BOOL lastClearAnimated;
@@ -162,8 +171,6 @@ static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
 static __weak UIView *sg_customVideo;
-static BOOL cinemaShowing;
-static BOOL SGRPlayerCinemaShowing(void) { return cinemaShowing; }
 BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
@@ -185,7 +192,9 @@ static BOOL SGRPlayerPageOpen(void) { return NO; }
 static void SGRPlayerCoverRolesChanged(void) {}
 static void SGRPlayerLyricClipChanged(void) {}
 static void cover(BOOL covering) {}
-static void setCoverShown(BOOL shown, BOOL animated) {}
+static UIView *coverList;
+static UIView *SGRPlayerCoverList(void) { return coverList; }
+static void SGRPlayerRefreshCoverSpin(void) {}
 static void attachCoverClip(void) {
     HARNESS_CHECK(sg_coverClip.inCover && !sg_motion);
 }
@@ -337,15 +346,86 @@ static SGRPlayerMotionView *seat(void) {
     return sg_motion;
 }
 
-static void playbackHolds(void) {
+static void modeArtwork(void) {
     seat();
-    sg_motion = nil;
-    cinemaShowing = YES;
-    HARNESS_CHECK(SGRPlayerCoverHidden());
+    forget();
+    for (activeMode = SGModeNormal; activeMode < SGModeCount; activeMode++) {
+        backgroundChoice = modeChoice = oldMotion = -1;
+        HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundAnimated && clipWanted());
+        oldMotion = 0;
+        HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundStill);
+        oldMotion = 1;
+        HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundColours);
+        for (backgroundChoice = SGRPlayerBackgroundStill; backgroundChoice <= SGRPlayerBackgroundPhoto; backgroundChoice++) {
+            HARNESS_CHECK(SGRPlayerBackground() == backgroundChoice);
+        }
+        backgroundChoice = SGRPlayerBackgroundFluid;
+        for (modeChoice = SGRPlayerBackgroundStill; modeChoice <= SGRPlayerBackgroundScene; modeChoice++) {
+            HARNESS_CHECK(SGRPlayerBackground() == (activeMode ? modeChoice : backgroundChoice));
+            HARNESS_CHECK(!SGRPlayerCoverHidden());
+        }
+        HARNESS_CHECK(SGRPlayerBackground() == backgroundChoice); // Invalid stored override.
+    }
+
+    activeMode = SGModeNightCity;
+    backgroundChoice = modeChoice = oldMotion = -1;
+    UIView *first = [[UIView alloc] initWithFrame:screen.bounds];
+    UIView *next = [[UIView alloc] initWithFrame:screen.bounds];
+    coverList = first;
+    holdPoster = YES;
+    show(kTrack, fileA);
+    HARNESS_CHECK(pendingPoster && !SGRPlayerCoverHidden() && !first.layer.mask);
+    holdPoster = NO;
+    pendingPoster(tallPoster);
+    pendingPoster = nil;
+    HARNESS_CHECK(sg_motion && SGRPlayerCoverHidden() && first.layer.mask && first.layer.mask.opacity == 0);
+    coverList = next;
+    setCoverShown(coverWanted(), NO);
+    HARNESS_CHECK(!first.layer.mask && next.layer.mask && next.layer.mask.opacity == 0);
+    CALayer *foreign = [CALayer layer];
+    next.layer.mask = foreign;
+    coverList = first;
+    setCoverShown(coverWanted(), NO);
+    HARNESS_CHECK(next.layer.mask == foreign && first.layer.mask && first.layer.mask.opacity == 0);
+
+    // A fully loaded wallpaper must release a previous Canvas mask and keep the underlying GPU field asleep.
+    modeChoice = SGRPlayerBackgroundScene;
+    backdropShowing = YES;
+    SGRPlayerBackgroundDidChange();
+    HARNESS_CHECK(!sg_motion && !sg_follower && !clipWanted() && !SGRPlayerCoverHidden() && !first.layer.mask);
+    HARNESS_CHECK(!sg_field.fluid && !sg_field.flows && !sg_field.showsBackdrop && sg_field.motionHeld);
     sg_customVideo = screen;
     HARNESS_CHECK(!SGRPlayerCoverHidden());
     sg_customVideo = nil;
-    cinemaShowing = NO;
+    // A late response from a discarded Canvas lookup must not cover the sleeve either.
+    modeChoice = -1;
+    backdropShowing = NO;
+    SGRPlayerBackgroundDidChange();
+    SGRPlayerHoldField();
+    HARNESS_CHECK(sg_follower && clipWanted() && sg_field.fluid && !sg_field.motionHeld);
+    holdPoster = YES;
+    show(kTrack, fileB);
+    HARNESS_CHECK(pendingPoster && !first.layer.mask);
+    modeChoice = SGRPlayerBackgroundScene;
+    backdropShowing = YES;
+    SGRPlayerBackgroundDidChange();
+    holdPoster = NO;
+    pendingPoster(tallPoster);
+    pendingPoster = nil;
+    HARNESS_CHECK(!sg_motion && !SGRPlayerCoverHidden() && !first.layer.mask);
+    activeMode = SGModeNormal;
+    backdropShowing = NO;
+    backgroundChoice = SGRPlayerBackgroundAnimated;
+    SGRPlayerBackgroundDidChange();
+    HARNESS_CHECK(sg_follower && clipWanted());
+    modeChoice = -1;
+    coverList = nil;
+    puts("motion lifecycle: all modes inherit the player, wallpaper releases Canvas and reused pagers keep their covers");
+}
+
+static void playbackHolds(void) {
+    seat();
+    sg_motion = nil;
     SGRPlayerHoldField();
     HARNESS_CHECK(sg_field.fluid && !sg_field.motionHeld);
     int paints = redraws, writes = holdWrites;
@@ -1029,6 +1109,7 @@ int main(void) { @autoreleasepool {
     field_observe();
     motion_observe();
 
+    modeArtwork();
     playbackHolds();
     coveredInk();
     coveredSkip();

@@ -225,8 +225,9 @@ class BuildInputSelection(unittest.TestCase):
     def test_mode_rendering_and_playlist_actions_select_host_checks(self):
         for source, names in (
             ("App/ModePicker.m", {"Mode preview"}),
-            ("Redesigned/Kit/SGRModeTransport.m", {"Mode controls", "Mode preview", "Playlist header and rows"}),
-            ("Redesigned/Kit/SGRModeRail.m", {"Mode controls", "Mode preview", "Playlist header and rows"}),
+            ("Redesigned/Player/PlayerControls.x", {"Mode controls"}),
+            ("Redesigned/Kit/SGRModeFinish.h", {"Mode controls", "Mode preview", "Playlist header and rows"}),
+            ("Core/SGVisualMode.m", {"Mode controls", "Mode preview", "Playlist header and rows"}),
             ("Redesigned/Playlist/PlaylistRows.x", {"Playlist header and rows"}),
             ("Redesigned/Playlist/PlaylistHeader.x", {"Playlist header and rows"}),
         ):

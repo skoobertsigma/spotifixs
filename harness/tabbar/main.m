@@ -14,6 +14,7 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Shared/Navigation/TabIcons.h"
 
@@ -302,6 +303,7 @@ static __weak UIView *sgTrackLine;
     lines.frame = CGRectMake(56, 8, 200, 40);
     [card addSubview:lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
+    play.accessibilityIdentifier = @"SPTNowPlayingPlayButton";
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
     play.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
@@ -1417,6 +1419,54 @@ static void runStates(SGHarnessChrome *chrome) {
 
 #pragma mark - the listener's glass
 
+static SGVisualMode harnessVisualMode(void) {
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    if ([args containsObject:@"aurora"]) return SGModeAurora;
+    if ([args containsObject:@"night-city"]) return SGModeNightCity;
+    return SGModeNormal;
+}
+
+static CAGradientLayer *checkBarFilm(UIView *pane) {
+    UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
+    HARNESS_CHECK(film.window && !film.userInteractionEnabled && !film.image);
+    HARNESS_CHECK(CGRectEqualToRect(film.frame, pane.bounds));
+    CAGradientLayer *layer = (id)film.layer.sublayers.firstObject;
+    HARNESS_CHECK([layer isKindOfClass:CAGradientLayer.class] && !layer.borderWidth);
+    HARNESS_CHECK(layer.opacity == (float)SGRCinemaBarOpacity());
+    return layer;
+}
+
+static void checkModeGlass(SGHarnessChrome *chrome) {
+    SGVisualMode mode = harnessVisualMode();
+    HARNESS_CHECK(mode && SGCurrentVisualMode() == mode && !SGRUsesLegacyPlatter());
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK([glass isKindOfClass:UIVisualEffectView.class]);
+    HARNESS_CHECK([((UIVisualEffectView *)glass).effect isKindOfClass:NSClassFromString(@"UIGlassEffect")]);
+    CAGradientLayer *mini = checkBarFilm(glass);
+    HARNESS_CHECK(mini.superlayer.sublayers.count == 1);
+    UIView *play = firstOf(chrome.npb, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqual:@"SPTNowPlayingPlayButton"];
+    });
+    HARNESS_CHECK([play.tintColor isEqual:SGRModeTintFor(mode)] && !play.layer.borderWidth);
+    for (CALayer *layer in play.layer.sublayers) HARNESS_CHECK(![layer isKindOfClass:CAGradientLayer.class]);
+    NSUInteger visible = 0;
+    for (UITabBar *bar in systemBarsIn(chrome.tabs.bar)) {
+        if (bar.hidden || !bar.items.count) continue;
+        UIView *platter = platterIn(bar);
+        HARNESS_CHECK(platter && ![platter isKindOfClass:SGRLegacyPlatterView.class]);
+        HARNESS_CHECK([bar.tintColor isEqual:SGRModeMiniInk(mode)] && [bar.unselectedItemTintColor isEqual:SGRTabIdleInk()]);
+        CAGradientLayer *tabs = checkBarFilm(platter);
+        HARNESS_CHECK([tabs.colors isEqual:mini.colors] && [tabs.locations isEqual:mini.locations]);
+        BOOL light = SGModeCinema(mode) && bar.selectedItem && !SGRReduceTransparency() && !SGRIncreaseContrast();
+        HARNESS_CHECK(tabs.superlayer.sublayers.count == (light ? 2 : 1));
+        ++visible;
+    }
+    HARNESS_CHECK(visible == ([SGHarnessTabArguments() containsObject:@"split"] ? 2 : 1));
+    NSLog(@"[harness] PASS native mode glass");
+    exit(0);
+}
+
 // `glass`: the listener's glass (Redesigned/Kit/SGRGlass.h) on the platter of every bar shown and on the now playing
 // card, expanded and then minimized, each held for a screenshot (a SHOT line, with AREA lines naming the glass in
 // points); then real taps on Your Library's tab and on the card's play button, which must work whatever touch response
@@ -1546,6 +1596,7 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     [store setBool:YES forKey:@"spotifyglass.redesign"];
+    if (harnessVisualMode()) [store setVolatileDomain:@{SGKeyVisualMode:@(harnessVisualMode())} forName:NSArgumentDomain];
     if (!SGRedesignAvailable()) [store setBool:[args containsObject:@"material"] forKey:SGKeyLegacyGlass];
     if ([args containsObject:@"off"]) [store setBool:NO forKey:SGRKeyNavbarFade];
     else [store removeObjectForKey:SGRKeyNavbarFade];
@@ -1838,6 +1889,11 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     SGHarnessChrome *chrome = [SGHarnessChrome new];
     self.window.rootViewController = chrome;
     [self.window makeKeyAndVisible];
+
+    if ([mode isEqual:@"mode-glass"]) {
+        barReady(chrome, ^{ settled(chrome, ^{ checkModeGlass(chrome); }); });
+        return;
+    }
 
     if ([args containsObject:@"edges"]) {
         barReady(chrome, ^{

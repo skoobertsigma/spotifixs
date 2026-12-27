@@ -15,8 +15,7 @@ xcrun -sdk macosx clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$S
     "$HERE/../catalyst-start.c" "$HERE/mode-preview-check.m" "$SRC/App/ModePicker.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Core/SGBrand.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGPrefs.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGFlagForce.m" \
-    "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Redesigned/Kit/SGRModeThumb.m" \
-    "$SRC/Redesigned/Kit/SGRModeTransport.m" "$SRC/Redesigned/Kit/SGRModeRail.m" \
+    "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
     -o "$APP/Contents/MacOS/ModePreview"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

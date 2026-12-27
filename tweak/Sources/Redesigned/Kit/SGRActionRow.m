@@ -7,13 +7,14 @@
 #import "Core/SGCore.h"
 #import "SGRActionRow.h"
 #import "SGRGlass.h"
+#import "SGRPlaybackGlass.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
 #import "SGRDownload.h"
 #import "SGRHeaderInfo.h"
 #import "SGRHeaderLayout.h"
-#import "SGRModeFinish.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "SGRPalette.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
@@ -141,6 +142,12 @@ static void takeEnabled(UIControl *mirror, UIView *source, NSArray<UIView *> *dr
 
 #pragma mark - the Play capsule
 
+static NSInteger playRGB(UIColor *color) {
+    CGFloat r, g, b;
+    if (![color getRed:&r green:&g blue:&b alpha:NULL]) return 0;
+    return (lround(MIN(1, MAX(0, r))*255)<<16) | (lround(MIN(1, MAX(0, g))*255)<<8) | lround(MIN(1, MAX(0, b))*255);
+}
+
 static UIColor *playColor(NSInteger rgb) {
     return SGRNonTokenRGB((rgb >> 16) / 255., ((rgb >> 8) & 255) / 255., (rgb & 255) / 255.);
 }
@@ -152,9 +159,10 @@ static UIColor *playColor(NSInteger rgb) {
     UIImage *_takenGlyph;
     BOOL _usesSymbol, _showsPause;
     CGFloat _symbolPoints;
-    UIColor *_modeInk, *_whiteFillInk;
-    NSArray *_modeColors;
+    UIColor *_whiteFillInk;
     NSInteger _whiteFillKey;
+    UIColor *_glassShade;
+    BOOL _glassSolid;
     // The cut-out's mask (cutOut), and what it was last drawn from: a pass that changes none of these draws nothing.
     CALayer *_cutMask;
     CGSize _cutSize;
@@ -213,34 +221,26 @@ static UIColor *playColor(NSInteger rgb) {
     return _fitWidth;
 }
 
-- (void)sgr_adjustPlate {
-    BOOL increased = SGRIncreaseContrast() || self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _modePlate.colors = SGRModePlaylistPlayColors(_modeColors, _modeInk, increased);
-    [CATransaction commit];
-}
-
-- (void)installModePlate:(CAGradientLayer *)plate ink:(UIColor *)ink {
-    _modePlate = plate;
-    _modeInk = ink;
-    _modeColors = plate.colors;
-    [self sgr_adjustPlate];
-    [self setNeedsLayout];
-}
-
-- (BOOL)sgr_usesPlate {
-    return _modePlate && self.fillColor && !self.cutOut && !self.wordOnly && !self.systemGlyph;
+- (void)sgr_refreshPlaylistGlass {
+    UIView *pane = objc_getAssociatedObject(self, &kCapsuleGlassKey);
+    if (!pane) return;
+    BOOL solid = SGRReduceTransparency() || SGRIncreaseContrast() ||
+        self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
+    if (!_glassShade || _glassSolid != solid) {
+        _glassSolid = solid;
+        _glassShade = SGRPlaylistPlayFill(self.glassAccent, solid);
+    }
+    SGRFillPlaylistPlay(pane, _glassShade);
 }
 
 - (void)refreshInk {
-    UIColor *content = self.contentColor ?: SGRThemeForPage(@"detail").accent ?: SGRAccent();
-    if ([self sgr_usesPlate]) content = _modeInk;
-    else if (!self.cutOut && [self.fillColor isEqual:UIColor.whiteColor]) {
+    if (self.glassAccent) [self sgr_refreshPlaylistGlass];
+    UIColor *content = self.glassAccent ? SGRPlaylistPlayInk() : self.contentColor ?: SGRThemeForPage(@"detail").accent ?: SGRAccent();
+    if (!self.cutOut && [self.fillColor isEqual:UIColor.whiteColor]) {
         // A live accent can change RGB without changing object identity. Cache the
         // resolved value, since the same button is fed on every scroll step.
-        NSInteger rgb = SGRModePlayRGB(content);
-        BOOL increased = SGRIncreaseContrast();
+        NSInteger rgb = playRGB(content);
+        BOOL increased = SGRIncreaseContrast() || self.traitCollection.accessibilityContrast == UIAccessibilityContrastHigh;
         NSInteger key = rgb | (increased << 24);
         if (!_whiteFillInk || _whiteFillKey != key) {
             _whiteFillKey = key;
@@ -256,23 +256,16 @@ static UIColor *playColor(NSInteger rgb) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    BOOL usePlate = [self sgr_usesPlate];
-    if (usePlate) {
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        if (!_modePlate.superlayer) [self.layer insertSublayer:_modePlate atIndex:0];
-        _modePlate.frame = bounds;
-        [CATransaction commit];
-    } else if (_modePlate.superlayer) [_modePlate removeFromSuperlayer];
-    [self refreshInk];
     if (self.fillColor) {
-        UIColor *fill = usePlate ? UIColor.clearColor : self.fillColor;
-        if (![self.backgroundColor isEqual:fill]) self.backgroundColor = fill;
-        self.layer.cornerRadius = usePlate ? _modePlate.cornerRadius : bounds.size.height / 2;
+        if (![self.backgroundColor isEqual:self.fillColor]) self.backgroundColor = self.fillColor;
+        self.layer.cornerRadius = bounds.size.height / 2;
         self.layer.cornerCurve = kCACornerCurveContinuous;
+    } else if (self.glassAccent) {
+        SGRPlaybackGlassInside(self, &kCapsuleGlassKey, bounds.size);
     } else {
         SGRGlassCapsuleInside(self, &kCapsuleGlassKey, bounds.size, YES);
     }
+    [self refreshInk];
     CGFloat glyph = kGlyphSide;
     if (_usesSymbol) {
         // Draw at native size so the mask and UIImageView use the same symbol rasterization.
@@ -335,10 +328,7 @@ static UIColor *playColor(NSInteger rgb) {
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
     if (_cutMask && previous.displayScale != self.traitCollection.displayScale) [self setNeedsLayout];
-    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) {
-        if (_modePlate) [self sgr_adjustPlate];
-        [self refreshInk];
-    }
+    if (previous.accessibilityContrast != self.traitCollection.accessibilityContrast) [self refreshInk];
 }
 
 // The mask that cuts the glyph and the word out of the fill, drawn again only when something it is drawn from changed
@@ -740,8 +730,10 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         glass.hidden = YES;
         if (pending) return;
     } else {
+        CGSize size = CGSizeMake(side + reach, side);
         UIView *glass = self.muted ? SGRGlassMutedInside(self, &kMirrorGlassKey, CGSizeMake(side, side))
-                                    : SGRGlassCapsuleInside(self, &kMirrorGlassKey, CGSizeMake(side + reach, side), NO);
+            : self.playlistGlass ? SGRPlaybackGlassInside(self, &kMirrorGlassKey, size)
+                                 : SGRGlassCapsuleInside(self, &kMirrorGlassKey, size, NO);
         if (!CGPointEqualToPoint(glass.center, middle)) glass.center = middle;
     }
     // By bounds and center, not frame: a press scales the glyph itself while the button is paired.
@@ -874,7 +866,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     }
     if (self.readState) [self refreshSymbolTint];
     else {
-        UIColor *color = tint ?: (on ? SGRAccent() : SGRPrimary());
+        UIColor *color = tint ?: (on ? self.onGlyphColor ?: SGRAccent() : self.glyphColor ?: SGRPrimary());
         if (![_glyph.tintColor isEqual:color]) _glyph.tintColor = color;
         NSString *word = source.accessibilityLabel ?: wordIn(source);
         if (word && ![self.accessibilityLabel isEqualToString:word]) self.accessibilityLabel = word;

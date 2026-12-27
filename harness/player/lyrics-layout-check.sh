@@ -21,7 +21,9 @@ ride = (source[source.index("// How far the queue page's list has moved from res
         source[source.index("static CGAffineTransform thumbTransform("):source.index("#pragma mark - the lines on their own")])
 header = pathlib.Path(sys.argv[1]).with_name("Player.h").read_text()
 safe = header[header.index("static inline CGRect SGRPlayerVisibleSafeArea"):header.index("#pragma mark - the lyrics")]
-pathlib.Path(sys.argv[2]).write_text(constants + "\n" + safe + "\n" + measurements + "\n" + ride + "\n" + fade + "\n" + turn)
+artwork = pathlib.Path(sys.argv[1]).with_name("PlayerArtwork.x").read_text()
+radius = artwork[artwork.index("CGFloat SGRPlayerCoverRadius("):artwork.index("CGFloat SGRPlayerCoverScale(")]
+pathlib.Path(sys.argv[2]).write_text(constants + "\n" + safe + "\n" + radius + "\n" + measurements + "\n" + ride + "\n" + fade + "\n" + turn)
 PY
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \

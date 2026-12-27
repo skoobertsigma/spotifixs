@@ -89,9 +89,8 @@ extern NSNotificationName const SGRPlayerPhotoDidChangeNotification;
 // Lays black or the photo over the field while the background is one of them, and takes it away otherwise; the
 // field's layout calls it before the clip's (PlayerField.x).
 void SGRPlayerBackdropLaidOut(SGRArtworkField *field);
-// Whether black or a photo lies over the field.
+// Black, photo and mode wallpaper sit behind the track's artwork.
 BOOL SGRPlayerBackdropShowing(void);
-BOOL SGRPlayerCinemaShowing(void);
 // Optional page artwork for the compact transition. Owned by one morph.
 CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather);
 // The lyrics came or went: the photo takes a little more dim and a blur behind them.
@@ -212,6 +211,11 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
 // Finds Spotify's title and artist labels in the information unit's view and has them show the title above, in the
 // Music app's type.
 void SGRShownTitleWatch(UIView *unit);
+// The extra space reserved inside the title row for balanced mode actions.
+// Keep it separate from the native inset measured in PlayerLyrics.
+static inline CGFloat SGRShownTitleInset(UIView *row) {
+    return [objc_getAssociatedObject(row, (const void *)SGRShownTitleWatch) doubleValue];
+}
 // The lyrics came or went (SGRPlayerLyricsChanged): the two labels take the type for it, 17 over 17 beside the
 // lyrics' thumbnail, 20 over 20 otherwise.
 void SGRShownTitleRestyle(void);

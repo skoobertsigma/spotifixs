@@ -29,10 +29,8 @@
 // (the creator, and the length line, already in the app's language). Its buttons draw Spotify's glyphs and
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
-#import "Redesigned/Kit/SGRModeFinish.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
-#import "Shared/Fonts/Fonts.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/ContextMenu/PageURI.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
@@ -508,10 +506,6 @@ static Class mixHeaderClass(void) {
     [_veil artWillLayOut];
     _surface.frame = bounds;
     _picture.frame = _surface.bounds;
-    if (SGCurrentVisualMode()) {
-        if (CGRectIsEmpty(_besideFrame)) SGRModeRemoveReflection(_surface);
-        else SGRModeFinishCover(_surface);
-    }
     [_clip setFrame:_picture.frame];
     SGRHeroTopScrim(_scrim, bounds);
     CGFloat band = self.printedBand;
@@ -703,8 +697,6 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
 
     UIImageView *source = SGRHeaderArtworkIn(cover);
-    if (requestedCard) SGRModeFinishCover(source);
-    else SGRModeRemoveReflection(source);
     [hero followCover:source];
     hero.veil.color = SGRPlaylistFieldColor(layout);
     [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
@@ -875,22 +867,6 @@ static NSString *artistTitle(UIView *block) {
     id _squareShadow;
 }
 
-- (UIFont *)sgr_titleFace:(UIFont *)font {
-    SGVisualMode mode = SGCurrentVisualMode();
-    if (!mode || SGInt(SGKeyAppFont, -1) != -1) return font;
-    return SGRModeLabelFontFor(mode, font, UIFontWeightBold);
-}
-
-- (BOOL)sgr_leadingLayout {
-    return SGRModePlaylistLeading(SGCurrentVisualMode());
-}
-
-- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing {
-    SGVisualMode mode = SGCurrentVisualMode();
-    if (mode) SGRModeConnectKeys(self, SGFlag(SGRKeyFlatHeaderButtons, NO) ? SGModeNormal : mode,
-                                shuffle, play, trailing, YES);
-}
-
 // HeaderContentLayout owns the square's constraints. Scale only the ShadowContainer's
 // contents about the top edge, leaving its frame and its children's layout untouched.
 - (void)fitSquare:(UIView *)cover {
@@ -933,6 +909,7 @@ static NSString *artistTitle(UIView *block) {
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    if (SGCurrentVisualMode()) [self usePlaylistGlassWithTint:SGRModeTint() accent:SGRModeAccent()];
     // Bind before Cover Beside switches every label to unlimited lines, even if metadata is still loading.
     _descriptionLabel = (id)SGFirstView(self, ^BOOL(UIView *view) {
         return [view isKindOfClass:UILabel.class] && ((UILabel *)view).numberOfLines == 2 &&
@@ -982,9 +959,13 @@ static void showDetails(SGRPlaylistHeaderInfo *info, NSString *title, NSString *
         [info showTitle:title creator:name length:length about:nil];
         return;
     }
+    NSAttributedString *previous = target.preview;
     [target update:body width:width font:label.font];
+    BOOL replace = previous != target.preview || ![label.text isEqualToString:target.preview.string];
     [info showTitle:title creator:name length:length about:target.preview.string];
-    if (![target.preview isEqual:label.attributedText]) label.attributedText = target.preview;
+    // UIKit applies the paragraph alignment to the label's attributed text.
+    // Keep it intact while the same preview scrolls or the header collapses.
+    if (replace) label.attributedText = target.preview;
     target.isAccessibilityElement = !target.hidden;
     label.isAccessibilityElement = target.hidden;
 }

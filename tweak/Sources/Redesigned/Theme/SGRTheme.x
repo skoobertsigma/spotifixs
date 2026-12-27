@@ -35,7 +35,7 @@ typedef UIColor *(^SGRInkRole)(SGRThemePalette *);
 
 // Resolve temporary roles through the same contrast and accessibility rules
 // as saved themes. Never select, edit or duplicate the listener's preset.
-static NSDictionary *modePreset(void) {
+static NSDictionary *modeBase(void) {
     if (!SGCurrentVisualMode()) return nil;
     if (SGModeFilmStyle(SGCurrentVisualMode())) {
         const SGCinemaStyle *film = SGModeCinema(SGCurrentVisualMode());
@@ -63,21 +63,43 @@ static NSDictionary *modePreset(void) {
             return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x071327, @"card":@0x112F4E,
                      @"glass":@0x102A4A, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
         case SGModeAurora:
-            return @{@"base":SGRThemeDark, @"roles":SGRAuroraRoles()};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x0B171B, @"card":@0x192D2E, @"glass":@0x152726,
+                     @"primary":@0xF4FCFF, @"secondary":@0xC2D6F4, @"accent":@0x79F1D2}};
         case SGModeSundown:
-            return @{@"base":SGRThemeDark, @"roles":SGRSundownRoles()};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x1D1312, @"card":@0x382222, @"glass":@0x311A16,
+                     @"primary":@0xFFF7E9, @"secondary":@0xF6C9BB, @"accent":@0xFFB65B}};
         case SGModeTokyoStereo:
-            return @{@"base":SGRThemeDark, @"roles":SGRTokyoStereoRoles(),
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x0E1416, @"card":@0x1A2428, @"glass":@0x141C20,
+                     @"primary":@0xF4F3ED, @"secondary":@0xC1D1CD, @"accent":@0x70F7CB},
                      @"pages":@{@"player":@{@"secondary":@0x99F3D7}}};
         case SGModeNightCity:
-            return @{@"base":SGRThemeDark, @"roles":SGRNightCityRoles()};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x090514, @"card":@0x281332, @"glass":@0x1B102C,
+                     @"primary":@0xFCFAFF, @"secondary":@0xDECDEF, @"accent":@0xFFA3DF}};
         case SGModePeriapsis:
-            return @{@"base":SGRThemeDark, @"roles":SGRPeriapsisRoles()};
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x090E17, @"card":@0x192433, @"glass":@0x111B29,
+                     @"primary":@0xFFFAEC, @"secondary":@0xBFCFDF, @"accent":@0xEADBC5}};
         case SGModeDigitalRain:
             return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x010906, @"card":@0x062619,
                      @"glass":@0x041D13, @"primary":@0xF2FFF5, @"secondary":@0xB5E7CD, @"accent":@0x62FF91}};
         default: return nil;
     }
+}
+
+// Give controls that already resolve through the player palette (including
+// the footer and volume row) the same tint as the transport and picker.
+// Derive it in the temporary preset so accessibility adjustments still apply.
+static NSDictionary *modePreset(void) {
+    NSDictionary *style = modeBase();
+    if (!style) return nil;
+    NSMutableDictionary *preset = style.mutableCopy;
+    NSMutableDictionary *pages = [style[@"pages"] mutableCopy] ?: [NSMutableDictionary dictionary];
+    NSMutableDictionary *player = [pages[@"player"] mutableCopy] ?: [NSMutableDictionary dictionary];
+    SGVisualMode mode = SGCurrentVisualMode();
+    player[@"primary"] = @(SGRModeTintRGBFor(mode));
+    player[@"accent"] = @(SGRModeAccentRGBFor(mode));
+    pages[@"player"] = player;
+    preset[@"pages"] = pages;
+    return preset;
 }
 
 SGRThemePalette *SGRThemePreview(NSString *page) {
@@ -529,8 +551,10 @@ static SGRThemePalette *attachedPalette(UIView *view, NSString *page, BOOL *shee
             }
             return [view isKindOfClass:UILabel.class] || [view isKindOfClass:UIButton.class] ? player : nil;
         }
-        if (v != view && ([v isKindOfClass:fieldClass()] ||
-            ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image))) return nil;
+        // Only browsing fields carry an accentPage. The player field owns the
+        // artwork, Canvas, photo or visualizer and must stay above any theme fill.
+        if ([v isKindOfClass:fieldClass()] && (v != view || !((SGRArtworkField *)v).accentPage)) return nil;
+        if (v != view && [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image) return nil;
         SGRThemePaint *paint = [bindings objectForKey:v];
         if (v != view && (paint.preview || [v isKindOfClass:styleCellClass()])) return nil;
         if (paint) return paint.palette;
@@ -615,6 +639,7 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
         view.layer.opacity = 0;
     }
     if ([view isKindOfClass:fieldClass()]) {
+        if (!((SGRArtworkField *)view).accentPage || paint.coverPlate) return;
         UIView *plate = [[UIView alloc] initWithFrame:view.bounds];
         plate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         plate.userInteractionEnabled = NO;
@@ -762,11 +787,6 @@ static void headerCoverageChanged(UIView *page) {
     }
 }
 
-static UIColor *transportInk(NSString *identifier) {
-    SGVisualMode mode = SGCurrentVisualMode();
-    return mode && [identifier isEqual:SGRPlayerPlayID] ? SGRModePlayInk(mode) : SGRThemeForPage(@"player").primary;
-}
-
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     if (queryInput(view)) return palette.primary;
     BOOL label = [view isKindOfClass:UILabel.class];
@@ -776,7 +796,7 @@ static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     for (UIView *host = view; host; host = host.superview) {
         NSString *identifier = host.accessibilityIdentifier;
         if (label && [identifier isEqual:SGRPlayerTitleID]) return SGRThemeForPage(@"player").primary;
-        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return transportInk(identifier);
+        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return SGRThemeForPage(@"player").primary;
         if ([identifier hasPrefix:@"SearchBarSearch"]) return label ? nil : palette.primary;
         if (icon && ([identifier isEqual:@"Components.UI.AutocompleteRowSearch"] ||
                      [identifier isEqual:@"Components.UI.RecentItemRowSearch"])) return palette.primary;
@@ -796,12 +816,6 @@ static void attach(UIView *view) {
     if (old || [view isKindOfClass:UIVisualEffectView.class]) return;
     if ([view isKindOfClass:SGRPlayCapsule.class]) {
         SGRPlayCapsule *play = (id)view;
-        SGVisualMode mode = SGCurrentVisualMode();
-        if (mode && !play.modePlate) {
-            CAGradientLayer *plate = SGRModePlateFor(mode, SGRModePlay);
-            plate.cornerRadius = SGRModeSurfaceRadiusFor(mode, SGRModePlay, SGRActionHeight);
-            [play installModePlate:plate ink:SGRModePlayInk(mode)];
-        }
         [play refreshInk];
         return;
     }
@@ -813,7 +827,7 @@ static void attach(UIView *view) {
         return;
     }
     if (SGRPlayerIsTransport(view.accessibilityIdentifier)) {
-        if (inPlayer(view)) SGRThemePlayerButton(view, transportInk(view.accessibilityIdentifier));
+        if (inPlayer(view)) SGRThemePlayerButton(view, SGRThemeForPage(@"player").primary);
         return;
     }
     refreshPlayerOption(view);

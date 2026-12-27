@@ -13,14 +13,8 @@
 #define SGRKeyMiniTint @"spotifyglass.redesign.nowPlayingBar.tintRGB"
 #define SGRKeyMiniTintMode @"spotifyglass.redesign.nowPlayingBar.tintMode"
 
-// Only styles with a custom tab shape need to replace UIKit's platter.
-static inline BOOL SGRUsesCustomTabSurface(void) {
-    SGVisualMode mode = SGCurrentVisualMode();
-    return mode != SGModeNormal && !SGModeCinema(mode);
-}
-
 static inline BOOL SGRUsesLegacyPlatter(void) {
-    return SGBelowiOS26() || SGRUsesCustomTabSurface();
+    return SGBelowiOS26();
 }
 
 typedef NS_ENUM(NSInteger, SGRMiniTintMode) {
@@ -102,7 +96,7 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
     film.layer.cornerRadius = radius;
     if (SGCurrentVisualMode()) {
         CAGradientLayer *finish = objc_getAssociatedObject(film, SGRBarFilmKey());
-        CGFloat opacity = SGModeCinema(SGCurrentVisualMode()) ? SGRCinemaBarOpacity() : 1;
+        CGFloat opacity = SGRCinemaBarOpacity();
         if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius ||
             finish.opacity != (float)opacity) {
             [CATransaction begin];
@@ -123,7 +117,7 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
 static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
     UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
     if (!film) return;
-    // Both Cinema panes use the same tint. Copies are hosted in a fresh effect view.
+    // Both panes use the same tint. Copies are hosted in a fresh effect view.
     SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
 }
 
@@ -139,12 +133,9 @@ static inline UIColor *SGRBarFilmColor(UIColor *color) {
     return [UIColor colorWithRed:r*shade green:g*shade blue:b*shade alpha:solid ? 1 : SGRThemeGlassOpacity];
 }
 
-// The moving ink and play glyph share a film's key color.
 static inline UIColor *SGRBarSelectedInk(void) {
     SGVisualMode mode = SGCurrentVisualMode();
-    if (SGModeCinema(mode)) return SGRModeMiniInk(mode);
-    if (mode == SGModeLunaXP) return UIColor.whiteColor;
-    if (mode) return SGColorRGB(0x071B30);
+    if (mode) return SGRModeMiniInk(mode);
     if (!SGRThemeEnabled()) return SGRAccent();
     CGFloat r, g, b;
     [SGRAccent() getRed:&r green:&g blue:&b alpha:NULL];
@@ -153,15 +144,13 @@ static inline UIColor *SGRBarSelectedInk(void) {
 }
 
 static inline UIColor *SGRBarTextInk(BOOL secondary) {
-    if (secondary && SGModeCinema(SGCurrentVisualMode())) return SGColorRGB(0xE0E4EA);
-    if (SGCurrentVisualMode() == SGModeTokyoStereo) return SGColorRGB(secondary ? 0xC1D1CD : 0x93FFDC);
-    if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
+    if (SGCurrentVisualMode()) return secondary ? SGColorRGB(0xE0E4EA) : UIColor.whiteColor;
     if (!SGRThemeEnabled()) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
 }
 
 static inline UIColor *SGRTabIdleInk(void) {
-    if (SGModeCinema(SGCurrentVisualMode()) && !UIAccessibilityDarkerSystemColorsEnabled())
+    if (SGCurrentVisualMode() && !UIAccessibilityDarkerSystemColorsEnabled())
         return SGColorRGB(0xD9DADD);
     return SGRBarTextInk(NO);
 }

@@ -19,7 +19,6 @@
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
 #import "Shared/Player/SGPlayerClock.h"
-#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Gestures/GestureHold.h"
 #import "Shared/Haptics/Haptics.h"
@@ -764,9 +763,6 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 
 CGFloat SGRPlayerCoverRadius(CGFloat displayedSide, BOOL thumbnail) {
     CGFloat scale = thumbnail ? 1 : SGRPlayerCoverScale();
-    SGVisualMode mode = SGCurrentVisualMode();
-    if (mode && displayedSide > 0 && (thumbnail || !sg_cdEnabled))
-        return SGRModeCoverRadiusFor(mode, displayedSide / scale) * scale;
     return thumbnail ? SGRRadiusCover : (SGRFocus() ? 8.0 : SGRRadiusArtwork) * scale;
 }
 
@@ -1379,7 +1375,6 @@ static void retirePlaceholderTilt(UIView *tilt) {
             if (!CGPointEqualToPoint(cover.center, center)) cover.center = center;
         }
         cover.layer.cornerRadius = saved.cornerRadius;
-        SGRModeRemoveReflection(cover);
         cover.layer.cornerCurve = saved.cornerCurve;
         cover.clipsToBounds = saved.clipsToBounds;
         objc_setAssociatedObject(cover, &kPlaceholderStyleKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1550,16 +1545,10 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     SGRPlayerMotionCoverLaidOut(); // The square clip reads the final cover bounds.
 
-    if (SGCurrentVisualMode() && !placeholder && !cdIn(tilt)) SGRModeFinishCover(cover);
-    else {
-        SGRModeRemoveReflection(cover);
-        cover.layer.cornerRadius = !sg_cdEnabled && SGCurrentVisualMode() ? SGRModeCoverRadius(cover.bounds.size.width) :
-            (SGRFocus() ? 8.0 : SGRRadiusArtwork);
-        cover.layer.cornerCurve = kCACornerCurveContinuous;
-    }
+    cover.layer.cornerRadius = SGRFocus() ? 8.0 : SGRRadiusArtwork;
+    cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
-    if (SGCurrentVisualMode() && plate.cornerRadius != cover.layer.cornerRadius) plate.cornerRadius = cover.layer.cornerRadius;
     plate.bounds = cover.bounds;
     plate.center = cover.center;
     if (sg_coverKeptHidden) [UIView performWithoutAnimation:^{ concealMorphTilt(tilt); }];

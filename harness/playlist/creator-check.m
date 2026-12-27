@@ -100,50 +100,70 @@ static void checkCollapsingCover(void) {
 #ifdef SGR_PLAYLIST_DETAIL
 #import "../album/detail-style-check.h"
 
-// Exercise the same leading alignment as the angular modes while preserving
-// the process-wide launch choice used by the other playlist fixtures.
-@interface LeadingPlaylistInfo : SGRPlaylistHeaderInfo
-@property(nonatomic, weak) UIView *firstKey, *playKey, *lastKey;
-@end
-@implementation LeadingPlaylistInfo
-- (BOOL)sgr_leadingLayout { return YES; }
-- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing {
-    self.firstKey = shuffle;
-    self.playKey = play;
-    self.lastKey = trailing;
-    SGRModeConnectKeys(self, SGModeDigitalRain, shuffle, play, trailing, YES);
-}
-@end
-
-static void checkLeadingKeys(void) {
+static void checkPlaylistActions(void) {
+    setMaterial(NO);
     UIButton *play = [UIButton new], *shuffle = [UIButton new], *add = [UIButton new];
-    play.accessibilityLabel = @"Play";
     for (int rtl = 0; rtl <= 1; ++rtl) {
-        LeadingPlaylistInfo *info = [[LeadingPlaylistInfo alloc] initWithFrame:CGRectMake(0,0,390,180)];
+        SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectMake(0,0,390,230)];
+        [info usePlaylistGlassWithTint:SGRModeTintFor(SGModeAurora) accent:SGRModeAccentFor(SGModeAurora)];
         info.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-        for (NSUInteger mask = 0; mask < 4; ++mask) {
-            CGFloat width = mask == 3 ? 390 : 300;
-            info.frame = CGRectMake(0,0,width,180);
+        UILabel *title = [info valueForKey:@"title"], *creator = [info valueForKey:@"creator"], *length = [info valueForKey:@"length"];
+        SGRPlayCapsule *center = [info valueForKey:@"play"];
+        SGRMirrorButton *first = [info valueForKey:@"shuffle"], *last = [info valueForKey:@"trailing"];
+        UIImageView *glyph = [center valueForKey:@"glyph"];
+        for (NSUInteger i = 0; i < 8; ++i) {
+            NSUInteger mask = i % 4;
+            CGFloat width = i < 4 ? 390 : 300;
+            info.frame = CGRectMake(0,0,width,230);
+            showDetails(info, @"Sade Mix", @"Made for you", @"3h 38m", @"Listening together", width - 40);
+            play.accessibilityLabel = @"Play";
             [info showShuffle:(mask & 1) ? shuffle : nil play:play trailing:(mask & 2) ? add : nil
              trailingFallback:nil playColor:UIColor.blackColor];
             [info setNeedsLayout];
             [info layoutIfNeeded];
-            UIView *center = info.playKey;
-            HARNESS_CHECK(center && !center.hidden && CGRectGetWidth(center.frame) >= 148);
-            HARNESS_CHECK(info.firstKey.hidden == !(mask & 1) && info.lastKey.hidden == !(mask & 2));
-            CGFloat x = 20;
-            for (UIView *key in @[info.firstKey, center, info.lastKey]) {
-                if (key.hidden) continue;
-                CGFloat edge = rtl ? width - CGRectGetMaxX(key.frame) : CGRectGetMinX(key.frame);
-                HARNESS_CHECK(edge == x);
-                x += CGRectGetWidth(key.bounds) + 16;
+            [center layoutIfNeeded];
+            HARNESS_CHECK(!center.hidden && center.systemGlyph && !center.fillColor && glyph.image.isSymbolImage);
+            HARNESS_CHECK(!center.layer.borderWidth && fabs(center.center.x - width / 2) <= .5);
+            HARNESS_CHECK(center.round == (mask && width == 300));
+            HARNESS_CHECK(center.round ? center.bounds.size.width == 48 : center.bounds.size.width >= 148);
+            HARNESS_CHECK(first.hidden == !(mask & 1) && last.hidden == !(mask & 2));
+            HARNESS_CHECK(title.textAlignment == NSTextAlignmentCenter && info.descriptionLabel.textAlignment == NSTextAlignmentCenter);
+            NSAttributedString *displayed = info.descriptionLabel.attributedText;
+            showDetails(info, @"Sade Mix", @"Made for you", @"3h 38m", @"Listening together", width - 40);
+            HARNESS_CHECK([displayed isEqual:info.descriptionLabel.attributedText] &&
+                          info.descriptionLabel.textAlignment == NSTextAlignmentCenter);
+            HARNESS_CHECK(creator.center.y == length.center.y && ((creator.center.x > length.center.x) == rtl));
+            HARNESS_CHECK(fabs(CGRectGetMidX(CGRectUnion(creator.frame, length.frame)) - width / 2) <= .5);
+            HARNESS_CHECK(CGRectGetMaxY(title.frame) < CGRectGetMinY(creator.frame) &&
+                          CGRectGetMaxY(length.frame) < CGRectGetMinY(info.descriptionLabel.frame) &&
+                          CGRectGetMaxY(info.descriptionLabel.frame) < CGRectGetMinY(center.frame));
+            for (UIView *button in @[first, center, last]) {
+                if (button.hidden) continue;
+                [button layoutIfNeeded];
+                UIView *glass = button.subviews.firstObject;
+                HARNESS_CHECK(SGRIsGlassShape(glass) && CGRectEqualToRect(glass.frame, button.bounds));
+                HARNESS_CHECK(CGRectGetMinX(button.frame) >= 20 && CGRectGetMaxX(button.frame) <= width - 20);
+                if (button == first) HARNESS_CHECK(CGRectGetMinX(center.frame) - CGRectGetMaxX(first.frame) == 16);
+                if (button == last) HARNESS_CHECK(CGRectGetMinX(last.frame) - CGRectGetMaxX(center.frame) == 16);
+                for (CALayer *layer in button.layer.sublayers)
+                    HARNESS_CHECK(![layer isKindOfClass:CAShapeLayer.class] && ![layer isKindOfClass:CAGradientLayer.class]);
             }
-            HARNESS_CHECK(x - 16 <= width - 20);
-            CGRect first = center.frame;
+            CGRect before = center.frame;
+            UIView *glass = center.subviews.firstObject;
+            UIImage *playGlyph = glyph.image;
+            play.accessibilityLabel = @"일시 정지";
+            [center feedFrom:play];
             [info setNeedsLayout];
             [info layoutIfNeeded];
-            HARNESS_CHECK(CGRectEqualToRect(center.frame, first));
+            [center layoutIfNeeded];
+            HARNESS_CHECK(CGRectEqualToRect(center.frame, before) && center.subviews.firstObject == glass);
+            HARNESS_CHECK(glyph.image.isSymbolImage && ![glyph.image isEqual:playGlyph] && [center.accessibilityLabel isEqual:play.accessibilityLabel]);
         }
+        [info showTitle:@"Mix" creator:[@"Creator" stringByPaddingToLength:120 withString:@" playlist" startingAtIndex:0]
+                 length:@"3h 38m" about:nil];
+        [info layoutIfNeeded];
+        HARNESS_CHECK(CGRectGetMaxY(creator.frame) < CGRectGetMinY(length.frame));
+        HARNESS_CHECK(CGRectGetMaxY(length.frame) < CGRectGetMinY(center.frame));
     }
 }
 static void checkShuffle(SGRHeaderInfo *info, BOOL rtl) {
@@ -598,7 +618,7 @@ static void checkPlaylistCard(void) {
 
 void checkPlaylistDetails(void) {
     checkFindPills();
-    checkLeadingKeys();
+    checkPlaylistActions();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
     checkPlaylistCard();
     SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];

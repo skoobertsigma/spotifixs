@@ -47,11 +47,6 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 
 @interface SGRHeaderInfo : UIView
 - (void)sgr_refreshTheme;
-// A page can supply its own headline before measurement, and style the
-// action row once its final stacked, narrow or Beside geometry is known.
-- (UIFont *)sgr_titleFace:(UIFont *)font;
-- (BOOL)sgr_leadingLayout;
-- (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators
@@ -81,11 +76,14 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 @property (nonatomic, copy) NSString *trailingOnSymbol;
 - (void)trailingStateChanged;
 @property (nonatomic) BOOL showActions; // A podcast show's settings, word-only Follow and bell.
+// Visual-mode playlists use a compact creator line, centered description above
+// the controls and prominent Play glass. Configure before the first layout.
+- (void)usePlaylistGlassWithTint:(UIColor *)tint accent:(UIColor *)accent;
 // Spotify's controls, each drawn from and fired; nil hides that button. Play stays in the middle of the
 // page whether the other two are there or not. Stacked, where the buttons shown would not fit either side of the capsule
 // at its width (SGRPlayCapsule's sgr_width) with the usual gap, Play shrinks to the row's height and shows the glyph alone.
 // `trailingFallback` is drawn when Spotify's trailing control has no image to copy. On white the glyph and word use
-// `playColor` with SGRKeyPlayInPageColour on, otherwise the accent. A mode supplies its own paired finish and ink.
+// `playColor` with SGRKeyPlayInPageColour on, otherwise the accent.
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil

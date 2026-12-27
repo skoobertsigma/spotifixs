@@ -60,6 +60,8 @@
 #import <OSLog/OSLog.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "mode-launch.h"
 #import <UIKit/UIKit.h>
 CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "../reduce-motion-fixture.h"
@@ -944,7 +946,9 @@ static CGFloat sliderHighlightShift;
 @end
 
 // The play button's view, which PlayerControls.x hooks for its tap.
-@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView @end
+@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView
+- (void)uiButtonTapped;
+@end
 @implementation _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView
 - (void)uiButtonTapped {}
 @end
@@ -6124,6 +6128,12 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
     UIView *next = controlSlot(row, 56, MockEncoreButton.class, @"SPTNowPlayingNextTrackButton");
     __block UIView *repeatEnd = controlSlot(row, 48, MockEncoreButton.class, @"Nowplaying-RepeatButton");
     UIView *nextButton = next.subviews.firstObject.subviews.firstObject;
+    _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView *playView = (id)play.subviews.firstObject.subviews.firstObject;
+    UIButton *native = [UIButton buttonWithType:UIButtonTypeCustom];
+    native.frame = playView.bounds;
+    native.accessibilityLabel = @"Play or pause";
+    [playView addSubview:native];
+    UIImageView *disc = (id)box(native, UIImageView.class, native.bounds, nil);
     UIViewController *unit = [_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit new];
     unit.view = host;
     // A pass of the unit as Spotify gives it, the row laid out by its constraints first.
@@ -6153,6 +6163,31 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
     NSString *seen;
 
     pass();
+    // Exercise the live button replacement as well as the placement helper.
+    // PLAYER_TEST_MODE=8 runs this same scenario with Aurora's glass.
+    SGRGlyphView *glyph = (id)firstOfClass(native, @"SGRGlyphView");
+    SGRGlyphView *back = (id)firstOfClass(previous, @"SGRGlyphView");
+    SGRGlyphView *forward = (id)firstOfClass(next, @"SGRGlyphView");
+    HARNESS_CHECK([back.symbol isEqual:@"backward.fill"] && [forward.symbol isEqual:@"forward.fill"]);
+    HARNESS_CHECK(!SGRIsGlassShape(back.superview.subviews.firstObject) && !SGRIsGlassShape(forward.superview.subviews.firstObject));
+    HARNESS_CHECK(glyph.image.isSymbolImage && !glyph.userInteractionEnabled && !disc.alpha);
+    HARNESS_CHECK([native.accessibilityLabel isEqual:@"Play or pause"] && [native hitTest:CGPointMake(8, 32) withEvent:nil] == native);
+    BOOL paused = SGPlayerState().isPaused;
+    HARNESS_CHECK([glyph.symbol isEqual:paused ? @"play.fill" : @"pause.fill"]);
+    UIView *glass = native.subviews.firstObject;
+    HARNESS_CHECK(SGRIsGlassShape(glass) == (SGCurrentVisualMode() != SGModeNormal));
+    if (SGCurrentVisualMode()) {
+        HARNESS_CHECK(CGRectEqualToRect(glass.frame, native.bounds) && !glass.userInteractionEnabled);
+        HARNESS_CHECK([glyph.tintColor isEqual:SGRModeTint()] && [back.tintColor isEqual:SGRModeTint()]);
+        HARNESS_CHECK(CGPointEqualToPoint(glyph.center, glass.center) && glyph.bounds.size.height == 40);
+    }
+    [playView uiButtonTapped];
+    HARNESS_CHECK([glyph.symbol isEqual:paused ? @"pause.fill" : @"play.fill"]);
+    if (SGCurrentVisualMode()) HARNESS_CHECK(fabs(CGRectGetMidX(glyph.frame) - 32 - (paused ? 0 : 2)) < 0.01);
+    pass();
+    HARNESS_CHECK(firstOfClass(native, @"SGRGlyphView") == glyph && native.subviews.firstObject == glass);
+    [playView uiButtonTapped];
+    HARNESS_CHECK([glyph.symbol isEqual:paused ? @"play.fill" : @"pause.fill"]);
     seen = state(&right, YES);
     [self expect:right step:@"both hidden: previous and next spread" detail:seen];
 

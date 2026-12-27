@@ -10,6 +10,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "../shared/mode-color.h"
+#import "../player/mode-glass.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenuHeader.h"

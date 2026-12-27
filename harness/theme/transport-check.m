@@ -1,152 +1,89 @@
-// Exercise real rendering without Spotify, artwork or a simulated phone.
-#import "Redesigned/Kit/SGRModeRail.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
+// Use the same placement, symbols and colors as the full player.
+#import "Core/SGVisualMode.m"
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Player/PlayerTransport.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "../shared/mode-color.h"
 #import "../harness-fail.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
+#import "glyph.inc"
 
-static void checkKeys(SGVisualMode mode, CGFloat width, BOOL rtl, BOOL page) {
-    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0,0,width,68)];
-    row.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-    CGFloat playWidth = page && width >= 300 ? 148 : 44;
-    UIView *play = [[UIView alloc] initWithFrame:CGRectMake((width-playWidth)/2,12,playWidth,44)];
-    UIView *previous = [[UIView alloc] initWithFrame:CGRectMake(rtl ? width-48 : 4,12,44,44)];
-    UIView *next = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 4 : width-48,12,44,44)];
-    [row addSubview:previous];
-    [row addSubview:play];
-    [row addSubview:next];
-    CGRect original = play.frame;
-    play.isAccessibilityElement = YES;
-    play.accessibilityLabel = @"Play";
-    if (!page) {
-        SGRModePlaceKey(previous, mode, NO, 34, 0);
-        SGRModePlaceKey(play, mode, YES, 44, 0);
-        SGRModePlaceKey(next, mode, NO, 34, 0);
-        CALayer *face = play.layer.sublayers.firstObject;
-        HARNESS_CHECK(face.contents && previous.layer.sublayers.firstObject.contents);
-        HARNESS_CHECK(previous.layer.sublayers.firstObject.contents == next.layer.sublayers.firstObject.contents);
-        HARNESS_CHECK(CGRectEqualToRect(face.frame, play.bounds) && !face.animationKeys.count);
-        id image = face.contents;
-        SGRModePlaceKey(play, mode, YES, 44, 0);
-        HARNESS_CHECK(face.contents == image && play.layer.sublayers.count == 1);
-        SGRModePlaceKey(play, mode, YES, 34, 4);
-        HARNESS_CHECK(face.contents != image && CGRectGetMidY(face.frame) == 26);
-    }
-    SGRModeConnectKeys(row, mode, previous, play, next, page);
-    CAShapeLayer *strip = (id)row.layer.sublayers.firstObject;
-    HARNESS_CHECK([strip isKindOfClass:CAShapeLayer.class] && strip.path);
-    HARNESS_CHECK(CGRectContainsRect(row.bounds, strip.frame) && !strip.animationKeys.count);
-    HARNESS_CHECK(CGRectContainsRect(CGRectInset(strip.bounds, -.01, -.01), CGPathGetPathBoundingBox(strip.path)));
-    CGPathRef path = strip.path;
-    for (int i = 0; i < 20; ++i) SGRModeConnectKeys(row, mode, previous, play, next, page);
-    HARNESS_CHECK(strip.path == path && row.layer.sublayers.count == 4);
-    HARNESS_CHECK(CGRectEqualToRect(original, play.frame) && play.isAccessibilityElement);
-    HARNESS_CHECK([play.accessibilityLabel isEqual:@"Play"]);
-    HARNESS_CHECK([row hitTest:play.center withEvent:nil] == play);
-    previous.hidden = YES;
-    SGRModeConnectKeys(row, mode, previous, play, next, page);
-    HARNESS_CHECK(!CGRectIntersectsRect(previous.frame, strip.frame));
-    next.hidden = YES;
-    SGRModeConnectKeys(row, mode, previous, play, next, page);
-    HARNESS_CHECK(!strip.superlayer && row.layer.sublayers.count == 3);
-    previous.hidden = next.hidden = NO;
-    SGRModeConnectKeys(row, mode, previous, play, next, page);
-    SGRModeConnectKeys(row, SGModeNormal, previous, play, next, page);
-    HARNESS_CHECK(row.layer.sublayers.count == 3);
-    SGRModePlaceKey(play, SGModeNormal, YES, 44, 0);
-    HARNESS_CHECK(!play.layer.sublayers.count);
-}
-
-static void checkMeasuredKeys(SGVisualMode mode) {
-    // Real playlist geometry, with a 16pt gap on either side of Play.
-    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0,0,390,58)];
-    UIView *shuffle = [[UIView alloc] initWithFrame:CGRectMake(20,5,48,48)];
-    UIView *play = [[UIView alloc] initWithFrame:CGRectMake(84,5,148,48)];
-    UIView *add = [[UIView alloc] initWithFrame:CGRectMake(248,5,48,48)];
-    [row addSubview:shuffle];
-    [row addSubview:play];
-    [row addSubview:add];
-    SGRModeConnectKeys(row, mode, shuffle, play, add, YES);
-    CALayer *strip = row.layer.sublayers.firstObject;
-    HARNESS_CHECK(strip.sublayers.count == 4);
-    HARNESS_CHECK(strip.sublayers.lastObject.bounds.size.width == 10);
-    // A hidden symbol inside a visible player slot cannot keep the strip alive.
-    UIView *key = [[UIView alloc] initWithFrame:shuffle.bounds];
-    [shuffle addSubview:key];
-    SGRModeConnectKeys(row, mode, key, play, nil, NO);
-    HARNESS_CHECK(strip.superlayer == row.layer);
-    key.hidden = YES;
-    SGRModeConnectKeys(row, mode, key, play, nil, NO);
-    HARNESS_CHECK(!strip.superlayer && !shuffle.hidden);
-    // Top-aligned DJ skips share their clamped center with the glyph.
-    for (CGFloat side = 44; side <= 56; side += 4) {
-        key.bounds = CGRectMake(0,0,side,side);
-        CGFloat requested = (64 - side) / 2;
-        CGFloat actual = SGRModePlaceKey(key, mode, NO, 48, requested);
-        CALayer *face = key.layer.sublayers.firstObject;
-        HARNESS_CHECK(actual == MIN(requested, MAX(0, (side - 48) / 2)));
-        HARNESS_CHECK(CGRectGetMidY(face.frame) == CGRectGetMidY(key.bounds) + actual);
-        HARNESS_CHECK(SGRModePlaceKey(key, mode, NO, 48, requested) == actual);
+static void checkTint(UIColor *ink, NSInteger accent, CGFloat share) {
+    CGFloat r, g, b, a;
+    HARNESS_CHECK([ink getRed:&r green:&g blue:&b alpha:&a] && a == 1);
+    CGFloat channels[] = { b, g, r };
+    for (int i = 0; i < 3; ++i) {
+        CGFloat sample = ((accent >> (8 * i)) & 255) / 255.0;
+        HARNESS_CHECK(fabs(channels[i] - (1 - share + share * sample)) <= .501 / 255);
     }
 }
 
-static void checkTrack(SGVisualMode mode, NSMutableArray<CAShapeLayer *> *outlines) {
-    UIView *cell = [UIView new];
-    UIView *first = [[UIView alloc] initWithFrame:CGRectMake(0,0,320,64)];
-    UIView *second = [[UIView alloc] initWithFrame:CGRectMake(0,0,430,64)];
-    SGRModeMarkPlaying(cell, first, mode, YES);
-    CAShapeLayer *band = (id)first.layer.sublayers.firstObject;
-    HARNESS_CHECK(band && band.path && !band.animationKeys.count);
-    SGRModeMarkPlaying(cell, first, mode, YES);
-    HARNESS_CHECK(first.layer.sublayers.count == 1);
-    SGRModeMarkPlaying(cell, second, mode, YES);
-    HARNESS_CHECK(!first.layer.sublayers.count && second.layer.sublayers.count == 1);
-    HARNESS_CHECK(band == second.layer.sublayers.firstObject);
-    HARNESS_CHECK(CGRectContainsRect(band.bounds, CGPathGetPathBoundingBox(band.path)));
-    for (CAShapeLayer *other in outlines) HARNESS_CHECK(!CGPathEqualToPath(other.path, band.path));
-    [outlines addObject:band];
-    SGRModeMarkPlaying(cell, nil, mode, NO);
-    HARNESS_CHECK(!second.layer.sublayers.count);
-    CALayer *line = [CALayer layer];
-    line.frame = CGRectMake(76,63.5,220,.5);
-    SGRModeMarkSeparator(line, mode, NO);
-    CALayer *mark = line.sublayers.firstObject;
-    HARNESS_CHECK(mark && mark.position.x < 20);
-    SGRModeMarkSeparator(line, mode, YES);
-    HARNESS_CHECK(line.sublayers.count == 1 && mark.position.x > 200);
-    SGRModeMarkSeparator(line, SGModeNormal, NO);
-    HARNESS_CHECK(!line.sublayers.count);
+static void checkPalette(SGVisualMode mode) {
+    NSInteger rgb = SGRModeColorRGB(mode);
+    HARNESS_CHECK(rgb != 0 && rgb != 0xFFFFFF);
+    checkTint(SGRModeTintFor(mode), rgb, .25);
+    checkTint(SGRModeAccentFor(mode), rgb, .735);
+    CGFloat light = SGLuminanceRGB(SGRModeTintRGBFor(mode));
+    CGFloat dark = SGLuminanceRGB(SGCinemaBarColors(mode).shade);
+    HARNESS_CHECK((light + .05) / (dark + .05) >= 4.5);
+    HARNESS_CHECK((SGLuminanceRGB(SGRModeAccentRGBFor(mode)) + .05) / (dark + .05) >= 3);
+    for (NSInteger role = SGRModeBar; role <= SGRModeSelection; role++) {
+        CAGradientLayer *glass = SGRModePlateFor(mode, (SGRModeSurface)role);
+        HARNESS_CHECK(glass.colors.count && glass.locations.count == glass.colors.count);
+        HARNESS_CHECK(!glass.contents && !glass.sublayers.count && !glass.animationKeys.count);
+        if (role != SGRModeSelection) HARNESS_CHECK(!glass.borderWidth);
+    }
+}
+
+static void checkPlacement(NSString *name, BOOL rtl) {
+    UIControl *button = [UIControl new];
+    button.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    button.isAccessibilityElement = YES;
+    button.accessibilityLabel = name;
+    UIImage *symbol = [UIImage systemImageNamed:name];
+    HARNESS_CHECK(symbol.isSymbolImage);
+    UIImageView *glyph = [[UIImageView alloc] initWithImage:symbol];
+    UIImage *originalImage = glyph.image;
+    NSUInteger before = button.subviews.count;
+    for (NSNumber *width in @[@44, @56, @70, @64, @44]) {
+        CGFloat size = width.doubleValue;
+        button.bounds = CGRectMake(2, 3, size, size);
+        CGRect original = button.frame;
+        for (int pass = 0; pass < 3; ++pass) {
+            SGRPlayerPlaceGlyph(glyph, button, pass == 1 ? 1 : 0);
+            HARNESS_CHECK(CGRectEqualToRect(original, button.frame));
+            HARNESS_CHECK(glyph.center.x == CGRectGetMidX(button.bounds));
+            HARNESS_CHECK(glyph.center.y == CGRectGetMidY(button.bounds) + (pass == 1 ? 1 : 0));
+            HARNESS_CHECK(button.subviews.count == before + 1 && button.subviews.lastObject == glyph);
+            HARNESS_CHECK([button hitTest:glyph.center withEvent:nil] == button);
+            HARNESS_CHECK(button.isAccessibilityElement && [button.accessibilityLabel isEqual:name]);
+            HARNESS_CHECK([glyph.tintColor isEqual:SGRModeTint()] && glyph.image == originalImage);
+        }
+    }
 }
 
 int main(void) {
     @autoreleasepool {
-        HARNESS_CHECK(!SGRModeRailHeight(SGModeNormal));
-        NSMutableArray<CAShapeLayer *> *rails = [NSMutableArray array];
-        NSMutableArray<CAShapeLayer *> *outlines = [NSMutableArray array];
-        for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; ++mode) @autoreleasepool {
-            CGFloat height = SGRModeRailHeight(mode);
-            HARNESS_CHECK(height > 0);
-            for (NSNumber *n in @[@4, @21, @47.5, @343, @725]) {
-                CAShapeLayer *mask = SGRModeRailMask(mode, CGSizeMake(n.doubleValue, height));
-                HARNESS_CHECK(mask.path && !CGPathIsEmpty(mask.path));
-                HARNESS_CHECK(CGRectContainsRect(CGRectInset(mask.bounds,-.01,-.01), CGPathGetPathBoundingBox(mask.path)));
-                if (n.doubleValue == 343) {
-                    for (CAShapeLayer *previous in rails) HARNESS_CHECK(!CGPathEqualToPath(previous.path, mask.path));
-                    [rails addObject:mask];
-                }
-            }
-            checkTrack(mode, outlines);
-            checkMeasuredKeys(mode);
-            for (NSNumber *width in @[@154, @320, @430, @768]) {
-                for (int rtl = 0; rtl <= 1; ++rtl) {
-                    checkKeys(mode, width.doubleValue, rtl, NO);
-                    checkKeys(mode, width.doubleValue, rtl, YES);
-                }
-            }
+        HARNESS_CHECK(SGRModeTintRGBFor(SGModeNormal) == 0xFFFFFF);
+        HARNESS_CHECK(SGRModeColorRGB(SGModeNightCity) == 0xFFA3DF);
+        for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; ++mode) checkPalette(mode);
+
+        // Set the fixture launch choice once, before resolving any cached ink.
+        sg_modeAtLaunch = SGModeNightCity;
+        checkTint(SGRModeTint(), 0xFFA3DF, .25);
+        HARNESS_CHECK([SGRTransportPlaySymbol(YES) isEqual:@"play.fill"]);
+        HARNESS_CHECK([SGRTransportPlaySymbol(NO) isEqual:@"pause.fill"]);
+        HARNESS_CHECK([SGRTransportSkipSymbol(NO) isEqual:@"backward.fill"]);
+        HARNESS_CHECK([SGRTransportSkipSymbol(YES) isEqual:@"forward.fill"]);
+        for (NSString *symbol in @[SGRTransportPlaySymbol(YES), SGRTransportPlaySymbol(NO),
+                                    SGRTransportSkipSymbol(NO), SGRTransportSkipSymbol(YES)]) {
+            checkPlacement(symbol, NO);
+            checkPlacement(symbol, YES);
         }
-        HARNESS_CHECK(rails.count == SGModeCount - 1 && outlines.count == rails.count);
-        printf("PASS %lu transport and playlist modes, unique rails and row outlines, reuse, compact widths and RTL\n", (unsigned long)rails.count);
+        printf("Mode controls passed for %ld palettes, four symbols and both layout directions\n", (long)SGModeCount - 1);
     }
     return 0;
 }

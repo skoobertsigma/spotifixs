@@ -408,8 +408,16 @@ static void fadeCoverMask(CALayer *covers, CALayer *mask, float opacity, BOOL an
 // it does nothing, so the field's layout passes do not cut a fade short.
 static void setCoverShown(BOOL shown, BOOL animated) {
     SGRPlayerRefreshCoverSpin();
-    CALayer *covers = shown ? sg_maskedCovers : SGRPlayerCoverList().layer;
+    CALayer *previous = sg_maskedCovers;
+    CALayer *covers = shown ? previous : SGRPlayerCoverList().layer;
     if (!covers) return;
+    // Spotify can swap pagers during a clip and reuse the old one for the next track.
+    if (previous && previous != covers) {
+        CALayer *owned = sg_coverMask;
+        if (owned && previous.mask == owned) previous.mask = nil;
+        sg_maskedCovers = nil;
+        sg_coverMask = nil;
+    }
     CALayer *mask = covers.mask;
     BOOL ours = mask && mask == sg_coverMask;
     if (shown) {
@@ -445,11 +453,8 @@ static BOOL coverWanted(void) {
     // A field-only shader retires the full-screen view, not its claim on the sleeve.
     SGShaderPortCoverage coverage = SGShaderPortFieldCoverage(SGRPlayerField());
     if (coverage == SGShaderPortFieldOnly && stillWanted()) return NO;
-    if (coverage != SGShaderPortUncovered) return sg_motion == nil && !sg_stageTakesCover;
 #endif
-    // Leave the native paging gestures in place while the poster fills the
-    // artwork area. A missing or disabled poster never removes the sleeve.
-    if (SGRPlayerCinemaShowing() && !sg_customVideo && !SGRPlayerNativeVideoShowing()) return NO;
+    // A wallpaper never owns the sleeve, regardless of poster availability or strength.
     return sg_motion == nil && !sg_stageTakesCover;
 }
 

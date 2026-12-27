@@ -24,8 +24,7 @@ SGVisualMode SGCurrentVisualMode(void);
 // Movie and scene names are the titles in Chroma's bundled catalog.
 typedef struct {
     __unsafe_unretained NSString *film, *scene, *poster;
-    NSInteger glass, glow, accent;
-    SGVisualMode rail;
+    NSInteger glass, accent;
 } SGCinemaStyle;
 
 const SGCinemaStyle *SGModeCinema(SGVisualMode mode);

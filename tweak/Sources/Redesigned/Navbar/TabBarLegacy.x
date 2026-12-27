@@ -78,7 +78,6 @@
 @implementation SGRLegacyPlatterView {
     __weak UITabBar *_bar;
     UIView *_white, *_accent;
-    SGRModeTabSurface *_surface;
     SGRLegacyLens *_lens;
     UIView *_roll;
     NSMapTable<UIView *,SGRRollInk *> *_ink;
@@ -90,11 +89,6 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    if (SGRUsesCustomTabSurface()) {
-        _surface = [SGRModeTabSurface new];
-        _surface.userInteractionEnabled = NO;
-        [self addSubview:_surface];
-    }
     _lens = [SGRLegacyLens new];
     _white = [UIView new]; [self addSubview:_white];
     [self addGestureRecognizer:[[SGRLegacyTabDrag alloc] initWithTarget:self action:@selector(drag:)]];
@@ -262,7 +256,7 @@
     }
     UIView *clip = [[UIView alloc] initWithFrame:target];
     clip.backgroundColor = UIColor.blackColor;
-    clip.layer.cornerRadius = _surface ? _surface.layer.cornerRadius : previous.size.height/2;
+    clip.layer.cornerRadius = previous.size.height/2;
     _roll.maskView = clip;
     CAKeyframeAnimation *clipSlide = [slide copy];
     clipSlide.values = @[@(CGRectGetMidX(previous)),@(CGRectGetMidX(previous)+(shrinking ? shift : -shift)),@(CGRectGetMidX(target))];
@@ -299,16 +293,11 @@
     if (self.hidden) { [self stop]; return; }
     CGRect frame = CGRectMake((available-width)/2,0,width,SGRBarApartItemWidthPt);
     if (!CGRectEqualToRect(self.frame,frame)) self.frame = frame;
-    if (_surface) {
-        _surface.frame = self.bounds;
-        _surface.layer.cornerRadius = SGRModeSurfaceRadius(SGRModeTabs, MIN(width, self.bounds.size.height));
-    } else {
-        static char key;
-        UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
-        if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
-        SGRDarkenLegacyBarGlass(pane);
-        SGRTintTabPane(pane, NO);
-    }
+    static char key;
+    UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
+    if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
+    SGRDarkenLegacyBarGlass(pane);
+    SGRTintTabPane(pane, NO);
     _accent.superview.frame = self.bounds;
     for (UIView *group in @[_white,_accent]) {
         UIColor *color = group == _accent && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
@@ -334,7 +323,6 @@
                 config.baseForegroundColor = color;
                 if (item.title.length) {
                     UIFont *font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
-                    if (!SGModeCinema(SGCurrentVisualMode())) font = SGRModeLabelFont(font, UIFontWeightSemibold);
                     config.attributedTitle = [[NSAttributedString alloc] initWithString:item.title attributes:@{NSFontAttributeName:font}];
                 }
                 config.contentInsets = NSDirectionalEdgeInsetsZero;

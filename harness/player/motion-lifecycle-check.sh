@@ -70,7 +70,11 @@ configure = one(r"^static SGRPlayerBackgroundKind noClipFieldKind\(void\) \{\n.*
 header = pathlib.Path(sys.argv[1]).with_name("Player.h").read_text()
 kinds = one(r"^typedef NS_ENUM\(NSInteger, SGRPlayerBackgroundKind\) \{\n.*?^\};\n", header, "SGRPlayerBackgroundKind")
 kinds += one(r"^static inline BOOL SGRPlayerBackgroundFromArtwork\(.*?^\}\n", header, "SGRPlayerBackgroundFromArtwork")
+for key in ("SGRKeyPlayerBackground", "SGRKeyPlayerMotion", "SGRKeyPlayerArtworkBackground"):
+    kinds += one(r"^#define " + key + r" [^\n]+\n", header, key)
 (out / "kinds.inc").write_text(kinds)
+for name in ("SGRPlayerArtworkBackground", "SGRPlayerBackground"):
+    configure = one(r"^SGRPlayerBackgroundKind " + name + r"\(void\) \{\n.*?^\}\n", field, name) + configure
 configure += one(r"^SGRPlayerBackgroundKind SGRPlayerRenderedBackground\(void\) \{\n.*?^\}\n", field, "SGRPlayerRenderedBackground")
 hold = one(r"^static BOOL sg_fieldAdvancing;.*?^static BOOL fieldHeld\(BOOL withoutClip\) \{\n.*?^\}\n",
            field, "playback clock and field hold")
@@ -81,6 +85,9 @@ field_code = viewport + "\n" + region + "\n" + "\n".join(hooks) + "\n" + configu
 (out / "field.inc").write_text(fixture_windows(field_code).replace(STATE, "harnessAppState"))
 
 parts = []
+parts.append(one(r"^static __weak CALayer \*sg_maskedCovers, \*sg_coverMask;\n", motion, "pager ownership"))
+parts.append(one(r"^static void fadeCoverMask\(.*?^\}\n", motion, "fadeCoverMask"))
+parts.append(one(r"^static void setCoverShown\(BOOL shown, BOOL animated\) \{\n.*?^\}\n", motion, "setCoverShown"))
 parts.append(one(r"^static BOOL sg_stageTakesCover;.*?^BOOL SGRPlayerCoverHidden\(void\) \{\n.*?^\}\n",
                  motion, "cover visibility policy"))
 for pattern, what in (
@@ -99,6 +106,7 @@ for pattern, what in (
         (r"^static void show\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "show"),
         (r"^static void lifecycleChanged\(NSNotificationName name\) \{\n.*?^\}\n", "lifecycleChanged"),
         (r"^BOOL SGRPlayerTrackHasNoClip\(void\) \{\n.*?^\}\n", "SGRPlayerTrackHasNoClip"),
+        (r"^void SGRPlayerBackgroundDidChange\(void\) \{\n.*?^\}\n", "SGRPlayerBackgroundDidChange"),
         (r"^static BOOL beginTrack\(NSString \*track\) \{\n.*?^\}\n", "beginTrack")):
     body = one(pattern, motion, what)
     if what == "clear":

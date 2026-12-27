@@ -189,6 +189,33 @@ static void checkFindRelease(UIView *page, dispatch_block_t done) {
 }
 
 static void checkNestedToolbar(UIView *page) {
+    for (int rtl = 0; rtl <= 1; ++rtl) {
+        UIScrollView *tools = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 360, 32)];
+        tools.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        tools.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        UIEdgeInsets native = UIEdgeInsetsMake(1, 16, 2, 12);
+        tools.contentInset = native;
+        tools.contentSize = CGSizeMake(286, 32);
+        for (int i = 0; i < 4; ++i) centerTools(tools, YES);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(tools.contentInset, UIEdgeInsetsMake(1, 37, 2, 37)));
+        HARNESS_CHECK(fabs(tools.contentOffset.x + 37) < .5);
+        tools.contentSize = CGSizeMake(420, 32);
+        centerTools(tools, YES);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(tools.contentInset, native));
+        HARNESS_CHECK(fabs(tools.contentOffset.x - (rtl ? 72 : -16)) < .5);
+        tools.contentOffset = CGPointMake(26, 0);
+        centerTools(tools, YES);
+        HARNESS_CHECK(tools.contentOffset.x == 26);
+        tools.contentSize = CGSizeMake(286, 32);
+        centerTools(tools, YES);
+        centerTools(tools, NO);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(tools.contentInset, native));
+        centerTools(tools, YES);
+        UIEdgeInsets rebound = UIEdgeInsetsMake(0, 17, 0, 17);
+        tools.contentInset = rebound;
+        centerTools(tools, NO);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(tools.contentInset, rebound));
+    }
     UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 0, 320, 480) collectionViewLayout:[UICollectionViewFlowLayout new]];
     list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     list.accessibilityIdentifier = SGRPlaylistListIdentifier;

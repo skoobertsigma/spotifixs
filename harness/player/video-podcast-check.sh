@@ -19,9 +19,10 @@ margins = header[header.index("#pragma mark - the player's margins and rhythm"):
 (out / "vp-safe.inc").write_text(safe)
 
 footer = (player / "PlayerFooter.x").read_text()
+dj_slots = header[header.index("@protocol SGRDJFooterPlacement"):header.index("void SGRPlayerTitleBindDJ(")]
 f_const = footer[footer.index("static const CGFloat kRowAboveSafeArea"):footer.index('// "airplayaudio"')]
 f_layout = footer[footer.index("#pragma mark - lower down"):footer.index("static void placeQueueGlyph(")]
-(out / "vp-footer.inc").write_text(f_const + "\n" + f_layout)
+(out / "vp-footer.inc").write_text(dj_slots + "\n" + f_const + "\n" + f_layout)
 f_hooks_start = footer.index("%group SGRFooterVideoHooks")
 f_hooks_end = footer.index("%ctor", f_hooks_start)
 f_hooks = footer[f_hooks_start:f_hooks_end]
@@ -131,10 +132,6 @@ static const CGFloat kCoverTopUnderSafeArea = 33;
 static const CGFloat SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12;
 static BOOL SGRFocus(void) { return NO; }
-static NSInteger SGCurrentVisualMode(void) { return 0; }
-static CGFloat SGRModeCoverRadius(CGFloat side) { return SGRRadiusArtwork; }
-static void SGRModeFinishCover(UIView *art) {}
-static void SGRModeRemoveReflection(UIView *art) {}
 static char kPlateKey, kStripFillKey, kCDKey, kPageGeometry;
 static __weak UIView *sg_reservedTilt;
 static CGFloat sg_reservedSide;

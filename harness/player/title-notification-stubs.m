@@ -75,6 +75,7 @@ NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.a
 
 BOOL SGRedesignedUI(void) { return YES; }
 #import "../shared/mode-color.h"
+#import "mode-glass.h"
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 void SGPresentDark(UIViewController *controller) {}
 void SGPrefsChanged(void) {}

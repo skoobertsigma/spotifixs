@@ -143,10 +143,10 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
 }
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+    // A mode inherits the ordinary player until the listener chooses a background in that mode.
     if (SGCurrentVisualMode()) {
-        NSInteger mode = SGInt(SGKeyModePlayerBackground, SGRPlayerBackgroundScene);
-        return mode >= SGRPlayerBackgroundStill && mode <= SGRPlayerBackgroundScene ?
-            (SGRPlayerBackgroundKind)mode : SGRPlayerBackgroundScene;
+        NSInteger mode = SGInt(SGKeyModePlayerBackground, -1);
+        if (mode >= SGRPlayerBackgroundStill && mode <= SGRPlayerBackgroundScene) return (SGRPlayerBackgroundKind)mode;
     }
     NSInteger kind = SGInt(SGRKeyPlayerBackground, -1);
     if (kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto) return kind;

@@ -78,7 +78,7 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     SGRLegacyPlatterView *_platter;
 }
 - (void)refreshTint:(NSNotification *)note {
-    if (SGModeCinema(SGCurrentVisualMode())) self.unselectedItemTintColor = SGRTabIdleInk();
+    if (SGCurrentVisualMode()) self.unselectedItemTintColor = SGRTabIdleInk();
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
@@ -105,7 +105,7 @@ static UITabBar *previewBar(void) {
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.userInteractionEnabled = NO;
     bar.tintColor = SGRBarSelectedInk();
-    if (SGModeCinema(SGCurrentVisualMode())) bar.unselectedItemTintColor = SGRTabIdleInk();
+    if (SGCurrentVisualMode()) bar.unselectedItemTintColor = SGRTabIdleInk();
     return bar;
 }
 

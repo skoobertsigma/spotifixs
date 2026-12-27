@@ -9,3 +9,13 @@ static inline NSString *SGRTransportPlaySymbol(BOOL paused) {
 static inline NSString *SGRTransportSkipSymbol(BOOL forward) {
     return forward ? @"forward.fill" : @"backward.fill";
 }
+
+// The play triangle carries more ink on its flat edge. Nudge only that
+// symbol towards its tip. Pause and the two skips share the exact centre.
+static inline CGFloat SGRTransportPlayOffset(BOOL paused, CGFloat diameter) {
+    return paused ? diameter / 32 : 0;
+}
+
+static inline CGFloat SGRTransportPlayPoints(CGFloat diameter) {
+    return round(diameter * 0.47);
+}

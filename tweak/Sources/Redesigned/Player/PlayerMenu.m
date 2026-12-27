@@ -22,6 +22,7 @@
 //     DJ                      for a song: Spotifix's DJ, its switch, its pick and the vibe (Shared/MixDJ/MixDJSheet.m)
 //
 // The item says under its name what is not as Spotify plays it, so the menu reads as a settings summary.
+#import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import "Core/SGCore.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -47,6 +48,7 @@
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "PlayerBackgroundSheet.h"
 
 static __weak UIView *sg_moreButton;
@@ -402,10 +404,23 @@ static UIAction *titleRowAction(UIControl *button, NSString *title, NSString *sy
 @property (nonatomic, copy) NSString *pressedURI;
 @end
 
+// The default action in a visual mode uses the existing Like button and
+// playlist picker. A chosen Add style (including legacy Off) always wins.
+static BOOL modeStar(void) {
+    static BOOL star;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        star = SGCurrentVisualMode() && ![defaults objectForKey:SGRKeyPlayerAddStyle]
+            && ![defaults objectForKey:SGRKeyPlayerStarAdd];
+    });
+    return star;
+}
+
 static NSString *heartTrack(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     if (![uri hasPrefix:@"spotify:track:"] || uri.length <= @"spotify:track:".length) return nil;
-    if (SGRPlayerAddStyleChosen() == SGRPlayerAddStyleEchoHeart && !SGMixDJPlayingPick()) return nil;
+    if (!modeStar() && SGRPlayerAddStyleChosen() == SGRPlayerAddStyleEchoHeart && !SGMixDJPlayingPick()) return nil;
     return uri;
 }
 
@@ -418,9 +433,9 @@ static NSString *heartTrack(void) {
     self.accessibilityCustomActions = @[[[UIAccessibilityCustomAction alloc]
         initWithName:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
         target:self selector:@selector(choosePlaylist:)]];
-    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium];
-    [self setImage:[UIImage systemImageNamed:@"heart" withConfiguration:size] forState:UIControlStateNormal];
-    [self setImage:[UIImage systemImageNamed:@"heart.fill" withConfiguration:size] forState:UIControlStateSelected];
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:SGCurrentVisualMode() ? 17 : 22 weight:UIImageSymbolWeightMedium];
+    [self setImage:[UIImage systemImageNamed:modeStar() ? @"star" : @"heart" withConfiguration:size] forState:UIControlStateNormal];
+    [self setImage:[UIImage systemImageNamed:modeStar() ? @"star.fill" : @"heart.fill" withConfiguration:size] forState:UIControlStateSelected];
     [self addTarget:self action:@selector(pressed) forControlEvents:UIControlEventTouchDown];
     [self addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside];
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
@@ -448,8 +463,13 @@ static NSString *heartTrack(void) {
     if (self.selected != saved) self.selected = saved;
     UIImageView *glyph = self.imageView;
     BOOL painted = [glyph.accessibilityIdentifier isEqualToString:SGRPlainCheckIdentifier];
-    if (saved && !painted) glyph.tintColor = SGRAccent();
-    if (!saved && ![glyph.tintColor isEqual:SGRPrimary()]) glyph.tintColor = SGRPrimary();
+    if (SGCurrentVisualMode()) {
+        UIColor *ink = saved ? SGRModeAccent() : SGRModeTint();
+        if (![glyph.tintColor isEqual:ink]) glyph.tintColor = ink;
+    } else {
+        if (saved && !painted) glyph.tintColor = SGRAccent();
+        if (!saved && ![glyph.tintColor isEqual:SGRPrimary()]) glyph.tintColor = SGRPrimary();
+    }
     if (painted != saved) glyph.accessibilityIdentifier = saved ? SGRPlainCheckIdentifier : nil;
 }
 
@@ -579,6 +599,15 @@ static const CGFloat kMoreSlot = 48;
 // (402 by 874 pt), its dots end 39.3 pt in from the screen's trailing edge, where the slot's ended 37.3.
 static const CGFloat kMoreTowardTitle = 2;
 
+// Reuse the same glass as the header. The control still owns the whole
+// target, including taps outside the smaller visible circle.
+static void placeModeSurface(UIControl *button) {
+    if (!button) return;
+    static char glassKey;
+    if (SGEnabled(SGRKeyPlayerHeaderGlass)) SGRPlaybackGlassInside(button, &glassKey, CGSizeMake(36, 36));
+    else [objc_getAssociatedObject(button, &glassKey) setHidden:YES];
+}
+
 // Match the round header actions with a quieter 34 pt surface. Its button keeps the larger slot, and the
 // surface never handles touches or draws over the glyph. The plain header preference keeps just the dots.
 static void placeMoreSurface(UIButton *button, CGFloat offset) {
@@ -623,12 +652,13 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     UIControl *ban = rowControl(row, SGRPlayerDislikeIdentifier, &kBanKey);
     UIButton *more = SGRSystemMenuButtonIn(row, sg_spotifyMore, sg_leadItems, sg_playerItems, sg_kind);
     if (!more) return;
+    BOOL mode = SGCurrentVisualMode() != SGModeNormal;
     BOOL created = (sg_moreButton != more);
     if (created) {
         sg_moreButton = more;
         UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:kMoreGlyphSize weight:UIImageSymbolWeightSemibold];
         [more setImage:[UIImage systemImageNamed:@"ellipsis" withConfiguration:size] forState:UIControlStateNormal];
-        more.tintColor = SGRPrimary();
+        more.tintColor = mode ? SGRModeTint() : SGRPrimary();
         SGLog(@"redesign player: the ⋯ beside the title, %@%@", !add ? @"in place of no add button"
               : SGRStarAddOn() ? @"in the row's end after the add button" : @"in place of the add button",
               ban ? @" and Spotify's X" : @"");
@@ -662,7 +692,7 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     if (banSlot) hideForMore(banSlot);
     // In the add button's slot, else the row's trailing one, PlayerTitle.x holding the row's arranged views in before it.
     CGRect frame;
-    if (slot && !slot.hidden && slot.bounds.size.width >= 1) {
+    if (!mode && slot && !slot.hidden && slot.bounds.size.width >= 1) {
         frame = slot.frame;
     } else {
         BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -673,15 +703,21 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     // Compact add-button slots can be as small as their icon. Grow around their center, with title layout
     // using the resulting frame to reserve room for the hit target.
     frame = CGRectInset(frame, MIN(0, (frame.size.width - 44) / 2), MIN(0, (frame.size.height - 44) / 2));
-    CGFloat offset = rtl ? kMoreTowardTitle : -kMoreTowardTitle;
+    CGFloat offset = mode ? 0 : rtl ? kMoreTowardTitle : -kMoreTowardTitle;
     more.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
     BOOL moved = !CGRectEqualToRect(more.frame, frame);
     if (moved) more.frame = frame;
-    placeMoreSurface(more, offset);
-    if (uri) {
+    if (mode) {
+        placeModeSurface(more);
+        if (!heartStyle && SGRStarAddOn()) placeModeSurface(add);
+    } else placeMoreSurface(more, offset);
+    // PlayerTitle moves the mode action into the free leading slot and
+    // returns it beside More when lyrics need that space for the thumbnail.
+    if (uri && (!mode || CGRectIsEmpty(heart.bounds))) {
         CGRect heartFrame = CGRectOffset(frame, rtl ? kMoreSlot : -kMoreSlot, 0);
         if (!CGRectEqualToRect(heart.frame, heartFrame)) heart.frame = heartFrame;
     }
+    if (mode && uri) placeModeSurface(heart);
     if (created || moved || visibilityChanged) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:row];
     }

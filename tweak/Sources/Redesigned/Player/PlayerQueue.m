@@ -164,11 +164,8 @@ static UIFont *tightFont(UIFontTextStyle style) {
     return tight ? [UIFont fontWithDescriptor:tight size:0] : font;
 }
 
-// Match the player's title face at the queue's own Dynamic Type size. Explicit font choices take priority.
 static UIFont *queueEmphasis(UIFontTextStyle style, UIContentSizeCategory cap) {
-    UIFont *font = SGCategoryCappedFont(style, UIFontWeightSemibold, cap);
-    SGVisualMode mode = SGCurrentVisualMode();
-    return mode && SGInt(SGKeyAppFont, -1) == -1 ? SGRModeLabelFontFor(mode, font, UIFontWeightSemibold) : font;
+    return SGCategoryCappedFont(style, UIFontWeightSemibold, cap);
 }
 
 // A light app can have a dark player. The modal queue itself always sits on black.

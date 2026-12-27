@@ -30,3 +30,4 @@ PLIST
 sh "$HERE/../catalyst-scene.sh" "$APP" SGRHarnessScene
 codesign -f -s - "$APP" >/dev/null 2>&1
 sh "$HERE/../launch-catalyst.sh" "$APP" 'title style checks: \([1-9][0-9]*\) of \1 right -- PASS'
+sh "$HERE/../launch-catalyst.sh" "$APP" 'mode title rows: \([1-9][0-9]*\) of \1 right -- PASS' --env PLAYER_TEST_MODE=8

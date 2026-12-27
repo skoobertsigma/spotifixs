@@ -74,6 +74,7 @@ static SGHarnessPlayer *sg_player;
 id SGPlayer(void) { return sg_player; }
 
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -93,9 +94,11 @@ id SGPlayer(void) { return sg_player; }
 __attribute__((constructor(101))) static void sgr_harnessTitleSettings(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsSimplifyTitles];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsTranslateTitles];
+    if (getenv("HARNESS_AERO_DAY"))
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyVisualMode:@(SGModeAeroDay)} forName:NSArgumentDomain];
 }
 
-static BOOL reducedTransparency;
+static BOOL reducedTransparency, increasedContrast;
 static UIImage *playingCover;
 static NSString *coverOwner;
 static NSHashTable *stateObservers;
@@ -111,7 +114,9 @@ UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
 }
 
 #define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
+#define UIAccessibilityDarkerSystemColorsEnabled() increasedContrast
 #include "NowPlayingBar.gen.m"
+#undef UIAccessibilityDarkerSystemColorsEnabled
 #undef UIAccessibilityIsReduceTransparencyEnabled
 #include "../shared/bar-title-notifications.inc"
 
@@ -1428,6 +1433,7 @@ static void finishBarCheck(void) {
 
 static void runCapsuleCheck(void) {
     checkCapsule();
+    if (SGCurrentVisualMode()) checkMarqueeFonts();
 #if TARGET_OS_MACCATALYST
     finishBarCheck();
 #endif

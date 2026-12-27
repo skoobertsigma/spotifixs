@@ -144,14 +144,6 @@ void SGRPlaceCinemaLight(UITabBar *bar, UIView *pane, UIView *selectedButton) {
     placeReflection(film, x, bar.window && count > 1);
 }
 
-@implementation SGRModeTabSurface
-+ (Class)layerClass { return CAGradientLayer.class; }
-- (instancetype)initWithFrame:(CGRect)frame {
-    if ((self = [super initWithFrame:frame])) SGRModeGradient((CAGradientLayer *)self.layer, SGRModeTabs);
-    return self;
-}
-@end
-
 static id inkCutout(CGRect bounds, CGRect hole) {
     CGMutablePathRef path = CGPathCreateMutable();
     CGPathAddRect(path,NULL,bounds);

@@ -15,7 +15,7 @@ device=$(python3 "$here/../sim-pool.py" create "LegacyTabs-$$" com.apple.CoreSim
 xcrun simctl install "$device" "$work/build/TabBarHarness.app"
 python3 - "$device" <<'PY'
 import subprocess, sys
-for args in [('trio','material'), ('single',), ('five',), ('regular','five','material'), ('five','opaque'), ('five','material','opaque')]:
+for args in [('trio','material'), ('single',), ('single','material','aurora'), ('five',), ('regular','five','material'), ('five','opaque'), ('five','material','opaque')]:
     r = subprocess.run(['xcrun','simctl','launch','--console',sys.argv[1],'com.vojta.tabbarharness','legacy',*args],
                        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45,text=True)
     if r.returncode or '[harness] PASS forced Legacy' not in r.stdout:

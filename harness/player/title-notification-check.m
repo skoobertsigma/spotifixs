@@ -5,6 +5,8 @@
 #import "../harness-wait.h"
 #import "title-notification-stubs.h"
 #import "landscape-lifecycle.h"
+#import "mode-launch.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -206,6 +208,30 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
     CGRect safe = UIEdgeInsetsInsetRect(view.bounds, insets);
     UIView *cover = field(@"cover"), *stage = field(@"stage"), *title = field(@"title");
     HARNESS_CHECK((stage.superview == nil) == bare);
+    UIStackView *controls = field(@"controls");
+    UIButton *play = field(@"play");
+    UISlider *progress = field(@"progress");
+    [controls layoutIfNeeded];
+    HARNESS_CHECK(controls.arrangedSubviews.count == 3 && controls.arrangedSubviews[1] == play);
+    for (UIButton *button in controls.arrangedSubviews) {
+        HARNESS_CHECK(button.bounds.size.width >= 44 && button.bounds.size.height >= 44);
+        HARNESS_CHECK(button.currentImage.isSymbolImage && !button.layer.mask);
+        UIView *glass = button.subviews.firstObject;
+        BOOL backed = [glass.accessibilityIdentifier isEqual:@"fixture.player.glass"];
+        HARNESS_CHECK(backed == (SGCurrentVisualMode() != SGModeNormal && button == play));
+        if (backed) {
+            HARNESS_CHECK(CGSizeEqualToSize(glass.bounds.size, CGSizeMake(44, 44)));
+            HARNESS_CHECK(CGPointEqualToPoint(glass.center, CGPointMake(22, 22)) && !glass.userInteractionEnabled);
+        }
+    }
+    HARNESS_CHECK(![progress thumbImageForState:UIControlStateNormal] && !progress.layer.mask);
+    HARNESS_CHECK(CGColorGetAlpha(progress.minimumTrackTintColor.CGColor) > 0 && CGColorGetAlpha(progress.maximumTrackTintColor.CGColor) > 0);
+    if (SGCurrentVisualMode()) {
+        HARNESS_CHECK([play.tintColor isEqual:SGRModeTint()] && [progress.minimumTrackTintColor isEqual:SGRModeTint()]);
+        HARNESS_CHECK(fabs(title.center.x - controls.center.x) < 0.5);
+        HARNESS_CHECK(fabs([(UIView *)field(@"artist") center].x - controls.center.x) < 0.5);
+        HARNESS_CHECK(fabs(play.center.x - CGRectGetMidX(controls.bounds)) < 0.5);
+    }
     NSMutableArray *views = [@[@"title", @"artist", @"controls", @"close", @"clock", @"progress", @"elapsed", @"remaining"] mutableCopy];
     if (!bare) [views addObject:@"stage"];
     if (cinema) {
@@ -230,6 +256,8 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
     screen = nil;
 }
 static void runChecks(void) {
+    if (getenv("PLAYER_TEST_MODE")) HARNESS_CHECK(SGCurrentVisualMode() == SGModeAurora);
+    SGTitleHarnessState(@"spotify:track:A", @"Song A", @"Artist A", NO);
     for (int mode = 0; mode < 3; mode++) for (int bare = 0; bare <= 1; bare++) {
         checkLayout(CGSizeMake(852, 393), UIEdgeInsetsMake(0, 59, 21, 59), mode == 2, mode == 1, bare);
         checkLayout(CGSizeMake(812, 375), UIEdgeInsetsMake(0, 44, 21, 0), mode == 2, mode == 1, bare);

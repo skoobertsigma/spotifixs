@@ -143,6 +143,10 @@ Before the fix the gap was -26 pt with nothing under the bar on an iPhone SE, an
 up on any phone: UIKit's glass bar is 83 pt, Spotify's bar was its 49 pt row with no inset under it,
 and the glass bar stood the difference above it, over the now playing bar.
 
+`bar-check.sh` launches `mode-glass aurora split` and `mode-glass night-city` to check that the native tab platters
+and mini player share a tint, the standalone play button has no plate, and only the selected film tab carries
+a reflection. `legacy-check.sh` also runs `legacy single material aurora` to check the pre-26 glass fallback.
+
 `glass-check.py` checks the listener's glass (Redesigned/Kit/SGRGlass.h) in a simulator of its own, over rows in color
 with the fade off: `glass` reads the glass of every platter shown and of the now playing card against literals given at
 launch (`-harness.wantMaterial`, `-harness.wantTint`, `-harness.wantInteractive`), expanded and minimized, each held for

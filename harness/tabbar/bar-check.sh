@@ -27,6 +27,8 @@ run() {
 }
 
 run "PASS all glyphs" glyphs
+run "PASS native mode glass" mode-glass aurora split
+run "PASS native mode glass" mode-glass night-city
 run "PASS unsupported forwarding" unsupported-tap
 run "PASS Focus Create" focuscreate splitcreate -spotifyglass.redesign.home.layout 2
 run "PASS bar minimized" reparent-fling

@@ -1628,7 +1628,8 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
         CGRect placed = CGRectMake(element.center.x - element.bounds.size.width / 2, 0, element.bounds.size.width, 0);
         CGRect inRow = [element.superview convertRect:placed toView:row];
         BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        SGRPlayerHoldMargin(row, rtl ? CGRectGetMaxX(row.bounds) - CGRectGetMaxX(inRow) : CGRectGetMinX(inRow) - CGRectGetMinX(row.bounds));
+        CGFloat inset = rtl ? CGRectGetMaxX(row.bounds) - CGRectGetMaxX(inRow) : CGRectGetMinX(inRow) - CGRectGetMinX(row.bounds);
+        SGRPlayerHoldMargin(row, inset - SGRShownTitleInset(element.superview));
     }
     if (element && sg_titleElement != element) {
         sg_titleElement = element;

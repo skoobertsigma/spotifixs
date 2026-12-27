@@ -31,11 +31,10 @@ BOOL SGRPlayButtonPlaying(UIView *button, BOOL *playing);
 // A solid capsule of this color instead of the prominent glass, the Music app's white Play (the playlist).
 // nil, the default, is the glass. Set before the capsule is first laid out; another color later repaints it.
 @property (nonatomic, copy) UIColor *fillColor;
-// Preferred ink on white, darkened when needed for readability. Nil uses the accent.
+// Preferred ink, darkened on white when needed for readability. Nil uses the accent.
 @property (nonatomic, copy) UIColor *contentColor;
-// A mode supplies its Play finish once at attachment. Keep it across width and play/pause changes.
-@property (nonatomic, readonly) CAGradientLayer *modePlate;
-- (void)installModePlate:(CAGradientLayer *)plate ink:(UIColor *)ink;
+// A subtle tint for a mode playlist's prominent glass, with contrast-checked ink.
+@property (nonatomic, copy) UIColor *glassAccent;
 - (void)refreshInk;
 // As wide as it is tall with the glyph alone in its middle; the word is then only its accessibility label.
 @property (nonatomic) BOOL round;
@@ -98,6 +97,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 @property (nonatomic) BOOL followsHeaderMaterial;
 // A full-size charcoal circle with secondary ink unless Follow is on.
 @property (nonatomic) BOOL muted;
+@property (nonatomic) BOOL playlistGlass;
 - (void)refreshSymbolTint;
 // A button of the page's own rather than a stand-in for one of Spotify's (the artist's Info): `symbol` drawn in the
 // control's ink, `label` what VoiceOver reads, `action` run on a tap. It then has no source; nil gives the button back

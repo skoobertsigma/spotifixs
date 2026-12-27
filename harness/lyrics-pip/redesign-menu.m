@@ -1,4 +1,5 @@
 #import "tests.h"
+#import "../player/mode-glass.h"
 #import "../../tweak/Sources/Redesigned/Player/PlayerMenu.m"
 
 // ContextMenu.x's button beside the title, kept with the items it was handed; the title row's buttons are not under test.

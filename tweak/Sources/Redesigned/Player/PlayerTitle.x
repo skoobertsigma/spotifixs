@@ -33,9 +33,9 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefinements.h"
-#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -248,11 +248,9 @@ static UIFont *shownFont(BOOL title, UIFont *given) {
     BOOL lyrics = SGRPlayerPageOpen() && !SGRPlayerTwoColumns();
     UIFontTextStyle style = lyrics ? (title ? UIFontTextStyleHeadline : UIFontTextStyleSubheadline) : UIFontTextStyleTitle3;
     if (SGRFocus() && !lyrics && !title) style = UIFontTextStyleSubheadline;
-    UIFontWeight weight = title ? (SGRFocus() && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
+    if (SGCurrentVisualMode() && !lyrics) style = title ? UIFontTextStyleTitle2 : UIFontTextStyleCallout;
+    UIFontWeight weight = title ? ((SGRFocus() || SGCurrentVisualMode()) && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
     UIFont *system = SGCategoryCappedFont(style, weight, UIContentSizeCategoryExtraExtraExtraLarge);
-    SGVisualMode mode = SGCurrentVisualMode();
-    if (mode && SGInt(SGKeyAppFont, -1) == -1)
-        return SGRModeLabelFontFor(mode, system, weight);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
@@ -323,7 +321,7 @@ static void setShownText(UILabel *self, SEL _cmd, NSString *text) {
     NSString *shown = sg_on ? shownFor(isTitle(self), text) : nil;
     objc_setAssociatedObject(self, &kOriginalKey, text, OBJC_ASSOCIATION_COPY_NONATOMIC);
     ((void (*)(id, SEL, NSString *))spotifys(self, _cmd))(self, _cmd, shown ?: text);
-    if (isTitle(self)) placeSoon();
+    if (isTitle(self) || SGCurrentVisualMode()) placeSoon();
 }
 
 // Spotify's attributes carry its font and color, so ours go over them once the text is in.
@@ -338,7 +336,7 @@ static void setShownAttributedText(UILabel *self, SEL _cmd, NSAttributedString *
     UIFont *given = [attributes[NSFontAttributeName] isKindOfClass:UIFont.class] ? attributes[NSFontAttributeName] : self.font;
     ((void (*)(id, SEL, UIFont *))spotifys(self, font))(self, font, shownFont(title, given));
     if (!title) ((void (*)(id, SEL, UIColor *))spotifys(self, color))(self, color, SGRSecondary());
-    if (title) placeSoon();
+    if (title || SGCurrentVisualMode()) placeSoon();
 }
 
 static void setShownFont(UILabel *self, SEL _cmd, UIFont *font) {
@@ -580,11 +578,13 @@ static CGFloat baselineOffset(UILabel *label) {
     return (label.bounds.size.height - line.size.height) / 2 + [layout locationForGlyphAtIndex:0].y;
 }
 
-// Holds the row's arranged views `hold` in from its trailing edge beyond where Spotify's margins end them, by the row's
-// trailing layout margin; 0 puts Spotify's margin arrangement back. YES when the row's margins changed.
-static BOOL holdTrailing(UIStackView *row, CGFloat hold) {
+// Keep Spotify's margins underneath the space we reserve for the controls.
+// The leading reserve also lets the lyrics layout measure the original inset.
+static BOOL holdTitleMargins(UIStackView *row, CGFloat leading, CGFloat trailing) {
     NSArray *spotifys = objc_getAssociatedObject(row, &kMarginsKey);
-    if (hold < 0.25) {
+    if (SGRShownTitleInset(row) != leading)
+        objc_setAssociatedObject(row, (const void *)SGRShownTitleWatch, leading ? @(leading) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (leading < 0.25 && trailing < 0.25) {
         if (!spotifys) return NO;
         row.layoutMarginsRelativeArrangement = [spotifys[0] boolValue];
         row.directionalLayoutMargins = [spotifys[1] directionalEdgeInsetsValue];
@@ -599,8 +599,10 @@ static BOOL holdTrailing(UIStackView *row, CGFloat hold) {
     }
     BOOL relative = [spotifys[0] boolValue];
     NSDirectionalEdgeInsets margins = relative ? [spotifys[1] directionalEdgeInsetsValue] : NSDirectionalEdgeInsetsZero;
-    margins.trailing += hold;
-    if (fabs(row.directionalLayoutMargins.trailing - margins.trailing) < 0.25 && row.layoutMarginsRelativeArrangement) return NO;
+    margins.leading += leading;
+    margins.trailing += trailing;
+    if (fabs(row.directionalLayoutMargins.leading - margins.leading) < 0.25 &&
+        fabs(row.directionalLayoutMargins.trailing - margins.trailing) < 0.25 && row.layoutMarginsRelativeArrangement) return NO;
     if (!relative) {
         row.insetsLayoutMarginsFromSafeArea = NO;
         row.layoutMarginsRelativeArrangement = YES;
@@ -697,11 +699,38 @@ static void syncAuxViewsIn(UIStackView *row) {
     }
 }
 
+static char kModeShiftKey;
+
+static BOOL canPositionSlot(UIView *slot) {
+    if (CGAffineTransformIsIdentity(slot.transform)) return YES;
+    NSNumber *shift = objc_getAssociatedObject(slot, &kModeShiftKey);
+    return shift && CGAffineTransformEqualToTransform(slot.transform, CGAffineTransformMakeTranslation(shift.doubleValue, 0));
+}
+
+// A dedicated Like control is a sibling of the title. A user-selected
+// Spotify or Star button stays in its arranged slot so its selection,
+// accessibility, press behaviour and action all move together.
+static void placeModeActions(UIStackView *row, UIView *more, UIView *heart, UIView *slot, UIView *leading, BOOL rtl) {
+    CGRect bounds = row.bounds;
+    if (heart && !heart.hidden && more) {
+        CGRect frame = more.frame;
+        if (leading == heart) frame.origin.x = rtl ? CGRectGetMaxX(bounds) - frame.size.width : CGRectGetMinX(bounds);
+        else frame.origin.x += rtl ? frame.size.width : -frame.size.width;
+        if (!CGRectEqualToRect(heart.frame, frame)) heart.frame = frame;
+    }
+    if (!slot || !canPositionSlot(slot)) return;
+    CGFloat x = rtl ? CGRectGetMaxX(bounds) - slot.bounds.size.width / 2 : CGRectGetMinX(bounds) + slot.bounds.size.width / 2;
+    CGFloat dx = leading == slot ? x - slot.center.x : 0;
+    if (slot.transform.tx == dx) return;
+    slot.transform = CGAffineTransformMakeTranslation(dx, 0);
+    objc_setAssociatedObject(slot, &kModeShiftKey, dx ? @(dx) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // The title row as the Music app's: the title, any button of Spotify's arranged after it (an episode's skip ad pill,
 // the AI DJ's) and the ⋯ (PlayerMenu.m) side by side, never over one another, plus one optional auxiliary slot
 // immediately leading Add/More (mirrored in RTL) shared exclusively between the relocated AI DJ control and the
 // icon-only video/audio switch.
-static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
+static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom, BOOL centered) {
     UIView *element = arrangedHolder(titleView, nil);
     UIStackView *row = (UIStackView *)element.superview;
     if (!row || row.axis != UILayoutConstraintAxisHorizontal) {
@@ -743,24 +772,44 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     UIView *more = moreIn(row, element, rtl), *addSlot = more ? addSlotIn(row) : nil;
     // The ⋯ in the row's end takes its own width there.
     UIView *heart = SGRPlayerHeartIn(row);
+    BOOL mode = SGCurrentVisualMode() != SGModeNormal;
+    CGFloat lastLeading = SGRShownTitleInset(row);
+    CGFloat first = rtl ? CGRectGetMaxX(row.bounds) - CGRectGetMaxX(untransformed(element))
+                        : CGRectGetMinX(untransformed(element)) - CGRectGetMinX(row.bounds);
+    UIView *leading = nil;
+    CGFloat actionRoom = more.bounds.size.width;
+    if (centered && more && first - lastLeading < 12) {
+        UIView *action = heart ?: (SGRStarAddOn() ? addSlot : nil);
+        if (action && !action.hidden && action.alpha >= 0.01 && action.bounds.size.width >= 44 && canPositionSlot(action) &&
+            row.bounds.size.width >= action.bounds.size.width + actionRoom + kMinTitleWidth + markRoom)
+            leading = action;
+    }
     CGFloat moreRoom = more && (!addSlot || SGRStarAddOn()) ? more.bounds.size.width : 0;
-    if (more && heart) {
+    if (mode && more) {
+        if (heart && !heart.hidden && !leading) actionRoom += heart.bounds.size.width;
+        if (heart || leading || !SGRStarAddOn()) moreRoom = MAX(0, actionRoom - addSlot.bounds.size.width);
+    } else if (more && heart) {
         // Use the hidden native slot first. A compact or missing Add slot needs extra room.
         CGFloat buttons = more.bounds.size.width + (heart.hidden ? 0 : heart.bounds.size.width);
         moreRoom = MAX(0, buttons - addSlot.bounds.size.width);
     }
     // What stands after the title placed first: the title's own hold kept only while nothing is arranged after it.
     CGFloat titleHold = next ? 0 : [objc_getAssociatedObject(row, &kTitleHoldKey) doubleValue];
-    if (holdTrailing(row, moreRoom + titleHold)) [row layoutIfNeeded];
+    if (holdTitleMargins(row, lastLeading, moreRoom + titleHold)) [row layoutIfNeeded];
 
+    // Measure from the native leading edge on every pass. Using the last
+    // centered frame here would consume the same space again on relayout.
     CGRect own = untransformed(element);
+    if (!rtl) own.origin.x -= lastLeading;
+    own.size.width += lastLeading;
     UIView *edgeView = nil;
     // The row's own end when nothing is seen on the title's trailing side.
     CGFloat edge = rtl ? CGRectGetMinX(row.bounds) : CGRectGetMaxX(row.bounds);
     // The ⋯ counted where the menu puts it this pass, its slot (put away, alpha 0) or the row's end, not where it is.
     for (UIView *view in row.subviews) {
         if (view == element || view == more || isAuxView(view) || view.hidden || (view.alpha < 0.01 && view != addSlot) || view.bounds.size.width < 1) continue;
-        CGRect frame = view.frame;
+        if (mode && (view == heart || view == leading)) continue;
+        CGRect frame = mode && view == addSlot ? untransformed(view) : view.frame;
         BOOL trailing = rtl ? CGRectGetMaxX(frame) < CGRectGetMaxX(own) : CGRectGetMinX(frame) > CGRectGetMinX(own);
         CGFloat x = rtl ? CGRectGetMaxX(frame) : CGRectGetMinX(frame);
         if (trailing && (rtl ? x > edge : x < edge)) {
@@ -768,8 +817,9 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
             edge = x;
         }
     }
-    CGFloat moreEnd = rtl ? CGRectGetMinX(row.bounds) + moreRoom : CGRectGetMaxX(row.bounds) - moreRoom;
-    if (moreRoom > 0 && (rtl ? moreEnd > edge : moreEnd < edge)) {
+    CGFloat reserve = mode ? actionRoom : moreRoom;
+    CGFloat moreEnd = rtl ? CGRectGetMinX(row.bounds) + reserve : CGRectGetMaxX(row.bounds) - reserve;
+    if (reserve > 0 && (rtl ? moreEnd > edge : moreEnd < edge)) {
         edgeView = more;
         edge = moreEnd;
     }
@@ -789,9 +839,10 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
         && sg_videoSwitchControl && sg_videoTap && win == sg_videoSwitchControl.window;
     SGRTitleAuxKind wantAux = djEligible ? SGRTitleAuxDJ : videoEligible ? SGRTitleAuxVideo : SGRTitleAuxNone;
     CGFloat auxWidth = 0;
-    CGFloat avail = rtl ? CGRectGetMaxX(own) - edge : edge - CGRectGetMinX(own);
-    sg_videoSlotReady = videoSlotEligible && avail >= kAuxSlotWidth + kMinTitleWidth;
-    if (wantAux != SGRTitleAuxNone && avail >= kAuxSlotWidth + kMinTitleWidth) {
+    CGFloat avail = (rtl ? CGRectGetMaxX(own) - edge : edge - CGRectGetMinX(own)) - leading.bounds.size.width;
+    CGFloat needed = kAuxSlotWidth + kMinTitleWidth + (centered ? markRoom : 0);
+    sg_videoSlotReady = videoSlotEligible && avail >= needed;
+    if (wantAux != SGRTitleAuxNone && avail >= needed) {
         auxWidth = kAuxSlotWidth;
         sg_auxKind = wantAux;
         sg_auxRow = row;
@@ -814,18 +865,33 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     CGFloat spotifysGap = spotifys.doubleValue == UIStackViewSpacingUseDefault ? row.spacing : spotifys.doubleValue;
     CGFloat stop = sg_slide ? sg_slide + kSlidGap : spotifysView ? spotifysGap : 0;
     CGFloat reach = (rtl ? CGRectGetMaxX(own) - edge : edge - CGRectGetMinX(own)) - stop;
-    CGFloat inset = own.size.width - titleView.bounds.size.width;
-    BOOL crowded = markRoom > 0 && title.intrinsicContentSize.width + markRoom > reach - inset;
-    BOOL bounded = auxWidth > 0 || sg_slide || crowded || (edgeView && !spotifysView);
+    CGFloat leadingHold = 0;
+    if (centered) {
+        // Reserve an equal gutter on both sides when it fits. A thumbnail,
+        // episode pill or auxiliary control can leave less on compact rows.
+        CGFloat before = rtl ? CGRectGetMaxX(row.bounds) - CGRectGetMaxX(own) : CGRectGetMinX(own) - CGRectGetMinX(row.bounds);
+        CGFloat after = row.bounds.size.width - before - reach;
+        CGFloat spare = MAX(0, reach - kMinTitleWidth - markRoom);
+        leadingHold = MIN(spare, MAX(leading.bounds.size.width, after - before));
+        CGFloat balance = MIN(MAX(0, spare - leadingHold), MAX(0, before + leadingHold - after));
+        stop += balance;
+        reach -= balance;
+    }
+    CGFloat inset = own.size.width - lastLeading - titleView.bounds.size.width;
+    BOOL crowded = markRoom > 0 && (centered || title.intrinsicContentSize.width + markRoom > reach - inset);
+    BOOL bounded = centered || auxWidth > 0 || sg_slide || crowded || (edgeView && !spotifysView);
     // Where the title's arranged view is to end, from its leading edge and what stands after it, neither of which the
     // spacing after it or the title's hold moves: each pass sets the same values, never one rounded from the last.
     CGFloat room = reach - (crowded ? markRoom : 0);
     CGFloat end = rtl ? CGRectGetMaxX(own) - room : CGRectGetMinX(own) + room;
     CGFloat spacing = spotifys.doubleValue;
-    if (bounded && next) spacing = rtl ? end - CGRectGetMaxX(next.frame) : CGRectGetMinX(next.frame) - end;
+    if (bounded && next) {
+        CGRect frame = mode && next == addSlot ? untransformed(next) : next.frame;
+        spacing = rtl ? end - CGRectGetMaxX(frame) : CGRectGetMinX(frame) - end;
+    }
     // The last arranged view ends at the ⋯ or the row's end (the margin above), less the auxiliary slot and hold.
     CGFloat hold = bounded && !next ? auxWidth + stop + (crowded ? markRoom : 0) : 0;
-    BOOL changed = holdTrailing(row, moreRoom + hold);
+    BOOL changed = holdTitleMargins(row, leadingHold, moreRoom + hold);
     CGFloat current = [row customSpacingAfterView:element];
     if (spacing == spotifys.doubleValue ? current != spacing : fabs(current - spacing) >= 0.25) {
         [row setCustomSpacing:spacing afterView:element];
@@ -833,12 +899,13 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     }
     objc_setAssociatedObject(row, &kTitleHoldKey, hold ? @(hold) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (changed) [row layoutIfNeeded];
+    if (mode) placeModeActions(row, more, heart, addSlot, leading, rtl);
     syncAuxViewsIn(row);
 }
 
 // The mark `title` ends with, in its container: after its last letter, or after the marquee's end when the title is
 // longer than it is, centered on the letters' cap height.
-static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title) {
+static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title, BOOL centered) {
     UIView *container = mark.superview;
     BOOL rtl = container.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGRect box = untransformed(titleView);
@@ -848,6 +915,7 @@ static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title) {
     BOOL longer = text > box.size.width + 0.5;
     CGFloat end = rtl ? (longer ? CGRectGetMinX(box) : MAX(CGRectGetMinX(box), CGRectGetMaxX(label) - text))
                       : (longer ? CGRectGetMaxX(box) : MIN(CGRectGetMaxX(box), CGRectGetMinX(label) + text));
+    if (centered && !longer) end = CGRectGetMidX(box) + (rtl ? -text : text) / 2;
     CGFloat baseline = CGRectGetMinY(label) + baselineOffset(title);
     CGRect frame = CGRectMake(rtl ? end - gap - side : end + gap, baseline - font.capHeight / 2 - side / 2, side, side);
     if (!CGRectEqualToRect(mark.frame, frame)) mark.frame = frame;
@@ -879,6 +947,34 @@ static void fadeOverflow(UIView *view, UILabel *title) {
     fade.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
     if (view.layer.mask != fade) view.layer.mask = fade;
     [CATransaction commit];
+}
+
+// Encore lays out a fitting UILabel at the leading edge of its marquee.
+// Offset only that content, leaving its frame, clipping viewport and native
+// scrolling animation untouched. A full-width UILabel centres its own text.
+static void centerLine(UIView *view, UILabel *label, BOOL centered) {
+    if (!view || !label) return;
+    static char alignmentKey, offsetKey;
+    [view layoutIfNeeded];
+    BOOL fits = centered && label.intrinsicContentSize.width <= view.bounds.size.width + 0.5;
+    NSNumber *saved = objc_getAssociatedObject(label, &alignmentKey);
+    if (fits && !saved) {
+        saved = @(label.textAlignment);
+        objc_setAssociatedObject(label, &alignmentKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (saved) {
+        NSTextAlignment target = fits ? NSTextAlignmentCenter : saved.integerValue;
+        if (label.textAlignment != target) label.textAlignment = target;
+        if (!fits) objc_setAssociatedObject(label, &alignmentKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (view == label || label.superview != view) return;
+    CGFloat prior = [objc_getAssociatedObject(view, &offsetKey) doubleValue];
+    CGFloat dx = fits ? CGRectGetMidX(view.bounds) - label.center.x : 0;
+    CATransform3D current = view.layer.sublayerTransform;
+    if (CATransform3DEqualToTransform(current, CATransform3DMakeTranslation(dx, 0, 0))) return;
+    if (!CATransform3DIsIdentity(current) && !CATransform3DEqualToTransform(current, CATransform3DMakeTranslation(prior, 0, 0))) return;
+    view.layer.sublayerTransform = CATransform3DMakeTranslation(dx, 0, 0);
+    objc_setAssociatedObject(view, &offsetKey, dx ? @(dx) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void placeRowNow(void) {
@@ -955,17 +1051,25 @@ static void placeRowNow(void) {
     }
     BOOL drawn = shown && style != SGRExplicitBadgeHidden;
     CGFloat side = markSide(title.font);
-    widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
+    CGFloat markRoom = drawn ? side + side * kMarkGapPerSide : 0;
+    BOOL mode = SGCurrentVisualMode() != SGModeNormal;
+    BOOL centered = mode && !sg_slide && (!SGRPlayerPageOpen() || SGRPlayerTwoColumns());
+    widenRow(titleView, title, markRoom, centered);
     // Hiding a holder can collapse the badge stack during widening, even without a mark to draw.
-    if (badges) [container layoutIfNeeded];
+    if (badges || mode) [container layoutIfNeeded];
+    if (mode) {
+        centerLine(titleView, title, centered);
+        centerLine(artistView, sg_artistLabel, centered);
+    }
     fadeOverflow(titleView, title);
-    if (shown) placeMark(mark, titleView, title);
-    if (badges && artistView.superview == container) {
+    if (shown) placeMark(mark, titleView, title, centered);
+    if ((badges || mode) && artistView.superview == container) {
         BOOL others = NO;
         for (UIView *badge in badges.arrangedSubviews) others |= !badge.hidden && badge.alpha > 0.01;
         BOOL rtl = container.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         CGRect from = untransformed(artistView), to = untransformed(titleView);
         CGFloat dx = others ? 0 : (rtl ? CGRectGetMaxX(to) - CGRectGetMaxX(from) : CGRectGetMinX(to) - CGRectGetMinX(from));
+        if (centered && !others) dx = CGRectGetMidX(to) - CGRectGetMidX(from) + (rtl ? -markRoom : markRoom) / 2;
         CGAffineTransform move = CGAffineTransformMakeTranslation(dx, 0);
         if (!CGAffineTransformEqualToTransform(artistView.transform, move)) artistView.transform = move;
     }

@@ -22,8 +22,6 @@
 // trees/continuous/2.txt 2026-09-20). So the paint comes off every cell of the page, the Kit's way, and
 // only the row below is a row.
 #import "Core/SGCore.h"
-#import "Redesigned/Kit/SGRModeFinish.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPress.h"
@@ -47,26 +45,24 @@ static void clearSurface(UIView *view) {
 
 // `leading`: how far in from the row's leading edge the line starts; it ends SGRSideMargin short of the trailing edge,
 // both mirrored right to left.
-static void applyHairline(UIView *row, CGFloat leading, BOOL rtl, SGVisualMode mode) {
-    CALayer *line = objc_getAssociatedObject(row, &kLineKey);
+static void applyHairline(UIView *cell, UIView *row, CGFloat leading, BOOL rtl) {
+    CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
     if (!line) {
         line = [CALayer layer];
         line.zPosition = 1;
-        objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(cell, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGColorRef color = SGRHairline().CGColor;
-    if (!line.backgroundColor || !CGColorEqualToColor(line.backgroundColor, color)) line.backgroundColor = color;
-    if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
     CGFloat width = MAX(0, bounds.size.width - leading - SGRSideMargin);
     CGRect frame = CGRectMake(rtl ? SGRSideMargin : leading, bounds.size.height - kHairline, width, kHairline);
-    CALayer *mark = line.sublayers.firstObject;
-    if (CGRectEqualToRect(line.frame, frame) &&
-        (mode && width >= 32 ? mark && (mark.transform.m11 < 0) == rtl : !mark)) return;
+    BOOL recolor = !line.backgroundColor || !CGColorEqualToColor(line.backgroundColor, color);
+    if (!recolor && line.superlayer == row.layer && CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (recolor) line.backgroundColor = color;
+    if (line.superlayer != row.layer) [row.layer addSublayer:line];
     line.frame = frame;
-    SGRModeMarkSeparator(line, mode, rtl);
     [CATransaction commit];
 }
 
@@ -86,37 +82,14 @@ static UIView *rowIn(UIView *cell) {
     });
 }
 
-// Spotify also uses the swipeable cell outside playlists. A scope exit must
-// not walk those cells or strip a cover installed by another page.
-@interface SGRPlaylistPaint : NSObject
-@property(nonatomic, weak) UIView *row, *art;
-@end
-@implementation SGRPlaylistPaint
-@end
-static char kPaintKey;
-
-static void rememberPaint(UIView *cell, UIView *row, UIView *art) {
-    SGRPlaylistPaint *paint = objc_getAssociatedObject(cell, &kPaintKey);
-    if (!paint && !row) return;
-    if (paint && paint.row == row && paint.art == art && row) return;
-    if (paint) {
-        if (paint.row != row || !row) {
-            [(CALayer *)objc_getAssociatedObject(paint.row, &kLineKey) removeFromSuperlayer];
-            SGRModeMarkPlaying(cell, nil, SGModeNormal, NO);
-        }
-        if (paint.art && paint.art != art) SGRModeRemoveReflection(paint.art);
-    }
-    if (!row) {
-        SGRPressRow(cell, NO);
-        objc_setAssociatedObject(cell, &kPaintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return;
-    }
-    if (!paint) {
-        paint = [SGRPlaylistPaint new];
-        objc_setAssociatedObject(cell, &kPaintKey, paint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    paint.row = row;
-    paint.art = art;
+// rowIn caches only successful matches, including in Focus where there's no line.
+// Other pages use the same swipeable cell and own their own press feedback.
+static void clearPaint(UIView *cell) {
+    if (!objc_getAssociatedObject(cell, &kRowKey)) return;
+    [(CALayer *)objc_getAssociatedObject(cell, &kLineKey) removeFromSuperlayer];
+    objc_setAssociatedObject(cell, &kLineKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(cell, &kRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRPressRow(cell, NO);
 }
 
 @interface SGRPlaylistTextFit : NSObject
@@ -142,7 +115,7 @@ static void restoreFit(UIView *cell, const void *key) {
 }
 
 static void clearPlaylistRow(UIView *cell) {
-    rememberPaint(cell, nil, nil);
+    clearPaint(cell);
     restoreFit(cell, &kTitleFit);
     restoreFit(cell, &kSubtitleFit);
     SGRFieldForgetTrack(cell);
@@ -242,33 +215,29 @@ static void fitLine(UIView *cell, const void *key, UIView *row, UILabel *label, 
     fit.ownsFrame = YES;
 }
 
-static BOOL updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UIView *wrapper);
+static void updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UIView *wrapper);
 
 // YES when the cell holds a track row.
 static BOOL applyRow(UIView *cell, BOOL track) {
     clearSurface(cell);
     UIView *row = rowIn(cell);
-    // The Music app's highlight under the finger (SGRPress.h), on the rows only: not the pills or a heading.
-    SGRPressRow(cell, row != nil);
     if (!row) {
         restoreFit(cell, &kTitleFit);
         restoreFit(cell, &kSubtitleFit);
         updateBars(cell, nil, nil, nil, nil);
-        rememberPaint(cell, nil, nil);
+        clearPaint(cell);
         return NO;
     }
+    SGRPressRow(cell, YES);
     clearSurface(row);
 
     // From the leading edge: right to left the artwork is on the right and the text ends at its left edge.
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
-    SGVisualMode mode = track ? SGCurrentVisualMode() : SGModeNormal;
-    rememberPaint(cell, row, mode ? art : nil);
     if (art) {
         CGFloat radius = SGRFocus() ? 5 : SGRRadiusThumb;
-        if (mode) SGRModeFinishCover(art);
-        else if (art.layer.cornerRadius != radius) {
+        if (art.layer.cornerRadius != radius) {
             art.layer.cornerRadius = radius;
             art.layer.cornerCurve = kCACornerCurveContinuous;
             art.clipsToBounds = YES;
@@ -288,7 +257,7 @@ static BOOL applyRow(UIView *cell, BOOL track) {
     if (!art) leading = SGRSideMargin;
     UILabel *main = fitLabel(row, title), *detail = fitLabel(row, subtitle);
     // Badges can arrive or be replaced without a reuse event. One walk
-    // supplies both lines, playing bars, title ink and the active-row outline.
+    // supplies both lines, playing bars and title ink.
     __block UIView *explicit = nil, *age = nil, *wrapper = nil;
     if (main || detail || (track && title)) {
         SGForEachView(row, ^(UIView *view) {
@@ -302,22 +271,21 @@ static BOOL applyRow(UIView *cell, BOOL track) {
     NSUInteger count = sizeof(marks) / sizeof(*marks);
     fitLine(cell, &kTitleFit, row, main, leading, end, rtl, marks, count);
     fitLine(cell, &kSubtitleFit, row, detail, leading, end, rtl, marks, count);
-    BOOL playing = updateBars(cell, track ? row : nil, track ? title : nil, art, wrapper);
-    if (SGCurrentVisualMode()) SGRModeMarkPlaying(cell, row, mode, playing);
+    updateBars(cell, track ? row : nil, track ? title : nil, art, wrapper);
 
     // Match the Library in Focus. Native row height, artwork hit areas, playing
     // ink and the explicit/availability badges continue to belong to Spotify.
-    if (!SGRFocus()) applyHairline(row, leading, rtl, mode);
+    if (!SGRFocus()) applyHairline(cell, row, leading, rtl);
     return YES;
 }
 
-static BOOL updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UIView *wrapper) {
+static void updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UIView *wrapper) {
     static char labelKey, barsKey;
     if (!title) row = nil;
     if ([SGRExtraCovers() watch:cell]) {
         [SGRExtraCovers() trackRow:cell artwork:row ? art : nil track:nil valid:nil];
     }
-    if (!row) { SGRFieldForgetTrack(cell); SGRForgetBarsRow(cell, SGRBarsPlaylist); return NO; }
+    if (!row) { SGRFieldForgetTrack(cell); SGRForgetBarsRow(cell, SGRBarsPlaylist); return; }
     SGRWatchBarsRow(cell, SGRBarsPlaylist);
     UIView *bars = nil;
     if (SGRPlayingBarsEnabled()) {
@@ -328,8 +296,7 @@ static BOOL updateBars(UIView *cell, UIView *row, UIView *title, UIView *art, UI
         });
     } else SGRWithdrawBars(cell);
     UILabel *label = (id)SGFindRemembered(title, &labelKey, ^BOOL(UIView *v) { return [v isKindOfClass:UILabel.class]; });
-    BOOL playing = SGRFieldStyleTrack(cell, label, wrapper, bars, row, SGRPlaylistResolvedColor(cell));
-    return label ? playing : bars || SGRVisibleThroughRow(wrapper, row);
+    SGRFieldStyleTrack(cell, label, wrapper, bars, row, SGRPlaylistResolvedColor(cell));
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell

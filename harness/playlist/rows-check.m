@@ -120,12 +120,7 @@ void playlistBarsCheck(UIView *cell, UIView *neighbor, UIView *art, UIImageView 
     checkAccentDelivery(bars, NO, ^{ checkCoveredRow(bars, transfer); });
 }
 #else
-#import "Core/SGVisualMode.h"
-// Exercise the live row decoration without changing the process-wide theme.
-static SGVisualMode rowMode;
-#define SGCurrentVisualMode() rowMode
 #include "gen/PlaylistRows.m"
-#undef SGCurrentVisualMode
 
 __attribute__((constructor(101))) static void sgr_rowsDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
@@ -204,9 +199,16 @@ static CGRect hairlineOf(BOOL rtl, NSString *identifier) {
     if (!line || line.hidden || CGRectGetWidth(line.frame) < 1)
         HARNESS_FAIL(@"%@: the row has no hairline (%@)", rtl ? @"right to left" : @"left to right", line ? NSStringFromCGRect(line.frame) : @"none");
     HARNESS_CHECK(CGColorEqualToColor(line.backgroundColor, SGRHairline().CGColor));
+    HARNESS_CHECK(!line.sublayers.count && !line.borderWidth);
+    HARNESS_CHECK(art.layer.cornerRadius == SGRRadiusThumb && !art.layer.borderWidth && !art.layer.sublayers.count);
     CGRect frame = line.frame;
+    [row removeFromSuperview];
+    UIView *next = [[UIView alloc] initWithFrame:cell.bounds];
+    next.accessibilityIdentifier = identifier;
+    [cell addSubview:next];
+    HARNESS_CHECK(applyRow(cell, NO) && line.superlayer == next.layer);
     clearPlaylistRow(cell);
-    HARNESS_CHECK(!line.superlayer && !objc_getAssociatedObject(cell, &kPaintKey));
+    HARNESS_CHECK(!line.superlayer && !objc_getAssociatedObject(cell, &kLineKey) && !objc_getAssociatedObject(cell, &kRowKey));
     clearPlaylistRow(cell);
     return frame;
 }
@@ -238,29 +240,28 @@ static void checkRowReuse(BOOL rtl) {
     UIView *signal = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 382 : 8, 52, 12, 12)];
     signal.accessibilityIdentifier = @"Components.UI.PlayIndicator";
     [row addSubview:signal];
-    rowMode = SGModeTokyoStereo;
+    NSUInteger nativeLayers = row.layer.sublayers.count;
     HARNESS_CHECK(applyRow(cell, YES));
-    CAShapeLayer *outline = (id)row.layer.sublayers.firstObject;
-    HARNESS_CHECK([outline isKindOfClass:CAShapeLayer.class] && outline.path && outline.strokeColor);
+    CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
+    HARNESS_CHECK(line.superlayer == row.layer && !line.sublayers.count && row.layer.sublayers.count == nativeLayers + 1);
     SGRPlaylistTextFit *first = objc_getAssociatedObject(cell, &kTitleFit);
     SGRPlaylistTextFit *second = objc_getAssociatedObject(cell, &kSubtitleFit);
     HARNESS_CHECK(first.ownsFrame && second && !second.ownsFrame && CGRectEqualToRect(subtitle.frame, shortLine));
     for (int i = 0; i < 12; ++i) HARNESS_CHECK(applyRow(cell, YES));
     HARNESS_CHECK(first == objc_getAssociatedObject(cell, &kTitleFit) && second == objc_getAssociatedObject(cell, &kSubtitleFit));
-    HARNESS_CHECK(outline.superlayer == row.layer && [title.textColor isEqual:UIColor.greenColor]);
+    HARNESS_CHECK(line.superlayer == row.layer && row.layer.sublayers.count == nativeLayers + 1 && [title.textColor isEqual:UIColor.greenColor]);
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [subtitle.textColor isEqual:SGRSecondary()]);
     signal.hidden = YES;
     title.numberOfLines = 2;
     HARNESS_CHECK(applyRow(cell, YES));
-    HARNESS_CHECK(!outline.superlayer && title.lineBreakMode == NSLineBreakByClipping);
+    HARNESS_CHECK(line.superlayer == row.layer && row.layer.sublayers.count == nativeLayers + 1 && title.lineBreakMode == NSLineBreakByClipping);
     signal.hidden = NO;
     title.numberOfLines = 1;
     HARNESS_CHECK(applyRow(cell, YES));
-    outline = (id)row.layer.sublayers.firstObject;
-    HARNESS_CHECK([outline isKindOfClass:CAShapeLayer.class] && outline.path && outline.strokeColor);
+    HARNESS_CHECK(line.superlayer == row.layer && !line.sublayers.count && row.layer.sublayers.count == nativeLayers + 1);
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [title.textColor isEqual:UIColor.greenColor]);
     clearPlaylistRow(cell);
-    HARNESS_CHECK(!outline.superlayer && CGRectEqualToRect(title.frame, wide) && CGRectEqualToRect(subtitle.frame, shortLine));
+    HARNESS_CHECK(!line.superlayer && CGRectEqualToRect(title.frame, wide) && CGRectEqualToRect(subtitle.frame, shortLine));
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByClipping && subtitle.lineBreakMode == NSLineBreakByClipping);
     HARNESS_CHECK([subtitle.textColor isEqual:UIColor.orangeColor]);
 
@@ -287,7 +288,6 @@ static void checkRowReuse(BOOL rtl) {
     HARNESS_CHECK([replacement.textColor isEqual:UIColor.redColor] && replacement.lineBreakMode == NSLineBreakByTruncatingMiddle);
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingHead && CGRectEqualToRect(title.frame, shortLine));
     HARNESS_CHECK(!objc_getAssociatedObject(cell, &kTitleFit) && !objc_getAssociatedObject(cell, &kSubtitleFit));
-    rowMode = SGModeNormal;
 }
 
 int main(int argc, char *argv[]) {

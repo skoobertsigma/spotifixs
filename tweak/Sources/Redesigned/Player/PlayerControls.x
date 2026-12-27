@@ -1,4 +1,4 @@
-// Player redesign: previous, play and next as bare glyphs, the way the Music app draws them, shuffle and
+// Player redesign: native Music symbols, with a glass play button in visual modes. Shuffle and
 // repeat left out on request, and the timestamps under the slider in digits of one width, so they stop
 // twitching every second, their changed characters rolling into place unless Rolling time digits is off
 // (SGRRefinements.h).
@@ -18,14 +18,13 @@
 // id=now-playing-time-take-label and id=now-playing-time-remaning-label, SPTEncoreLabels whose UILabel
 // is id=...-internal (:227). The sticky header has a play button of its own (:492), which a search
 // inside the unit's view never reaches.
+#import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "PlayerTheme.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
-#import "Redesigned/Kit/SGRModeRail.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Shared/Haptics/Haptics.h"
@@ -89,7 +88,7 @@ SGRGlyphView *SGRPlayerGlyphFor(UIView *owner, const void *key, NSString *symbol
 // Centered by the autoresizing mask as well as here: the unit lays out before the buttons in its row
 // have a size, so a center set then is the middle of nothing, (0, 0), and no later pass of the unit's
 // comes to move it (trees/continuous/1.txt, 2026-09-17: glyphs at {-23.7, -14.7} in 56pt buttons).
-static void placeGlyph(UIView *view, UIView *host, CGFloat dy, BOOL play) {
+void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
     if (view.superview != host) {
         view.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
                               | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
@@ -98,14 +97,9 @@ static void placeGlyph(UIView *view, UIView *host, CGFloat dy, BOOL play) {
         [host bringSubviewToFront:view];
     }
     view.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds) + dy);
-    if (SGRThemeStyle) {
-        SGVisualMode mode = SGCurrentVisualMode();
-        SGRThemeStyle(view, play && mode ? SGRModePlayInk(mode) : SGRThemeForPage(@"player").primary, nil);
-    }
-}
-
-void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
-    placeGlyph(view, host, dy, NO);
+    UIColor *ink = SGCurrentVisualMode() ? SGRModeTint() : nil;
+    if (SGRThemeStyle) SGRThemeStyle(view, ink ?: SGRThemeForPage(@"player").primary, nil);
+    else if (ink && ![view.tintColor isEqual:ink]) view.tintColor = ink;
 }
 
 // The shared glyph helper deliberately keeps its first configuration. Only these transport symbols change
@@ -142,7 +136,6 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         if (view != glyph && [view isKindOfClass:icon]) SGRVanish(view);
     });
     SGRPlayerPlaceGlyph(glyph, content, 0);
-    if (SGCurrentVisualMode()) SGRModePlaceKey(content, SGCurrentVisualMode(), NO, 48, 0);
     // The touches are the button's; the platter goes in with the glyph, under it.
     SGRPressGlyph(button, glyph, content, 2 * points, SGRPressScale | nudge);
 }
@@ -293,12 +286,9 @@ static void quietEnds(UIStackView *row, BOOL quiet) {
 }
 
 static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
-    UIView *playKey = SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey);
-    UIView *previousKey = SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey);
-    UIView *nextKey = SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey);
-    UIView *play = slotOf(row, playKey);
-    UIView *previous = slotOf(row, previousKey);
-    UIView *next = slotOf(row, nextKey);
+    UIView *play = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey));
+    UIView *previous = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey));
+    UIView *next = slotOf(row, SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey));
     // An iPhone in landscape is compact in height.
     BOOL portrait = row.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact;
     CGFloat previousShift = 0, nextShift = 0;
@@ -326,7 +316,6 @@ static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
     }
     if (previous) shiftSlot(row, previous, previousShift);
     if (next) shiftSlot(row, next, nextShift);
-    if (SGCurrentVisualMode()) SGRModeConnectKeys(row, SGCurrentVisualMode(), previousKey, playKey, nextKey, NO);
     quietEnds(row, spread);
     if (previousShift || nextShift) {
         static dispatch_once_t once;
@@ -343,6 +332,33 @@ static BOOL spinnerShowing(UIButton *button) {
     return NO;
 }
 
+// The glass and the glyph belong to the existing UIButton. Its hit area,
+// spinner, press animation and playback action remain Spotify's.
+static CGFloat playDiameter(UIView *button) {
+    CGSize size = button.bounds.size;
+    CGFloat side = MIN(size.width, size.height);
+    return side > 0 ? MIN(64, side) : 64;
+}
+
+static void alignPlayGlyph(SGRGlyphView *glyph) {
+    if (!SGCurrentVisualMode()) return;
+    CGFloat diameter = playDiameter(glyph.superview);
+    // Both symbols use the same box. Keep its anchor on the button centre
+    // so the press platter stays concentric while only the triangle moves.
+    CGFloat side = ceil(diameter * 0.625);
+    CGRect bounds = CGRectMake(0, 0, side, side);
+    if (!CGRectEqualToRect(glyph.bounds, bounds)) glyph.bounds = bounds;
+    BOOL paused = [glyph.symbol isEqualToString:SGRTransportPlaySymbol(YES)];
+    CGFloat dx = SGRTransportPlayOffset(paused, diameter);
+    CGPoint anchor = CGPointMake(0.5 - dx / side, 0.5);
+    if (!CGPointEqualToPoint(glyph.layer.anchorPoint, anchor)) glyph.layer.anchorPoint = anchor;
+}
+
+static void showPlayState(SGRGlyphView *glyph, BOOL paused, BOOL animated) {
+    [glyph setSymbol:SGRTransportPlaySymbol(paused) animated:animated];
+    alignPlayGlyph(glyph);
+}
+
 static void refreshPlayGlyph(BOOL animated) {
     if (!controlsActive()) return;
     SGRGlyphView *glyph = sg_playGlyph;
@@ -352,7 +368,7 @@ static void refreshPlayGlyph(BOOL animated) {
     glyph.alpha = !held && spinnerShowing(sg_playButton) ? 0 : 1;
     if (held) {
         sg_tappedUntil = 0;
-        [glyph setSymbol:SGRTransportPlaySymbol(YES) animated:animated];
+        showPlayState(glyph, YES, animated);
         return;
     }
     CFTimeInterval now = CACurrentMediaTime();
@@ -360,7 +376,7 @@ static void refreshPlayGlyph(BOOL animated) {
         if (state.isPaused != sg_tappedPaused) return;
         sg_tappedUntil = 0;
     }
-    [glyph setSymbol:SGRTransportPlaySymbol(state.isPaused) animated:animated];
+    showPlayState(glyph, state.isPaused, animated);
 }
 
 // The player's state reaches the glyph a beat after the tap (the request goes through the player core
@@ -371,7 +387,7 @@ static void playTapped(void) {
     if (!glyph || glyph.alpha == 0 || SGKeepPausedHolding()) return;
     sg_tappedPaused = ![glyph.symbol isEqualToString:SGRTransportPlaySymbol(YES)];
     sg_tappedUntil = CACurrentMediaTime() + kTapTrust;
-    [glyph setSymbol:SGRTransportPlaySymbol(sg_tappedPaused) animated:YES];
+    showPlayState(glyph, sg_tappedPaused, YES);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kTapTrust * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ refreshPlayGlyph(YES); });
 }
 
@@ -409,12 +425,16 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     }
 
     // Inside the button, over the disc it replaces, so it follows the button's own press.
-    CGFloat points = playPointSize(host);
-    if (SGCurrentVisualMode()) points = round(points * 0.68);
+    CGFloat diameter = SGCurrentVisualMode() ? playDiameter(button) : 0;
+    if (diameter) {
+        static char glassKey;
+        SGRPlaybackGlassInside(button, &glassKey, CGSizeMake(diameter, diameter));
+    }
+    CGFloat points = diameter ? SGRTransportPlayPoints(diameter) : playPointSize(host);
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
-    placeGlyph(glyph, button, 0, YES);
-    if (SGCurrentVisualMode()) SGRModePlaceKey(button, SGCurrentVisualMode(), YES, 64, 0);
-    SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : round(1.6 * points), SGRPressScale);
+    SGRPlayerPlaceGlyph(glyph, button, 0);
+    alignPlayGlyph(glyph); // Also while waiting for a tap's confirming state.
+    SGRPressGlyph(play, glyph, button, diameter ?: round(1.6 * points), SGRPressScale);
     sg_playView = play;
     sg_playButton = button;
     sg_playGlyph = glyph;
@@ -803,6 +823,7 @@ static CGAffineTransform timesDrop(UIView *host) {
 static const CGFloat kBarFillAlpha = 0.6, kBarTrackAlpha = 0.2, kBarFillContrastAlpha = 0.85, kBarTrackContrastAlpha = 0.35;
 
 UIColor *SGRPlayerBarFill(BOOL lit) {
+    if (SGCurrentVisualMode()) return lit ? SGRModeAccent() : SGRModeTint();
     if (SGRThemeEnabled()) return lit ? SGRThemeForPage(@"player").accent : SGRThemeForPage(@"player").primary;
     return [UIColor colorWithWhite:1 alpha:lit ? 1 : SGRIncreaseContrast() ? kBarFillContrastAlpha : kBarFillAlpha];
 }
@@ -823,7 +844,7 @@ UIColor *SGRPlayerBarTrack(void) {
 static const CGFloat kBarFillAdd = 0.44, kVolumeFillAdd = 0.55, kBarTrackAdd = 0.175;
 
 UIColor *SGRPlayerBarFillOver(UIView *view, BOOL lit, BOOL volume) {
-    if (lit || SGRThemeEnabled()) return SGRPlayerBarFill(lit);
+    if (lit || SGCurrentVisualMode() || SGRThemeEnabled()) return SGRPlayerBarFill(lit);
     if (SGRFocus() && !volume) return SGRPlayerBarFill(YES);
     CGFloat floorAlpha = CGColorGetAlpha(SGRPlayerBarFill(NO).CGColor);
     return SGRInkPlainColor(view, floorAlpha, volume ? kVolumeFillAdd : kBarFillAdd);
@@ -1215,24 +1236,11 @@ static SGRRailSplit restingShare(UISlider *slider, SGRBarRail *rail) {
     return split;
 }
 
-// The same two layers and pixel-coalesced split still drive progress, including
-// RTL. Rebuild the silhouette only after a resize. Dragging uses the usual rail.
-static void shapeRestingRail(SGRBarRail *rail, CGSize size) {
-    if (size.width < 4 || size.height < 1) return;
-    if (rail.layer.mask && CGSizeEqualToSize(rail.layer.mask.bounds.size, size)) return;
-    rail.layer.mask = SGRModeRailMask(SGCurrentVisualMode(), size);
-}
-
 static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     if (rail.modelOffset && !tailAppActive(rail)) return;
     if (rail.modelOffset) retireTailAfterSeek(slider, rail);
     if (rail.modelUpdate == SGRApplyingModel) return;
     CGRect track = [slider trackRectForBounds:slider.bounds];
-    CGFloat height = SGRModeRailHeight(SGCurrentVisualMode());
-    if (height && track.size.width >= 4 && track.size.height > 0) {
-        track.origin.y = CGRectGetMidY(track) - height/2;
-        track.size.height = height;
-    }
     SGRRailSplit split = restingShare(slider, rail);
     CGFloat share = split.share, scale = slider.window.screen.scale;
     BOOL rtl = reversedRail(slider);
@@ -1250,10 +1258,8 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     rail.frame = track;
-    rail.layer.cornerRadius = height ? 0 : track.size.height / 2;
-    if (height) shapeRestingRail(rail, track.size);
+    rail.layer.cornerRadius = track.size.height / 2;
     [rail split:share reversed:rtl size:track.size];
-    if (SGCurrentVisualMode() == SGModeTokyoStereo) SGRTokyoStereoPlaceCue(rail.fill, rtl);
     [CATransaction commit];
 }
 
@@ -1477,8 +1483,7 @@ static void colorBar(UISlider *slider) {
     if (!rail) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    SGVisualMode mode = SGCurrentVisualMode();
-    UIColor *ink = SGRPlayerBarFillOver(slider, mode != SGModeNormal && mode != SGModeBubbles, NO);
+    UIColor *ink = SGRPlayerBarFillOver(slider, NO, NO);
     rail.fill.backgroundColor = ink.CGColor;
     rail.remaining.backgroundColor = SGRPlayerBarTrackOver(slider).CGColor;
     if (sg_mixProgress && !rail.hidden && mountedRail(slider, rail))

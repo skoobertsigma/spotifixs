@@ -20,6 +20,8 @@
 #undef UIApplicationWillResignActiveNotification
 static BOOL focusLayout;
 static BOOL SGRFocus(void) { return focusLayout; }
+#import "Redesigned/Kit/SGRModeFinish.h"
+#import "../shared/mode-color.h"
 #import "bar-colors.inc"
 #import "../harness-fail.h"
 

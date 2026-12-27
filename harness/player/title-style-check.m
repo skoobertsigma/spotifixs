@@ -10,6 +10,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "../harness-fail.h"
+#import "mode-launch.h"
 
 @implementation SPTPlayerTrack
 @end
@@ -870,8 +871,86 @@ static void runStar(UIWindow *window) {
     starAdd = NO;
 }
 
+// Include the offset inside the native marquee in the measured ink centre.
+static CGFloat textCenter(Row r, MarqueeMock *line) {
+    CGPoint center = line.label.center;
+    center.x += line.layer.sublayerTransform.m41;
+    return [line convertPoint:center toView:r.row].x;
+}
+
+static void runModeRows(UIWindow *window) {
+    HARNESS_CHECK(SGCurrentVisualMode() == SGModeAurora);
+    for (int rtl = 0; rtl <= 1; ++rtl) {
+        for (int style = 0; style < 3; ++style) {
+            starAdd = style != 0;
+            Row r = buildRow(window, @"Is It a Crime", rtl, style == 1 ? RowStar : RowAddSlot, @"Sade");
+            UIView *action = style == 1 ? r.addSlot : nil;
+            if (style == 2) {
+                action = [UIButton buttonWithType:UIButtonTypeCustom];
+                action.accessibilityIdentifier = SGRPlayerHeartIdentifier;
+                action.frame = CGRectOffset(r.more.frame, rtl ? 48 : -48, 0);
+                [r.row addSubview:action];
+            }
+            SGRShownTitleWatch(r.unit);
+            settle();
+            CGFloat middle = CGRectGetMidX(r.row.bounds);
+            CGRect slot = inRow(r, r.element);
+            check(fabs(CGRectGetMidX(slot) - middle) < 0.5 && fabs(textCenter(r, r.title) - middle) < 0.5 &&
+                  fabs(textCenter(r, r.artist) - middle) < 0.5, @"mode title and artist share the centre of the row");
+            check(SGRShownTitleInset(r.row) == 48 && !CGRectIntersectsRect(slot, r.more.frame),
+                  @"the mode holds the trailing control's width at the leading side");
+            if (action) {
+                check(fabs(action.center.y - r.more.center.y) < 0.5 &&
+                      fabs(CGRectGetMidX(action.frame) + CGRectGetMidX(r.more.frame) - 2 * middle) < 0.5 &&
+                      !CGRectIntersectsRect(slot, action.frame), @"Like or native Add balances More");
+                CGPoint point = CGPointMake(CGRectGetMidX(action.frame), CGRectGetMidY(action.frame));
+                UIView *hit = [r.row hitTest:point withEvent:nil];
+                check(hit == action || [hit isDescendantOfView:action], @"the moved action keeps its hit target");
+            }
+            for (int pass = 0; pass < 12; ++pass) SGRShownTitleRestyle();
+            check(CGRectEqualToRect(slot, inRow(r, r.element)), @"mode layout is stable through repeated passes");
+            slideRow(r, kLyricsSlide);
+            check(!SGRShownTitleInset(r.row) && CATransform3DIsIdentity(r.title.layer.sublayerTransform),
+                  @"the lyrics thumbnail reclaims the leading slot");
+            if (action) check(!CGRectIntersectsRect(inRow(r, r.element), action.frame),
+                              @"sliding the title keeps the action clear");
+            slideRow(r, 0);
+            check(CGRectEqualToRect(slot, inRow(r, r.element)), @"closing lyrics restores the centered row");
+            r.explicitHolder.hidden = NO;
+            r.title.label.text = @"A long song title with several extra words that needs the native scrolling viewport";
+            r.artist.label.text = @"A long list of artists sharing the recording and playing on the same session";
+            [r.title setNeedsLayout];
+            [r.artist setNeedsLayout];
+            settle();
+            checkTrailingFade(r, rtl);
+            UIView *mark = drawnMark(r);
+            check(CATransform3DIsIdentity(r.title.layer.sublayerTransform) &&
+                  CATransform3DIsIdentity(r.artist.layer.sublayerTransform) && mark && !mark.hidden,
+                  @"overflow leaves both marquee layers free and keeps the explicit mark");
+            check(!CGRectIntersectsRect(inRow(r, mark), r.more.frame) &&
+                  (!action || !CGRectIntersectsRect(inRow(r, r.artist), action.frame)),
+                  @"long mode metadata stays clear of both actions");
+            r.row.frame = CGRectMake(32, 8, 208, 48);
+            r.more.frame = CGRectMake(rtl ? 0 : 160, 0, 48, 48);
+            [r.row layoutIfNeeded];
+            SGRShownTitleRestyle();
+            settle();
+            check(r.title.bounds.size.width >= 40 && !CGRectIntersectsRect(inRow(r, r.title), r.more.frame),
+                  @"a narrow row preserves a usable marquee");
+            [r.unit removeFromSuperview];
+        }
+    }
+    starAdd = NO;
+}
+
 static void run(UIWindow *window) {
     window.traitOverrides.displayScale = 3;
+    if (getenv("PLAYER_TEST_MODE")) {
+        runModeRows(window);
+        printf("mode title rows: %d of %d right -- %s\n", checked - failed, checked, failed ? "FAIL" : "PASS");
+        fflush(stdout);
+        exit(failed ? 1 : 0);
+    }
     NSString *titleText = @"밤양갱", *artistText = @"비비 (BIBI)";
     UIFont *spotifyTitle = [UIFont fontWithName:@"Georgia-Bold" size:24], *spotifyArtist = [UIFont fontWithName:@"Georgia" size:16];
     UIView *unit = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 402, 120)];

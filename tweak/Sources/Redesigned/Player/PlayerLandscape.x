@@ -12,14 +12,13 @@
 // -application:supportedInterfaceOrientationsForWindow: in its place where there is one. So the delegate
 // answers landscape for this screen's own window and portrait for every other, and the scene is asked to
 // turn while the window is up. Spotify's own windows never turn.
+#import "Redesigned/Kit/SGRPlaybackGlass.h"
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
-#import "Redesigned/Kit/SGRModeRail.h"
-#import "Redesigned/Kit/SGRModeTransport.h"
 #import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
@@ -97,13 +96,6 @@ typedef NS_ENUM(NSUInteger, LandscapeScrub) {
     UIView *_scrim;
     UILabel *_clock, *_elapsed, *_remaining;
     UISlider *_progress;
-    CALayer *_modeRail;
-    CGRect _railBounds, _railFrame;
-    UIControlState _railState;
-    UIUserInterfaceLayoutDirection _railDirection;
-    CGFloat _railScale, _railShare;
-    float _railMaximum;
-    BOOL _railMeasured, _railRTL;
     NSTimer *_clockTimer, *_progressTimer;
     NSInteger _elapsedSecond, _remainingSecond;
     BOOL _progressActive, _hasPosition, _advancing;
@@ -142,7 +134,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     [button setImage:[UIImage systemImageNamed:symbol withConfiguration:
         [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
-    button.tintColor = UIColor.whiteColor;
+    button.tintColor = SGCurrentVisualMode() ? SGRModeTint() : UIColor.whiteColor;
     button.accessibilityLabel = label;
     [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     [button.widthAnchor constraintEqualToConstant:kControlSide].active = YES;
@@ -150,19 +142,18 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     return button;
 }
 
+static CGFloat landscapePlayPoints(void) {
+    return SGCurrentVisualMode() ? SGRTransportPlayPoints(kControlSide) : SGRFocus() ? 34 : 30;
+}
+
 // The title and the artist at the phone's text size, capped where the column still holds a cover.
 - (void)applyFonts {
     _title.font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryExtraExtraExtraLarge);
     _artist.font = SGCategoryCappedFont(UIFontTextStyleCallout, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
-    if (SGCurrentVisualMode() && SGInt(SGKeyAppFont, -1) == -1) {
-        _title.font = SGRModeLabelFont(_title.font, UIFontWeightBold);
-        _artist.font = SGRModeLabelFont(_artist.font, UIFontWeightRegular);
-    }
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    _railMeasured = NO;
     [self applyFonts];
     [self.view setNeedsLayout];
 }
@@ -209,12 +200,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self.view addSubview:_close];
 
     SGVisualMode mode = SGCurrentVisualMode();
-    _play = controlButton(SGRTransportPlaySymbol(NO), mode ? 20 : SGRFocus() ? 34 : 30, @"Pause", @selector(togglePlay), self);
+    _play = controlButton(SGRTransportPlaySymbol(NO), landscapePlayPoints(), @"Pause", @selector(togglePlay), self);
     _controls = [[UIStackView alloc] initWithArrangedSubviews:@[
-        controlButton(SGRTransportSkipSymbol(NO), mode ? 14 : 24, @"Previous track", @selector(previous), self), _play,
-        controlButton(SGRTransportSkipSymbol(YES), mode ? 14 : 24, @"Next track", @selector(next), self),
+        controlButton(SGRTransportSkipSymbol(NO), mode ? 18 : 24, @"Previous track", @selector(previous), self), _play,
+        controlButton(SGRTransportSkipSymbol(YES), mode ? 18 : 24, @"Next track", @selector(next), self),
     ]];
-    if (mode) _play.tintColor = SGRModePlayInk(mode);
     _controls.distribution = UIStackViewDistributionEqualSpacing;
     _controls.alignment = UIStackViewAlignmentCenter;
     [self.view addSubview:_controls];
@@ -228,21 +218,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         label.adjustsFontSizeToFitWidth = YES;
         [self.view addSubview:label];
     }
-    if (mode) {
-        _clock.font = SGMonospacedDigitsFont(SGRModeLabelFont(_clock.font, UIFontWeightSemibold));
-        _clock.textColor = SGRModeRailInk(mode);
-        if (mode == SGModeTokyoStereo) _elapsed.textColor = _remaining.textColor = SGColorRGB(0x99F3D7);
-    }
+    if (mode) _clock.textColor = SGRModeTint();
     _remaining.textAlignment = NSTextAlignmentRight;
     _progress = [UISlider new];
-    _progress.minimumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.9];
+    _progress.minimumTrackTintColor = mode ? SGRModeTint() : [UIColor colorWithWhite:1 alpha:0.9];
     _progress.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.3];
-    if (mode) {
-        _progress.minimumTrackTintColor = _progress.maximumTrackTintColor = UIColor.clearColor;
-        [_progress setThumbImage:SGRModeSliderThumb(mode) forState:UIControlStateNormal];
-        _modeRail = SGRModeMakeRail(mode);
-        [_progress.layer insertSublayer:_modeRail atIndex:0];
-    }
     _progress.accessibilityLabel = SGL(@"settings.player.landscape.progress", @"Playback progress");
     [_progress addTarget:self action:@selector(beginDrag) forControlEvents:UIControlEventTouchDown];
     [_progress addTarget:self action:@selector(progressChanged) forControlEvents:UIControlEventValueChanged];
@@ -387,7 +367,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         _elapsed.frame = CGRectMake(CGRectGetMinX(safe) + kSide, y, stamp, kControlSide);
         _remaining.frame = CGRectMake(CGRectGetMaxX(safe) - kSide - stamp, y, stamp, kControlSide);
         _progress.frame = CGRectMake(CGRectGetMaxX(_elapsed.frame), y, safe.size.width - 2 * (kSide + stamp), kControlSide);
-        [self updateModeRail:NO];
     }
     CGFloat column = round(safe.size.width * kColumnShare);
     CGFloat left = CGRectGetMinX(safe) + kSide;
@@ -427,19 +406,33 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         controlsWidth = MAX(info * 0.8, 3 * kControlSide);
         controlsLeft = left + (info - controlsWidth) / 2;
     }
+    BOOL mode = SGCurrentVisualMode() != SGModeNormal;
+    if (mode) controlsLeft = left + (info - controlsWidth) / 2;
     _clock.frame = CGRectMake(left, (_bare && !_cinema ? textTop : _cinema ? CGRectGetMinY(safe) + 2 * kSide : CGRectGetMinY(_cover.frame)) - clockHeight, info, clockHeight);
     _close.frame = CGRectMake(left + info - kControlSide + 12, textTop + (textHeight - kControlSide) / 2, kControlSide, kControlSide);
-    _title.frame = CGRectMake(left, textTop + (textHeight - titleHeight - artistHeight) / 2, info - kControlSide, titleHeight);
-    _artist.frame = CGRectMake(left, CGRectGetMaxY(_title.frame), info - kControlSide, artistHeight);
-    _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + gap, controlsWidth, controlsHeight);
-    if (SGCurrentVisualMode()) {
-        [_controls layoutIfNeeded];
-        NSArray<UIView *> *keys = _controls.arrangedSubviews;
-        for (UIView *key in keys) {
-            BOOL play = key == _play;
-            SGRModePlaceKey(key, SGCurrentVisualMode(), play, play ? kControlSide : 34, 0);
+    CGFloat titleTop = textTop + (textHeight - titleHeight - artistHeight) / 2;
+    if (mode) {
+        // Match the space reserved for Close on the opposite side. A fitted
+        // marquee stays centred and a longer one scrolls in the whole slot.
+        CGFloat inset = MIN(kControlSide - 6, MAX(0, (info - 48) / 2));
+        CGFloat width = MAX(0, info - 2 * inset);
+        for (SGMarqueeLabel *line in @[_title, _artist]) {
+            CGFloat text = ceil([line.text sizeWithAttributes:@{NSFontAttributeName:line.font}].width);
+            CGFloat fit = MIN(width, MAX(1, text));
+            CGFloat height = line == _title ? titleHeight : artistHeight;
+            line.frame = CGRectMake(left + (info - fit) / 2, titleTop, fit, height);
+            titleTop += height;
         }
-        SGRModeConnectKeys(_controls, SGCurrentVisualMode(), keys.firstObject, _play, keys.lastObject, NO);
+        _clock.textAlignment = NSTextAlignmentCenter;
+    } else {
+        _title.frame = CGRectMake(left, titleTop, info - kControlSide, titleHeight);
+        _artist.frame = CGRectMake(left, CGRectGetMaxY(_title.frame), info - kControlSide, artistHeight);
+    }
+    _controls.frame = CGRectMake(controlsLeft, textTop + textHeight + gap, controlsWidth, controlsHeight);
+    if (mode) {
+        [_controls layoutIfNeeded];
+        static char glassKey;
+        SGRPlaybackGlassInside(_play, &glassKey, CGSizeMake(kControlSide, kControlSide));
     }
     CGFloat linesLeft = _right && !_cinema ? CGRectGetMinX(safe) : left + info + kSide;
     CGFloat linesRight = _right && !_cinema ? left - kSide : CGRectGetMaxX(safe);
@@ -561,6 +554,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     NSString *track = [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : nil;
     _title.text = SGRShownTitle(track, state.track.trackTitle, state.track.artistName, &artist);
     _artist.text = artist;
+    if (SGCurrentVisualMode()) [self.view setNeedsLayout];
 }
 - (void)translatedTitleChanged:(NSNotification *)note {
     SPTPlayerState *state = SGPlayerState();
@@ -583,7 +577,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self updateBare:NO];
     [self updateTitleForState:state];
     [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(state.isPaused) withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:SGCurrentVisualMode() ? 20 : SGRFocus() ? 34 : 30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+        [UIImageSymbolConfiguration configurationWithPointSize:landscapePlayPoints() weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    if (SGCurrentVisualMode())
+        _play.imageView.transform = CGAffineTransformMakeTranslation(SGRTransportPlayOffset(state.isPaused, kControlSide), 0);
     _play.accessibilityLabel = state.isPaused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
     // A pause brings the controls back and keeps them; playing again, from here or anywhere, starts the
     // clock. The tap on the play button cannot: the state saying so arrives a beat after it.
@@ -600,39 +596,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 static NSString *timeLabel(double seconds) {
     NSInteger total = (NSInteger)seconds;
     return [NSString stringWithFormat:@"%ld:%02ld", (long)(total / 60), (long)(total % 60)];
-}
-
-// Follow UISlider's actual thumb centers so a drag and a VoiceOver step land
-// on the same mark. The existing position callbacks drive the fill.
-- (void)updateModeRail:(BOOL)interactive {
-    if (!_modeRail || _progress.hidden) return;
-    CGRect bounds = _progress.bounds;
-    UIControlState state = _progress.state;
-    UIUserInterfaceLayoutDirection direction = _progress.effectiveUserInterfaceLayoutDirection;
-    CGFloat scale = _progress.traitCollection.displayScale ?: 1;
-    float end = _progress.maximumValue;
-    CGFloat share = end > 0 ? _progress.value / end : 0;
-    if (!_railMeasured || !CGRectEqualToRect(bounds, _railBounds) || end != _railMaximum ||
-        scale != _railScale || state != _railState || direction != _railDirection) {
-        CGRect track = [_progress trackRectForBounds:bounds];
-        CGFloat a = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:0]);
-        CGFloat b = CGRectGetMidX([_progress thumbRectForBounds:bounds trackRect:track value:end]);
-        _railFrame = CGRectMake(MIN(a,b), track.origin.y, fabs(b-a), track.size.height);
-        _railRTL = b < a;
-        _railBounds = bounds;
-        _railMaximum = end;
-        _railScale = scale;
-        _railState = state;
-        _railDirection = direction;
-        _railMeasured = YES;
-    } else if (!interactive && _scrub == LandscapeScrubIdle) {
-        // Keep the slider's precise value. Only the decorative fill can wait
-        // for a new display pixel. Always land exactly on the two endpoints.
-        CGFloat pixels = _railFrame.size.width * scale;
-        if (share == _railShare || (share > 0 && share < 1 && round(share * pixels) == round(_railShare * pixels))) return;
-    }
-    _railShare = share;
-    SGRModePlaceRail(_modeRail, SGCurrentVisualMode(), _railFrame, share, _railRTL);
 }
 
 - (void)displayPosition:(double)position duration:(double)duration {
@@ -668,7 +631,6 @@ static NSString *timeLabel(double seconds) {
     position = isfinite(position) ? MIN(duration, MAX(0, position)) : 0;
     if (_progress.maximumValue != (float)duration) _progress.maximumValue = duration;
     if (_progress.value != (float)position) _progress.value = position;
-    [self updateModeRail:NO];
     [self displayPosition:position duration:duration];
 }
 
@@ -680,7 +642,6 @@ static NSString *timeLabel(double seconds) {
 
 - (void)progressChanged {
     if (_closing || _scrub == LandscapeScrubInterrupted) return;
-    [self updateModeRail:YES];
     [self displayPosition:_progress.value duration:_progress.maximumValue];
     if (_scrub == LandscapeScrubIdle) [self.player seekTo:_progress.value]; // VoiceOver adjustment
 }
