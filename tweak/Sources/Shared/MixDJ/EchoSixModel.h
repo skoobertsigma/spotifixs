@@ -4,11 +4,17 @@
 
 enum { SixMemoryRequired = 1450000000 };
 
-// One serial worker owns the session. The only cross-thread call is ORT's
-// RunOptionsSetTerminate, with its lifetime protected by the job.
+static inline bool SixHasHeadroom(size_t available) {
+    // iOS reports zero when the app has already exceeded its memory limit.
+    return available >= SixMemoryRequired;
+}
+
+// One serial worker owns the session. The job's gate protects the lifetime
+// of the options used to interrupt either a session load or a prediction.
 typedef struct {
     const OrtApi *api;
     OrtEnv *env;
+    OrtSessionOptions *options;
     OrtSession *session;
     OrtRunOptions *run;
     OrtValue *input, *output;
@@ -24,24 +30,25 @@ static inline bool SixCheck(EchoSixModel *m, OrtStatus *status) {
     return false;
 }
 
-static inline void SixClose(EchoSixModel *m) {
+static inline bool SixClose(EchoSixModel *m) {
     const OrtApi *a = m->api;
-    if (!a) return;
+    if (!a) return true;
     a->ReleaseValue(m->output);
     a->ReleaseValue(m->input);
     a->ReleaseRunOptions(m->run);
     a->ReleaseSession(m->session);
-    if (m->registered) {
-        OrtStatus *status = a->UnregisterAllocator(m->env, m->scratch.info);
-        if (status) a->ReleaseStatus(status);
-    }
-    a->ReleaseMemoryInfo(m->scratch.info);
+    a->ReleaseSessionOptions(m->options);
+    bool ok = !m->registered || SixCheck(m, a->UnregisterAllocator(m->env, m->scratch.info));
     a->ReleaseEnv(m->env);
+    a->ReleaseMemoryInfo(m->scratch.info);
     SixTrim(&m->scratch);
     m->api = NULL;
+    return ok;
 }
 
-static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio *audio) {
+// Finish configuration before exposing the options to the control thread.
+// SixLoad leaves all handles alive until the worker can withdraw them.
+static inline bool SixConfigure(EchoSixModel *m) {
     *m = (EchoSixModel){0};
     const OrtApi *a = m->api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!a) return false;
@@ -50,7 +57,6 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
     pool->allocator = (OrtAllocator){ .version = ORT_API_VERSION, .Alloc = SixAlloc,
         .Free = SixFree, .Info = SixScratchInfo, .Reserve = SixAlloc };
     for (int i = 0; i < SixScratchSlots; ++i) atomic_init(&pool->spare[i], NULL);
-    const int64_t in[] = {1, 2, SixWindow}, out[] = {1, SixCount, 2, SixWindow};
     // Bound CPU use, disable busy-waiting and avoid retaining large scratch
     // tensors across predictions. Preallocated outputs enforce the exact ABI.
     bool ok = SixCheck(m, a->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "EchoSix", &m->env)) &&
@@ -67,16 +73,22 @@ static inline bool SixOpen(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio 
         (m->registered = SixCheck(m, a->RegisterAllocator(m->env, &pool->allocator))) &&
         SixCheck(m, a->AddSessionConfigEntry(options, "session.use_env_allocators", "1")) &&
         SixCheck(m, a->DisableCpuMemArena(options)) &&
-        SixCheck(m, a->DisableMemPattern(options)) &&
-        SixCheck(m, a->CreateSession(m->env, path, options, &m->session)) &&
+        SixCheck(m, a->DisableMemPattern(options));
+    m->options = options;
+    if (!ok) SixClose(m);
+    return ok;
+}
+
+static inline bool SixLoad(EchoSixModel *m, const ORTCHAR_T *path, EchoSixAudio *audio) {
+    const OrtApi *a = m->api;
+    SixScratch *pool = &m->scratch;
+    const int64_t in[] = {1, 2, SixWindow}, out[] = {1, SixCount, 2, SixWindow};
+    return SixCheck(m, a->CreateSession(m->env, path, m->options, &m->session)) &&
         SixCheck(m, a->CreateRunOptions(&m->run)) &&
         SixCheck(m, a->CreateTensorWithDataAsOrtValue(pool->info, audio->input, sizeof audio->input, in, 3,
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &m->input)) &&
         SixCheck(m, a->CreateTensorWithDataAsOrtValue(pool->info, audio->output, sizeof audio->output, out, 4,
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &m->output));
-    a->ReleaseSessionOptions(options);
-    if (!ok) SixClose(m);
-    return ok;
 }
 
 static inline bool SixPredict(EchoSixModel *m) {
@@ -87,7 +99,8 @@ static inline bool SixPredict(EchoSixModel *m) {
     return ok;
 }
 
-static inline void SixInterrupt(EchoSixModel *m) {
-    OrtStatus *status = m->api->RunOptionsSetTerminate(m->run);
+static inline void SixInterrupt(EchoSixModel *m, bool loading) {
+    OrtStatus *status = loading ? m->api->SessionOptionsSetLoadCancellationFlag(m->options, true)
+                                : m->api->RunOptionsSetTerminate(m->run);
     if (status) m->api->ReleaseStatus(status);
 }

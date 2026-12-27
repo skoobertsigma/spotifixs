@@ -16,6 +16,7 @@
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerCoverSlot.h"
+#import "Redesigned/Player/PlayerLyricFit.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/AutoTranslation.h"
@@ -738,6 +739,64 @@ static UIView *findLyricLineIn(UIView *root) {
     return nil;
 }
 
+// A late sheet and cover can arrive before the host's next layout. The first
+// measurement has zero width. The nested layout must own the one-shot deadline
+// even on the final line, where no following line can wake the clock.
+static void checkLateLine(UIView *host, UIView *cover) {
+    UIView *view = findLyricLineIn(host);
+    HARNESS_CHECK(view && ![[view valueForKey:@"fits"] boolValue] && !CGRectGetWidth(view.frame));
+    NSInteger savedPosition = g_positionMs;
+    g_positionMs = 0;
+    g_showingCover = cover;
+    g_trackURI = @"spotify:track:late";
+    NSString *text = [@"First portion " stringByPaddingToLength:200 withString:@"second third fourth fifth " startingAtIndex:0];
+    g_linesByTrack[g_trackURI] = @[makeLine(text, nil)];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:g_trackURI];
+
+    NSArray<SGRLyricPortion *> *portions = [view valueForKey:@"portions"];
+    HARNESS_CHECK([[view valueForKey:@"fits"] boolValue] && portions.count > 1);
+    NSTimer *timer = [view valueForKey:@"timer"];
+    HARNESS_CHECK(timer.valid && [[view valueForKey:@"armedUntilMs"] integerValue] == portions[1].start);
+    UILabel *label = [view valueForKey:@"label"];
+    HARNESS_CHECK([label.text isEqual:portions[0].text]);
+    g_positionMs = portions[1].start;
+    [timer fire];
+    HARNESS_CHECK([label.text isEqual:portions[1].text]);
+    g_positionMs = savedPosition;
+}
+
+static void checkCoveredToggle(UIViewController *player) {
+    UIView *host = player.view;
+    [player viewWillAppear:NO];
+    [player viewDidLayoutSubviews];
+    UIView *line = findLyricLineIn(host);
+    HARNESS_CHECK(line && [[line valueForKey:@"running"] boolValue]);
+    [player viewDidDisappear:NO];
+    HARNESS_CHECK(host.window && SGViewForegroundActive(host) && [[line valueForKey:@"playerCovered"] boolValue]);
+    HARNESS_CHECK(![[line valueForKey:@"running"] boolValue]);
+
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    setenv("SG_GATE_LINE_OFF", "1", 1);
+    [center postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+    HARNESS_CHECK(!line.superview && !findLyricLineIn(host));
+    unsetenv("SG_GATE_LINE_OFF");
+    [center postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
+    HARNESS_CHECK(SGRPlayerLyricLineOn() && !findLyricLineIn(host));
+    g_positionMs = 0;
+    NSString *latest = [[@"Latest track" stringByPaddingToLength:240 withString:@" after return" startingAtIndex:0]
+                        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    publishTrack(@"spotify:track:covered", latest, nil, nil);
+    [player viewDidLayoutSubviews];
+    HARNESS_CHECK(host.window && !findLyricLineIn(host));
+
+    // The player can be uncovered without another layout callback.
+    [player viewWillAppear:NO];
+    UIView *resumed = findLyricLineIn(host);
+    NSTimer *timer = [resumed valueForKey:@"timer"];
+    HARNESS_CHECK(resumed && resumed != line && [[resumed valueForKey:@"running"] boolValue]);
+    HARNESS_CHECK([resumed.accessibilityLabel isEqual:latest] && timer.valid);
+}
+
 static UIView *buildPlayerHierarchy(GateHostView *host, UIView **outCover) {
     // Minimal cover + title stack so PlayerLyricLine.x's placeLine() finds a valid room.
     UIView *tilt = [[UIView alloc] initWithFrame:CGRectMake(24, 95, 342, 342)];
@@ -859,7 +918,7 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         hostB.frame = CGRectMake(0, 0, 390, 844);
         UIView *coverB = nil;
         buildPlayerHierarchy(hostB, &coverB);
-        g_showingCover = coverB;
+        g_showingCover = nil;
         [windowB addSubview:hostB];
 
         UIImageView *thumbViewB = nil;
@@ -868,6 +927,8 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         SGRPlayerMorphLeavingPage(hostB);
         [npvB viewWillAppear:YES];
         HARNESS_CHECK(!leavingPage);
+        [npvB viewDidLayoutSubviews];
+        checkLateLine(hostB, coverB);
 
         publishTrack(@"spotify:track:1", @"Track 1 line", @"Tr 1", art1);
         [npvB viewDidLayoutSubviews];
@@ -1244,6 +1305,7 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         HARNESS_CHECK(!oldLine.superview && !newLine.superview && !findLyricLineIn(hostB));
         HARNESS_CHECK(![oldLine valueForKey:@"timer"] && ![newLine valueForKey:@"timer"]);
         unsetenv("SG_GATE_LINE_OFF");
+        checkCoveredToggle(replacement);
         puts("lyrics scene gate: multi-scene isolation, B1 karaoke restyle/size, B2 no-lyrics grace/close, B3 karaoke reattach/transition passed");
         fflush(stdout);
         exit(0);

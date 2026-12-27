@@ -877,7 +877,6 @@ static float sg_inkRowsRGB[kInkRows][3];
 static float sg_inkCellsRGB[kInkRows][kInkColumns][3];
 static BOOL sg_inkHave;
 static BOOL sg_inkRetried;
-static NSUInteger sg_inkTicks;
 static NSUInteger sg_inkRequest;
 
 static CGFloat inkLuma(const uint8_t *p) {
@@ -896,10 +895,21 @@ static BOOL inkSceneBackgrounded(UIWindow *window) {
         [(UIWindowScene *)scene activationState] == UISceneActivationStateBackground;
 }
 
+static void setInkInterval(BOOL lowPower);
+
 static void ensureInkSceneObserver(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         sg_inkBackgroundedScenes = [NSHashTable weakObjectsHashTable];
+        [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil
+            queue:nil usingBlock:^(NSNotification *note) {
+                dispatch_block_t adjust = ^{
+                    // A late power notification must not restart a hidden or still backdrop.
+                    if (sg_inkTimer.valid && sg_inkSource) setInkInterval(NSProcessInfo.processInfo.lowPowerModeEnabled);
+                };
+                if (NSThread.isMainThread) adjust();
+                else dispatch_async(dispatch_get_main_queue(), adjust);
+            }];
         for (NSNotificationName name in @[UISceneDidEnterBackgroundNotification, UISceneWillEnterForegroundNotification, UISceneDidActivateNotification]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                 id scene = note.object;
@@ -1079,10 +1089,19 @@ void SGRBackdropInkFollow(CFTimeInterval duration) {
 
 static void inkTick(void) {
     if (!sourceShows(sg_inkSource)) { SGRBackdropInkSetSource(nil, NO); return; }
-    sg_inkTicks++;
-    if (NSProcessInfo.processInfo.lowPowerModeEnabled && sg_inkTicks % 4) return;
     if (sg_inkFollowTimer) return;
     readField(sg_inkSource, NO);
+}
+
+// Keep the same sampling rate in Low Power Mode without waking up four
+// times for one read. A crossfade still owns its precise final sample.
+static void setInkInterval(BOOL lowPower) {
+    NSTimeInterval interval = lowPower ? 4 * kInkEvery : kInkEvery;
+    if (sg_inkTimer.valid && sg_inkTimer.timeInterval == interval) return;
+    [sg_inkTimer invalidate];
+    sg_inkTimer = [NSTimer timerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) { inkTick(); }];
+    sg_inkTimer.tolerance = kInkEvery / 2;
+    [NSRunLoop.mainRunLoop addTimer:sg_inkTimer forMode:NSRunLoopCommonModes];
 }
 
 static void scheduleInkTree(void);
@@ -1108,10 +1127,7 @@ void SGRBackdropInkSetSource(UIView *source, BOOL moving) {
     [sg_inkTimer invalidate];
     sg_inkTimer = nil;
     SGRBackdropInkFollow(0);
-    if (!moving) return;
-    sg_inkTimer = [NSTimer timerWithTimeInterval:kInkEvery repeats:YES block:^(NSTimer *timer) { inkTick(); }];
-    sg_inkTimer.tolerance = kInkEvery / 2;
-    [NSRunLoop.mainRunLoop addTimer:sg_inkTimer forMode:NSRunLoopCommonModes];
+    if (moving) setInkInterval(NSProcessInfo.processInfo.lowPowerModeEnabled);
 }
 
 // Where a label's text stands in it: a leading-aligned label is often laid out wider than its text, and what is behind

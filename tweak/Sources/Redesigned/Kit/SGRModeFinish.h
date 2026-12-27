@@ -68,6 +68,19 @@ static inline CGFloat SGRModeTileRadius(CGFloat fallback) {
     }
 }
 
+static inline BOOL SGRModePlaylistLeading(SGVisualMode mode) {
+    // Keep round and glass treatments centred. Align the harder-edged
+    // lettering and controls with the track list like a printed sleeve.
+    switch (mode) {
+        case SGModePixelCity: case SGModeNightCity: case SGModeDigitalRain:
+        case SGModeLunaXP: case SGModeTokyoStereo: case SGModeTheSignal:
+        case SGModeBlueSession: case SGModeBlackout: case SGModeSixthStation:
+        case SGModeLastFloor: case SGModeCaravan: case SGModeTimeSignal:
+        case SGModeArrakis: case SGModeTotem: return YES;
+        default: return NO;
+    }
+}
+
 // Keep the caller's measured point size. The caller gives a chosen font priority.
 static inline UIFont *SGRModeLabelFontFor(SGVisualMode mode, UIFont *fallback, UIFontWeight weight) {
     BOOL bold = weight >= UIFontWeightSemibold;

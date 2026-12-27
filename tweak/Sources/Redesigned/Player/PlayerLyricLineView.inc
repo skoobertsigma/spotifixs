@@ -28,6 +28,7 @@ static const CGFloat kCompactDisclosure = 16;
     UILabel *_label;
     UIImageView *_chevron;
     NSTimer *_timer;   // one-shot, armed again after every update
+    NSUInteger _tickGeneration;
     BOOL _running;     // in a foreground-active window: the timer runs
     BOOL _covered, _underQueue, _refreshAfterQueue, _pendingRestyle, _pendingLayout;
     UIView *_covers;
@@ -534,6 +535,7 @@ static const CGFloat kCompactDisclosure = 16;
 
 - (void)tick {
     if (!_running || !SGViewForegroundActive(self)) return;
+    NSUInteger generation = ++_tickGeneration;
     [self watchCovers:SGRPlayerCoverList()];
     _obscured = [self obscuredByPlayer];
     if (_obscured) {
@@ -563,6 +565,7 @@ static const CGFloat kCompactDisclosure = 16;
             // A late sheet can create the first slot. Get its width before measuring
             // the first portion and choosing the deadline, even without a host layout.
             if (objc_getAssociatedObject(self.superview, &kLineKey) == self) placeLine();
+            if (generation != _tickGeneration) return;
         }
     }
     // The portion of the line the label has room for, measured once for the line, the width and the font.
@@ -583,6 +586,7 @@ static const CGFloat kCompactDisclosure = 16;
     // stays, as the line's own text does, for the fade out.
     BOOL translations = !_aboveBar && SGFlag(SGRKeyLyricsTranslation, NO);
     if (translations && _source) [self restoreTranslations];
+    if (generation != _tickGeneration) return;
     if (line && !_aboveBar) {
         NSString *translation = SGRPlayerLineTranslation(line, translations);
         BOOL generated = SGFlag(SGKeyLyricsRomanised, NO);
@@ -601,6 +605,9 @@ static const CGFloat kCompactDisclosure = 16;
     }
     // The larger sizes share the cover's space with Spotify's changing native preview.
     if (!_aboveBar && objc_getAssociatedObject(self.superview, &kLineKey) == self) placeLine();
+    // Placement can synchronously tick again with the final width and row count.
+    // Only that newer measurement knows when the next portion is due.
+    if (!_running || generation != _tickGeneration) return;
     [self showLine:_fits && _text];
     _refreshAfterQueue = NO;
     if (following) boundary = MIN(boundary, following.start);

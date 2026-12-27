@@ -9,6 +9,11 @@
 #import "Redesigned/Player/PlayerPoster.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
+#import "ModePlaylistSample.inc"
+
+typedef NS_ENUM(NSInteger, SGModeSampleSurface) {
+    SGSampleHome, SGSamplePlayer, SGSamplePlaylist
+};
 
 static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
 
@@ -19,20 +24,21 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
 @property (nonatomic, readonly) UIView *panel;
 @property (nonatomic, readonly) BOOL player;
 @property (nonatomic) BOOL poster;
-- (void)showMode:(SGVisualMode)mode name:(NSString *)name player:(BOOL)player;
+- (void)showMode:(SGVisualMode)mode name:(NSString *)name surface:(SGModeSampleSurface)surface;
 @end
 
 @implementation SGModeSample {
     UIImageView *_art, *_glyph, *_rim;
     UILabel *_track, *_artist;
     UIView *_transport;
+    SGModePlaylistSample *_playlist;
     UIButton *_previous, *_play, *_next;
     CALayer *_rail;
     CALayer *_face, *_key;
     CAGradientLayer *_deck, *_shade;
     CGFloat _share;
-    SGVisualMode _mode;
-    BOOL _example;
+    SGVisualMode _mode, _rimMode;
+    BOOL _example, _compactRim;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -99,16 +105,45 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
     [_panel.layer insertSublayer:_shade atIndex:0];
 }
 
-- (void)showMode:(SGVisualMode)mode name:(NSString *)name player:(BOOL)player {
-    // Only the cassette sleeve has separate compact and full-size artwork.
-    if (_mode != mode || (_player != player && mode == SGModeTokyoStereo))
+- (void)showMode:(SGVisualMode)mode name:(NSString *)name surface:(SGModeSampleSurface)surface {
+    BOOL player = surface == SGSamplePlayer, playlist = surface == SGSamplePlaylist;
+    // Only the cassette sleeve has two sizes. Never draw an invisible rim
+    // while browsing playlists, even when changing modes.
+    BOOL compactRim = !player && mode == SGModeTokyoStereo;
+    if (!playlist && (_rimMode != mode || _compactRim != compactRim)) {
+        _rimMode = mode;
+        _compactRim = compactRim;
         _rim.image = SGRModeCoverTexture(mode, player ? 160 : 52);
+    }
     _mode = mode;
     _player = player;
     BOOL cinema = SGModeCinema(mode) != NULL;
     if (_example) _track.text = name;
     NSString *song = _example ? name : [NSString stringWithFormat:@"%@, %@", name, _track.text];
     _panel.accessibilityLabel = _artist.text.length ? [NSString stringWithFormat:@"%@, %@", song, _artist.text] : song;
+    self.backgroundColor = !mode ? UIColor.secondarySystemBackgroundColor :
+        !player && (mode == SGModeAeroDay || mode == SGModeLunaXP) ? UIColor.whiteColor : UIColor.blackColor;
+    [_face removeFromSuperlayer];
+    [_key removeFromSuperlayer];
+    [_rail removeFromSuperlayer];
+    _face = _key = _rail = nil;
+    _art.hidden = _track.hidden = _artist.hidden = playlist;
+    _glyph.hidden = player || playlist;
+    _transport.hidden = !player;
+    _playlist.hidden = !playlist;
+    [self setNeedsLayout];
+    if (playlist) {
+        if (!_playlist) {
+            _playlist = [SGModePlaylistSample new];
+            [_panel addSubview:_playlist];
+        }
+        [_playlist showMode:mode title:name artwork:_art.image
+                       song:_example ? SGL(@"settings.player.queue.now", @"Now Playing") : _track.text
+                     artist:_artist.text];
+        _panel.accessibilityLabel = [NSString stringWithFormat:@"%@, %@",
+            SGL(@"settings.pixie.category.playlist", @"Playlist"), _panel.accessibilityLabel];
+        return;
+    }
     UIFont *title = [UIFont systemFontOfSize:player ? 20 : 17 weight:UIFontWeightSemibold];
     UIFont *artist = [UIFont systemFontOfSize:player ? 16 : 14];
     if (player ? SGInt(SGKeyAppFont, -1) == -1 : !cinema) {
@@ -120,20 +155,11 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
         scaledFontForFont:title maximumPointSize:28 compatibleWithTraitCollection:self.traitCollection] : title;
     _artist.font = player ? [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCallout]
         scaledFontForFont:artist maximumPointSize:23 compatibleWithTraitCollection:self.traitCollection] : artist;
-    self.backgroundColor = !mode ? UIColor.secondarySystemBackgroundColor :
-        !player && (mode == SGModeAeroDay || mode == SGModeLunaXP) ? UIColor.whiteColor : UIColor.blackColor;
-    // A fresh rail owns its mask and cue. A previous selection can have the
-    // same dimensions but a different silhouette, accent or direction.
-    [_face removeFromSuperlayer];
-    [_key removeFromSuperlayer];
-    [_rail removeFromSuperlayer];
+    // The previous rail may have the same dimensions but a different mask.
     _rail = SGRModeMakeRail(mode);
     [_panel.layer addSublayer:_rail];
-    _glyph.hidden = player;
-    if (player) [self prepareTransport];
-    _transport.hidden = !player;
-    [self setNeedsLayout];
     if (player) {
+        [self prepareTransport];
         _track.textColor = UIColor.whiteColor;
         _artist.textColor = mode == SGModeTokyoStereo ? SGColorRGB(0x99F3D7) : SGColorRGB(0xE0E4EA);
         for (UIButton *key in @[_previous, _play, _next]) {
@@ -162,8 +188,10 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    if (_player && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory])
+    if (![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) {
         [self setNeedsLayout];
+        [_playlist setNeedsLayout];
+    }
 }
 
 - (void)layoutPlayerRTL:(BOOL)rtl {
@@ -233,8 +261,16 @@ static const CGFloat kSampleToolbarHeight = 58, kSampleCoverLimit = 196;
     _deck.locations = SGRPosterStops(_scene.bounds.size);
     [CATransaction commit];
     CGFloat w = CGRectGetWidth(self.bounds) - 28, h = 92;
+    _panel.alpha = w < 160 ? 0 : 1;
     if (w < 160 || photoOnly) return;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (_playlist && !_playlist.hidden) {
+        _panel.frame = CGRectMake(0, kSampleToolbarHeight, self.bounds.size.width,
+                                  MAX(0, self.bounds.size.height - kSampleToolbarHeight));
+        _playlist.frame = _panel.bounds;
+        [_playlist setNeedsLayout];
+        return;
+    }
     if (_player) {
         [self layoutPlayerRTL:rtl];
         return;
@@ -271,17 +307,21 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     return label;
 }
 
-@interface SGModePickerController : UIViewController
+@interface SGModePickerController : UIViewController <UIScrollViewDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, copy) NSArray<NSString *> *names, *notes;
 @end
 
 @implementation SGModePickerController {
     SGModeSample *_sample;
-    NSLayoutConstraint *_homeHeight, *_playerHeight;
+    NSLayoutConstraint *_homeHeight, *_playerHeight, *_minimumHeight;
     UIScrollView *_strip;
     UISegmentedControl *_collection, *_frameChoice;
+    NSArray<NSString *> *_frameTitles;
+    CGFloat _frameTextWidth;
+    BOOL _frameIcons;
     SGVisualMode _lastChoice[2];
-    BOOL _thumbnailQueued[SGModeCount];
+    NSOperation *_thumbnails[SGModeCount];
+    CGRect _preparedStrip;
     NSArray<UIButton *> *_chips;
     UILabel *_name, *_detail, *_credit, *_amount, *_hint;
     UIStackView *_adjustment;
@@ -291,7 +331,9 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     NSInteger _percent[SGModeCount];
     NSBundle *_bundle;
     NSOperationQueue *_images;
-    NSOperation *_requestedPhoto;
+    NSOperation *_requestedPhoto, *_requestedPoster;
+    UIImage *_photoImage, *_posterImage;
+    BOOL _hasPoster;
     NSString *_frameAsset;
     BOOL _reveal;
 }
@@ -331,8 +373,11 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     _eye.translatesAutoresizingMaskIntoConstraints = NO;
     [_eye addTarget:self action:@selector(togglePhoto) forControlEvents:UIControlEventTouchUpInside];
     [_sample addSubview:_eye];
-    _frameChoice = [[UISegmentedControl alloc] initWithItems:@[
-        SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player")]];
+    _frameTitles = @[SGL(@"settings.home.title", @"Home"), SGL(@"settings.player.title", @"Player"),
+                     SGL(@"settings.pixie.category.playlist", @"Playlist")];
+    _frameChoice = [[UISegmentedControl alloc] initWithItems:_frameTitles];
+    _frameChoice.apportionsSegmentWidthsByContent = YES;
+    _frameTextWidth = _frameChoice.intrinsicContentSize.width;
     _frameChoice.selectedSegmentIndex = 0;
     _frameChoice.accessibilityIdentifier = @"spotifix.cinema.frame";
     _frameChoice.backgroundColor = [UIColor colorWithWhite:0 alpha:.72];
@@ -341,12 +386,14 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     [_sample addSubview:_frameChoice];
     for (NSInteger i = 0; i < 2; ++i) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swipe:)];
+        swipe.delegate = self;
         swipe.direction = i ? UISwipeGestureRecognizerDirectionLeft : UISwipeGestureRecognizerDirectionRight;
         [_sample addGestureRecognizer:swipe];
     }
 
     _strip = [UIScrollView new];
     _strip.showsHorizontalScrollIndicator = NO;
+    _strip.delegate = self;
     _strip.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [column addArrangedSubview:_strip];
     [self makeStrip];
@@ -382,6 +429,9 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     width.priority = 999;
     _homeHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:0.83];
     _playerHeight = [_sample.heightAnchor constraintEqualToAnchor:_sample.widthAnchor multiplier:1.22];
+    // Grow vertically inside the scroll view on narrow split-screen layouts.
+    _playerHeight.priority = _homeHeight.priority = 998;
+    _minimumHeight = [_sample.heightAnchor constraintGreaterThanOrEqualToConstant:174];
     [NSLayoutConstraint activateConstraints:@[
         [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
@@ -392,13 +442,14 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:10],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-28],
         width, [column.widthAnchor constraintLessThanOrEqualToConstant:460],
-        _homeHeight,
+        _homeHeight, _minimumHeight,
         [_eye.widthAnchor constraintEqualToConstant:44], [_eye.heightAnchor constraintEqualToConstant:44],
         [_eye.topAnchor constraintEqualToAnchor:_sample.topAnchor constant:10],
         [_eye.trailingAnchor constraintEqualToAnchor:_sample.trailingAnchor constant:-10],
         [_frameChoice.leadingAnchor constraintEqualToAnchor:_sample.leadingAnchor constant:10],
         [_frameChoice.trailingAnchor constraintLessThanOrEqualToAnchor:_eye.leadingAnchor constant:-8],
         [_frameChoice.centerYAnchor constraintEqualToAnchor:_eye.centerYAnchor],
+        [_frameChoice.heightAnchor constraintGreaterThanOrEqualToConstant:40],
         [_strip.heightAnchor constraintEqualToConstant:92],
     ]];
     NSInteger initial = SGInt(SGKeyVisualMode, SGModeNormal);
@@ -472,19 +523,46 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         chip.hidden = group ? !film : SGModeFilmStyle(mode);
         if (chip.hidden) continue;
         chip.accessibilityLabel = group ? film->film : self.names[mode];
-        if (!mode || _thumbnailQueued[mode]) continue;
-        _thumbnailQueued[mode] = YES;
+    }
+    _preparedStrip = CGRectNull;
+    _frameChoice.selectedSegmentIndex = 0;
+    [self selectMode:_lastChoice[group]];
+}
+
+// Prepare the visible strip and its neighbours. A fast swipe can skip whole
+// groups of stills. Leave already-decoded thumbnails on their buttons.
+- (void)prepareThumbnails {
+    CGRect bounds = _strip.bounds;
+    if (CGRectIsEmpty(bounds) || CGRectContainsRect(_preparedStrip, bounds)) return;
+    _preparedStrip = CGRectInset(bounds, -32, 0);
+    CGRect nearby = CGRectInset(bounds, -96, 0);
+    for (UIButton *chip in _chips) {
+        SGVisualMode mode = (SGVisualMode)chip.tag;
+        if (!mode || chip.currentImage) continue;
+        NSOperation *pending = _thumbnails[mode];
+        if (chip.hidden || !CGRectIntersectsRect(nearby, [chip convertRect:chip.bounds toView:_strip])) {
+            if (pending && !pending.executing) {
+                [pending cancel];
+                _thumbnails[mode] = nil;
+            }
+            continue;
+        }
+        if (pending) continue;
         NSBundle *bundle = _bundle;
         __weak UIButton *weakChip = chip;
-        [_images addOperationWithBlock:^{
+        NSBlockOperation *request = [NSBlockOperation blockOperationWithBlock:^{
             UIImage *photo = SGModePhotoPreview(bundle, mode);
             if (photo) dispatch_async(dispatch_get_main_queue(), ^{
                 [weakChip setImage:photo forState:UIControlStateNormal];
             });
         }];
+        _thumbnails[mode] = request;
+        [_images addOperation:request];
     }
-    _frameChoice.selectedSegmentIndex = 0;
-    [self selectMode:_lastChoice[group]];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scroll {
+    if (scroll == _strip && !_reveal) [self prepareThumbnails];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -496,10 +574,29 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    if (!_reveal || !_strip.bounds.size.width) return;
-    _reveal = NO;
-    UIButton *chip = _chips[_choice];
-    [_strip scrollRectToVisible:CGRectInset([chip convertRect:chip.bounds toView:_strip], -8, 0) animated:NO];
+    // Keep translated names intact on narrow phones and in split view.
+    CGFloat width = _sample.bounds.size.width;
+    BOOL icons = width - 72 < _frameTextWidth;
+    if (width > 0 && icons != _frameIcons) {
+        _frameIcons = icons;
+        NSArray *symbols = @[@"house.fill", @"play.rectangle.fill", @"music.note.list"];
+        for (NSUInteger i = 0; i < _frameTitles.count; ++i) {
+            if (icons) {
+                UIImage *image = [[UIImage systemImageNamed:symbols[i]] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+                image.accessibilityLabel = _frameTitles[i];
+                [_frameChoice setImage:image forSegmentAtIndex:i];
+            } else {
+                [_frameChoice setTitle:_frameTitles[i] forSegmentAtIndex:i];
+            }
+        }
+    }
+    if (!_strip.bounds.size.width) return;
+    if (_reveal) {
+        UIButton *chip = _chips[_choice];
+        [_strip scrollRectToVisible:CGRectInset([chip convertRect:chip.bounds toView:_strip], -8, 0) animated:NO];
+        _reveal = NO;
+    }
+    [self prepareThumbnails];
 }
 
 - (void)dealloc {
@@ -508,6 +605,11 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)pick:(UIButton *)chip {
     if (chip.tag != _choice) [self selectMode:(SGVisualMode)chip.tag];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    // Dragging the selected segment must never change the mode underneath it.
+    return [touch locationInView:_sample].y >= kSampleToolbarHeight;
 }
 
 - (void)swipe:(UISwipeGestureRecognizer *)swipe {
@@ -550,6 +652,14 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 }
 
 - (void)selectMode:(SGVisualMode)mode {
+    if (_choice != mode) {
+        [_requestedPhoto cancel];
+        [_requestedPoster cancel];
+        _requestedPhoto = _requestedPoster = nil;
+        _photoImage = _posterImage = nil;
+        _hasPoster = NO;
+        _frameAsset = nil;
+    }
     _choice = mode;
     _lastChoice[_collection.selectedSegmentIndex == 1] = mode;
     const SGCinemaStyle *film = SGModeCinema(mode);
@@ -574,16 +684,18 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
 
 - (void)loadFrame {
     SGVisualMode mode = _choice;
-    BOOL player = _frameChoice.selectedSegmentIndex == 1;
-    [_sample showMode:mode name:_name.text player:player];
-    if (_playerHeight.active != player) {
-        (player ? _homeHeight : _playerHeight).active = NO;
-        (player ? _playerHeight : _homeHeight).active = YES;
+    SGModeSampleSurface surface = (SGModeSampleSurface)_frameChoice.selectedSegmentIndex;
+    BOOL player = surface == SGSamplePlayer, expanded = surface != SGSampleHome;
+    [_sample showMode:mode name:_name.text surface:surface];
+    if (_playerHeight.active != expanded) {
+        _minimumHeight.constant = expanded ? 270 : 174;
+        (expanded ? _homeHeight : _playerHeight).active = NO;
+        (expanded ? _playerHeight : _homeHeight).active = YES;
     }
     [self setPhotoOnly:mode && _sample.panel.hidden];
 
-    // Only Cinema changes the actual image between Home and Player. Keep
-    // a Classic photo in place, including a decode that's still in flight.
+    // Only Cinema's full player changes the image. Keep the shared photo
+    // in place when possible, including a decode that's still in flight.
     const SGCinemaStyle *film = SGModeCinema(mode);
     NSString *poster = film && player ? film->poster : nil;
     NSString *asset = poster ?: SGModeWallpaperName(mode);
@@ -592,25 +704,35 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     NSDictionary *credit = poster ? nil : SGModePhotoCredit(_bundle, mode);
     _credit.text = credit[@"archive"] ?: (credit ? [NSString stringWithFormat:@"%@ · %@", credit[@"artist"], credit[@"license"]] : nil);
     _credit.hidden = !_credit.text.length;
-    [_requestedPhoto cancel];
-    _requestedPhoto = nil;
-    // Never show the previous film while a new player image is decoding.
-    _sample.poster = poster && mode != SGModeNightCity;
-    _sample.scene.image = mode && !poster ? _chips[mode].currentImage : nil;
-    if (!mode) return;
+    // Keep at most one wallpaper and one poster for the selected mode.
+    // Switching surfaces reuses both pending operations and decoded images.
+    _sample.poster = poster && _hasPoster && mode != SGModeNightCity;
+    _sample.scene.image = poster ? _posterImage : mode ? (_photoImage ?: _chips[mode].currentImage) : nil;
+    if (!mode || (poster ? _requestedPoster : _requestedPhoto)) return;
     NSBundle *bundle = _bundle;
     __weak SGModePickerController *weakSelf = self;
-    NSBlockOperation *request = [NSBlockOperation blockOperationWithBlock:^{
+    NSBlockOperation *request = [NSBlockOperation new];
+    __weak NSBlockOperation *weakRequest = request;
+    [request addExecutionBlock:^{
+        NSBlockOperation *job = weakRequest;
+        if (!job || job.cancelled) return;
         UIImage *photo = nil;
         if (poster && bundle) {
             UIImage *frame = [UIImage imageWithContentsOfFile:[bundle.resourcePath stringByAppendingPathComponent:poster]];
             photo = [frame imageByPreparingThumbnailOfSize:CGSizeMake(720, 850)];
         }
         BOOL hasPoster = photo != nil;
-        if (!photo) photo = SGModePickerPhoto(bundle, mode);
-        if (photo) dispatch_async(dispatch_get_main_queue(), ^{
+        if (!photo && !job.cancelled) photo = SGModePickerPhoto(bundle, mode);
+        if (photo && !job.cancelled) dispatch_async(dispatch_get_main_queue(), ^{
             SGModePickerController *page = weakSelf;
-            if (page && page->_choice == mode && [page->_frameAsset isEqualToString:asset]) {
+            if (!page || job.cancelled || job != (poster ? page->_requestedPoster : page->_requestedPhoto)) return;
+            if (poster) {
+                page->_posterImage = photo;
+                page->_hasPoster = hasPoster;
+            } else {
+                page->_photoImage = photo;
+            }
+            if ([page->_frameAsset isEqualToString:asset]) {
                 page->_sample.poster = hasPoster && mode != SGModeNightCity;
                 page->_sample.scene.image = photo;
                 [page->_sample setNeedsLayout];
@@ -618,7 +740,8 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
         });
     }];
     request.queuePriority = NSOperationQueuePriorityVeryHigh;
-    _requestedPhoto = request;
+    if (poster) _requestedPoster = request;
+    else _requestedPhoto = request;
     [_images addOperation:request];
 }
 

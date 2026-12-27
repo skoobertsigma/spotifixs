@@ -9,7 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Switch between full player and mini player previews while choosing a mode. Try different looks without changing the music or saving your edits.
+* Compare the mini player, full player and a playlist while choosing a mode. Try different looks without changing the music or saving your edits.
 * Modes now style the player’s previous, play and next buttons and progress bar. Playlists pick up matching titles, controls and a highlight around the song that’s playing.
 * Turn Lyrics Line on or off from the player menu. The change takes effect immediately.
 * With VoiceOver, use Move Up and Move Down to reorder songs in your queue. You’ll hear each song’s new position.
@@ -25,7 +25,8 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Lyrics and podcast transcripts wake at the next line or cue. The player stops updating hidden lyrics when you open the queue or switch to landscape.
 * Animated lyric backgrounds draw fewer pixels. The mini player does less work when you swipe through a long queue or leave the controls idle.
-* Settings search builds results as you type. Appearance loads nearby icons first, and browsing pages share artwork requests.
+* Settings search builds results as you type. Appearance and Modes load nearby thumbnails first, and browsing pages share artwork requests.
+* Offline stems uses less memory during separation and responds to cancellation while loading the model.
 
 ## 1.5.2 (2026-12-27)
 

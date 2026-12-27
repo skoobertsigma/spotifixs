@@ -39,6 +39,8 @@ static BOOL reduced;
 }
 @end
 
+void checkBackdropSampling(UIView *source);
+
 static void checkScrubGeometry(void) {
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 80)];
     UISlider *slider = [[ScrubSlider alloc] initWithFrame:CGRectMake(0, 0, 300, 40)];
@@ -728,6 +730,7 @@ static void runField(UIWindow *window) {
     if (app.runningChecks) return;
     app.runningChecks = YES;
     [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
+        checkBackdropSampling(self.window.rootViewController.view);
         scriptedFrames(self.window);
         colorsSurface(self.window);
         fluidOverlay(self.window);

@@ -882,16 +882,7 @@ static NSString *artistTitle(UIView *block) {
 }
 
 - (BOOL)sgr_leadingLayout {
-    // Keep round and glass treatments centred. Align the harder-edged
-    // lettering and controls with the track list like a printed sleeve.
-    switch (SGCurrentVisualMode()) {
-        case SGModePixelCity: case SGModeNightCity: case SGModeDigitalRain:
-        case SGModeLunaXP: case SGModeTokyoStereo: case SGModeTheSignal:
-        case SGModeBlueSession: case SGModeBlackout: case SGModeSixthStation:
-        case SGModeLastFloor: case SGModeCaravan: case SGModeTimeSignal:
-        case SGModeArrakis: case SGModeTotem: return YES;
-        default: return NO;
-    }
+    return SGRModePlaylistLeading(SGCurrentVisualMode());
 }
 
 - (void)sgr_didArrangeShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing {
@@ -1174,6 +1165,16 @@ static UIControl *sortControlIn(UIView *box, UIView *glass) {
     return fallback;
 }
 
+static void backToolbarGlass(UIView *glass, UIControl *fieldHost) {
+    // Reduce Transparency can replace the effect with a plain fill. It has
+    // no touch owner, so skip searching Spotify's toolbar on every layout.
+    // Legacy panes keep their binding while touch feedback is suspended.
+    if (!SGIsGlassSurface(glass)) return;
+    UIControl *owner = fieldHost ?: sortControlIn(glass.superview, glass);
+    if (!owner) SGGlassDetachTouch(glass);
+    SGRGlassBacks(glass, owner);
+}
+
 @interface SGRFindPill : NSObject
 @property(nonatomic, weak) UIView *box;
 @property(nonatomic, strong) UIControl *fieldHost;
@@ -1216,12 +1217,10 @@ static UIControl *sortControlIn(UIView *box, UIView *glass) {
         if (box.subviews.firstObject != _fieldHost) [box insertSubview:_fieldHost atIndex:0];
         if (!CGRectEqualToRect(_fieldHost.frame, box.bounds)) _fieldHost.frame = box.bounds;
         UIView *glass = SGRGlassCapsuleInside(_fieldHost, &glassKey, size, NO);
-        SGRGlassBacks(glass, _fieldHost);
+        backToolbarGlass(glass, _fieldHost);
     } else {
         UIView *glass = SGRGlassCapsuleInside(box, &glassKey, size, NO);
-        UIControl *button = sortControlIn(box, glass);
-        if (!button) SGGlassDetachTouch(glass);
-        SGRGlassBacks(glass, button);
+        backToolbarGlass(glass, nil);
     }
 }
 @end

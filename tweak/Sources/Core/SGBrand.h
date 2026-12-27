@@ -21,7 +21,11 @@ UIImage *SGBrandStatusMark(BOOL dj, BOOL autoMix);
 
 // The colors are constants and safe on any thread.
 UIColor *SGBrandUltraviolet(void); // #7C3AED: filled buttons and tiles. White ink on it. Never text.
-UIColor *SGBrandLilac(void);       // #B794FF: accent text, links, small marks on dark.
+// Settings pages also use these text colors in small standalone targets
+// without the artwork renderer or resource bundle.
+static inline UIColor *SGBrandLilac(void) { // #B794FF
+    return [UIColor colorWithRed:0xB7 / 255.0 green:0x94 / 255.0 blue:1 alpha:1];
+}
 UIColor *SGBrandSpot(void);        // #FF8FCB: the sparkle, warm flecks, AutoMix's progress.
 UIColor *SGBrandMirror(void);      // #E9E4F5: the ball's lit facets, the brightest flecks.
 UIColor *SGBrandOnAir(void);       // #FF3B5C: live states, always beside a word that says the same.
@@ -29,7 +33,9 @@ UIColor *SGBrandOnAir(void);       // #FF3B5C: live states, always beside a word
 // Words and small marks in the brand's color on dark: lilac, and white while Increase Contrast is on. Read when the
 // text is colored, on the main thread; a view that stays up colors itself again when that setting changes if it
 // needs to follow at once.
-UIColor *SGBrandAccentText(void);
+static inline UIColor *SGBrandAccentText(void) {
+    return UIAccessibilityDarkerSystemColorsEnabled() ? UIColor.whiteColor : SGBrandLilac();
+}
 
 // Main thread. Spotifix, DJ, AutoMix and a hero's title: SF Pro Expanded Heavy. Follows Dynamic Type through `style`
 // up to 1.6 times `size`. It does not go through +systemFontOfSize:weight:, which the app font feature replaces

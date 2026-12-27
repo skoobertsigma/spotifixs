@@ -13,6 +13,8 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenuHeader.h"
+#import "Shared/AutoMix/AutoMix.h"
+#import "Shared/AutoMix/AutoMixMark.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -126,7 +128,11 @@ static MockTrack *gTrack;
 }
 @end
 
-// PlayerMenu.m external dependencies.
+// PlayerMenu.m external dependencies. The episode fixture has no music transition.
+BOOL SGAutoMixEditorAvailable(void) { return NO; }
+NSString *SGAutoMixEditorSubtitle(void) { return nil; }
+UIImage *SGAutoMixMark(CGFloat height) { return nil; }
+void SGAutoMixShowEditor(void) { HARNESS_FAIL(@"episode opened a music transition"); }
 SPTPlayerState *SGPlayerState(void) { return gState; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }
 double SGPlayerSpeed(void) { return 1.0; }

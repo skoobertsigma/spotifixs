@@ -233,7 +233,7 @@ jobs:
           THEOS: ${{ github.workspace }}/theos
         run: |
           python3 -B scripts/harness-plan.py run --jobs 2 --names \
-            "Player lyric line" "Mode controls" "Player visualiser" "Settings search" \
+            "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
             "Player title notification" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
             "Mode preview" "Playlist header and rows" "Local files and LRC"

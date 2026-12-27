@@ -205,17 +205,47 @@ static void checkShuffle(SGRHeaderInfo *info, BOOL rtl) {
     HARNESS_CHECK(arrows.subviews.firstObject.hidden && [arrows.tintColor isEqual:SGRPrimary()]);
     NSLog(@"[harness] PASS %@ shuffle: picker/player glyph changes with unchanged dot and late values", rtl ? @"RTL" : @"LTR");
 }
-static void checkPillOwner(NSString *name, UIView *glass, UIView *expected, BOOL legacy) {
-    if (legacy) {
-        HARNESS_CHECK([glass isKindOfClass:SGLegacyGlassView.class] && expected.gestureRecognizers.count == 1);
-        HARNESS_CHECK(!expected.gestureRecognizers.firstObject.cancelsTouchesInView);
+@interface SGRGlassShape : UIVisualEffectView
+- (UIView *)_flexInteractionGestureView;
+@end
+
+static void checkPillOwner(NSString *name, UIView *glass, UIView *expected, SGRGlassShape *probe) {
+    UIView *host = glass.superview;
+    BOOL find = [host isKindOfClass:UIControl.class];
+    HARNESS_CHECK(host && !glass.hidden && !glass.userInteractionEnabled && glass.accessibilityElementsHidden);
+    if (find) HARNESS_CHECK(host == expected && !host.userInteractionEnabled);
+    else HARNESS_CHECK([host hitTest:CGPointMake(20,20) withEvent:nil] == expected);
+
+    // The OS version alone doesn't tell us which material the factory made.
+    // A solid UIView also responds to UIKit's private selector, returning itself.
+    SGPaneKind kind = SGGlassPaneKind();
+    if (kind == SGPaneLegacy) {
+        HARNESS_CHECK([glass isKindOfClass:SGLegacyGlassView.class]);
+        HARNESS_CHECK(SGGlassTouchEnabled(glass) == !SGRReduceTransparency());
+        BOOL active = SGGlassTouchEnabled(glass) && (find || expected != host);
+        HARNESS_CHECK(expected.gestureRecognizers.count == (active ? 1 : 0));
+        if (active) HARNESS_CHECK(!expected.gestureRecognizers.firstObject.cancelsTouchesInView);
+    } else if (kind == SGPaneBlur) {
+        HARNESS_CHECK([glass isKindOfClass:UIVisualEffectView.class] && [glass conformsToProtocol:@protocol(SGAdaptiveGlass)]);
+        HARNESS_CHECK(!expected.gestureRecognizers.count);
+    } else if (SGRReduceTransparency()) {
+        HARNESS_CHECK([glass isMemberOfClass:UIView.class] && [glass.backgroundColor isEqual:SGRSolidGlassFill()]);
+        HARNESS_CHECK(!expected.gestureRecognizers.count);
     } else {
-        SEL owner = NSSelectorFromString(@"_flexInteractionGestureView");
-        HARNESS_CHECK([glass respondsToSelector:owner]);
-        UIView *actual = ((UIView *(*)(id, SEL))objc_msgSend)(glass, owner);
-        if (actual != expected)
-            HARNESS_FAIL(@"%@ glass %@ backed by %@, expected %@", name, glass, actual, expected);
+        HARNESS_CHECK([glass isKindOfClass:SGRGlassShape.class]);
     }
+
+    // Even a Mac running with Reduce Transparency exercises the actual
+    // native ownership code. Reuse the probe so stale bindings fail on removal.
+    SGRGlassShape *shape = [glass isKindOfClass:SGRGlassShape.class] ? (id)glass : probe;
+    if (shape == probe) {
+        [host addSubview:probe];
+        backToolbarGlass(probe, find ? (UIControl *)host : nil);
+    }
+    UIView *actual = [shape _flexInteractionGestureView];
+    if (actual != expected)
+        HARNESS_FAIL(@"%@ glass %@ backed by %@, expected %@", name, shape, actual, expected);
+    if (shape == probe) [probe removeFromSuperview];
 }
 
 static void checkFindPills(void) {
@@ -255,6 +285,9 @@ static void checkFindPills(void) {
     NSUInteger fieldChildren = field.subviews.count;
     NSArray *fieldGestures = field.gestureRecognizers ?: @[];
     BOOL legacy = [NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"];
+    HARNESS_CHECK((SGGlassPaneKind() != SGPaneSystem) == legacy);
+    SGRGlassShape *probe = [[SGRGlassShape alloc] initWithEffect:nil];
+    probe.userInteractionEnabled = NO;
     for (UIControl *button in @[field, sort]) {
         __block NSUInteger fired = 0;
         [button addAction:[UIAction actionWithHandler:^(UIAction *action) { fired++; }]
@@ -279,7 +312,7 @@ static void checkFindPills(void) {
                 UIView *glass = host.subviews.firstObject;
                 HARNESS_CHECK(CGRectEqualToRect(glass.frame, box.bounds) && !glass.userInteractionEnabled);
                 UIView *expectedOwner = button == field ? host : sort;
-                checkPillOwner(button == field ? @"Find" : @"Sort", glass, expectedOwner, legacy);
+                checkPillOwner(button == field ? @"Find" : @"Sort", glass, expectedOwner, probe);
             }
             NSUInteger before = fired;
             [button sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -289,14 +322,16 @@ static void checkFindPills(void) {
     // The pane's private subtree and an unrelated control must not steal Sort's
     // touches, even while Spotify swaps a hidden button for a nested replacement.
     UIView *glass = sortBox.subviews.firstObject;
-    UIView *paneContent = legacy ? ((SGLegacyGlassView *)glass).contentView : ((UIVisualEffectView *)glass).contentView;
+    UIView *paneContent = glass;
+    if ([glass isKindOfClass:SGLegacyGlassView.class]) paneContent = ((SGLegacyGlassView *)glass).contentView;
+    else if ([glass isKindOfClass:UIVisualEffectView.class]) paneContent = ((UIVisualEffectView *)glass).contentView;
     UIControl *decoy = [UIControl new], *other = [UIControl new];
     decoy.accessibilityIdentifier = sort.accessibilityIdentifier;
     [paneContent addSubview:decoy];
     other.accessibilityIdentifier = @"Components.Header.UI.Toolbar.Other";
     [sortBox insertSubview:other aboveSubview:glass];
     applyToolbar(root, nil);
-    checkPillOwner(@"Sort with decorative controls", glass, sort, legacy);
+    checkPillOwner(@"Sort with decorative controls", glass, sort, probe);
     UIView *wrapper = [[UIView alloc] initWithFrame:sortBox.bounds];
     UIControl *replacement = [[UIControl alloc] initWithFrame:wrapper.bounds];
     replacement.accessibilityIdentifier = sort.accessibilityIdentifier;
@@ -304,17 +339,17 @@ static void checkFindPills(void) {
     [sortBox addSubview:wrapper];
     sort.hidden = YES;
     applyToolbar(root, nil);
-    checkPillOwner(@"Rebuilt Sort", glass, replacement, legacy);
+    checkPillOwner(@"Rebuilt Sort", glass, replacement, probe);
     HARNESS_CHECK(!sort.gestureRecognizers.count && !decoy.gestureRecognizers.count && !other.gestureRecognizers.count);
     wrapper.hidden = YES;
     applyToolbar(root, nil);
     HARNESS_CHECK(!replacement.gestureRecognizers.count);
-    if (!legacy) checkPillOwner(@"Sort removed", glass, sortBox, NO);
+    checkPillOwner(@"Sort removed", glass, sortBox, probe);
     sort.hidden = NO;
     applyToolbar(root, nil);
-    checkPillOwner(@"Restored Sort", glass, sort, legacy);
+    checkPillOwner(@"Restored Sort", glass, sort, probe);
     HARNESS_CHECK([(field.gestureRecognizers ?: @[]) isEqual:fieldGestures]);
-    NSLog(@"[harness] PASS %@ Find and Sort glass touch owners, flat toggle and single actions", legacy ? @"Legacy" : @"native");
+    NSLog(@"[harness] PASS %@ Find and Sort glass touch owners, flat toggle and single actions", glass.class);
 }
 
 @interface MockHeaderForegroundView : UIView @end

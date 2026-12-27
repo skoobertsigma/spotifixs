@@ -263,8 +263,11 @@ static void placeLine(void) {
         return;
     }
     SGViewClearPendingRefresh(host, &kHostPlaceRefreshKey);
-    sg_placingLine = YES; // Reserving or releasing a tilt synchronously lays it out again.
     SGRLyricLineView *line = objc_getAssociatedObject(host, &kLineKey);
+    // A live off/on switch can remove the covered line while its host stays
+    // in the window. Wait for uncoverPlayerHost before starting a new clock.
+    if (!line && playerHostCovered(host)) return;
+    sg_placingLine = YES; // Reserving or releasing a tilt synchronously lays it out again.
     if (!line) {
         line = [[SGRLyricLineView alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(host, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

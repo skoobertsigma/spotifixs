@@ -6,14 +6,9 @@ static UIColor *hex(uint32_t rgb) {
 }
 
 UIColor *SGBrandUltraviolet(void) { return hex(0x7C3AED); }
-UIColor *SGBrandLilac(void) { return hex(0xB794FF); }
 UIColor *SGBrandSpot(void) { return hex(0xFF8FCB); }
 UIColor *SGBrandMirror(void) { return hex(0xE9E4F5); }
 UIColor *SGBrandOnAir(void) { return hex(0xFF3B5C); }
-
-UIColor *SGBrandAccentText(void) {
-    return UIAccessibilityDarkerSystemColorsEnabled() ? UIColor.whiteColor : SGBrandLilac();
-}
 
 UIFont *SGBrandDisplayFont(CGFloat size, UIFontTextStyle style) {
     UIFont *font = [UIFont systemFontOfSize:size weight:UIFontWeightHeavy width:UIFontWidthExpanded];

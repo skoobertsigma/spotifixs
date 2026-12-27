@@ -33,9 +33,41 @@ static UIBezierPath *transportOutline(SGVisualMode mode, CGRect rect, BOOL prima
                     [p addLineToPoint:CGPointMake(c.x+v.x*d+u.x*h, c.y+v.y*d+u.y*h)];
                     [p addLineToPoint:CGPointMake(c.x+(v.x+u.x)*h, c.y+(v.y+u.y)*h)];
                     [p addLineToPoint:CGPointMake(c.x+v.x*h+u.x*d, c.y+v.y*h+u.y*d)];
+                } else if (mode == SGModeTotem) {
+                    // Echo the square recesses of the three-level progress bar.
+                    [p addLineToPoint:CGPointMake(c.x+(v.x+u.x)*d, c.y+(v.y+u.y)*d)];
                 }
                 [p addLineToPoint:CGPointMake(c.x+u.x*d, c.y+u.y*d)];
             }
+            [p closePath];
+            return p;
+        }
+        case SGModeWingsOfLight: {
+            // The two angled tips repeat the alternating wings on the rail.
+            CGFloat shoulder = side * .21, mid = CGRectGetMidY(rect);
+            UIBezierPath *p = [UIBezierPath bezierPath];
+            [p moveToPoint:CGPointMake(x+shoulder,y)];
+            [p addLineToPoint:CGPointMake(right-shoulder,y)];
+            [p addLineToPoint:CGPointMake(right,mid)];
+            [p addLineToPoint:CGPointMake(right-shoulder,bottom)];
+            [p addLineToPoint:CGPointMake(x+shoulder,bottom)];
+            [p addLineToPoint:CGPointMake(x,mid)];
+            [p closePath];
+            return p;
+        }
+        case SGModeJellyfishJam: {
+            // A broad dome with a soft, flatter foot. Keep the bevel inside
+            // the outline even on a one-line playlist button.
+            CGFloat cap = side / 2, foot = side * .20;
+            UIBezierPath *p = [UIBezierPath bezierPath];
+            [p moveToPoint:CGPointMake(x,y+cap)];
+            [p addQuadCurveToPoint:CGPointMake(x+cap,y) controlPoint:CGPointMake(x,y)];
+            [p addLineToPoint:CGPointMake(right-cap,y)];
+            [p addQuadCurveToPoint:CGPointMake(right,y+cap) controlPoint:CGPointMake(right,y)];
+            [p addLineToPoint:CGPointMake(right,bottom-foot)];
+            [p addQuadCurveToPoint:CGPointMake(right-foot,bottom) controlPoint:CGPointMake(right,bottom)];
+            [p addLineToPoint:CGPointMake(x+foot,bottom)];
+            [p addQuadCurveToPoint:CGPointMake(x,bottom-foot) controlPoint:CGPointMake(x,bottom)];
             [p closePath];
             return p;
         }
@@ -61,6 +93,15 @@ static UIBezierPath *transportOutline(SGVisualMode mode, CGRect rect, BOOL prima
             [p closePath];
             return p;
         }
+        case SGModeOctoberFlight:
+            if (primary) break;
+            return [UIBezierPath bezierPathWithRoundedRect:rect
+                byRoundingCorners:UIRectCornerTopRight | UIRectCornerBottomLeft
+                cornerRadii:CGSizeMake(radius, radius)];
+        case SGModePeriapsis:
+            // The central dial stays round, with two instrument housings beside it.
+            if (!primary) radius = side * .40;
+            break;
         case SGModeAurora:
         case SGModeLastRide:
         case SGModeWildfire:

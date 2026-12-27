@@ -91,7 +91,7 @@ static void checkMeasuredKeys(SGVisualMode mode) {
     }
 }
 
-static void checkTrack(SGVisualMode mode) {
+static void checkTrack(SGVisualMode mode, NSMutableArray<CAShapeLayer *> *outlines) {
     UIView *cell = [UIView new];
     UIView *first = [[UIView alloc] initWithFrame:CGRectMake(0,0,320,64)];
     UIView *second = [[UIView alloc] initWithFrame:CGRectMake(0,0,430,64)];
@@ -102,6 +102,10 @@ static void checkTrack(SGVisualMode mode) {
     HARNESS_CHECK(first.layer.sublayers.count == 1);
     SGRModeMarkPlaying(cell, second, mode, YES);
     HARNESS_CHECK(!first.layer.sublayers.count && second.layer.sublayers.count == 1);
+    HARNESS_CHECK(band == second.layer.sublayers.firstObject);
+    HARNESS_CHECK(CGRectContainsRect(band.bounds, CGPathGetPathBoundingBox(band.path)));
+    for (CAShapeLayer *other in outlines) HARNESS_CHECK(!CGPathEqualToPath(other.path, band.path));
+    [outlines addObject:band];
     SGRModeMarkPlaying(cell, nil, mode, NO);
     HARNESS_CHECK(!second.layer.sublayers.count);
     CALayer *line = [CALayer layer];
@@ -119,6 +123,7 @@ int main(void) {
     @autoreleasepool {
         HARNESS_CHECK(!SGRModeRailHeight(SGModeNormal));
         NSMutableArray<CAShapeLayer *> *rails = [NSMutableArray array];
+        NSMutableArray<CAShapeLayer *> *outlines = [NSMutableArray array];
         for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; ++mode) @autoreleasepool {
             CGFloat height = SGRModeRailHeight(mode);
             HARNESS_CHECK(height > 0);
@@ -131,7 +136,7 @@ int main(void) {
                     [rails addObject:mask];
                 }
             }
-            checkTrack(mode);
+            checkTrack(mode, outlines);
             checkMeasuredKeys(mode);
             for (NSNumber *width in @[@154, @320, @430, @768]) {
                 for (int rtl = 0; rtl <= 1; ++rtl) {
@@ -140,7 +145,8 @@ int main(void) {
                 }
             }
         }
-        printf("PASS %lu transport and playlist modes, reuse, compact widths and RTL\n", (unsigned long)rails.count);
+        HARNESS_CHECK(rails.count == SGModeCount - 1 && outlines.count == rails.count);
+        printf("PASS %lu transport and playlist modes, unique rails and row outlines, reuse, compact widths and RTL\n", (unsigned long)rails.count);
     }
     return 0;
 }

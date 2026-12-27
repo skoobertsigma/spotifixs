@@ -55,7 +55,12 @@ static void *ORT_API_CALL SixAlloc(OrtAllocator *allocator, size_t bytes) {
         bytes = (slot == 0 ? 4 : slot == 3 ? 8 : 16) * SixMiB;
         for (int i = slot; i < SixSlotEnd(slot); ++i) {
             void *cached = atomic_exchange(&scratch->spare[i], NULL);
-            if (cached) return (uint8_t *)cached + SixAlignment;
+            if (cached) {
+#ifdef SIX_SCRATCH_OBSERVE
+                SIX_SCRATCH_OBSERVE(bytes, 1, true);
+#endif
+                return (uint8_t *)cached + SixAlignment;
+            }
         }
     } else if (bytes >= 64 * SixMiB) {
         // Give back all spares before attention's largest allocations.
@@ -81,6 +86,9 @@ static void *ORT_API_CALL SixAlloc(OrtAllocator *allocator, size_t bytes) {
     // Keep the exact capacity before an aligned payload. It determines the
     // matching free path even when a later allocation needs fewer bytes.
     *(size_t *)raw = bytes;
+#ifdef SIX_SCRATCH_OBSERVE
+    SIX_SCRATCH_OBSERVE(bytes, 1, false);
+#endif
     return (uint8_t *)raw + SixAlignment;
 }
 
@@ -88,6 +96,9 @@ static void ORT_API_CALL SixFree(OrtAllocator *allocator, void *ptr) {
     if (!ptr) return;
     void *raw = (uint8_t *)ptr - SixAlignment;
     SixScratch *scratch = (SixScratch *)allocator;
+#ifdef SIX_SCRATCH_OBSERVE
+    SIX_SCRATCH_OBSERVE(*(size_t *)raw, -1, false);
+#endif
     int slot = SixSlot(*(size_t *)raw);
     if (slot >= 0) {
         for (int i = slot; i < SixSlotEnd(slot); ++i) {

@@ -80,6 +80,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
     dispatch_queue_t _queue;
 #if ECHO_ORT
     EchoSixModel *_running;
+    BOOL _loading;
 #endif
 }
 
@@ -197,7 +198,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
     [_gate lock];
     _cancelled = YES;
 #if ECHO_ORT
-    if (_running) SixInterrupt(_running);
+    if (_running) SixInterrupt(_running, _loading);
 #endif
     [_gate broadcast];
     [_gate unlock];
@@ -232,7 +233,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
     [_gate lock];
     _hold = hold;
 #if ECHO_ORT
-    if (_running && hold) { _interrupted = YES; SixInterrupt(_running); }
+    if (_running && hold) { _interrupted = YES; SixInterrupt(_running, _loading); }
 #endif
     [_gate broadcast];
     [_gate unlock];
@@ -240,6 +241,16 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
 }
 
 #if ECHO_ORT
+// Do not start the model checksum or first decode while waiting for power,
+// foreground, local playback or temperature. Cancellation wakes this wait.
+- (BOOL)waitForSeparation {
+    [_gate lock];
+    while (_hold && !_cancelled) [_gate wait];
+    BOOL ready = !_cancelled;
+    [_gate unlock];
+    return ready;
+}
+
 // Called on the worker. An interruption retries the same window, so the
 // previously written audio and the crossfade are independent of pause timing.
 - (EchoSixState)predict:(EchoSixAudio *)audio model:(EchoSixModel *)model {
@@ -247,30 +258,39 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         [_gate lock];
         if (_hold || _cancelled) {
             [_gate unlock];
-            SixClose(model);
+            if (!SixClose(model)) return SixFailedInference;
             [_gate lock];
             while (_hold && !_cancelled) [_gate wait];
         }
         BOOL cancelled = _cancelled;
         [_gate unlock];
         if (cancelled) return SixIdle;
-        if (!model->api) {
-            size_t available = os_proc_available_memory();
-            if (available && available < SixMemoryRequired) return SixNoMemory;
-            if (!SixOpen(model, modelURL().fileSystemRepresentation, audio)) return SixFailedInference;
+        BOOL loading = !model->api;
+        if (loading) {
+            if (!SixHasHeadroom(os_proc_available_memory())) return SixNoMemory;
+            if (!SixConfigure(model)) return SixFailedInference;
         }
         [_gate lock];
-        if (_cancelled || _hold) { [_gate unlock]; continue; }
+        if (_cancelled || _hold) {
+            [_gate unlock];
+            if (!SixClose(model)) return SixFailedInference;
+            continue;
+        }
         _interrupted = NO;
+        _loading = loading;
         _running = model;
         [_gate unlock];
-        BOOL ok = SixPredict(model);
+        BOOL ok = loading ? SixLoad(model, modelURL().fileSystemRepresentation, audio) : SixPredict(model);
         [_gate lock];
         _running = NULL;
         BOOL retry = _hold || _cancelled || _interrupted;
         [_gate unlock];
-        if (retry) { SixClose(model); continue; }
-        return ok ? SixReady : SixFailedInference;
+        if (retry) {
+            if (!SixClose(model)) return SixFailedInference;
+            continue;
+        }
+        if (!ok) return SixFailedInference;
+        if (!loading) return SixReady;
     }
 }
 
@@ -306,9 +326,9 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         self.fraction = fmin(0.999, audio->written / total);
         if (!audio->pending) break;
     }
+    if (!SixClose(&model)) result = SixFailedInference;
     if (result == SixFailedInference) SGLog(@"echo: six-stem inference failed: %s", model.error);
     if (result == SixReady) *frames = audio->written;
-    SixClose(&model);
     free(audio);
     free(samples);
     return result;
@@ -331,6 +351,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         .mFormatFlags = kAudioFormatFlagsNativeFloatPacked, .mFramesPerPacket = 1, .mChannelsPerFrame = channels,
         .mBytesPerFrame = stride, .mBytesPerPacket = stride, .mBitsPerChannel = 32};
     if (ExtAudioFileSetProperty(source, kExtAudioFileProperty_ClientDataFormat, sizeof client, &client) != noErr) return SixBadFile;
+    if (![self waitForSeparation]) return SixIdle;
     NSString *digest = SGFileSHA256(modelURL());
     if (!digest) {
         // A temporary read error does not establish corruption.
@@ -342,6 +363,7 @@ NSArray<NSURL *> *SGEchoSixProjects(void) {
         [NSFileManager.defaultManager removeItemAtURL:modelURL() error:nil];
         return SixFailedDownload;
     }
+    if (![self waitForSeparation]) return SixIdle;
     FILE *files[SixCount] = {0};
     NSArray<NSURL *> *urls = SGEchoSixFiles(pendingURL());
     uint64_t frames = 0;

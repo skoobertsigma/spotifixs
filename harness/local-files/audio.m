@@ -16,7 +16,9 @@ int fstatat(int fd, const char *path, struct stat *info, int flags) {
         errno = EIO;
         return -1;
     }
-    int (*realStat)(int, const char *, struct stat *, int) = dlsym(RTLD_NEXT, "fstatat");
+    // Match the SDK's fstatat declaration. On Intel the unsuffixed entry
+    // point writes the legacy struct stat, so regular files look invalid.
+    int (*realStat)(int, const char *, struct stat *, int) = dlsym(RTLD_NEXT, "fstatat" __DARWIN_SUF_64_BIT_INO_T);
     HARNESS_CHECK(realStat);
     return realStat(fd, path, info, flags);
 }
@@ -295,6 +297,8 @@ int main(int argc, char **argv) {
         // Only what was imported is listed, never the user's own files.
         NSArray<NSString *> *expected = @[@"song 2.mp3", @"song 3.mp3", @"song 4.mp3", @"fresh.m4a", @"song 5.mp3"];
         NSArray *registry = [store arrayForKey:SGKeyLocalAudioImported];
+        EXPECT_EQ([registry valueForKey:@"name"], expected);
+        EXPECT_EQ(SGLocalAudioImportedNames(documents, store), expected);
         NSURL *moved = [root URLByAppendingPathComponent:@"offline"];
         HARNESS_CHECK([files moveItemAtURL:documents toURL:moved error:nil]);
         EXPECT_EQ(SGLocalAudioImportedNames(documents, store), @[]);

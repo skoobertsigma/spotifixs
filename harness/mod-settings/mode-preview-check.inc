@@ -1,5 +1,6 @@
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRModeRail.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Shared/Fonts/Fonts.h"
 
 // Count just the static key faces. UIKit owns the glyph's view and layer.
@@ -44,7 +45,7 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
 
     [chips[@(SGModeAeroDay)] sendActionsForControlEvents:UIControlEventTouchUpInside];
     NSOperation *inFlight = [picker valueForKey:@"requestedPhoto"];
-    check(!frame.hidden && inFlight != nil, @"Classic offers a player frame");
+    check(!frame.hidden && inFlight != nil && frame.numberOfSegments == 3, @"Home, Player and Playlist share a picker");
     show(1);
     check(inFlight == [picker valueForKey:@"requestedPhoto"] && !inFlight.cancelled,
           @"switching Classic frames shares the pending photo");
@@ -57,8 +58,27 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     check(panel.hidden && scene.alpha == 1 && !frame.hidden, @"photo only hides the entire player");
     [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+    show(2);
+    UIView *playlist = [sample valueForKey:@"playlist"];
+    UIView *actions = [playlist valueForKey:@"actions"], *row = [playlist valueForKey:@"row"];
+    UILabel *heading = [playlist valueForKey:@"heading"], *song = [playlist valueForKey:@"song"];
+    UIImageView *cover = [playlist valueForKey:@"cover"], *thumb = [playlist valueForKey:@"thumb"];
+    UIButton *shuffle = [playlist valueForKey:@"shuffle"], *more = [playlist valueForKey:@"more"];
+    CALayer *line = [playlist valueForKey:@"line"];
+    check(playlist && !playlist.hidden && keys.hidden && mini.hidden && art.hidden && !playlist.userInteractionEnabled &&
+          playlist.accessibilityElementsHidden && panel.isAccessibilityElement && panel.accessibilityLabel.length,
+          @"playlist replaces the player with one accessible image");
+    check(inFlight == [picker valueForKey:@"requestedPhoto"] && !inFlight.cancelled && cover.image == snapshot &&
+          thumb.image == snapshot, @"playlist uses the same in-flight wallpaper and opening track");
+    for (UIButton *key in actions.subviews) {
+        check(key.currentImage && !key.userInteractionEnabled && !key.isAccessibilityElement && !key.allTargets.count,
+              @"preview buttons cannot start playback or edit a playlist");
+    }
+    [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(panel.hidden && scene.alpha == 1, @"photo only also hides playlist marks");
+    [eye sendActionsForControlEvents:UIControlEventTouchUpInside];
     show(0);
-    check(keys.hidden && !mini.hidden && CGRectGetWidth(art.bounds) == 52 && CGRectGetHeight(panel.bounds) == 92,
+    check(playlist.hidden && !art.hidden && keys.hidden && !mini.hidden && CGRectGetWidth(art.bounds) == 52 && CGRectGetHeight(panel.bounds) == 92,
           @"Home restores the mini and original sleeve");
 
     sample.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
@@ -71,6 +91,10 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
             collection.selectedSegmentIndex = 1;
             [collection sendActionsForControlEvents:UIControlEventValueChanged];
             show(1);
+            NSUInteger nearby = 0;
+            for (NSOperation *operation in photos.operations)
+                if (!operation.cancelled && operation.queuePriority == NSOperationQueuePriorityNormal) ++nearby;
+            check(nearby < 12, @"entering Cinema does not schedule its entire strip");
         }
         [chips[@(mode)] sendActionsForControlEvents:UIControlEventTouchUpInside];
         layout();
@@ -98,6 +122,51 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
             [strength sendActionsForControlEvents:UIControlEventValueChanged];
             check(scene.alpha == 0 && !keys.hidden, @"zero strength keeps the player");
         }
+        NSOperation *poster = [picker valueForKey:@"requestedPoster"];
+        show(2);
+        NSOperation *wallpaper = [picker valueForKey:@"requestedPhoto"];
+        [playlist layoutIfNeeded];
+        check(cover.image == snapshot && thumb.image == snapshot && keys.hidden && !playlist.hidden &&
+              CGRectEqualToRect(playlist.frame, panel.bounds), @"playlist keeps the comparison artwork");
+        check(CGRectContainsRect(playlist.bounds, actions.frame) && CGRectContainsRect(playlist.bounds, row.frame) &&
+              CGRectContainsRect(playlist.bounds, heading.frame) && CGRectContainsRect(row.bounds, song.frame) &&
+              (cover.hidden || (CGRectContainsRect(playlist.bounds, cover.frame) && CGRectGetMaxY(cover.frame) < CGRectGetMinY(heading.frame))) &&
+              CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame) &&
+              !CGRectIntersectsRect(thumb.frame, song.frame), @"compact playlist keeps large text clear of controls and art");
+        check(heading.textAlignment == (SGRModePlaylistLeading(mode) ? NSTextAlignmentRight : NSTextAlignmentCenter) &&
+              (SGRModePlaylistLeading(mode) ? CGRectGetMinX(shuffle.frame) > CGRectGetMaxX(more.frame)
+                                            : CGRectGetMinX(more.frame) > CGRectGetMaxX(shuffle.frame)) &&
+              CGRectGetMinX(thumb.frame) > CGRectGetMaxX(song.frame),
+              @"playlist heading and track follow the mode and right-to-left direction");
+        check([row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && line.sublayers.count == 1 &&
+              line.sublayers.firstObject.transform.m11 < 0 &&
+              [actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] == !SGFlag(SGRKeyFlatHeaderButtons, NO),
+              @"playlist has one playing row, one rail mark and the configured action strip");
+        if (mode == SGModeLunaXP) check(scene.alpha == 0, @"playlist keeps the draft photo strength");
+        if (mode == SGModeDigitalRain) {
+            for (NSNumber *width in @[@224, @390, @320]) {
+                picker.view.frame = CGRectMake(0, 0, width.doubleValue, 568);
+                layout();
+                [playlist layoutIfNeeded];
+                UIButton *playKey = [playlist valueForKey:@"play"];
+                if (width.integerValue == 224)
+                    check(!playKey.currentTitle.length && playKey.currentImage && [frame imageForSegmentAtIndex:2].accessibilityLabel.length,
+                          @"narrow toolbar keeps accessible images and a compact play key");
+                if (width.integerValue == 390)
+                    check(playKey.currentTitle.length && playKey.currentImage, @"wider playlist restores the play label");
+                check(frame.selectedSegmentIndex == 2 && !playlist.hidden && panel.alpha == 1 &&
+                      CGRectContainsRect(playlist.bounds, heading.frame) && CGRectContainsRect(playlist.bounds, actions.frame) &&
+                      CGRectContainsRect(playlist.bounds, row.frame) && !CGRectIntersectsRect(frame.frame, eye.frame) &&
+                      CGRectGetMaxY(heading.frame) < CGRectGetMinY(actions.frame) && CGRectGetMaxY(actions.frame) < CGRectGetMinY(row.frame),
+                      @"resizing a playlist keeps all controls visible and preserves the selected view");
+            }
+        }
+        show(1);
+        if (SGModeCinema(mode)) {
+            check(poster && !poster.cancelled && poster == [picker valueForKey:@"requestedPoster"] &&
+                  wallpaper && !wallpaper.cancelled && wallpaper == [picker valueForKey:@"requestedPhoto"],
+                  @"Cinema comparison reuses both outstanding requests");
+        }
     }
     collection.selectedSegmentIndex = 0;
     [collection sendActionsForControlEvents:UIControlEventValueChanged];
@@ -107,6 +176,11 @@ static void checkModePreview(UIViewController *picker, UISegmentedControl *frame
     CALayer *plain = [sample valueForKey:@"rail"];
     check(!plain.mask && previewKeysMatch(keys, SGModeNormal) && ![keys.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
           !keys.hidden && play.currentImage && !scene.image && eye.hidden, @"Normal keeps plain transport glyphs");
+    show(2);
+    [playlist layoutIfNeeded];
+    check(![actions.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] &&
+          ![row.layer.sublayers.firstObject isKindOfClass:CAShapeLayer.class] && !line.sublayers.count &&
+          heading.textAlignment == NSTextAlignmentCenter, @"Normal clears all themed playlist decoration");
     photos.suspended = NO;
 }
 
