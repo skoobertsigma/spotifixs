@@ -2,8 +2,9 @@
 // what it reads:
 //   - the Lyrics style clears the words when its source changes to lyrics that are not synced (a kept-lines
 //     notification for the playing track), instead of leaving the old source's line on screen;
+//   - stopped playback, Low Power Mode and serious heat release the display link and audio reader;
 //   - the display link asks for 60 even with Bars on a 120 Hz screen,
-//     30 with the player's lyrics open over the hills, 15 with Reduce Motion; and the hills draw
+//     30 with the player's lyrics open or at fair heat, 15 with Reduce Motion; and the hills draw
 //     60, 30 and 15 times a second in those three cases from a 120 Hz link's ticks;
 //   - the five first style ids, their order and names stay, Poster and Cut follow them, and an unknown or absent
 //     stored style reads as Hills;
@@ -126,14 +127,29 @@ void SGRPlayerLyricStageTakesCover(BOOL takes) { gCoverTaken = takes; }
 @implementation HarnessApplication
 @end
 
-static BOOL gPaused;
+// A stopped player can be neither playing nor paused. Exercise the two gates independently.
+static BOOL gPlaying = YES, gPaused;
 @implementation SPTPlayerState
+- (BOOL)isPlaying { return gPlaying; }
 - (BOOL)isPaused { return gPaused; }
 @end
 SPTPlayerState *SGPlayerState(void) {
     static SPTPlayerState *playing;
     if (!playing) playing = [SPTPlayerState new];
     return playing;
+}
+
+// Keep the requested rates independent of the Mac running the harness. The visualiser still
+// observes the system notifications and applies its own power and thermal policy.
+static BOOL gLowPower;
+static NSProcessInfoThermalState gThermal = NSProcessInfoThermalStateNominal;
+static void stubPowerState(void) {
+    Class info = object_getClass(NSProcessInfo.processInfo);
+    Method lowPower = class_getInstanceMethod(info, @selector(isLowPowerModeEnabled));
+    Method thermal = class_getInstanceMethod(info, @selector(thermalState));
+    HARNESS_CHECK(lowPower && thermal);
+    method_setImplementation(lowPower, imp_implementationWithBlock(^BOOL(id process) { return gLowPower; }));
+    method_setImplementation(thermal, imp_implementationWithBlock(^NSProcessInfoThermalState(id process) { return gThermal; }));
 }
 
 @implementation SGRPalette
@@ -367,6 +383,7 @@ int main(void) {
         HarnessApplication *application = [HarnessApplication new];
         method_setImplementation(class_getClassMethod(UIApplication.class, @selector(sharedApplication)),
             imp_implementationWithBlock(^id(id receiver) { return application; }));
+        stubPowerState();
         guardShowCover();
         optimized = YES;
         HARNESS_CHECK(!SGRPlayerVisualiserShowing() && SGRPlayerBackground() == SGRPlayerBackgroundVisualiser);
@@ -399,6 +416,30 @@ int main(void) {
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
         HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
+        id<Probe> probe = (id<Probe>)view;
+        gPlaying = NO;
+        [probe playerStateDidChange:SGPlayerState()];
+        HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader && ![view valueForKey:@"_wakeTimer"]);
+        gPlaying = YES;
+        [probe playerStateDidChange:SGPlayerState()];
+        HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
+
+        // Even a tick ahead of the queued power notification must stop work.
+        gLowPower = YES;
+        [probe tick:[view valueForKey:@"_link"]];
+        HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader && ![view valueForKey:@"_wakeTimer"]);
+        gThermal = NSProcessInfoThermalStateFair;
+        gLowPower = NO;
+        [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        HARNESS_AWAIT([view valueForKey:@"_link"] && outputReader);
+        CADisplayLink *warm = [view valueForKey:@"_link"];
+        HARNESS_CHECK(CAFrameRateRangeIsEqualToRange(warm.preferredFrameRateRange, CAFrameRateRangeMake(30, 120, 30)));
+        gThermal = NSProcessInfoThermalStateSerious;
+        [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        HARNESS_AWAIT(![view valueForKey:@"_link"] && !outputReader && ![view valueForKey:@"_wakeTimer"]);
+        gThermal = NSProcessInfoThermalStateNominal;
+        [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        HARNESS_AWAIT([view valueForKey:@"_link"] && outputReader);
         [center postNotificationName:SGPlayerTransitionNotification object:nil];
         HARNESS_CHECK(outputReader);
         [center postNotificationName:SGPlayerTransitionEndedNotification object:nil];
@@ -435,7 +476,6 @@ int main(void) {
         inkField = nil;
         gWindow = window;
         HARNESS_CHECK(window.screen.maximumFramesPerSecond == 120);
-        id<Probe> probe = (id<Probe>)view;
         [probe setMoving:YES];
         CADisplayLink *link = [view valueForKey:@"_link"];
         HARNESS_CHECK(link != nil);
@@ -484,7 +524,13 @@ int main(void) {
         [probe setBlurred:YES animated:NO];
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 30);
         [probe setBlurred:NO animated:NO];
+        // The rate is cached when motion is reconciled. Deliver the real settings change
+        // without letting host display ticks advance the synthetic timeline during the wait.
+        link.paused = YES;
         gReduceMotion = YES;
+        [center postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+        HARNESS_AWAIT(CAFrameRateRangeIsEqualToRange(link.preferredFrameRateRange, CAFrameRateRangeMake(15, 120, 15)));
+        link.paused = NO;
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 15);
         // Reduce Motion takes several three-second time constants to reach rest.
         HARNESS_CHECK(drawsOf(view, clock, 15 * 120, NO) > 1);
@@ -498,7 +544,8 @@ int main(void) {
         HARNESS_CHECK([view valueForKey:@"_link"] && drawsOf(view, clock, 1, YES) == 1);
         gReduceMotion = NO;
         // The link holds its target: down, the view goes.
-        [probe setMoving:NO];
+        [probe stopRendering];
+        HARNESS_CHECK(![view valueForKey:@"_link"] && !outputReader && ![view valueForKey:@"_wakeTimer"]);
         gWindow = nil;
         view = nil;
         probe = nil;

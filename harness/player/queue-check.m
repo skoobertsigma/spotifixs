@@ -174,7 +174,7 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqual:SGRKeyAnimatedCoversEverywhere]) return extras;
 #endif
     if ([key isEqual:SGRKeyPlayingBars] && playingBars) return playingBars.boolValue;
-    if ([key isEqualToString:@"spotifyglass.automix"]) return stubAutoMixFlag;
+    if ([key isEqualToString:SGKeyAutoMix]) return stubAutoMixFlag;
     if ([key isEqualToString:SGRKeyPlayerQueueHistory] && historyPreference) return historyPreference.boolValue;
     return fallback;
 }
@@ -189,7 +189,7 @@ NSInteger SGInt(NSString *key, NSInteger fallback) {
     return [key isEqual:SGRKeyExplicitBadgeStyle] ? badgeStyle : fallback;
 }
 void SGSetEnabled(NSString *key, BOOL on) {
-    if ([key isEqualToString:@"spotifyglass.automix"]) stubAutoMixFlag = on;
+    if ([key isEqualToString:SGKeyAutoMix]) stubAutoMixFlag = on;
 }
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
@@ -227,10 +227,10 @@ UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIConte
 SGTransitionFacts *SGAutoMixCurrentTransition(void) { return nil; }
 BOOL SGAutoMixAccountAllows(void) { return YES; }
 void SGAutoMixApply(BOOL on) {
+    // The queue owns the command. The fixture controls Spotify's separate
+    // transitions independently so they cannot stand in for this preference.
     stubAutoMixApplied = on;
     stubAutoMixApplies++;
-    if (on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){YES, YES, 5000};
-    else if (!on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){NO, NO, 0};
 }
 static SGSleepTimerMode sleepMode;
 static NSDate *sleepEnd;
@@ -341,6 +341,11 @@ static void report(NSString *revision) {
     for (id<SGPlayerStateObserver> observer in observers.allObjects) {
         if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:state];
     }
+}
+
+static void publishAutoMixOption(BOOL on) {
+    SGSetEnabled(SGKeyAutoMix, on);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
 }
 
 static UIView *findReorderControl(UIView *view) {
@@ -1763,17 +1768,22 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     QueueTrack *latest = song(@"page-latest", @"Latest while page hidden");
     NSArray *originalTracks = player.currentQueue.nextTracks;
     player.currentQueue.nextTracks = @[latest];
-    stubTransitionSettings = (SGTransitionSettings){NO, NO, 0};
+    // Deliberately disagree with the native settings in both visibility cases.
+    stubTransitionSettings = (SGTransitionSettings){YES, YES, 5000};
+    // No settings notification here. A plain report while hidden must suffice.
+    SGSetEnabled(SGKeyAutoMix, NO);
     report(@"page-hidden-1");
     report(@"page-hidden-2");
-    check(player.fetches == fetches && [[mix valueForKey:@"on"] boolValue],
+    check(player.fetches == fetches && [[mix valueForKey:@"on"] boolValue] && [mix.accessibilityValue isEqual:@"On"],
           @"reports while only the parent is hidden defer RPC and options");
     page.view.hidden = NO;
     NSInteger section = list.tableView.numberOfSections - 1;
-    check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"page-hidden-2"] &&
-          [list valueForKey:@"snapshot"] == player.currentQueue && [list trackAt:row(section, 0)] == latest &&
-          ![[mix valueForKey:@"on"] boolValue],
-          @"unhiding the parent restores latest rows, editable snapshot and options without another report");
+    check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"page-hidden-2"],
+          @"unhiding the parent fetches only the latest revision");
+    check([list valueForKey:@"snapshot"] == player.currentQueue && [list trackAt:row(section, 0)] == latest,
+          @"unhiding the parent restores the latest rows and editable snapshot");
+    check(![[mix valueForKey:@"on"] boolValue] && [mix.accessibilityValue isEqual:@"Off"],
+          @"unhiding the parent restores the AutoMix setting and VoiceOver value without another report");
     player.currentQueue.nextTracks = originalTracks;
 
     [page.view removeFromSuperview];
@@ -1795,21 +1805,26 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
           @"attached under a hidden ancestor, the queue stays suspended");
     QueueTrack *shownLatest = song(@"ancestor-latest", @"Latest under hidden ancestor");
     player.currentQueue.nextTracks = @[shownLatest, song(@"ancestor-next", @"Next under hidden ancestor")];
-    stubTransitionSettings = (SGTransitionSettings){YES, YES, 5000};
+    stubTransitionSettings = (SGTransitionSettings){NO, NO, 5000};
+    publishAutoMixOption(YES);
     report(@"ancestor-hidden-1");
     report(@"ancestor-hidden-2");
     holder.hidden = NO;
-    check(player.fetches == fetches && [list valueForKey:@"snapshot"] == nil && ![[mix valueForKey:@"on"] boolValue],
+    check(player.fetches == fetches && [list valueForKey:@"snapshot"] == nil &&
+          ![[mix valueForKey:@"on"] boolValue] && [mix.accessibilityValue isEqual:@"Off"],
           @"the ancestor shown again goes unnoticed without the visibility call");
     NSUInteger shownAsks = [coverAsks countForObject:shownLatest.trackTitle];
     SGRPlayerQueueVisibilityChanged(page);
     [list.tableView layoutIfNeeded];
     section = list.tableView.numberOfSections - 1;
-    check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"ancestor-hidden-2"] &&
-          [list valueForKey:@"snapshot"] == player.currentQueue && [list trackAt:row(section, 0)] == shownLatest &&
-          [list tableView:list.tableView canMoveRowAtIndexPath:row(section, 0)] &&
-          [coverAsks countForObject:shownLatest.trackTitle] > shownAsks && [[mix valueForKey:@"on"] boolValue],
-          @"the visibility call resumes the queue: latest rows, editable snapshot, covers and options");
+    check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"ancestor-hidden-2"],
+          @"the visibility call fetches only the latest hidden revision");
+    check([list valueForKey:@"snapshot"] == player.currentQueue && [list trackAt:row(section, 0)] == shownLatest &&
+          [list tableView:list.tableView canMoveRowAtIndexPath:row(section, 0)],
+          @"the visibility call restores the latest rows and editable snapshot");
+    check([coverAsks countForObject:shownLatest.trackTitle] > shownAsks, @"the visibility call resumes cover requests");
+    check([[mix valueForKey:@"on"] boolValue] && [mix.accessibilityValue isEqual:@"On"],
+          @"the visibility call restores the AutoMix setting and VoiceOver value");
     [page.view removeFromSuperview];
     [outer addSubview:page.view];
     [holder removeFromSuperview];
@@ -2366,8 +2381,7 @@ static void run(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
     check([[mixToggle valueForKey:@"on"] boolValue],
           @"the mod keeps its own engine active with both Spotify transitions off");
-    stubAutoMixFlag = NO;
-    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
+    publishAutoMixOption(NO);
     check(![[mixToggle valueForKey:@"on"] boolValue],
           @"a change from AutoMix Settings refreshes the queue without a playback event");
     __block NSInteger changes = 0;

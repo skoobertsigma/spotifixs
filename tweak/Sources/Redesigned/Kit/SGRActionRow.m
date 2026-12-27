@@ -133,7 +133,8 @@ static void refreshAfterTap(dispatch_block_t refresh) {
 // `drawn` nil: the caller dims what it draws itself, from enabledAlpha.
 static void takeEnabled(UIControl *mirror, UIView *source, NSArray<UIView *> *drawn) {
     BOOL enabled = SGRSourceEnabled(source);
-    if (!(mirror.accessibilityTraits & UIAccessibilityTraitNotEnabled) == enabled) return;
+    BOOL wasEnabled = (mirror.accessibilityTraits & UIAccessibilityTraitNotEnabled) == 0;
+    if (wasEnabled == enabled) return;
     mirror.accessibilityTraits = enabled ? UIAccessibilityTraitButton : UIAccessibilityTraitButton | UIAccessibilityTraitNotEnabled;
     for (UIView *view in drawn) view.alpha = enabledAlpha(mirror);
 }

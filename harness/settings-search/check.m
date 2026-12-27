@@ -686,9 +686,10 @@ static void checkNoteLayout(void) {
     HARNESS_CHECK(wrapper.bounds.size.height > height);
 }
 
-static void checkLiveRows(UIViewController *host) {
+static void checkLiveRows(UINavigationController *nav) {
     __block NSString *current = @"Quiet";
     __block NSUInteger menuReads = 0, linkReads = 0;
+    SGSetEnabled(kGate, NO);
     SGModRow *gate = SGOptionRow(@"Enable", nil, kGate);
     SGModRow *menu = SGMenuRow(@"Level", @[@"Quiet", @"Loud"], ^NSString *{ menuReads++; return current; }, nil);
     menu.waitsOn = kGate;
@@ -696,17 +697,20 @@ static void checkLiveRows(UIViewController *host) {
     link.info = @"About level";
     link.value = ^NSString *{ linkReads++; return current; };
     SGModPage *page = pageOf(@"Controls", @[gate, menu, link]);
-    [host addChildViewController:page];
+    // A table nested inside the search page's table during scene connection can have
+    // no visible cells. Exercise the real page lifecycle before testing visible-row ticks.
+    UIViewController *host = nav.topViewController;
+    [nav pushViewController:page animated:NO];
     UITableView *table = page.tableView;
-    table.frame = host.view.bounds;
-    [host.view addSubview:table];
-    [page didMoveToParentViewController:host];
-    [table reloadData];
-    [table layoutIfNeeded];
+    HARNESS_AWAIT(table.window && !nav.transitionCoordinator && table.visibleCells.count == 3);
+    UISwitch *toggle = (UISwitch *)[table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].accessoryView;
+    HARNESS_CHECK([toggle isKindOfClass:UISwitch.class] && !toggle.on);
     UITableViewCell *choice = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
     UITableViewCell *details = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
     UIButton *initial = (UIButton *)choice.accessoryView;
-    HARNESS_CHECK(initial && !initial.enabled && [initial.accessibilityValue isEqual:current]);
+    HARNESS_CHECK([initial isKindOfClass:UIButton.class]);
+    HARNESS_CHECK(!initial.enabled && !initial.userInteractionEnabled);
+    HARNESS_CHECK([initial.accessibilityValue isEqual:current]);
     HARNESS_CHECK(details.accessoryView.subviews.count == 2);
     menuReads = linkReads = 0;
     [page tick];
@@ -721,9 +725,8 @@ static void checkLiveRows(UIViewController *host) {
         UILabel *value = (id)details.accessoryView.subviews.lastObject.subviews.firstObject;
         HARNESS_CHECK([value isKindOfClass:UILabel.class] && [value.text isEqual:current]);
     }
-    [page willMoveToParentViewController:nil];
-    [table removeFromSuperview];
-    [page removeFromParentViewController];
+    HARNESS_CHECK([nav popViewControllerAnimated:NO] == page);
+    HARNESS_AWAIT(host.view.window && !nav.transitionCoordinator && !table.window);
 }
 
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
@@ -757,10 +760,11 @@ static void checkLiveRows(UIViewController *host) {
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
     checkNoteLayout();
-    checkLiveRows(cached);
     HarnessWhen(@"inactive search preference", ^BOOL {
-        return styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
+        return cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
+               styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
     }, ^{
+        checkLiveRows(nav);
         SGModPage *page = searchPage();
         UISearchController *search = SGSettingsSearchField(page);
         HARNESS_CHECK(styled(search.searchBar, UIColor.magentaColor, UIUserInterfaceStyleDark));

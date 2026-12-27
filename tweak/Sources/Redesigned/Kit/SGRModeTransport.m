@@ -194,6 +194,7 @@ static UIImage *keyFace(SGVisualMode mode, BOOL play, CGFloat side, CGFloat scal
 
 CGFloat SGRModePlaceKey(UIView *host, SGVisualMode mode, BOOL play, CGFloat diameter, CGFloat verticalOffset) {
     static char faceKey;
+    static __weak SGRModeFace *lastSkip;
     if (!host) return 0;
     SGRModeFace *face = objc_getAssociatedObject(host, &faceKey);
     CGRect bounds = host.bounds;
@@ -218,10 +219,17 @@ CGFloat SGRModePlaceKey(UIView *host, SGVisualMode mode, BOOL play, CGFloat diam
         objc_setAssociatedObject(host, &faceKey, face, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (redraw) {
+        // NSCache may evict even the newest entry. The other skip key still
+        // owns its bitmap, so share that layer's contents when the sizes match.
+        // A weak reference keeps neither the previous screen nor its image alive.
+        SGRModeFace *peer = play ? nil : lastSkip;
+        id bitmap = peer && peer != face && !peer.primary && peer.mode == mode &&
+                    peer.contentsScale == scale && peer.bounds.size.width == side ? peer.contents : nil;
         face.mode = mode;
         face.primary = play;
         face.contentsScale = scale;
-        face.contents = (__bridge id)keyFace(mode, play, side, scale).CGImage;
+        face.contents = bitmap ?: (__bridge id)keyFace(mode, play, side, scale).CGImage;
+        if (!play) lastSkip = face;
     }
     face.frame = rect;
     if (face.superlayer != host.layer) [host.layer insertSublayer:face atIndex:0];

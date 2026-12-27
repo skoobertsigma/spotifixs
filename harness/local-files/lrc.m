@@ -4,6 +4,7 @@
 // folded, with the sides of an "Artist - Title" name worked out from the track. Runs in its own home, so
 // nothing of the Mac's is touched. Exits non-zero on the first wrong answer.
 #import <UIKit/UIKit.h>
+#import "Core/SGDataRoot.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LocalFiles/LyricRetirement.h"
@@ -168,9 +169,12 @@ static void freshLaunch(void) {
     CHECK(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+static NSString *lyricsFolder(void) {
+    return [SGDataRoot(NSDocumentDirectory).path stringByAppendingPathComponent:@"Lyrics"];
+}
+
 static NSString *lyricsPath(NSString *name) {
-    return [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject
-             stringByAppendingPathComponent:@"Retrine/Lyrics"] stringByAppendingPathComponent:name];
+    return [lyricsFolder() stringByAppendingPathComponent:name];
 }
 
 // A fresh launch, then the lyrics folder and the retired list as that launch leaves them.
@@ -304,7 +308,7 @@ static void protectedLinksCheck(void) {
     NSString *key = @"spotifyglass.localFiles.linkedLyricIdentities";
     NSString *track = @"spotify:local:Test::Wrong:60", *other = @"spotify:track:other";
     NSDictionary *links = @{track:@"current.lrc", other:@"other.lrc"};
-    CHECK([NSFileManager.defaultManager createDirectoryAtPath:lyricsPath(@"current.lrc").stringByDeletingLastPathComponent
+    CHECK([NSFileManager.defaultManager createDirectoryAtPath:lyricsFolder()
         withIntermediateDirectories:YES attributes:nil error:nil]);
     NSMutableDictionary *proofs = [NSMutableDictionary dictionary];
     for (NSString *uri in links) {
@@ -318,6 +322,7 @@ static void protectedLinksCheck(void) {
     [store setObject:@[retired] forKey:SGKeyRetiredImportedLyrics];
     [store setObject:links forKey:SGKeyImportedLRCLinks];
     NSArray *before = SGImportedLRCFiles();
+    CHECK([before containsObject:links[track]] && [before containsObject:links[other]] && [before containsObject:@"Wrong.lrc"]);
     NSURL *replacement = lrc(@"replacement.lrc", @"[00:02]Replacement");
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationProtectedDataWillBecomeUnavailable object:nil];
     for (id root in @[links, @[]]) {
@@ -336,6 +341,7 @@ static void protectedLinksCheck(void) {
     }
     [store setObject:links forKey:SGKeyImportedLRCLinks];
     CHECK([SGImportedLRCFor(track, nil, nil).texts.firstObject isEqual:@"Linked"]);
+    CHECK([SGImportedLRCLinkedTo(track) isEqual:links[track]]);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     NSString *byName = @"spotify:local:Test::Wrong:90";
     CHECK(!SGImportedLRCLinkedTo(byName) && [SGImportedLRCFor(byName, nil, nil).texts.firstObject isEqual:@"Wrong match"]);
@@ -608,9 +614,8 @@ static void validatorCheck(void) {
 
     // A retired name that is a directory, a symlink or nothing at all is never deleted: only a regular file
     // directly in the lyrics directory is.
-    NSString *lyricsDirectory = lyricsPath(@"folder.lrc").stringByDeletingLastPathComponent;
-    NSString *folder = [lyricsDirectory stringByAppendingPathComponent:@"folder.lrc"];
-    NSString *symlink = [lyricsDirectory stringByAppendingPathComponent:@"link.lrc"];
+    NSString *folder = lyricsPath(@"folder.lrc");
+    NSString *symlink = lyricsPath(@"link.lrc");
     // A run that stopped here leaves them behind; the check starts from neither.
     [NSFileManager.defaultManager removeItemAtPath:symlink error:nil];
     [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
@@ -866,8 +871,9 @@ int main(int argc, char *argv[]) {
         HarnessFinishLaunchRetirement();
         temporaryDirectory = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
         CHECK([NSFileManager.defaultManager createDirectoryAtURL:temporaryDirectory withIntermediateDirectories:YES attributes:nil error:nil]);
-        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-        [NSFileManager.defaultManager removeItemAtPath:[documents stringByAppendingPathComponent:@"Retrine/Lyrics"] error:nil];
+        NSString *home = [NSProcessInfo.processInfo.environment[@"CFFIXED_USER_HOME"] stringByResolvingSymlinksInPath];
+        CHECK(home.length && [lyricsFolder().stringByResolvingSymlinksInPath hasPrefix:[home stringByAppendingString:@"/"]]);
+        [NSFileManager.defaultManager removeItemAtPath:lyricsFolder() error:nil];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyImportedLRCLinks];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRetiredImportedLyrics];
         protectedLinksCheck();
@@ -974,8 +980,7 @@ int main(int argc, char *argv[]) {
 
         // UTF-16 is read and kept as UTF-8.
         NSString *utf16 = importLRC(fileNamed(@"wide.lrc", [@"[ti:Wide]\n[00:02.00]wide" dataUsingEncoding:NSUTF16StringEncoding]), nil, &error);
-        NSString *kept = [NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:[@"Retrine/Lyrics" stringByAppendingPathComponent:utf16]]
-                                                   encoding:NSUTF8StringEncoding error:nil];
+        NSString *kept = [NSString stringWithContentsOfFile:lyricsPath(utf16) encoding:NSUTF8StringEncoding error:nil];
         CHECK([kept hasPrefix:@"[ti:Wide]"]);
         invalidationCheck(NO);
         invalidationCheck(YES);

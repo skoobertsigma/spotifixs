@@ -4,6 +4,7 @@
 // and runs at four times the song's speed, so a few seconds cover the lines. Each step logs a SHOT for
 // build.sh's screenshot and PASS or FAIL for what it checks.
 #import <UIKit/UIKit.h>
+#import "Core/SGDataRoot.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Native/LocalFiles/LocalLyrics.h"
@@ -275,8 +276,9 @@ static void footerCheck(UIViewController *footer) {
     sg_state = [SGFakeState new];
     sg_state.track = track;
 
-    NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    [NSFileManager.defaultManager removeItemAtPath:[documents stringByAppendingPathComponent:@"Retrine/Lyrics"] error:nil];
+    NSURL *folder = [SGDataRoot(NSDocumentDirectory) URLByAppendingPathComponent:@"Lyrics" isDirectory:YES];
+    if (!folder) HARNESS_FAIL(@"Missing lyrics storage root");
+    [NSFileManager.defaultManager removeItemAtURL:folder error:nil];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyImportedLRCLinks];
     NSMutableString *sheet = [NSMutableString string];
     for (NSInteger i = 0; i < 24; i++) {

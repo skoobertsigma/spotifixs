@@ -152,9 +152,11 @@ NSNotificationName const SGPlayerSpeedDidChangeNotification = @"test.speed";
 NSNotificationName const SGLyricsDidReloadNotification = @"test.reload";
 NSNotificationName const SGNowPlayingInfoDidChangeNotification = @"test.artwork";
 NSString *SGL(NSString *key, NSString *english) { return english; }
+NSBundle *SGResourceBundle(void) { return nil; }
 BOOL SGFlag(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key]; return value ? [value boolValue] : fallback;
 }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 void SGPresentDark(UIViewController *controller) {}
 // SGPageStyle's accent preferences are not part of the PiP transport fixture.
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }

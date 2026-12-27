@@ -53,7 +53,7 @@ BOOL SGTestPump(BOOL (^ready)(void)) {
 }
 UIImage *SGTestCover(void) {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(NULL, 64, 64, 8, 256, space, kCGImageAlphaPremultipliedLast);
+    CGContextRef context = CGBitmapContextCreate(NULL, 64, 64, 8, 256, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
     CGContextSetRGBFillColor(context, 1, 0, 0, 1);
     CGContextFillRect(context, CGRectMake(0, 0, 64, 64));

@@ -205,6 +205,19 @@ static void checkShuffle(SGRHeaderInfo *info, BOOL rtl) {
     HARNESS_CHECK(arrows.subviews.firstObject.hidden && [arrows.tintColor isEqual:SGRPrimary()]);
     NSLog(@"[harness] PASS %@ shuffle: picker/player glyph changes with unchanged dot and late values", rtl ? @"RTL" : @"LTR");
 }
+static void checkPillOwner(NSString *name, UIView *glass, UIView *expected, BOOL legacy) {
+    if (legacy) {
+        HARNESS_CHECK([glass isKindOfClass:SGLegacyGlassView.class] && expected.gestureRecognizers.count == 1);
+        HARNESS_CHECK(!expected.gestureRecognizers.firstObject.cancelsTouchesInView);
+    } else {
+        SEL owner = NSSelectorFromString(@"_flexInteractionGestureView");
+        HARNESS_CHECK([glass respondsToSelector:owner]);
+        UIView *actual = ((UIView *(*)(id, SEL))objc_msgSend)(glass, owner);
+        if (actual != expected)
+            HARNESS_FAIL(@"%@ glass %@ backed by %@, expected %@", name, glass, actual, expected);
+    }
+}
+
 static void checkFindPills(void) {
     UIViewController *page = [_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController new];
     UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0,-72,390,303)];
@@ -266,20 +279,41 @@ static void checkFindPills(void) {
                 UIView *glass = host.subviews.firstObject;
                 HARNESS_CHECK(CGRectEqualToRect(glass.frame, box.bounds) && !glass.userInteractionEnabled);
                 UIView *expectedOwner = button == field ? host : sort;
-                if (legacy) {
-                    HARNESS_CHECK([glass isKindOfClass:SGLegacyGlassView.class] && expectedOwner.gestureRecognizers.count == 1);
-                    HARNESS_CHECK(!expectedOwner.gestureRecognizers.firstObject.cancelsTouchesInView);
-                } else {
-                    SEL owner = NSSelectorFromString(@"_flexInteractionGestureView");
-                    HARNESS_CHECK([glass respondsToSelector:owner]);
-                    HARNESS_CHECK(((UIView *(*)(id, SEL))objc_msgSend)(glass, owner) == expectedOwner);
-                }
+                checkPillOwner(button == field ? @"Find" : @"Sort", glass, expectedOwner, legacy);
             }
             NSUInteger before = fired;
             [button sendActionsForControlEvents:UIControlEventTouchUpInside];
             HARNESS_CHECK(fired == before + 1);
         }
     }
+    // The pane's private subtree and an unrelated control must not steal Sort's
+    // touches, even while Spotify swaps a hidden button for a nested replacement.
+    UIView *glass = sortBox.subviews.firstObject;
+    UIView *paneContent = legacy ? ((SGLegacyGlassView *)glass).contentView : ((UIVisualEffectView *)glass).contentView;
+    UIControl *decoy = [UIControl new], *other = [UIControl new];
+    decoy.accessibilityIdentifier = sort.accessibilityIdentifier;
+    [paneContent addSubview:decoy];
+    other.accessibilityIdentifier = @"Components.Header.UI.Toolbar.Other";
+    [sortBox insertSubview:other aboveSubview:glass];
+    applyToolbar(root, nil);
+    checkPillOwner(@"Sort with decorative controls", glass, sort, legacy);
+    UIView *wrapper = [[UIView alloc] initWithFrame:sortBox.bounds];
+    UIControl *replacement = [[UIControl alloc] initWithFrame:wrapper.bounds];
+    replacement.accessibilityIdentifier = sort.accessibilityIdentifier;
+    [wrapper addSubview:replacement];
+    [sortBox addSubview:wrapper];
+    sort.hidden = YES;
+    applyToolbar(root, nil);
+    checkPillOwner(@"Rebuilt Sort", glass, replacement, legacy);
+    HARNESS_CHECK(!sort.gestureRecognizers.count && !decoy.gestureRecognizers.count && !other.gestureRecognizers.count);
+    wrapper.hidden = YES;
+    applyToolbar(root, nil);
+    HARNESS_CHECK(!replacement.gestureRecognizers.count);
+    if (!legacy) checkPillOwner(@"Sort removed", glass, sortBox, NO);
+    sort.hidden = NO;
+    applyToolbar(root, nil);
+    checkPillOwner(@"Restored Sort", glass, sort, legacy);
+    HARNESS_CHECK([(field.gestureRecognizers ?: @[]) isEqual:fieldGestures]);
     NSLog(@"[harness] PASS %@ Find and Sort glass touch owners, flat toggle and single actions", legacy ? @"Legacy" : @"native");
 }
 

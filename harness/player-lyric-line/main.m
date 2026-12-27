@@ -65,6 +65,10 @@ BOOL SGLyricsClipWriteTimedCard(NSURL *file, CGImageRef card, int32_t seconds, S
     CGColorSpaceRelease(rgb);
     HARNESS_CHECK(c && seconds > 0 && seconds <= 8);
     unsigned char *pixels = CGBitmapContextGetData(c);
+    // SGLyricsClip flips the bitmap context into UIKit coordinates before
+    // calling the overlay. The same transform puts the ink in the lower band.
+    CGContextTranslateCTM(c, 0, CGBitmapContextGetHeight(c));
+    CGContextScaleCTM(c, 1, -1);
     // Seek past the first of two identical words. The first must be bright,
     // the second dim, and the clean tail must contain no glyphs at all.
     for (int frame = 0; frame < 2; frame++) {

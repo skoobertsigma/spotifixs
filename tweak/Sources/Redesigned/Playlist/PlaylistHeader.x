@@ -1159,9 +1159,24 @@ static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIVie
 
 // Find on this page and Sort sit above the cover, shown as the page is pulled down. They stay Spotify's own
 // controls, so the tap opens Spotify's find page; only the gray box becomes glass.
+static UIControl *sortControlIn(UIView *box, UIView *glass) {
+    // UIKit's glass is inserted first and can contain controls of its own. Walk only
+    // the original content, including wrappers used when the toolbar is rebuilt.
+    UIControl *fallback = nil;
+    for (UIView *child in box.subviews) {
+        if (child == glass || child.hidden || child.alpha <= 0.01 || !child.userInteractionEnabled) continue;
+        UIControl *control = [child isKindOfClass:UIControl.class] ? (UIControl *)child : sortControlIn(child, glass);
+        if (!control) continue;
+        NSString *identifier = control.accessibilityIdentifier;
+        if ([identifier isEqual:@"Components.Header.UI.Toolbar.Button"]) return control;
+        if (!identifier.length && !fallback) fallback = control;
+    }
+    return fallback;
+}
+
 @interface SGRFindPill : NSObject
 @property(nonatomic, weak) UIView *box;
-@property(nonatomic, strong) UIView *fieldHost;
+@property(nonatomic, strong) UIControl *fieldHost;
 @end
 @implementation SGRFindPill
 - (instancetype)initWithBox:(UIView *)box {
@@ -1193,19 +1208,20 @@ static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIVie
     } else if ([box isKindOfClass:UITextField.class]) {
         // Interactive glass on the field itself competes with Encore's editing gesture.
         if (!_fieldHost) {
-            _fieldHost = [UIView new];
+            _fieldHost = [UIControl new];
             _fieldHost.userInteractionEnabled = NO;
+            _fieldHost.accessibilityElementsHidden = YES;
             _fieldHost.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         }
         if (box.subviews.firstObject != _fieldHost) [box insertSubview:_fieldHost atIndex:0];
         if (!CGRectEqualToRect(_fieldHost.frame, box.bounds)) _fieldHost.frame = box.bounds;
-        SGRGlassCapsuleInside(_fieldHost, &glassKey, size, NO);
+        UIView *glass = SGRGlassCapsuleInside(_fieldHost, &glassKey, size, NO);
+        SGRGlassBacks(glass, _fieldHost);
     } else {
         UIView *glass = SGRGlassCapsuleInside(box, &glassKey, size, NO);
-        UIControl *button = (id)SGFirstView(box, ^BOOL(UIView *view) {
-            return [view isKindOfClass:UIControl.class];
-        });
-        if (button) SGRGlassBacks(glass, button);
+        UIControl *button = sortControlIn(box, glass);
+        if (!button) SGGlassDetachTouch(glass);
+        SGRGlassBacks(glass, button);
     }
 }
 @end

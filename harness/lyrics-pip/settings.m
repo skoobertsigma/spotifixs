@@ -18,7 +18,9 @@
     if ((self = [super init])) { self.title = title; _sections = sections; }
     return self;
 }
+- (void)updateIntro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections { _sections = [sections copy]; }
 - (void)refreshVisibility {}
+- (void)tick {}
 - (void)revealRowTitled:(NSString *)title {}
 @end
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {

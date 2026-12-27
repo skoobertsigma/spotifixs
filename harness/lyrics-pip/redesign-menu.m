@@ -19,13 +19,13 @@
     @finally { _hidingWindow--; }
 }
 @end
-static SGRMenuItems menuItems;
+static SGRMenuItems menuItems, leadingItems;
 static TestMenuButton *button;
 static SGRMenuKind menuKind;
 UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead, SGRMenuItems items, SGRMenuKind kind) {
     if (!button) button = [TestMenuButton buttonWithType:UIButtonTypeSystem];
     button.spotify = spotify;
-    menuItems = [items copy]; menuKind = [kind copy];
+    leadingItems = [lead copy]; menuItems = [items copy]; menuKind = [kind copy];
     return button;
 }
 NSString *SGRFireControl(UIControl *control) { return @"not fired"; }
@@ -38,6 +38,12 @@ UIImage *SGMixDJBadge(BOOL on, CGFloat height) { return nil; }
 void SGMixDJShowSheet(void) {}
 NSString *SGMixDJMenuSubtitle(void) { return nil; }
 BOOL SGMixDJPlayingPick(void) { return NO; }
+static BOOL hasTransition;
+static NSUInteger transitionOpens;
+BOOL SGAutoMixEditorAvailable(void) { return hasTransition; }
+NSString *SGAutoMixEditorSubtitle(void) { return @"Saved transition"; }
+UIImage *SGAutoMixMark(CGFloat height) { return nil; }
+void SGAutoMixShowEditor(void) { transitionOpens++; }
 BOOL SGLikePlayingTrack(void) { return NO; }
 SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) { return SGRPlayerAddStyleOff; }
 UIColor *SGRAccent(void) { return UIColor.systemPurpleColor; }
@@ -81,6 +87,10 @@ static void tap(UIAction *action) {
     [button sendActionsForControlEvents:UIControlEventTouchUpInside];
 }
 void SGTestRedesignMenu(void) {
+    SGTestSetTrack(@"spotify:track:menu", nil);
+    // The inert window stand-in cannot host the optional header glass.
+    SGSetEnabled(SGRKeyPlayerHeaderGlass, NO);
+    SGSetEnabled(SGRKeyPlayerLyricLine, NO);
     UIView *source = SGTestSourceView();
     SGRPlayerMenuWatch(source);
     // The title row the ⋯ is put in, as PlayerLyrics.x hands it over, before the menu's items are asked for.
@@ -91,12 +101,30 @@ void SGTestRedesignMenu(void) {
     SGTestAssert(menuItems != nil, @"redesign ⋯ is put in the title row with the player's items");
     SGTestPiPState(NO, NO, NO);
     NSArray *items = menuItems(button);
-    SGTestAssert(items.count == 10 && [((UIAction *)items.lastObject).title isEqual:@"Lyrics Source"] && [((UIAction *)items[0]).title isEqual:@"Speed, Pitch & Reverb"]
+    SGTestAssert(items.count == 11 && [((UIAction *)items[9]).title isEqual:@"Lyrics Source"] &&
+        [((UIAction *)items.lastObject).identifier isEqual:@"dj"] && [((UIAction *)items[0]).title isEqual:@"Speed, Pitch & Reverb"]
         && [((UIAction *)items[1]).title isEqual:@"Audio effects"]
         && [((UIAction *)items[2]).title isEqual:@"Share Song Card"] && [((UIAction *)items[5]).title isEqual:@"Playing Next"]
         && [((UIAction *)items[6]).title isEqual:@"Search Lyrics"] && [items[7] isKindOfClass:UIMenu.class]
         && [menuKind() isEqual:@"track"],
-        @"redesign preserves sound, queue, lyric search, lyric style and background items");
+        @"redesign preserves sound, queue, lyric search, lyric style, background and DJ items");
+    UIAction *line = (UIAction *)leadingItems(button).firstObject;
+    SGTestAssert([line.identifier isEqual:@"lyricsLine"] && [line.subtitle isEqual:@"Off"],
+        @"the player's separate line toggle starts off");
+    tap(line);
+    UIAction *on = (UIAction *)leadingItems(button).firstObject;
+    SGTestAssert(SGHidden(SGRKeyPlayerLyricLine) && [on.subtitle isEqual:@"On"], @"line toggle updates immediately");
+    tap(line);
+    SGTestAssert(SGHidden(SGRKeyPlayerLyricLine), @"stale menu action cannot invert a newer choice");
+    hasTransition = YES;
+    NSArray *withTransition = menuItems(button);
+    UIAction *transition = (UIAction *)withTransition[10];
+    SGTestAssert(withTransition.count == 12 && [transition.identifier isEqual:@"autoMixTransition"] &&
+        [transition.subtitle isEqual:@"Saved transition"] && [((UIAction *)withTransition.lastObject).identifier isEqual:@"dj"],
+        @"saved transition appears alongside DJ without displacing PiP");
+    tap(transition);
+    SGTestAssert(transitionOpens == 1, @"transition opens its editor");
+    hasTransition = NO;
     for (NSString *subtitle in @[@"Still", @"Colors", @"Fluid", @"Animated", @"Visualizer · Cut", @"Pure Black", @"Your Photo"]) {
         UIAction *item = (UIAction *)menuItems(button)[8];
         SGTestAssert([item.title isEqual:@"Background"] && [item.subtitle isEqual:subtitle], @"live background choice when rebuilding the song menu");
@@ -118,8 +146,13 @@ void SGTestRedesignMenu(void) {
     SGTestPiPState(YES, YES, NO);
     SGTestAssert([((UIAction *)menuItems(button)[4]).title isEqual:@"Close lyrics Picture in Picture"], @"redesign active entry is close");
     SGTestSetTrack(@"spotify:episode:episode", nil);
+    tap(on);
+    SGTestAssert(SGHidden(SGRKeyPlayerLyricLine) && !leadingItems(button).count,
+        @"a stale song menu cannot change the line preference during a podcast");
     items = menuItems(button);
     SGTestAssert(items.count == 5 && [menuKind() isEqual:@"episode"] && [((UIAction *)items[4]).title isEqual:@"Background"] &&
         [((UIAction *)items[4]).subtitle isEqual:@"Your Photo"], @"podcast keeps PiP, Playing Next and Background, and excludes lyric search and style");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerHeaderGlass];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerLyricLine];
     SGTestPiPState(NO, NO, NO);
 }
