@@ -20,6 +20,12 @@ static void wikiGET(BOOL commons, NSDictionary *arguments, void (^done)(NSDictio
     SGMarkGET(parts.URL, nil, ^(NSData *data, NSInteger status) {
         NSDictionary *response = status == 200 && data.length ?
             object([NSJSONSerialization JSONObjectWithData:data options:0 error:nil]) : nil;
+        // Search can be saturated while the Commons category API is healthy.
+        if ([params[@"generator"] isEqual:@"search"] &&
+            [object(response[@"error"])[@"code"] isEqual:@"cirrussearch-too-busy-error"]) {
+            done(response);
+            return;
+        }
         done(response[@"error"] || response[@"errors"] ? nil : response);
     });
 }
@@ -252,10 +258,10 @@ void SGMarkSignedPhotos(NSDictionary *identity, SGMarkReply done) {
         done(@[],YES); return;
     }
     NSString *query = [NSString stringWithFormat:@"incategory:\"%@\" (intitle:signed OR intitle:autographed)",[category substringFromIndex:9]];
-    wikiGET(YES,@{@"action":@"query", @"generator":@"search", @"gsrsearch":query,
-        @"gsrnamespace":@"6", @"gsrlimit":@"6", @"prop":@"imageinfo|categories", @"cllimit":@"max",
+    NSDictionary *fields = @{@"action":@"query", @"prop":@"imageinfo|categories", @"cllimit":@"max",
         @"iiprop":@"url|mime|size|extmetadata", @"iiurlwidth":@"1280",
-        @"iiextmetadatafilter":@"LicenseShortName"}, ^(NSDictionary *response){
+        @"iiextmetadatafilter":@"LicenseShortName"};
+    void (^inspect)(NSDictionary *) = ^(NSDictionary *response) {
         if (!response) { done(@[],NO); return; }
         NSMutableArray *references = [NSMutableArray array];
         for (id value in list(object(response[@"query"])[@"pages"])) {
@@ -278,6 +284,17 @@ void SGMarkSignedPhotos(NSDictionary *identity, SGMarkReply done) {
             [references addObject:@{@"source":source.absoluteString,@"license":license,@"photoURL":url.absoluteString}];
             if (references.count == 2) break;
         }
-        done(references,YES);
+        // A truncated category scan without a match is not a definitive miss.
+        done(references,references.count || !response[@"continue"]);
+    };
+    NSMutableDictionary *search = fields.mutableCopy;
+    [search addEntriesFromDictionary:@{@"generator":@"search", @"gsrsearch":query,
+        @"gsrnamespace":@"6", @"gsrlimit":@"6"}];
+    wikiGET(YES, search, ^(NSDictionary *response) {
+        if (!response[@"error"]) { inspect(response); return; }
+        NSMutableDictionary *scan = fields.mutableCopy;
+        [scan addEntriesFromDictionary:@{@"generator":@"categorymembers", @"gcmtitle":category,
+            @"gcmtype":@"file", @"gcmlimit":@"25"}];
+        wikiGET(YES, scan, inspect);
     });
 }

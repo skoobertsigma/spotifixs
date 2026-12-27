@@ -104,6 +104,10 @@ int main(int argc, char **argv) {
             check(SGMarkPin(artist,nil,@{@"provider":@"name"}),"text override");
             check([SGMarkChoice(artist,nil)[@"provider"] isEqual:@"name"],"text override missing");
             check(SGMarkPin(artist,nil,nil) && !SGMarkChoice(artist,nil)[@"provider"],"reset");
+            check(SGMarkPin(artist,@"studio",@{@"automatic":@YES}) &&
+                [SGMarkChoice(artist,@"studio")[@"automatic"] boolValue], "automatic over existing studio revision");
+            check(!SGMarkChoice(artist,@"replacement"), "automatic suppressed a new custom upload");
+            check(SGMarkPin(artist,@"studio",nil) && !SGMarkChoice(artist,@"studio")[@"automatic"], "restore studio logo");
         });
         puts("Artist artwork cache and overrides passed");
     }

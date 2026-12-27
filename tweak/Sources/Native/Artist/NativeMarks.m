@@ -77,6 +77,8 @@
         self.frame = CGRectInset(slot,0,MIN(0,(slot.size.height-44)/2));
         return;
     }
+    // Follow the native title foreground as Spotify adapts the header.
+    if (_style.tint == SGArtistLogoTintAutomatic) _pixels.tintColor = _label.textColor ?: UIColor.whiteColor;
     CGSize size = _pixels.image.size;
     CGFloat heightLimit = size.width < size.height * 1.35 ? MAX(70,height) : height;
     CGFloat fit = MIN(MAX(0,width)/size.width, heightLimit/size.height) * MIN(1,_style.scale*.83);
@@ -117,7 +119,7 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             if (![weak live:generation] || edit.superseded) return;
             if (!edit || [pin[@"provider"] isEqual:@"name"]) { [weak restore]; return; }
-            if (edit.revisionID && !pin[@"provider"]) {
+            if (edit.revisionID && !pin[@"provider"] && ![pin[@"automatic"] boolValue]) {
                 SGArtistLogoRead(edit, ^(UIImage *image, NSError *error) {
                     if (![weak live:generation] || edit.superseded) return;
                     SGArtistLogoAdjustments a = edit.adjustments;

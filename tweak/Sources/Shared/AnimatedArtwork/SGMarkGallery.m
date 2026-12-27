@@ -214,20 +214,14 @@ static UILabel *hint(NSString *value) {
     });
 }
 - (void)reset {
-    if (!_edit.revisionID) { [self pin:nil]; return; }
-    dispatch_async(SGMarkQueue(), ^{
-        NSError *error = nil;
-        BOOL ok = !self.edit.superseded && SGMarkPin(self.edit.artistURI,nil,nil) && [self.edit remove:&error];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (ok) [self dismissViewControllerAnimated:YES completion:nil];
-            else [self failed];
-        });
-    });
+    // A studio revision can be expensive to recreate. Suppress only this
+    // revision, so a later edit or import still takes priority automatically.
+    [self pin:_edit.revisionID ? @{@"automatic":@YES} : nil];
 }
 - (NSDictionary *)selected {
     if (!SGEnabled(SGMarkLogos)) return nil;
     if (_pin[@"provider"]) return _pin;
-    if (_edit.revisionID) return @{@"provider":@"custom"};
+    if (_edit.revisionID && ![_pin[@"automatic"] boolValue]) return @{@"provider":@"custom"};
     NSArray *rows = [_remote arrayByAddingObjectsFromArray:_local ?: @[]] ?: _local;
     for (NSString *key in SGMarkOrder()) {
         if (([key isEqual:@"signature"] || [key isEqual:@"extract"]) && !SGEnabled(SGMarkSignatures)) continue;
@@ -245,7 +239,7 @@ static UILabel *hint(NSString *value) {
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 4; }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? 3 : section == 1 ? _remote.count : section == 2 ? _local.count : 2 + _photos.count;
+    return section == 0 ? (_edit.revisionID ? 4 : 3) : section == 1 ? _remote.count : section == 2 ? _local.count : 2 + _photos.count;
 }
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
     if (section == 0) return SGMarkLabel([self selected][@"provider"] ?: @"name");
@@ -267,8 +261,9 @@ static UILabel *hint(NSString *value) {
     NSDictionary *selected = [self selected];
     if (path.section == 0) {
         config.text = @[SGL(@"marks.auto", @"Reset to automatic selection"),SGL(@"marks.text", @"Restore artist name"),
-            SGL(@"marks.use_signature", @"Use artist signature")][i];
-        if ((i==0 && !_pin[@"provider"] && !_edit.revisionID) || (i==1 && [selected[@"provider"] isEqual:@"name"]))
+            SGL(@"marks.use_signature", @"Use artist signature"),SGMarkLabel(@"custom")][i];
+        if ((i==0 && !_pin[@"provider"] && (!_edit.revisionID || [_pin[@"automatic"] boolValue])) ||
+            (i==1 && [selected[@"provider"] isEqual:@"name"]) || (i==3 && [selected[@"provider"] isEqual:@"custom"]))
             cell.accessoryType = UITableViewCellAccessoryCheckmark;
     } else if (path.section == 3) {
         if (i>=2) {
@@ -344,6 +339,7 @@ static UILabel *hint(NSString *value) {
     [table deselectRowAtIndexPath:path animated:YES];
     if (path.section == 0) {
         if (path.row == 0) { [self reset]; return; }
+        if (path.row == 3) { [self pin:nil]; return; }
         if (path.row == 1) { [self pin:@{@"provider":@"name"}]; return; }
         for (NSDictionary *row in [_remote ?: @[] arrayByAddingObjectsFromArray:_local ?: @[]]) {
             if ([row[@"provider"] isEqual:@"signature"] || ([row[@"provider"] isEqual:@"extract"] &&

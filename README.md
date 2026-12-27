@@ -262,7 +262,8 @@ name or logo on an artist page. In the redesigned editor, tap **Artist Artwork**
 to see other versions, their credits, colour, size and vertical placement.
 The refresh button checks all enabled providers. A manual choice or **Restore
 artist name** takes precedence until you pick another version or reset to
-automatic. VoiceOver keeps the artist's name.
+automatic. Reset leaves an existing studio logo available under **Custom logo**.
+VoiceOver keeps the artist's name.
 
 Spotifix uses the public Spotify artist link with [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API)
 and [Wikidata](https://www.wikidata.org/wiki/Property:P1902). A name alone is

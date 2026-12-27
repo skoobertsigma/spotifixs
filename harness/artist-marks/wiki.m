@@ -123,6 +123,18 @@ int main(void) {
             check(ok && rows.count==1 && rows[0][@"photoURL"] && !rows[0][@"image"] && !rows[0][@"url"], "review only");
         });
         check(requests.count == 1, "discovery request count");
+        requests = [NSMutableArray array];
+        responses = @[@{@"error":@{@"code":@"cirrussearch-too-busy-error"}},responses[0]];
+        SGMarkSignedPhotos(artist, ^(NSArray *rows, BOOL ok){
+            check(ok && rows.count==1 && rows[0][@"photoURL"], "signed photo fallback");
+        });
+        check(requests.count == 2 && [requests[1] containsString:@"generator=categorymembers"], "bounded category scan");
+        requests = [NSMutableArray array];
+        responses = @[@429];
+        SGMarkSignedPhotos(artist, ^(NSArray *rows, BOOL ok){
+            check(!ok && !rows.count, "signed photo rate limit");
+        });
+        check(requests.count == 1, "retried a rate limit");
         puts("Wikidata and Commons fixtures passed");
     }
     return 0;

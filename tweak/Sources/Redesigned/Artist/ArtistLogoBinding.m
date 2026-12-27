@@ -158,7 +158,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoAutomatic, LogoCustom };
             me->_state = LogoSettled;
             [me showName]; return;
         }
-        if (edit.revisionID && !pin[@"provider"]) {
+        if (edit.revisionID && !pin[@"provider"] && ![pin[@"automatic"] boolValue]) {
             SGArtistLogoRead(edit, ^(UIImage *logo, NSError *why) {
                 if (!accept(edit)) return;
                 SGRArtistLogoBinding *bound = weak;

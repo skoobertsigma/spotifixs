@@ -221,7 +221,7 @@ jobs:
             "Player title notification" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
             "Mode preview" "Redesigned themes" "Playlist header and rows" "Local files and LRC" \
-            "Search result rows" "Artist profiles" "Browsing backgrounds" "Motion and haptics" \
+            "Search result rows" "Artist profiles" "Artist logo choices" "Browsing backgrounds" "Motion and haptics" \
             "Now playing bar text" "Update offline" "Home header" "Now playing" \
             "Album notes" "Album ordinal layout" "Album page layout" \
             "Player motion lifecycle" "Player progress timers" || failed=1
