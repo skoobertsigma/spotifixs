@@ -22,7 +22,9 @@ static BOOL openLocalCollection(UICollectionView *list, NSIndexPath *path) {
         (owner.navigationController && owner.navigationController.topViewController != owner)) return NO;
 
     SGLocalMusicPage *page = (id)SGLocalMusicLibraryPage(NO);
-    page.openSpotifyList = ^{ SGOpenSpotifyURI([NSURL URLWithString:uri]); };
+    // The list button is a new navigation. Do not replay the library tap's
+    // attribution query or fragment through the app's link dispatcher.
+    page.openSpotifyList = ^{ SGOpenSpotifyURI([NSURL URLWithString:@"spotify:local-files"]); };
     [list deselectItemAtIndexPath:path animated:NO];
     SGShowPage(owner, page);
     return YES;

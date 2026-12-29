@@ -62,9 +62,12 @@ static void checkLibraryRoute(void) {
         HARNESS_CHECK(items.count == 2 && items.firstObject.action == @selector(addFiles));
         UIBarButtonItem *listButton = items.lastObject;
         HARNESS_CHECK(listButton.target == opened && listButton.action == @selector(showSpotifyList));
+        nativeList = nil;
         void (*tap)(id, SEL) = (void *)[listButton.target methodForSelector:listButton.action];
         tap(listButton.target, listButton.action);
-        HARNESS_CHECK([nativeList.absoluteString isEqual:uri]);
+        HARNESS_CHECK(nativeList);
+        if (![nativeList.absoluteString isEqual:@"spotify:local-files"])
+            HARNESS_FAIL(@"Unexpected original-list target %@ for fixture %@", nativeList, uri);
         opened = nil;
         list.deselected = NO;
     }

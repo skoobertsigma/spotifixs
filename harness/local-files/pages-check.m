@@ -213,8 +213,8 @@ int main(void) {
         checkFLAC(red);
         checkLibrary();
         checkDevicePlayback();
-        checkLibraryRoute();
         SGCheckLoadingView();
+        checkLibraryRoute();
         NSLog(@"[harness] PASS local pages: grouping, ordering, edit overlay, artist lookup, build gating and Spotify refusal messages");
         NSLog(@"[harness] PASS reimport identity/pending replacement and shared album artwork cache entry");
         NSLog(@"[harness] PASS stale playback observation rejection, fresh-load verification and missing-selector gating");
