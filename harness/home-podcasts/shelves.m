@@ -519,7 +519,15 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     dispatch_block_t completion = ^{
         HARNESS_CHECK(NSThread.isMainThread);
         // Deferred refits can need a display tick and main-queue work after this completion returns.
-        if (self.phase == 2)
+        if (self.phase == 4) {
+            // A committed zero-height snapshot can still have outgoing cells
+            // until UIKit drains the display transaction on the next frame.
+            HarnessWhen(@"retire the previous shelves after the final collapse", ^BOOL{
+                [self.list layoutIfNeeded];
+                return !self.list.hasUncommittedUpdates && self.list.visibleCells.count == 0 &&
+                    self.list.collectionViewLayout.collectionViewContentSize.height == 0;
+            }, ^{ [self settle:0]; });
+        } else if (self.phase == 2)
             CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self settle:0]; });
         else [self settle:24];
     };
