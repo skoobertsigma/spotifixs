@@ -24,19 +24,47 @@ NSArray *SGLocalAudioImportedNames(NSURL *folder, NSUserDefaults *defaults) {
     return imported;
 }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
-BOOL SGPlayerPlaybackIsLocal(void) { return YES; }
-NSString *SGURIString(id uri) { return uri; }
+static BOOL localPlayback = YES;
+BOOL SGPlayerPlaybackIsLocal(void) { return localPlayback; }
+NSString *SGURIString(id uri) {
+    return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : [uri isKindOfClass:NSString.class] ? uri : nil;
+}
 
-// Exercise prepare through its real main-queue submission gate. Only track creation is needed
-// because the test supplies the submit block in place of a Spotify command.
+// Exercise the real context, selected track, shuffle option and completion callback.
 static dispatch_block_t duringTrackCreation;
+static BOOL missingQueue;
+static NSArray *submittedTracks;
+static NSURL *submittedStart;
+static NSNumber *submittedShuffle;
 @interface CommandFixture : NSObject
 @property (nonatomic, strong) NSURL *URI;
+@property (nonatomic, copy) NSArray *tracks;
+@property (nonatomic, strong) NSNumber *shufflingContext;
+@property (nonatomic, strong) CommandFixture *playerOptionsOverride, *skipTo;
 @end
 @implementation CommandFixture
 + (BOOL)instancesRespondToSelector:(SEL)selector { return YES; }
-+ (id)contextWithTracks:(NSArray *)tracks { HARNESS_FAIL(@"Unexpected playback context"); }
-+ (id)playContext:(id)context options:(id)options { HARNESS_FAIL(@"Unexpected playback"); }
++ (id)contextWithTracks:(NSArray *)tracks {
+    CommandFixture *context = [self new];
+    context.tracks = tracks;
+    return context;
+}
++ (id)playContext:(CommandFixture *)context options:(CommandFixture *)options {
+    HARNESS_CHECK(NSThread.isMainThread && [context.URI.absoluteString isEqual:@"spotify:local-files"]);
+    submittedTracks = [context.tracks valueForKeyPath:@"URI.absoluteString"];
+    submittedStart = options.skipTo.URI;
+    submittedShuffle = options.playerOptionsOverride.shufflingContext;
+    return [self new];
+}
+- (id)addCallback:(void (^)(id))callback on:(dispatch_queue_t)queue {
+    dispatch_async(queue, ^{ callback(nil); });
+    return self;
+}
+- (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue { return self; }
+- (instancetype)initWithTrackURI:(NSURL *)uri {
+    if ((self = [super init])) _URI = uri;
+    return self;
+}
 - (instancetype)initWithURI:(NSURL *)uri albumURI:(NSURL *)album artistURI:(NSURL *)artist andUID:(NSString *)uid {
     if (!(self = [super init])) return nil;
     HARNESS_CHECK(NSThread.isMainThread && uri);
@@ -48,6 +76,7 @@ static dispatch_block_t duringTrackCreation;
 id SGPlayer(void) { return CommandFixture.class; }
 static Class fixtureClass(NSString *name) {
     // Keep the automatic observer disabled. The test owns and drains a single writer.
+    if (missingQueue && [name isEqual:@"SPTPlayerQueueWrapperImpl"]) return Nil;
     return [name isEqual:@"SPTPlayerState"] ? Nil : CommandFixture.class;
 }
 
@@ -140,6 +169,104 @@ static BOOL commandAccepts(NSArray *songs) {
     return accepted;
 }
 
+@interface AlbumPlaybackState : ObservationState
+@property (nonatomic, copy) NSArray *future;
+@end
+@implementation AlbumPlaybackState
+@end
+
+static void checkAlbumCommand(NSArray *songs, BOOL shuffle, NSUInteger start) {
+    submittedTracks = nil;
+    submittedStart = nil;
+    submittedShuffle = nil;
+    __block BOOL finished = NO;
+    SGLocalMusicPlay(songs, shuffle, start, ^(NSError *error) {
+        HARNESS_CHECK(NSThread.isMainThread && !finished && !error);
+        finished = YES;
+    });
+    HARNESS_AWAIT(finished);
+    HARNESS_CHECK([submittedTracks isEqual:[songs valueForKey:@"playbackURI"]]);
+    HARNESS_CHECK([submittedShuffle isEqual:@(shuffle)] && [submittedTracks containsObject:submittedStart.absoluteString]);
+    if (!shuffle) HARNESS_CHECK([submittedTracks[start] isEqual:submittedStart.absoluteString]);
+}
+
+static void checkUpcomingPlayback(NSData *sample) {
+    fixtureVersion = @"9.2.10";
+    playbackDefaults = [PlaybackDefaults new];
+    SGLocalMusicIdentityObserver *observer = [SGLocalMusicIdentityObserver new];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id listener = [center addObserverForName:SGLocalMusicPlaybackDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        HARNESS_CHECK(NSThread.isMainThread);
+        ++changes;
+    }];
+    imported = @[@"first.wav", @"second.wav", @"third.wav", @"conflict.wav", @"replaced.wav", @"outside.wav"];
+    for (NSString *name in imported) HARNESS_CHECK([sample writeToURL:[musicFolder URLByAppendingPathComponent:name] atomically:YES]);
+    NSString *a = @"spotify:local:::first:1", *b = @"spotify:local:::second:1", *c = @"spotify:local:::third:1";
+    AlbumPlaybackState *state = [AlbumPlaybackState new];
+    state.track = playbackState(imported[0], a).track;
+    state.isPlaying = YES;
+    state.playbackId = NSUUID.UUID;
+    state.position = 1;
+    ObservationTrack *outside = playbackState(imported[5], b).track;
+    outside.metadata = @{@"local_file_path": @"/another/directory/outside.wav"};
+    ObservationTrack *second = playbackState(imported[1], b).track;
+    ObservationTrack *third = playbackState(imported[2], c).track;
+    state.future = @[NSNull.null, second, third, second, outside,
+        playbackState(imported[3], b).track, playbackState(imported[3], c).track,
+        playbackState(imported[0], c).track, playbackState(imported[4], @"spotify:track:online").track];
+    localPlayback = NO;
+    report(observer, state);
+    localPlayback = YES;
+    HARNESS_CHECK(!scans && !reads && !writes && !changes);
+    report(observer, state);
+    HARNESS_CHECK(scans == 1 && reads == 1 && writes == 1 && changes == 1);
+    NSDictionary *snapshot = playbackDefaults.mappings;
+    HARNESS_CHECK(snapshot.count == 3);
+    NSMutableArray *album = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 3; ++i) {
+        NSString *name = imported[i];
+        SGLocalMusicSong *item = song(name, @{}, @{});
+        item.fileIdentity = SGLocalMusicFileIdentity([musicFolder URLByAppendingPathComponent:name]);
+        item.playbackURI = SGLocalMusicVerifiedURI(snapshot, name, item.fileIdentity);
+        [album addObject:item];
+    }
+    HARNESS_CHECK(([[album valueForKey:@"playbackURI"] isEqual:@[a, b, c]]));
+    state.position = 2;
+    report(observer, state);
+    HARNESS_CHECK(scans == 1 && reads == 1 && writes == 1 && changes == 1);
+
+    // A queue update can arrive later in the same load. Neither that update nor a session
+    // retry may rebind a replaced file. A queued URI also cannot rewrite an existing assignment.
+    NSURL *replaced = [musicFolder URLByAppendingPathComponent:imported[4]];
+    state.future = @[playbackState(imported[1], c).track, third, playbackState(imported[4], b).track];
+    duringScan = ^{ HARNESS_CHECK([sample writeToURL:replaced atomically:YES]); };
+    report(observer, state);
+    HARNESS_CHECK(!duringScan && !playbackDefaults.mappings[imported[4]]);
+    activeAccount = [SGAccountScope new];
+    report(observer, state);
+    HARNESS_CHECK(writes == 1 && changes == 1 && [playbackDefaults.mappings isEqual:snapshot]);
+    sg_observationAvailable = YES;
+    HARNESS_CHECK(SGLocalMusicQueueAvailable());
+    missingQueue = YES;
+    HARNESS_CHECK(!SGLocalMusicQueueAvailable() && SGLocalMusicPlaybackAvailable());
+    checkAlbumCommand(album, NO, 0);
+    checkAlbumCommand(album, NO, 1);
+    checkAlbumCommand(album, YES, 0);
+    submittedTracks = nil;
+    __block BOOL refused = NO;
+    SGLocalMusicPlay(album, NO, album.count, ^(NSError *error) { refused = error != nil; });
+    HARNESS_CHECK(refused && !submittedTracks);
+    refused = NO;
+    SGLocalMusicQueue(album.firstObject, NO, ^(NSError *error) { refused = error != nil; });
+    HARNESS_CHECK(refused);
+    [center removeObserver:listener];
+    missingQueue = NO;
+    activeAccount = nil;
+    fixtureVersion = @"9.2.0";
+    scans = reads = writes = changes = 0;
+    NSLog(@"[harness] PASS upcoming local files, stale assignments, ordered album, selected start and shuffle");
+}
+
 static void checkPlaybackMappings(void) {
     NSFileManager *files = NSFileManager.defaultManager;
     musicFolder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
@@ -152,7 +279,7 @@ static void checkPlaybackMappings(void) {
     const uint8_t wave[] = {'R','I','F','F',38,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
         1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,'d','a','t','a',2,0,0,0,0,0};
     NSData *sample = [NSData dataWithBytes:wave length:sizeof(wave)];
-    HARNESS_CHECK([sample writeToURL:first atomically:YES] && [sample writeToURL:second atomically:YES]);
+    checkUpcomingPlayback(sample);
     imported = @[a, b];
     activeAccount = nil;
     playbackDefaults = [PlaybackDefaults new];
@@ -270,6 +397,18 @@ static void checkPlaybackMappings(void) {
     duringTrackCreation = ^{ activeAccount = [SGAccountScope new]; };
     HARNESS_CHECK(!commandAccepts(store.index.songs) && !duringTrackCreation);
     HARNESS_CHECK([sample writeToURL:first atomically:YES] && !commandAccepts(store.index.songs));
+    [store reload];
+    HARNESS_AWAIT(publications == 9);
+    NSString *address = store.index.songs.firstObject.metadataURI;
+    HARNESS_CHECK(address.length && !store.index.songs.firstObject.playbackURI);
+    HARNESS_CHECK(SGLocalFileSaveEdit(address, @{@"album": @"Home demos", @"artist": @"Band"}, nil, NO));
+    HARNESS_AWAIT(publications == 10);
+    reportLoad(observer, a, other);
+    HARNESS_AWAIT(publications == 11);
+    HARNESS_CHECK([store.index.albums.firstObject.name isEqual:@"Home demos"] &&
+        [store.index.songs.firstObject.metadataURI isEqual:address] && [store.index.songs.firstObject.playbackURI isEqual:other]);
+    HARNESS_CHECK(SGLocalFileSaveEdit(address, @{}, nil, NO));
+    HARNESS_AWAIT(publications == 12);
     [center removeObserver:indexed];
     [center removeObserver:listener];
     HARNESS_CHECK([files removeItemAtURL:musicFolder error:nil]);

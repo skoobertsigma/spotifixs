@@ -17,8 +17,11 @@ NSArray<NSNumber *> *SGLocalMusicFileIdentity(NSURL *url);
 @property (nonatomic, readonly, copy) NSString *format;
 @property (nonatomic, readonly) NSUInteger item;
 @property (nonatomic, readonly) BOOL edited;
+@property (nonatomic, readonly) NSRange pictureRange;
 - (instancetype)initWithURL:(NSURL *)url identity:(NSArray *)identity format:(NSString *)format
                       item:(NSUInteger)item edited:(BOOL)edited;
+// A FLAC PICTURE block is read only when the artwork is displayed.
+- (instancetype)initWithURL:(NSURL *)url identity:(NSArray *)identity pictureRange:(NSRange)range;
 - (NSArray *)cacheKeyForPixelSize:(NSUInteger)pixels;
 @end
 

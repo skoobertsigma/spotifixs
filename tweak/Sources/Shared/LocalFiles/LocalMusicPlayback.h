@@ -14,10 +14,12 @@ BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass);
 @end
 
 BOOL SGLocalMusicPlaybackAvailable(void);
+BOOL SGLocalMusicQueueAvailable(void);
 // One snapshot per index reload or playback command. Never reuse it for a later request.
 NSDictionary *SGLocalMusicPlaybackMappings(void);
 NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity);
 BOOL SGLocalMusicCanPlaySongs(NSArray<SGLocalMusicSong *> *songs);
 // Main-thread commands. Queue operations deliberately accept exactly one song.
-void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^done)(NSError *));
+// Ordered playback keeps the whole context and starts at startIndex. Shuffle picks its own start.
+void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, NSUInteger startIndex, void (^done)(NSError *));
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *));

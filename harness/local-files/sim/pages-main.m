@@ -5,6 +5,7 @@
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicPlayback.h"
 #import "../../harness-fail.h"
+#import "../../harness-wait.h"
 
 @protocol SPTPageController <NSObject>
 @end
@@ -17,10 +18,12 @@ static NSUInteger imports;
 void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
 BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }
+BOOL SGLocalMusicQueueAvailable(void) { return NO; }
+void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) { HARNESS_FAIL(@"Unexpected editor"); }
 NSDictionary *SGLocalMusicPlaybackMappings(void) { return nil; }
 NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity) { return nil; }
 BOOL SGLocalMusicCanPlaySongs(NSArray *songs) { return NO; }
-void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture played"); }
+void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, NSUInteger start, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture played"); }
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture queued"); }
 
 @interface PagesApp : UIResponder <UIApplicationDelegate>
@@ -46,6 +49,14 @@ static UIImage *cover(void) {
 }
 static void advance(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef info) {
     dispatch_async(dispatch_get_main_queue(), ^{ [(__bridge PagesApp *)observer advance]; });
+}
+static UIControl *controlIn(UIView *view, NSString *identifier) {
+    if ([view isKindOfClass:UIControl.class] && [view.accessibilityIdentifier isEqual:identifier]) return (UIControl *)view;
+    for (UIView *child in view.subviews) {
+        UIControl *control = controlIn(child, identifier);
+        if (control) return control;
+    }
+    return nil;
 }
 static UICollectionView *albumCollection(UIView *view) {
     if ([view isKindOfClass:UICollectionView.class]) return (UICollectionView *)view;
@@ -88,15 +99,23 @@ static UICollectionView *albumCollection(UIView *view) {
 - (void)advance {
     SGLocalMusicPage *page = (id)self.nav.topViewController;
     switch (self.step++) {
-        case 0:
-            HARNESS_CHECK([page tableView:page.tableView numberOfRowsInSection:0] == 2);
-            NSLog(@"[harness] NEXT");
+        case 0: {
+            HarnessWhen(@"album grid", ^BOOL {
+                return [page.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].class == NSClassFromString(@"SGLocalMusicAlbumRow");
+            }, ^{ [self shot:@"Albums"]; });
             break;
+        }
         case 1: {
-            NSIndexPath *artistPath = [NSIndexPath indexPathForRow:1 inSection:0];
-            [page tableView:page.tableView didSelectRowAtIndexPath:artistPath];
-            [self.nav.view layoutIfNeeded];
-            break;
+            [controlIn(page.tableView.tableHeaderView, @"local.tab.artist") sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HarnessWhen(@"artist list", ^BOOL {
+                return [page tableView:page.tableView numberOfRowsInSection:0] == 2;
+            }, ^{
+                [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+                [self.nav.view layoutIfNeeded];
+                HarnessWhen(@"artist", ^BOOL { return [self.nav.topViewController.title isEqual:@"Mira & The Coast"]; },
+                    ^{ NSLog(@"[harness] NEXT"); });
+            });
+            return;
         }
         case 2:
             HARNESS_CHECK([page.title isEqual:@"Mira & The Coast"]);
@@ -145,9 +164,9 @@ static UICollectionView *albumCollection(UIView *view) {
             NSLog(@"[harness] PASS local pages navigation, first five/See All, album/folder songs, artist action and import entry");
             exit(0);
     }
-    if (self.step == 2 || self.step == 4 || self.step == 6) {
-        // The runner acknowledges after the navigation transition, without a time-based test assertion.
-        NSLog(@"[harness] NEXT");
+    if (self.step == 4 || self.step == 6) {
+        HarnessWhen(@"detail", ^BOOL { return self.nav.topViewController != page && self.nav.topViewController.title.length; },
+            ^{ NSLog(@"[harness] NEXT"); });
     }
 }
 @end

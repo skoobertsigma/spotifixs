@@ -7,8 +7,9 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p "$OUT/home"
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -Wno-deprecated-declarations -I"$SRC" "$HERE/pages-check.m" "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
+    "$SRC/Shared/LocalFiles/LocalMusicListing.m" "$SRC/Shared/LocalFiles/LocalMusicPages.m" "$SRC/Shared/LocalFiles/LocalMusicShelf.m" \
     "$SRC/Shared/LocalFiles/LocalMusicCache.m" "$SRC/Shared/LocalFiles/LocalMusicPlaybackRules.m" "$SRC/Shared/LocalFiles/LocalMusicStore.m" "$SRC/Core/SGLocalize.m" \
-    -framework UIKit -framework Foundation -framework CoreGraphics -framework ImageIO -framework AVFoundation -framework CoreMedia "$SRC/Core/SGDataRoot.m" -o "$OUT/pages"
+    -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework ImageIO -framework AVFoundation -framework CoreMedia "$SRC/Core/SGDataRoot.m" -o "$OUT/pages"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/pages"
 [ $# -gt 0 ] || exit 0
 APP="$OUT/LocalPagesHarness.app"
@@ -17,7 +18,7 @@ SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -isysroot "$SDK" \
     -fobjc-arc -g -Wall -Werror -Wno-deprecated-declarations -I"$SRC" \
     "$HERE/sim/pages-main.m" "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalMusicStore.m" \
-    "$SRC/Shared/LocalFiles/LocalMusicPages.m" "$SRC/Shared/LocalFiles/LocalFiles.m" "$SRC/Shared/LocalFiles/LocalAudioImport.m" \
+    "$SRC/Shared/LocalFiles/LocalMusicPages.m" "$SRC/Shared/LocalFiles/LocalMusicListing.m" "$SRC/Shared/LocalFiles/LocalFiles.m" "$SRC/Shared/LocalFiles/LocalAudioImport.m" \
     "$SRC/Shared/LocalFiles/LocalMusicCache.m" "$SRC/Shared/LocalFiles/LocalMusicShelf.m" "$SRC/Shared/LocalFiles/LocalMusicPlaybackRules.m" \
     "$SRC/Settings/SGPage.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \

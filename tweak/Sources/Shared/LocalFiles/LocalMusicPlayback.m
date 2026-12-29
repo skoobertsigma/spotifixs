@@ -52,7 +52,10 @@ BOOL SGLocalMusicPlaybackAvailable(void) {
         [NSClassFromString(@"SPTPlayOptions") instancesRespondToSelector:@selector(setSkipTo:)] &&
         [NSClassFromString(@"SPTPlayOptions") instancesRespondToSelector:@selector(setPlayerOptionsOverride:)] &&
         [NSClassFromString(@"SPTPlayerOptionOverrides") instancesRespondToSelector:@selector(setShufflingContext:)] &&
-        [NSClassFromString(@"SPTPlayerTrack") instancesRespondToSelector:@selector(initWithURI:albumURI:artistURI:andUID:)] &&
+        [NSClassFromString(@"SPTPlayerTrack") instancesRespondToSelector:@selector(initWithURI:albumURI:artistURI:andUID:)];
+}
+BOOL SGLocalMusicQueueAvailable(void) {
+    return SGLocalMusicPlaybackAvailable() &&
         [NSClassFromString(@"SPTPlayerQueueWrapperImpl") instancesRespondToSelector:@selector(initWithPlayer:)] &&
         [NSClassFromString(@"SPTPlayerQueueWrapperImpl") instancesRespondToSelector:@selector(queueMultipleTracks:loggingParams:)] &&
         [NSClassFromString(@"SPTPlayerQueueWrapperImpl") instancesRespondToSelector:@selector(queueTrackPlayNext:)];
@@ -68,12 +71,30 @@ NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArra
     return [uri isKindOfClass:NSString.class] && [uri hasPrefix:@"spotify:local:"] ? uri : nil;
 }
 
-// Spotify's loaded track supplies the URI and physical path together. Edits and guessed tag URIs
-// never grant playback, and replacing the imported file invalidates its recorded identity.
+// The player must supply both parts of an assignment. A tag match or a file of the same
+// name outside Documents is never enough. Queue delimiters need not even be tracks.
+static NSString *playerPath(SPTPlayerTrack *track, NSString *uri) {
+    if (![uri hasPrefix:@"spotify:local:"] || ![track respondsToSelector:@selector(metadata)]) return nil;
+    NSDictionary *metadata = track.metadata;
+    id raw = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"local_file_path"] : nil;
+    return [raw isKindOfClass:NSString.class] && [raw isAbsolutePath] ? raw : nil;
+}
+
+static NSString *localPath(NSString *raw, NSURL *folder) {
+    if (!raw) return nil;
+    NSString *path = [raw stringByStandardizingPath];
+    return [[folder URLByAppendingPathComponent:path.lastPathComponent].path.stringByStandardizingPath isEqual:path] ? path : nil;
+}
+
 @interface SGLocalMusicIdentityObserver : NSObject <SGPlayerStateObserver>
 @end
 @implementation SGLocalMusicIdentityObserver {
     SGLocalMusicObservations *_observations;
+    NSDictionary<NSString *, SGLocalMusicObservations *> *_upcoming;
+    id _lastLoad;
+    SGAccountScope *_lastAccount;
+    NSString *_currentURI, *_currentPath, *_nextURI;
+    NSUInteger _futureCount;
     dispatch_queue_t _queue;
 }
 - (instancetype)init {
@@ -85,19 +106,60 @@ NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArra
     return self;
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
+- (void)captureFuture:(NSArray *)future folder:(NSURL *)folder current:(NSString *)current
+             account:(SGAccountScope *)account into:(NSMutableDictionary *)batch {
+    NSMutableDictionary<NSString *, NSString *> *uris = [NSMutableDictionary dictionary];
+    for (SPTPlayerTrack *track in future) {
+        if (![track respondsToSelector:@selector(URI)]) continue;
+        NSString *uri = SGURIString(track.URI);
+        NSString *path = localPath(playerPath(track, uri), folder);
+        if (!path || [path.lastPathComponent isEqual:current]) continue;
+        // Refuse conflicting assignments for a single path. Spotify's loaded song wins.
+        uris[path] = uris[path] && ![uris[path] isEqual:uri] ? @"" : uri;
+    }
+    NSMutableDictionary *pending = [NSMutableDictionary dictionary];
+    for (NSString *path in uris) {
+        NSString *uri = uris[path];
+        if (!uri.length) continue;
+        // Retain the original identity while this item remains upcoming, including across
+        // track advances and account changes. Capture only newly seen paths, before dispatch.
+        SGLocalMusicObservations *seen = _upcoming[path] ?: [SGLocalMusicObservations new];
+        pending[path] = seen;
+        NSDictionary *assignment = [seen captureURI:uri path:path playbackID:uri session:account
+            readIdentity:^{ return SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]); }];
+        if (assignment) batch[path.lastPathComponent] = assignment;
+    }
+    _upcoming = pending;
+}
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!state.isPlaying || state.isLoading || state.position <= 0 || !SGPlayerPlaybackIsLocal()) return;
-    NSString *uri = SGURIString(state.track.URI);
-    id rawPath = state.track.metadata[@"local_file_path"];
-    if (![uri hasPrefix:@"spotify:local:"] || ![rawPath isKindOfClass:NSString.class]) return;
-    NSString *path = [rawPath stringByStandardizingPath];
-    NSURL *folder = SGLocalAudioFolder();
-    NSString *name = path.lastPathComponent;
-    if (![[folder URLByAppendingPathComponent:name].path.stringByStandardizingPath isEqual:path]) return;
+    if (!state.isPlaying || state.isLoading || state.position <= 0 || !state.playbackId || !SGPlayerPlaybackIsLocal()) return;
     SGAccountScope *account = SGAccountScope.current;
-    NSDictionary *observation = [_observations captureURI:uri path:path playbackID:state.playbackId session:account
-        readIdentity:^{ return SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]); }];
-    if (!observation) return;
+    NSArray *future = SGPlayerFuture(state);
+    id first = future.firstObject;
+    NSString *next = [first respondsToSelector:@selector(URI)] ? SGURIString([first URI]) : nil;
+    BOOL changed = ![_lastLoad isEqual:state.playbackId] || account != _lastAccount ||
+        _futureCount != future.count || !(_nextURI == next || [_nextURI isEqual:next]);
+    NSString *uri = SGURIString(state.track.URI);
+    NSString *raw = playerPath(state.track, uri);
+    // Position reports for the same track need neither a directory lookup nor a queue walk.
+    // Accept late metadata or a new path even when Spotify kept the playback ID.
+    if (!changed && (_currentURI == uri || [_currentURI isEqual:uri]) &&
+        (_currentPath == raw || [_currentPath isEqual:raw])) return;
+    _currentURI = [uri copy]; _currentPath = [raw copy];
+    NSURL *folder = SGLocalAudioFolder();
+    NSString *path = localPath(raw, folder);
+    NSString *name = path.lastPathComponent;
+    NSDictionary *observation = path ? [_observations captureURI:uri path:path playbackID:state.playbackId session:account
+        readIdentity:^{ return SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]); }] : nil;
+    if (!observation && !changed) return;
+    NSMutableDictionary *batch = [NSMutableDictionary dictionary];
+    if (observation) batch[name] = observation;
+    if (changed) {
+        _lastLoad = state.playbackId; _lastAccount = account;
+        _futureCount = future.count; _nextURI = [next copy];
+        [self captureFuture:future folder:folder current:name account:account into:batch];
+    }
+    if (!batch.count) return;
     // The import registry is device-local. Discard pending work if the player session changes.
     dispatch_async(_queue, ^{
         // A new load can repeat an already verified assignment. Compare on the writer queue
@@ -106,21 +168,30 @@ NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArra
         if (!SGLocalMusicSupportsVersion(version) || account != SGAccountScope.current) return;
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSDictionary *mappings = [defaults dictionaryForKey:kIdentitiesKey];
-        NSDictionary *mapping = @{@"uri": observation[@"uri"], @"identity": observation[@"identity"], @"version": version};
-        if ([mapping isEqual:mappings[name]]) return;
-        NSSet *names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, defaults)];
-        if (![names containsObject:name]) return;
-        NSArray *identity = SGLocalMusicFileIdentity([NSURL fileURLWithPath:path]);
-        if (![self->_observations verifiedObservation:observation currentIdentity:identity]) return;
+        NSSet *names;
+        NSMutableDictionary *updates = [NSMutableDictionary dictionary];
+        for (NSString *key in batch) {
+            // A queued snapshot may be behind a previously loaded song or a file replacement.
+            // Only a fresh load is authoritative enough to change a known mapping.
+            if (mappings[key] && ![key isEqual:name]) continue;
+            NSDictionary *item = batch[key];
+            NSDictionary *mapping = @{@"uri": item[@"uri"], @"identity": item[@"identity"], @"version": version};
+            if ([mapping isEqual:mappings[key]]) continue;
+            if (!names) names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, defaults)];
+            if (![names containsObject:key]) continue;
+            NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:key]);
+            if ([self->_observations verifiedObservation:item currentIdentity:identity]) updates[key] = mapping;
+        }
+        if (!updates.count || account != SGAccountScope.current) return;
         NSMutableDictionary *entries = [mappings mutableCopy] ?: [NSMutableDictionary dictionary];
         for (NSString *old in mappings) if (![names containsObject:old]) [entries removeObjectForKey:old];
-        entries[name] = mapping;
+        [entries addEntriesFromDictionary:updates];
         if (account != SGAccountScope.current) return;
         atomic_fetch_add(&sg_mappingRevision, 1);
         [defaults setObject:entries forKey:kIdentitiesKey];
         atomic_fetch_add(&sg_mappingRevision, 1);
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGLog(@"local music: Spotify assigned %@ to %@", uri, name);
+            SGLog(@"local music: verified %lu player assignments", (unsigned long)updates.count);
             [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicPlaybackDidChangeNotification object:nil];
         });
     });
@@ -216,7 +287,8 @@ static void prepare(NSArray<SGLocalMusicSong *> *songs, void (^done)(NSError *),
         });
     });
 }
-void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^done)(NSError *)) {
+void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, NSUInteger startIndex, void (^done)(NSError *)) {
+    if (!shuffle && startIndex >= songs.count) { done(unavailable()); return; }
     prepare(songs, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextWithTracks:tracks];
         context.URI = [NSURL URLWithString:@"spotify:local-files"];
@@ -224,13 +296,16 @@ void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^d
         overrides.shufflingContext = @(shuffle);
         SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
         options.playerOptionsOverride = overrides;
-        NSUInteger start = shuffle ? arc4random_uniform((uint32_t)tracks.count) : 0;
-        options.skipTo = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:tracks[start].URI];
+        NSUInteger start = shuffle ? arc4random_uniform((uint32_t)tracks.count) : startIndex;
+        SPTSkipToTrack *skip = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:tracks[start].URI];
+        if (!context || !options || !overrides || !skip) { [request finish:unavailable()]; return; }
+        options.skipTo = skip;
         SGLog(@"local music: %@ %lu songs", shuffle ? @"shuffle" : @"play", (unsigned long)tracks.count);
         [request observe:[(id<SGLocalMusicPlayer>)SGPlayer() playContext:context options:options]];
     });
 }
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) {
+    if (!SGLocalMusicQueueAvailable()) { done(unavailable()); return; }
     prepare(song ? @[song] : @[], done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         request.wrapper = [[NSClassFromString(@"SPTPlayerQueueWrapperImpl") alloc] initWithPlayer:SGPlayer()];
         SGLog(@"local music: %@ %@", next ? @"play next" : @"add to queue", song.playbackURI);

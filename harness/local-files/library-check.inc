@@ -1,0 +1,83 @@
+// The real library controller and grid, with navigation and the settings palette supplied
+// by the harness. Keep these checks in the regular Mac run as well as the simulator preview.
+#import "Shared/LocalFiles/LocalMusicPages.h"
+#import "Shared/LocalFiles/LocalMusicListing.h"
+#import "Shared/LocalFiles/LocalMusicShelf.h"
+#import "Settings/SGPageStyle.h"
+
+@implementation SGPage
+@end
+id<SGPageTheme> SGPageColors;
+UIColor *SGGreen(void) { return UIColor.greenColor; }
+UIColor *SGOnAccent(void) { return UIColor.blackColor; }
+UIColor *SGCardBackground(void) { return UIColor.darkGrayColor; }
+UIColor *SGGrey(void) { return UIColor.grayColor; }
+UIColor *SGQuietText(void) { return UIColor.lightGrayColor; }
+UIFont *SGTitleFont(void) { return [UIFont systemFontOfSize:13]; }
+UIFont *SGSectionHeaderFont(void) { return [UIFont boldSystemFontOfSize:14]; }
+UIFont *SGStatusFont(void) { return [UIFont systemFontOfSize:15]; }
+BOOL SGAccessibilityTextSize(void) { return NO; }
+void SGInsetForBars(UITableView *table) {}
+void SGLocalAudioPresentPicker(UIViewController *page) { HARNESS_FAIL(@"Unexpected picker"); }
+void SGLocalFilePresentEditor(UIViewController *page, NSString *uri) { HARNESS_FAIL(@"Unexpected editor"); }
+void SGPresentInformation(UIViewController *page, NSString *title, NSString *message) { HARNESS_FAIL(@"Unexpected alert"); }
+static SGLocalMusicPage *opened;
+void SGShowPage(UIViewController *owner, UIViewController *page) {
+    HARNESS_CHECK([page isKindOfClass:SGLocalMusicPage.class]);
+    opened = (SGLocalMusicPage *)page;
+    [opened loadViewIfNeeded];
+}
+
+static UIControl *findControl(UIView *view, NSString *identifier) {
+    if ([view isKindOfClass:UIControl.class] && ([view.accessibilityIdentifier isEqual:identifier] ||
+        [view.accessibilityLabel isEqual:identifier] || (!identifier && [view isKindOfClass:UISearchTextField.class]))) return (id)view;
+    for (UIView *subview in view.subviews) {
+        UIControl *found = findControl(subview, identifier);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static void checkLibrary(void) {
+    SGLocalMusicSong *intro = song(@"intro.mp3", @{@"album": @"Lines", @"artist": @"Band", @"track": @1}, nil);
+    SGLocalMusicSong *next = song(@"next.mp3", @{@"album": @"Lines", @"artist": @"Guest", @"albumArtist": @"Band", @"disc": @2, @"track": @1}, nil);
+    SGLocalMusicSong *live = song(@"live.m4a", @{@"album": @"Lines (Live)", @"artist": @"Band"}, nil);
+    SGLocalMusicSong *demo = song(@"demo.m4a", @{@"album": @"Demo", @"artist": @"Solo"}, nil);
+    SGLocalMusicSong *loose = song(@"voice memo.wav", @{}, nil);
+    intro.playbackURI = @"spotify:local:::intro:1";
+    next.playbackURI = @"spotify:local:::next:1";
+    SGLocalMusicIndex *index = [[SGLocalMusicIndex alloc] initWithSongs:@[next, live, demo, loose, intro]];
+    SGLocalMusicListing *all = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"song" key:nil query:@"memo.wav" sort:SGLocalMusicSortTitle];
+    HARNESS_CHECK([all.songs isEqual:@[loose]] && !all.playable.count);
+    SGLocalMusicListing *grid = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"album" key:nil query:@"Lines" sort:SGLocalMusicSortRecent];
+    HARNESS_CHECK(grid.groups.count == 2);
+    HARNESS_CHECK(([grid.songs isEqual:@[intro, next, live]] && [grid.playable isEqual:@[intro, next]]));
+    SGLocalMusicListing *detail = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"album" key:grid.groups.firstObject.key query:nil sort:SGLocalMusicSortTitle];
+    HARNESS_CHECK(([detail.discs isEqual:@[@[intro], @[next]]] && [detail.playable isEqual:grid.playable]));
+
+    SGLocalMusicPage *page = [[SGLocalMusicPage alloc] initWithIndex:index kind:@"library" key:nil];
+    UITableView *table = page.tableView;
+    table.frame = CGRectMake(0, 0, 390, 844);
+    HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 2);
+    UISearchTextField *search = (id)findControl(table.tableHeaderView, nil);
+    HARNESS_CHECK(search);
+    for (NSString *term in @[@"Missing", @"Guest"]) {
+        search.text = term;
+        [search sendActionsForControlEvents:UIControlEventEditingChanged];
+    }
+    NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:0];
+    HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 1);
+    SGLocalMusicAlbumRow *row = (id)[page tableView:table cellForRowAtIndexPath:first];
+    HARNESS_CHECK([row isKindOfClass:SGLocalMusicAlbumRow.class]);
+    UIControl *album = findControl(row, @"Lines, Band");
+    HARNESS_CHECK(album && !findControl(row, @"Lines (Live), Band"));
+    [album sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_AWAIT([opened numberOfSectionsInTableView:opened.tableView] == 2);
+    HARNESS_CHECK([opened.title isEqual:@"Lines"]);
+    HARNESS_CHECK([opened tableView:opened.tableView numberOfRowsInSection:1] == 1);
+    HARNESS_CHECK([findControl(opened.tableView.tableHeaderView, @"local.shuffle") isKindOfClass:UIButton.class]);
+    opened = nil;
+    [findControl(table.tableHeaderView, @"local.tab.song") sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 5);
+    NSLog(@"[harness] PASS album grid, latest search, disc sections, playback order, All Songs and loose files");
+}

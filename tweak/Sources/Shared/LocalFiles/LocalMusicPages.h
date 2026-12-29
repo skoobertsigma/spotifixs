@@ -1,7 +1,7 @@
 #import "Settings/SGPage.h"
 #import "LocalMusicIndex.h"
 
-UIViewController *SGLocalMusicLibraryPage(void);
+UIViewController *SGLocalMusicLibraryPage(BOOL allSongs);
 // The existing import picker, shared by settings and the browsing pages.
 void SGLocalAudioPresentPicker(UIViewController *presenter);
 

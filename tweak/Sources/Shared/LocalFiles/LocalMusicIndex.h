@@ -1,8 +1,14 @@
 #import <UIKit/UIKit.h>
 #import "LocalMusicCache.h"
 
+typedef NS_ENUM(NSInteger, SGLocalMusicSort) {
+    SGLocalMusicSortTitle,
+    SGLocalMusicSortArtist,
+    SGLocalMusicSortRecent,
+};
+
 @interface SGLocalMusicSong : NSObject
-@property (nonatomic, readonly, copy) NSString *name, *metadataURI, *title, *artist, *album, *folder;
+@property (nonatomic, readonly, copy) NSString *name, *metadataURI, *title, *artist, *album, *albumArtist, *folder;
 @property (nonatomic, readonly) NSInteger disc, track;
 @property (nonatomic, readonly, strong) SGLocalMusicArtworkReference *artwork;
 // Attached by the store before publication, from Spotify's observed file identity.
@@ -16,14 +22,21 @@
 @interface SGLocalMusicGroup : NSObject
 @property (nonatomic, readonly, copy) NSArray<NSString *> *key;
 @property (nonatomic, readonly, copy) NSString *name, *artist;
+@property (nonatomic, readonly) BOOL compilation;
+// Position of the most recent member in the import registry, independent of playback order.
+@property (nonatomic, readonly) NSUInteger importOrder;
 @property (nonatomic, readonly, copy) NSArray<SGLocalMusicSong *> *songs;
 @property (nonatomic, readonly, strong) SGLocalMusicArtworkReference *artwork;
 @end
+
+NSString *SGLocalAlbumArtist(SGLocalMusicGroup *album);
 
 @interface SGLocalMusicIndex : NSObject
 @property (nonatomic, readonly, copy) NSArray<SGLocalMusicSong *> *songs;
 @property (nonatomic, readonly, copy) NSArray<SGLocalMusicGroup *> *artists, *albums, *folders;
 - (instancetype)initWithSongs:(NSArray<SGLocalMusicSong *> *)songs;
 - (SGLocalMusicGroup *)artistNamed:(NSString *)name;
+- (SGLocalMusicGroup *)albumForSong:(SGLocalMusicSong *)song;
 - (NSArray<SGLocalMusicGroup *> *)albumsForArtist:(SGLocalMusicGroup *)artist;
+- (NSArray<SGLocalMusicGroup *> *)albumsMatching:(NSString *)query sort:(SGLocalMusicSort)sort;
 @end

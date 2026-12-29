@@ -1,7 +1,9 @@
 #import "LocalMusicCache.h"
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 NSArray<NSNumber *> *SGLocalMusicFileIdentity(NSURL *url) {
     struct stat info;
@@ -43,14 +45,28 @@ NSArray<NSNumber *> *SGLocalMusicFileIdentity(NSURL *url) {
     _url = url; _identity = [identity copy]; _format = [format copy]; _item = item; _edited = edited;
     return self;
 }
+- (instancetype)initWithURL:(NSURL *)url identity:(NSArray *)identity pictureRange:(NSRange)range {
+    if (!range.length || range.length > 0xffffff || range.location > INT64_MAX - range.length) return nil;
+    if ((self = [self initWithURL:url identity:identity format:nil item:0 edited:NO])) _pictureRange = range;
+    return self;
+}
 - (NSArray *)cacheKeyForPixelSize:(NSUInteger)pixels {
-    return @[self.url.path, self.identity, self.format ?: @"", @(self.item), @(pixels)];
+    id source = self.pictureRange.length ? [NSValue valueWithRange:self.pictureRange] : self.format ?: @"";
+    return @[self.url.path, self.identity, source, @(self.item), @(pixels)];
 }
 @end
 
 static UIImage *decodeArtwork(SGLocalMusicArtworkReference *reference, NSUInteger pixels) {
     CGImageSourceRef source = NULL;
-    if (reference.format) {
+    if (reference.pictureRange.length) {
+        NSRange range = reference.pictureRange;
+        int fd = open(reference.url.fileSystemRepresentation, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        if (fd < 0) return nil;
+        NSMutableData *data = [NSMutableData dataWithLength:range.length];
+        ssize_t count = pread(fd, data.mutableBytes, range.length, (off_t)range.location);
+        close(fd);
+        if (count == (ssize_t)range.length) source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    } else if (reference.format) {
         AVURLAsset *asset = [AVURLAsset URLAssetWithURL:reference.url options:nil];
         NSArray<AVMetadataItem *> *items = [asset metadataForFormat:reference.format];
         if (reference.item >= items.count) return nil;

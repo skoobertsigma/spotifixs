@@ -78,6 +78,26 @@ source, for the mutation checks (overwrite, delete without the list, a numbering
 deleting without the identity, and a recursive delete all fail).
 It does not cover the picker, the page or Spotify's own scan of Documents.
 
+## Local Library
+
+The regular Mac run also calls `pages-build.sh`. Its fixtures cover embedded track and disc
+numbers, album credits, missing tags, compilations, distinct editions, and a FLAC picture
+read on demand. The library check uses the real grid and controllers with a test palette
+and navigation stack. It exercises rapid search changes, opening an album with two discs
+and switching to All Songs. The playback checks submit ordered and shuffled contexts to
+a test player and exercise queued file assignments, replacement and session changes.
+
+For the optional iPhone simulator preview, run `BUILD_DIR="$(mktemp -d)" bash pages-build.sh <udid>`
+from this directory with a booted simulator. The preview uses generated artwork and a
+sample library. It checks the album grid, artist shelf, folder and import entry.
+
+On an iPhone, open Spotifix Settings → Playback & local files → Local files. Import copies
+with different editions and one untagged track. Check Albums by title, artist and recent
+import, and find the untagged file by name in All Songs. Verify the first and last rows
+remain reachable while the mini-player is showing. Start a local song in Spotify to
+populate its file assignments. Check Play, Shuffle and a mid-album tap against the actual
+queue, including the transition to a second disc.
+
 ## Edit info in the simulator
 
 `sim/build-sim.sh <udid>` builds `EditInfoMenu.x` and `LocalFiles.m` as the tweak compiles them into an

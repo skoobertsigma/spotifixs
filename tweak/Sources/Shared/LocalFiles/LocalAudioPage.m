@@ -1,6 +1,4 @@
-// The Local files page under Playback & local files: Import audio files, which opens Files and copies what is picked
-// into Documents (LocalAudioImport.h), and the Imported files page listing those copies, a swipe deleting one
-// after asking.
+// Browsing and managing imports are separate. Only Imported files offers swipe to delete.
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -238,9 +236,13 @@ UIViewController *SGLocalFilesSettingsPage(void) {
     __block __weak SGLocalAudioSettingsPage *weakPage;
     imported.value = ^NSString *{ return weakPage.importCount; };
     SGLocalAudioSettingsPage *page = [[SGLocalAudioSettingsPage alloc] initWithTitle:SGL(@"settings.localfiles.title", @"Local files") intro:nil sections:@[
-        SGNotedSection(nil, @[import], SGL(@"settings.localfiles.import.footer", @"Imported files show in Spotify's Local Files once its setting for showing audio files from this device is on, in Spotify's settings. A file with a name already in use gets a number after it.")),
-        SGSection(nil, @[imported, SGWithSymbol(SGPageRow(SGL(@"settings.localmusic.library", @"Local Library"),
-            ^UIViewController *{ return SGLocalMusicLibraryPage(); }), @"square.stack")]),
+        SGSection(SGL(@"settings.localmusic.library", @"Local Library"), @[
+            SGWithSymbol(SGPageRow(SGL(@"settings.localmusic.albums", @"Albums"),
+                ^UIViewController *{ return SGLocalMusicLibraryPage(NO); }), @"square.grid.2x2.fill"),
+            SGWithSymbol(SGPageRow(SGL(@"settings.localmusic.all_songs", @"All Songs"),
+                ^UIViewController *{ return SGLocalMusicLibraryPage(YES); }), @"music.note"),
+        ]),
+        SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Imported files show in Spotify's Local Files once its setting for showing audio files from this device is on, in Spotify's settings. A file with a name already in use gets a number after it.")),
     ] footer:nil];
     weakPage = page;
     return page;

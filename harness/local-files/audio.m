@@ -97,7 +97,12 @@ SGModSection *SGSection(NSString *title, NSArray *rows) {
     SGModSection *section = [SGModSection new]; section.rows = rows; return section;
 }
 SGModSection *SGNotedSection(NSString *title, NSArray *rows, NSString *footer) { return SGSection(title, rows); }
-UIViewController *SGLocalMusicLibraryPage(void) { return nil; }
+static NSUInteger libraryVisits;
+UIViewController *SGLocalMusicLibraryPage(BOOL allSongs) {
+    HARNESS_CHECK(allSongs == (libraryVisits == 1));
+    ++libraryVisits;
+    return nil;
+}
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *page) {}
 NSString *SGL(NSString *key, NSString *english) { return [english isEqual:@"None"] ? @"없음" : english; }
@@ -164,6 +169,8 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     pageFolder = makeDirectory(root, @"page");
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     SGModPage *settings = (id)SGLocalFilesSettingsPage();
+    for (SGModRow *entry in settings.sections.firstObject.rows) entry.page();
+    HARNESS_CHECK(libraryVisits == 2);
     SGModRow *row = settings.sections[1].rows.firstObject;
     [settings loadViewIfNeeded];
     NSURL *offline = [root URLByAppendingPathComponent:@"page-offline"];
