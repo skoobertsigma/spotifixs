@@ -8,6 +8,8 @@
 
 NSDictionary<NSString *, NSNumber *> *SGPixieLyricsCounts(void) { return @{}; }
 UIViewController *SGTopController(void) { return nil; }
+UIViewController *SGFavouriteLyricsPage(void) { return nil; }
+UIViewController *SGSavedLyricsSearchPage(void) { return nil; }
 
 @implementation SGModRow
 @end

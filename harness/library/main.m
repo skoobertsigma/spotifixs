@@ -1130,13 +1130,13 @@ void SGRRunSettingsChecks(UIWindow *window);
     if ([args containsObject:@"nosort"]) {
         [self pass];
         [self expectChipsShown:@"no sort row"];
-        expectMenu(page, @"", @"no sort row");
+        expectMenu(page, @"Smart Playlists", @"no sort row");
         printf("PASS all nosort\n");
         exit(0);
     }
     if ([args containsObject:@"late"]) {
         [self expectChipsShown:@"before the list loads"];
-        expectMenu(page, @"", @"before the list loads");
+        expectMenu(page, @"Smart Playlists", @"before the list loads");
         // Rows in, on the list's own pass only: no pass of the page's.
         self.items.loaded = YES;
         [self.page.list reloadData];
@@ -1145,7 +1145,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     }
     if ([args containsObject:@"samesize"]) {
         [self expectChipsShown:@"before sort controls appear with stable contentSize"];
-        expectMenu(page, @"", @"before sort controls appear with stable contentSize");
+        expectMenu(page, @"Smart Playlists", @"before sort controls appear with stable contentSize");
         // Scroll 4pt so the list is off its top edge while the sort row stays visible.
         [self.page.list setContentOffset:CGPointMake(0, -self.page.list.adjustedContentInset.top + 4) animated:NO];
         [self.page.list layoutIfNeeded];
@@ -1199,7 +1199,7 @@ void SGRRunSettingsChecks(UIWindow *window);
         exit(0);
     }
     [self expectCreateMenuKeepsPlaces];
-    expectMenu(page, @"Sort (Recents) | List, Grid*", @"loaded");
+    expectMenu(page, @"Sort (Recents) | List, Grid* | Smart Playlists", @"loaded");
     // Spotify states the list's inset again on every pass of its page.
     [self pass];
     [self expectChipsFolded:@"after another page pass"];
@@ -1223,7 +1223,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     [list setContentOffset:CGPointMake(0, 900) animated:NO];
     [list layoutIfNeeded];
     if ([self sortCell]) HARNESS_FAIL(@"the sort row still on screen at 900");
-    expectMenu(page, @"Sort | List, Grid*", @"sorted on Spotify's row, the row scrolled away");
+    expectMenu(page, @"Sort | List, Grid* | Smart Playlists", @"sorted on Spotify's row, the row scrolled away");
 
     // Sort from the menu with the row away: the list scrolls to its top in sight and stays there, and the row's
     // control fires once it is on screen -- not at the pick, while the list is on its way.
@@ -1239,7 +1239,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     [list layoutIfNeeded];
     if (!near(list.contentOffset.y, top) || ![self sortCell]) HARNESS_FAIL(@"after the reload the list is at %.1f, the row %@", list.contentOffset.y, [self sortCell] ? @"on screen" : @"away");
     printf("PASS sorted from the menu with the row away: the list came to its top and stayed after the reload (%.1f)\n", list.contentOffset.y);
-    expectMenu(page, @"Sort (Alphabetical) | List, Grid*", @"after the list came back");
+    expectMenu(page, @"Sort (Alphabetical) | List, Grid* | Smart Playlists", @"after the list came back");
 
     // The row on screen a little way down: fired in place, the list left where it is.
     [list setContentOffset:CGPointMake(0, top + 12) animated:NO];
@@ -1249,12 +1249,12 @@ void SGRRunSettingsChecks(UIWindow *window);
         HARNESS_FAIL(@"sorted in place: %lu sorts, the list at %.1f (expected 3 at %.1f)", (unsigned long)self.items.sortTaps, list.contentOffset.y, top + 12);
     }
     [list layoutIfNeeded];
-    expectMenu(page, @"Sort (Creator) | List, Grid*", @"sorted in place");
+    expectMenu(page, @"Sort (Creator) | List, Grid* | Smart Playlists", @"sorted in place");
 
     pick(page, @"List");
     HARNESS_CHECK(self.items.toggleTaps == 1 && !self.items.grid);
     [self pass];
-    expectMenu(page, @"Sort (Creator) | List*, Grid", @"list view from the menu");
+    expectMenu(page, @"Sort (Creator) | List*, Grid | Smart Playlists", @"list view from the menu");
     pick(page, @"List");
     HARNESS_CHECK(self.items.toggleTaps == 1);
     printf("PASS picking the view already shown fires nothing\n");
@@ -1264,11 +1264,11 @@ void SGRRunSettingsChecks(UIWindow *window);
     [self.chips collectionView:self.chipsView didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:2 inSection:0]];
     [self pass];
     [self expectChipsFolded:@"a filter on"];
-    expectMenu(page, @"Sort (Creator) | List*, Grid | Clear all filters", @"a filter on");
+    expectMenu(page, @"Sort (Creator) | List*, Grid | Clear all filters | Smart Playlists", @"a filter on");
     pick(page, kClearLabel);
     HARNESS_CHECK(self.chips.clears == 1 && !self.chips.filter);
     [self pass];
-    expectMenu(page, @"Sort (Creator) | List*, Grid", @"the filter cleared");
+    expectMenu(page, @"Sort (Creator) | List*, Grid | Smart Playlists", @"the filter cleared");
 
     // A control the menu fires gone, the list at its top: the chips come back for good.
     self.items.sortRow = NO;
@@ -1312,7 +1312,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     [self.chipsView reloadData];
     NSString *menu = describeMenu(menuElements(page));
     [self expectChipsShown:@"the menu opened over a filter with no clear chip"];
-    if (![menu isEqualToString:@"Sort (Recents) | List, Grid*"]) HARNESS_FAIL(@"the menu over a filter with no clear chip reads \"%@\"", menu);
+    if (![menu isEqualToString:@"Sort (Recents) | List, Grid* | Smart Playlists"]) HARNESS_FAIL(@"the menu over a filter with no clear chip reads \"%@\"", menu);
     printf("PASS all noclear\n");
     exit(0);
 }

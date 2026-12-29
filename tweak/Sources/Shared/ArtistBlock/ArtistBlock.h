@@ -28,3 +28,7 @@ BOOL SGSongBlocked(NSString *uri);
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked);
 extern NSString *const SGBlockedSongsDidChangeNotification;
 UIViewController *SGSongBlockSettingsPage(void);
+
+// Main queue. Temporary hides share the same live-occurrence checks and
+// skip budget. Supply NULL when there are none for the current account.
+void SGUpdateSongSnoozes(BOOL (*lookup)(NSString *uri), NSString *changedURI);

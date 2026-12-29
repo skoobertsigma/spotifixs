@@ -62,6 +62,8 @@ UIViewController *SGAllFlagsPage(void) {
 }
 PAGE(SGHeadGesturesSettingsPage) PAGE(SGLabsPage)
 PAGE(SGListeningStatsPage) PAGE(SGLiveActivitySettingsPage) PAGE(SGLockScreenWidgetPage) PAGE(SGNavbarSettingsPage)
+PAGE(SGListeningToolsPage)
+PAGE(SGModeSchedulePage) PAGE(SGAlbumThemesPage)
 PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage)
 PAGE(SGRNavbarSettingsPage)
 PAGE(SGLocalFilesSettingsPage)

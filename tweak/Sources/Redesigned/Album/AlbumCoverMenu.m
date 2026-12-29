@@ -7,6 +7,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Shared/AlbumThemes/AlbumThemes.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
@@ -497,6 +498,8 @@ UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album)
     }];
     NSMutableArray<UIMenuElement *> *sections = [NSMutableArray arrayWithObject:
         [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[automaticItem, editions, photos, studio]]];
+    UIMenu *theme = [NSClassFromString(@"SGAlbumThemeMenu") menuForAlbumURI:uri title:albumName artist:artistName];
+    if (theme) [sections addObject:theme];
     if (choice) {
         UIAction *remove = [UIAction actionWithTitle:SGL(@"settings.album.cover_choice.remove", @"Remove my choice")
                                                image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil handler:^(UIAction *action) {

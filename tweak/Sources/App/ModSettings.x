@@ -33,6 +33,9 @@
 #import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ListeningStats/ListeningStats.h"
+#import "Shared/ListeningTools/ListeningTools.h"
+#import "Shared/AlbumThemes/AlbumThemes.h"
+#import "Shared/ModeSchedule/ModeSchedule.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/DJQueue.h"
@@ -296,6 +299,11 @@ static UIViewController *modSettingsPage(void) {
     visual.visible = layout.visible;
     visual.page = ^UIViewController *{ return SGModePicker(titles, details); };
     SGWithTile(visual, @"sun.horizon.fill", UIColor.systemCyanColor);
+    SGModRow *schedule = SGSearchIdentified(pageRow(SGL(@"settings.schedule.title", @"Scheduled modes"),
+        @"clock.fill", UIColor.systemIndigoColor, ^UIViewController *{ return SGModeSchedulePage(); }), @"appearance.schedule");
+    SGModRow *albumsMode = SGSearchIdentified(pageRow(SGL(@"settings.albumthemes.title", @"Album themes"),
+        @"rectangle.stack.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGAlbumThemesPage(); }), @"appearance.albumThemes");
+    schedule.visible = albumsMode.visible = visual.visible;
 
     SGModRow *appearance = pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill",
                                   UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); });
@@ -337,6 +345,7 @@ static UIViewController *modSettingsPage(void) {
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
         foundBy(visual, SGKeyVisualMode, [[searchTerms componentsJoinedByString:@" "] stringByAppendingString:@" Windows 7 Windows XP Bliss Frutiger Aero Cinema Chroma"]),
+        schedule, albumsMode,
         foundByLook(looked, appearance, @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
 #if SG_CLOVER
@@ -403,9 +412,11 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *stats = foundBy(pageRow(SGL(@"settings.main.listening_stats.title", @"Listening stats"), @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
         namedFor(@"listeningstats"), SGL(@"settings.search.listening_stats.keywords", @"statistics history top songs streaks charts"));
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
+    SGModRow *listening = SGSearchIdentified(pageRow(SGL(@"settings.listening.title", @"Listening tools"),
+        @"music.note.list", UIColor.systemTealColor, ^UIViewController *{ return SGListeningToolsPage(); }), @"listening.tools");
     [sections addObject:category(@"audio", SGL(@"settings.main.audio.header", @"Audio & playback"),
         SGL(@"settings.main.audio.summary", @"Effects, karaoke, local files and stats"), @"waveform", UIColor.systemPinkColor,
-        @[audioEffects, sing, playback, stats], nil)];
+        @[audioEffects, sing, playback, listening, stats], nil)];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));

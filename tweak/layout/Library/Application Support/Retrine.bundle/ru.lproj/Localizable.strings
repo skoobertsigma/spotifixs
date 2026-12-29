@@ -18,6 +18,22 @@
 "album.search.like" = "Добавить в любимые треки";
 "album.search.menu_failed" = "Не удалось открыть меню трека. Нажмите ⋯ рядом с треком в альбоме.";
 
+"bookmarks.account" = "Войдите в Spotify, чтобы использовать закладки.";
+
+"bookmarks.add" = "Добавить закладку здесь";
+
+"bookmarks.empty" = "Закладок пока нет.";
+
+"bookmarks.hint" = "Нажмите на закладку для перехода. Смахните влево для удаления.";
+
+"bookmarks.name" = "Название закладки (необязательно)";
+
+"bookmarks.need_song" = "Сначала включите трек, затем добавьте закладку.";
+
+"bookmarks.play_error" = "Не удалось перейти к закладке. Проверьте, доступен ли трек на этом iPhone.";
+
+"bookmarks.storage" = "Не удалось открыть закладки. Попробуйте ещё раз.";
+
 "bulk.all_saved" = "У всех песен уже есть сохранённый перевод на этот язык.";
 
 "bulk.auth" = "Переводчик отклонил доступ. Проверьте API-ключ или аккаунт.";
@@ -221,6 +237,41 @@
 
 "dj.unavailable" = "Следующий сет DJ недоступен";
 
+"echo.preview" = "Посмотреть подборку Echo";
+
+"echo.preview.after" = "%@ уже в очереди. Нажмите на любой трек ниже, чтобы заменить его.";
+"echo.preview.apply" = "Применить подборку";
+"echo.preview.hint" = "Просматривайте и заменяйте до пяти следующих рекомендаций.";
+"echo.preview.no_more" = "Для этого трека больше нет рекомендаций.";
+"echo.preview.ready" = "Подборка готова.";
+"echo.preview.refresh" = "Обновить подборку";
+"echo.preview.saved" = "Echo сохранит этот порядок. Треки, которые вы добавите в очередь, всё равно будут первыми.";
+"echo.preview.stale" = "Очередь или рекомендации изменились. Обновите список, чтобы увидеть новые предложения.";
+"echo.preview.tap" = "Нажмите на трек, чтобы заменить его. Изменения вступят в силу после подтверждения.";
+"echo.preview.wait" = "Включите Echo и запустите трек. Рекомендации появятся, когда Echo будет готов и в очереди не останется добавленных вручную треков.";
+
+"favourites.account" = "Войдите в Spotify, чтобы сохранять любимые строки.";
+
+"favourites.add" = "Добавить в избранное";
+
+"favourites.added" = "Строка добавлена в избранное";
+
+"favourites.empty" = "Нажмите и удерживайте строку в полноэкранном режиме текста, чтобы добавить её в избранное.";
+
+"favourites.jump" = "Перейти к этой строке";
+
+"favourites.no_matches" = "Совпадений нет.";
+
+"favourites.play_error" = "Не удалось перейти к строке. Проверьте, доступна ли песня на этом iPhone.";
+
+"favourites.remove" = "Удалить из избранного";
+
+"favourites.removed" = "Строка удалена из избранного";
+
+"favourites.search" = "Поиск по словам, песням или исполнителям";
+
+"favourites.storage" = "Не удалось открыть любимые строки. Попробуйте ещё раз.";
+
 "folder.cover.edit" = "Изменить обложку папки";
 "folder.cover.error" = "Не удалось обновить обложку папки. Проверьте фото и свободное место.";
 
@@ -246,6 +297,30 @@
 "home.welcome.back" = "С возвращением";
 "home.welcome.evening" = "Добрый вечер";
 "home.welcome.morning" = "Доброе утро";
+
+"immersive.back" = "Назад к плееру";
+
+"immersive.exit" = "Выйти из режима погружения";
+
+"immersive.unavailable" = "Для этой песни нет синхронизированного текста";
+
+"import.all" = "Выбрать все";
+
+"import.clear" = "Снять выделение";
+
+"import.confirm" = "Импортировать";
+
+"import.copying" = "Копирование выбранных файлов…";
+
+"import.none" = "Аудиофайлы не найдены";
+
+"import.reading" = "Чтение аудиофайлов…";
+
+"import.review" = "Проверка импорта";
+
+"import.selection" = "Выбрано %lu из %lu";
+
+"import.unreadable" = "Не удалось прочитать файлы\n%@";
 
 "liked.all" = "Выбрать все";
 
@@ -275,6 +350,68 @@
 "liked.sort" = "Сортировать по";
 
 "liked.visible" = "Выбрать видимые треки";
+
+"localduplicates.bytes" = "Все байты совпадают. Имена файлов и правки в Spotifix могут различаться.";
+
+"localduplicates.changed" = "Не удалось проверить файлы. Вернитесь назад и повторите поиск.";
+
+"localduplicates.choose_delete" = "Нажмите на другой файл, чтобы проверить его перед удалением. Чтобы сменить сохраняемый файл, нажмите на отмеченный.";
+
+"localduplicates.choose_keep" = "Выберите файл, который хотите оставить. Затем можно будет удалить остальные копии по одной.";
+
+"localduplicates.confirm" = "Удалить «%@» с этого iPhone?";
+
+"localduplicates.confirm_body" = "%@\n\nОставить «%@»\n%@\n\nБудет удалён только выбранный импортированный файл. Отменить это действие нельзя.";
+
+"localduplicates.deleted" = "Импортированная копия удалена";
+
+"localduplicates.distinct" = "Содержимое файлов различается.";
+
+"localduplicates.editions" = "Возможные другие версии";
+
+"localduplicates.empty" = "Среди импортированных файлов нет дубликатов.";
+
+"localduplicates.failed" = "Не удалось прочитать импортированные файлы. Повторите попытку.";
+
+"localduplicates.files" = "Файлов · %lu";
+
+"localduplicates.identical" = "Идентичные файлы";
+
+"localduplicates.keeping" = "Оставить · %@";
+
+"localduplicates.partial" = "Некоторые файлы не удалось проверить, они пропущены.";
+
+"localduplicates.review" = "Откройте группу, чтобы сравнить имена файлов, альбомы, длительность и размер. Без подтверждения файлы не удаляются.";
+
+"localduplicates.scanning" = "Проверка импортированных файлов…";
+
+"localduplicates.similar" = "Исполнитель, название и длительность похожи, но файлы различаются. Перед удалением проверьте версию и формат.";
+
+"localduplicates.title" = "Поиск дубликатов";
+
+"localorganiser.album" = "Нет альбома";
+
+"localorganiser.artist" = "Нет исполнителя";
+
+"localorganiser.both" = "Нет альбома и исполнителя";
+
+"localorganiser.clear" = "Нет предлагаемых изменений";
+
+"localorganiser.enter" = "Нажмите, чтобы ввести название";
+
+"localorganiser.failed" = "Не удалось сохранить все изменения. Вернитесь и проверьте обновлённую медиатеку.";
+
+"localorganiser.note" = "Проверьте предложенные названия перед сохранением. Они будут использоваться только в Spotifix. Файлы останутся без изменений.";
+
+"localorganiser.review" = "Проверить предложения";
+
+"localorganiser.selected" = "Выбранное название альбома получат только отмеченные треки. Имена исполнителей останутся прежними.";
+
+"localorganiser.skipped" = "Некоторые файлы пропущены, так как их не удалось различить.";
+
+"localorganiser.split" = "Возможно, альбом разделён";
+
+"localorganiser.title" = "Упорядочить альбомы";
 
 "marks.add" = "Добавить прозрачное изображение PNG или SVG";
 
@@ -582,6 +719,52 @@
 
 "podcast.unavailable" = "Расшифровка этого выпуска недоступна.";
 
+"practice.hint" = "Нажмите на строку, чтобы повторять её. Нажмите на другую строку, чтобы выбрать весь отрывок между ними.";
+
+"practice.loop" = "Повторять";
+
+"practice.stop" = "Завершить репетицию";
+
+"practice.title" = "Репетиция по тексту";
+
+"practice.unavailable" = "Включите этот трек на iPhone и выберите строку с отметкой времени.";
+
+"presets.account" = "Войдите в Spotify, чтобы использовать сохранённые очереди.";
+
+"presets.delete" = "Удалить эту сохранённую очередь?";
+
+"presets.full" = "Удалите одну из сохранённых очередей, чтобы сохранить новую.";
+
+"presets.hint" = "На этом устройстве для аккаунта можно сохранить до %d очередей. Каждая включает текущий трек, позицию воспроизведения и до %d следующих треков из очереди Spotify. Локальные файлы, выпуски и недоступные записи пропускаются.";
+
+"presets.name" = "Название очереди (до %d символов)";
+
+"presets.need_song" = "Включите трек Spotify на этом iPhone и дождитесь загрузки очереди. Сохранённая очередь не может начинаться с локального файла или выпуска.";
+
+"presets.rename" = "Переименовать";
+
+"presets.replace" = "Заменить текущую очередь?";
+
+"presets.restore" = "Восстановить очередь";
+
+"presets.restored" = "Очередь восстановлена";
+
+"presets.restoring" = "Восстанавливаем очередь…";
+
+"presets.save" = "Сохранить текущую очередь";
+
+"presets.skipped" = "Пропущено · %lu";
+
+"presets.storage" = "Не удалось открыть сохранённые очереди. Снова откройте список и повторите попытку.";
+
+"presets.unavailable" = "Сейчас восстановить очередь не удалось. Запустите музыку на этом iPhone и повторите попытку.";
+
+"presets.unconfirmed" = "Не удалось подтвердить сохранённую позицию или порядок треков. Проверьте, что играет, прежде чем повторить попытку.";
+
+"presets.upcoming" = "Далее · %lu";
+
+"presets.warning" = "Воспроизведение начнётся с сохранённой позиции. Текущая очередь, включая добавленные вручную треки, будет заменена. Перемешивание и повтор отключатся. Spotify может пропустить недоступные треки.";
+
 "settings.addtab.action.use_link" = "Использовать ссылку";
 "settings.addtab.add_tab.title" = "Добавить вкладку";
 "settings.addtab.all_glyphs.header" = "Все значки";
@@ -700,6 +883,19 @@
 "settings.album.title" = "Альбомы";
 "settings.album.track_numbers" = "Номера треков";
 "settings.album.tracks.header" = "Треки";
+
+"settings.albummode.detail" = "Слушайте альбомы по порядку на этом iPhone. Когда вы выйдете из альбома, перемешивание, Echo и AutoMix возобновятся.";
+"settings.albummode.paused" = "Чтобы прослушать переход, отключите режим альбома.";
+"settings.albummode.title" = "Режим альбома";
+
+"settings.albumthemes.default" = "По умолчанию";
+"settings.albumthemes.intro" = "Темы альбомов действуют и в плейлистах. Выберите «По умолчанию», чтобы убрать тему и вернуться к обычному режиму или расписанию.";
+"settings.albumthemes.menu" = "Тема для этого альбома";
+"settings.albumthemes.play" = "Включите трек в Spotify, чтобы выбрать тему для его альбома.";
+"settings.albumthemes.playing" = "Сейчас играет";
+"settings.albumthemes.saved" = "Сохранённые альбомы";
+"settings.albumthemes.sign_in" = "Войдите, чтобы сохранять темы альбомов.";
+"settings.albumthemes.title" = "Темы альбомов";
 
 "settings.appbackground.artwork" = "Обложка текущего трека";
 "settings.appbackground.failed" = "Не удалось обновить фоновое фото";
@@ -1798,6 +1994,18 @@
 "settings.home.top_picks_heading.title" = "Заголовок «Лучшее для вас»";
 "settings.home.top_picks_missing.note" = "Если подборка сегодня не показана на Главной, «Лучшее для вас» остаётся выключенным до её возвращения.";
 
+"settings.journey.arc" = "Спокойно → Бодро → Спокойно";
+"settings.journey.build" = "Спокойно → Бодро";
+"settings.journey.down" = "Бодро → Спокойно";
+"settings.journey.duration" = "Длительность";
+"settings.journey.info" = "Echo постепенно меняет настроение следующих рекомендаций. При паузе таймер останавливается. Треки в очереди остаются на своих местах.";
+"settings.journey.left" = "Осталось";
+"settings.journey.path" = "Настроение";
+"settings.journey.require" = "Чтобы начать путешествие, включите Echo и выйдите из режима альбома.";
+"settings.journey.start" = "Начать путешествие";
+"settings.journey.stop" = "Завершить путешествие";
+"settings.journey.title" = "Путешествие";
+
 "settings.karaoke.advanced.footer" = "Караоке приглушает вокал в песне, чтобы подпевать, или музыку, чтобы слышать только голос, с помощью голосовой модели на этом iPhone: звук никуда не отправляется. Обработка идёт с упреждением на несколько секунд, поэтому вокал меняется через несколько секунд после начала или перемотки.";
 "settings.karaoke.advanced.header" = "Дополнительно";
 "settings.karaoke.card.notplaying.subtitle" = "Включите песню, чтобы услышать Караоке";
@@ -2031,6 +2239,30 @@
 
 "settings.licenses.credit" = "Spotifix (на основе Retrine, Vitrine и spoti.pw)";
 
+"settings.linked.add" = "Связать треки из очереди";
+"settings.linked.choose" = "Выберите хотя бы два трека в порядке воспроизведения. Коснитесь ещё раз, чтобы убрать трек. Треки из других групп скрыты.";
+"settings.linked.empty" = "Включите плейлист хотя бы с двумя несвязанными треками и откройте этот список снова.";
+"settings.linked.intro" = "При перемешивании связанные треки идут подряд в выбранном порядке. Меняются местами только треки плейлиста, уже попавшие в очередь. Добавленные вручную остаются на месте.";
+"settings.linked.sign_in" = "Войдите, чтобы связать треки в этом аккаунте.";
+"settings.linked.unlink" = "Разъединить треки";
+
+"settings.listening.bookmarks" = "Закладки в треках";
+"settings.listening.favourite_lyrics" = "Любимые строки";
+"settings.listening.linked" = "Связанные треки";
+"settings.listening.order" = "Умная сортировка очереди";
+"settings.listening.presets" = "Сохранённые очереди";
+"settings.listening.protect_album" = "Сохранять переходы альбома";
+"settings.listening.protect_album_note" = "Отключает AutoMix между идущими подряд треками одного диска, даже в плейлистах. Сохранённые переходы остаются доступны.";
+"settings.listening.search_lyrics" = "Поиск по сохранённым текстам";
+"settings.listening.shuffle" = "Улучшенное перемешивание";
+"settings.listening.shuffle_hint" = "Перемешивает очередь, чередуя исполнителей и отдавая приоритет редко звучащим трекам.";
+"settings.listening.shuffled" = "Очередь готова.";
+"settings.listening.smart" = "Умные плейлисты";
+"settings.listening.snooze" = "Временно скрыть этот трек";
+"settings.listening.snoozed" = "Временно скрытые треки";
+"settings.listening.title" = "Инструменты прослушивания";
+"settings.listening.unavailable" = "Не удалось изменить очередь. Добавьте не менее двух треков из одного источника на этом iPhone и повторите попытку.";
+
 "settings.liveactivity.alignment.choice.center" = "По центру";
 "settings.liveactivity.alignment.choice.left" = "Слева";
 "settings.liveactivity.alignment.title" = "Выравнивание";
@@ -2096,6 +2328,13 @@
 
 "settings.load_ahead.subtitle" = "Заранее подготавливать обложку и текст следующего трека. Отключение не влияет на текущий трек.";
 "settings.load_ahead.title" = "Предзагрузка";
+
+"settings.localartists.automatic" = "Подобрать автоматически";
+"settings.localartists.claimed" = "Уже привязан к другому исполнителю";
+"settings.localartists.hint" = "Для автоматической привязки должны совпадать имя исполнителя и название альбома. Чтобы изменить привязку, выберите другого локального исполнителя ниже.";
+"settings.localartists.link" = "Связать с локальным исполнителем";
+"settings.localartists.search" = "Поиск локальных исполнителей";
+"settings.localartists.unlink" = "Отвязать исполнителя";
 
 "settings.localfiles.delete.failed" = "Не удалось удалить файл";
 "settings.localfiles.delete.message" = "Файл «%@» будет удалён с этого iPhone и исчезнет из «Локальных файлов» Spotify.";
@@ -2451,6 +2690,16 @@
 "settings.lyrics.use_beside_eevee.subtitle" = "Только если тексты EeveeSpotify точно выключены";
 "settings.lyrics.use_beside_eevee.title" = "Всё равно использовать эти источники";
 
+"settings.lyricsearch.busy" = "Поиск по сохранённым текстам…";
+"settings.lyricsearch.empty" = "На этом устройстве ещё нет сохранённых текстов песен.";
+"settings.lyricsearch.failed" = "Не удалось воспроизвести эту строку. Убедитесь, что трек доступен и для воспроизведения выбрано это устройство.";
+"settings.lyricsearch.intro" = "Ищите по текстам, сохранённым на этом устройстве. Нажмите на строку с отметкой времени, чтобы начать воспроизведение с этого места.";
+"settings.lyricsearch.limit" = "Показаны первые 500 строк. Добавьте слова, чтобы уточнить поиск.";
+"settings.lyricsearch.none" = "Совпадающих строк нет.";
+"settings.lyricsearch.placeholder" = "Слова из песни";
+"settings.lyricsearch.unknown" = "Неизвестный трек из старого сохранения";
+"settings.lyricsearch.unreadable" = "Не удалось прочитать сохранённые тексты. Повторите поиск.";
+
 "settings.lyricslook.adjust.a11y" = "Настроить";
 "settings.lyricslook.adjust.hint.a11y" = "Открывает ползунки";
 "settings.lyricslook.adjust.value.custom" = "Своё";
@@ -2749,10 +2998,16 @@
 "settings.mixdj.clear_title" = "Чистые сохраненные линии?";
 "settings.mixdj.clips" = "Сохранённые реплики";
 "settings.mixdj.clips_hint" = "Клипы на этом iPhone сохранились: в строке сказано, что снова не стоит никаких кредитов. Нажмите, чтобы очистить.";
+"settings.mixdj.cooldown" = "Не повторять рекомендации Echo";
+"settings.mixdj.cooldown_hint" = "Срок отсчитывается с начала воспроизведения трека, выбранного Echo. На треки, добавленные вами в очередь, это не влияет. При отключении история периодов ожидания этого аккаунта удаляется.";
+"settings.mixdj.cooldown_sign_in" = "Войдите, чтобы изменить этот параметр для своего аккаунта.";
+"settings.mixdj.cooldown_wait" = "Echo пока не будет рекомендовать этот трек. Воспроизведение очереди продолжится.";
 "settings.mixdj.cost" = "Новая линия – около 60 кредитов. Линия, которую диджей сказал перед игрой с телефона, не стоит ничего.";
 "settings.mixdj.create_hint" = "С ключом API Echo может создавать подборки по вашей истории прослушиваний.";
 "settings.mixdj.created" = "Созданы по вашей истории прослушиваний. Добавьте ключ API, чтобы создать новые.";
 "settings.mixdj.current_playlist" = "Текущий плейлист";
+"settings.mixdj.discovery" = "Открытия";
+"settings.mixdj.discovery_hint" = "Сдвиньте влево для знакомых треков или вправо для новых. На 50% Echo сохраняет обычный баланс. Учитываются последние 90 дней прослушивания и память Echo.";
 "settings.mixdj.eleven" = "Ключ ElevenLabs";
 "settings.mixdj.eleven_hint" = "Голос, который звучит как человек, а не как компьютер.";
 "settings.mixdj.eleven_key" = "Ключ API ElevenLabs";
@@ -2865,6 +3120,34 @@
 "settings.mixdj.voice_hint" = "Для каждого настроения подбирается свой DJ с подходящим именем.";
 
 "settings.mixdj.voice_note" = "Когда Echo говорит, музыка становится тише. Громкость меняется со следующей фразы. При нуле музыка не приглушается. Анонсы до перехода озвучивает iPhone. Другие новые фразы могут расходовать кредиты ElevenLabs.";
+"settings.mixfit.after" = "Выбранный трек";
+"settings.mixfit.before" = "Предыдущий трек";
+"settings.mixfit.changed" = "Очередь изменилась. Проверьте переход ещё раз.";
+"settings.mixfit.local" = "Включите трек Spotify на этом iPhone, чтобы оценить следующий переход.";
+"settings.mixfit.moderate" = "Средняя совместимость";
+"settings.mixfit.smooth" = "Плавный переход";
+"settings.mixfit.title" = "Совместимость треков";
+"settings.mixfit.unknown" = "Для сравнения этих треков недостаточно аудиоданных.";
+"settings.mixfit.wide" = "Резкая смена";
+"settings.mixorder.applied" = "Очередь обновлена";
+"settings.mixorder.apply" = "Применить порядок";
+"settings.mixorder.choose" = "Выберите до 30 треков";
+"settings.mixorder.edit" = "Изменить выбор";
+"settings.mixorder.hint" = "Выберите от 2 до 30 треков. В каждом разделе очереди они будут подобраны по темпу, тональности и энергии. Остальные останутся на месте.";
+"settings.mixorder.linked" = "Не разделять связанные треки";
+"settings.mixorder.loading" = "Анализ треков…";
+"settings.mixorder.missing" = "Данные анализа есть менее чем для двух выбранных треков. Повторите попытку позже.";
+"settings.mixorder.preview" = "Посмотреть порядок";
+"settings.mixorder.remote" = "Переключите воспроизведение на этот iPhone, чтобы изменить порядок треков.";
+"settings.mixorder.same" = "Более плавный порядок для выбранных треков не найден.";
+"settings.mixorder.stale" = "Не удалось применить порядок. Проверьте текущую очередь и повторите попытку.";
+"settings.mixorder.unavailable" = "Нет анализа · останется на месте";
+"settings.mixtemplate.delete" = "Удалить этот шаблон?";
+"settings.mixtemplate.detail" = "Сохраните громкость, эквалайзер, эффект и смещение меток в тактах. Шаблон меняет только черновик. Для сохранения удерживайте кнопку.";
+"settings.mixtemplate.invalid" = "Выберите новое имя длиной от 1 до 80 символов. Чтобы обновить шаблон, выберите «Заменить» в его меню.";
+"settings.mixtemplate.replace" = "Заменить этот шаблон текущим переходом?";
+"settings.mixtemplate.save" = "Сохранить как шаблон";
+"settings.mixtemplate.title" = "Шаблоны переходов";
 "settings.mod.about.header.version" = "Версия %@";
 "settings.mod.about.title" = "О приложении";
 "settings.mod.backup.action.import_and_restart" = "Импортировать и перезапустить";
@@ -3913,7 +4196,6 @@
 "settings.player.bg_visualizer.format" = "Фон визуализатора, %@";
 "settings.player.blocked_artists.title" = "Заблокированные исполнители";
 "settings.player.bottom_sheets.header" = "Нижние панели";
-"settings.player.buttons.footer" = "В плеере отображаются выбранные кнопки. Применяется после перезапуска Spotify.";
 "settings.player.buttons.header" = "Кнопки";
 "settings.player.buttons.video" = "Видео";
 "settings.player.center_title.subtitle" = "Название трека и имя исполнителя будут по центру между кнопками плеера.";
@@ -3983,6 +4265,7 @@
 "settings.player.hide_on_player.header" = "Скрыть в плеере";
 "settings.player.hide_video_switch.subtitle" = "Кнопка над названием песни, у которой есть клип";
 "settings.player.hide_video_switch.title" = "Переключение на видео";
+"settings.player.immersive" = "Режим погружения";
 "settings.player.ipad.queue" = "Очередь";
 "settings.player.ipad.repeat" = "Повтор";
 "settings.player.ipad.repeat.all" = "Все";
@@ -4005,6 +4288,13 @@
 "settings.player.landscape.subtitle" = "Поверните iPhone, когда открыт плеер, даже если текст песни закрыт.";
 "settings.player.landscape.tap" = "Скрывать кнопки только по касанию";
 "settings.player.landscape.title" = "Горизонтальный плеер";
+"settings.player.layout.confirm" = "Восстановить строку источника, выравнивание названия, положение кнопок и видимость кнопок перемешивания и повтора?";
+"settings.player.layout.hint" = "Коснитесь кнопки перемешивания, повтора, добавления или меню в предпросмотре либо перетащите её. Перемещение кнопок добавления и меню центрирует название. Кнопки перемешивания и повтора меняются местами.";
+"settings.player.layout.repeat" = "Положение кнопки повтора";
+"settings.player.layout.reset" = "Сбросить расположение элементов";
+"settings.player.layout.shuffle" = "Положение кнопки перемешивания";
+"settings.player.layout.title" = "Расположение элементов плеера";
+"settings.player.layout.video" = "Настройки перемешивания и повтора применяются сразу. После изменения настройки видео перезапустите Spotify.";
 "settings.player.like_dislike.subtitle" = "Выключено и заблокировано, пока включено «Переключать звёздочкой»: звёздочка занимает их место";
 "settings.player.like_dislike.title" = "Кнопки «Нравится» и «Не нравится»";
 "settings.player.lit_device.keywords" = "AirPlay Connect выход динамик маршрут цвет";
@@ -4269,6 +4559,15 @@
 "settings.root.status.both_on" = "DJ и AutoMix включены.";
 "settings.root.status.dj_off" = "DJ выключен.";
 "settings.root.status.dj_on" = "DJ включён.";
+
+"settings.schedule.conflict" = "Выберите разное время начала дня и ночи.";
+"settings.schedule.current" = "Текущий режим";
+"settings.schedule.day" = "День";
+"settings.schedule.enable" = "Включить расписание";
+"settings.schedule.hint" = "Режимы меняются по местному времени. Темы альбомов имеют приоритет. Отключите расписание, чтобы вернуться к режиму, выбранному вручную.";
+"settings.schedule.night" = "Ночь";
+"settings.schedule.start" = "Время начала";
+"settings.schedule.title" = "Режимы по расписанию";
 
 "settings.search.about.keywords" = "О хранении лицензий версий";
 "settings.search.accept" = "Дополнить запрос";
@@ -5116,6 +5415,85 @@
 "settings.wireguard.username" = "Имя пользователя";
 "settings.wireguard.yes" = "да";
 
+"smart.access" = "Нет доступа к любимым трекам. Откройте их в Spotify и попробуйте ещё раз.";
+
+"smart.account" = "Войдите в Spotify и снова откройте умные плейлисты.";
+
+"smart.any" = "Без ограничений";
+
+"smart.artist" = "Имя исполнителя содержит";
+
+"smart.count" = "Треки · %lu";
+
+"smart.create" = "Новый умный плейлист";
+
+"smart.date.hint" = "Укажите год, месяц или дату, например 2024, 2024-06 или 2024-06-15.";
+
+"smart.days" = "Минимум дней с последнего прослушивания";
+
+"smart.days.summary" = "Дней без прослушивания · %@+";
+
+"smart.delete" = "Удалить этот умный плейлист?";
+
+"smart.edit" = "Изменить плейлист";
+
+"smart.empty" = "Нет подходящих треков. Попробуйте изменить фильтры.";
+
+"smart.filters.hint" = "Используется история прослушиваний этого устройства. Фильтр по дням учитывает и треки без записанных прослушиваний. Чтобы исключить их, задайте минимум в 1 прослушивание.";
+
+"smart.history.empty" = "Нет подходящих треков Spotify. В статистике прослушиваний включите запись или импортируйте историю с идентификаторами треков.";
+"smart.history.error" = "Не удалось прочитать историю прослушиваний на этом устройстве.";
+
+"smart.intro" = "Правила для этого аккаунта сохраняются на устройстве. Плейлисты обновляются при каждом открытии. Потяните вниз, чтобы обновить треки.";
+
+"smart.liked" = "Дата добавления в любимые";
+
+"smart.limit" = "Spotify ограничивает число запросов. Повторите попытку позже.";
+
+"smart.match" = "Все условия одновременно";
+
+"smart.minimum" = "Минимум прослушиваний";
+
+"smart.minimum.summary" = "Прослушиваний · %@+";
+
+"smart.network" = "Не удалось загрузить все любимые треки. Проверьте подключение и попробуйте ещё раз.";
+
+"smart.number.hint" = "Введите положительное число до 999999. Оставьте поле пустым, чтобы убрать фильтр.";
+
+"smart.play" = "Воспроизвести всё";
+
+"smart.play.error" = "Spotify не удалось начать воспроизведение. Выберите другой трек.";
+
+"smart.scanning" = "Проверяем любимые треки · %lu из %lu";
+
+"smart.source" = "Источник";
+
+"smart.storage" = "Не удалось получить доступ к сохранённым правилам. Снова откройте умные плейлисты и повторите попытку.";
+
+"smart.text.hint" = "До 120 символов";
+
+"snooze.account" = "Войдите в Spotify, чтобы временно скрывать треки.";
+
+"snooze.blocked" = "Этот трек по-прежнему заблокирован.";
+
+"snooze.day" = "На один день";
+
+"snooze.empty" = "Нет временно скрытых треков";
+
+"snooze.end" = "Снять временное скрытие";
+
+"snooze.ended" = "Временное скрытие снято";
+
+"snooze.failed" = "Не удалось изменить срок скрытия. Проверьте, какой трек сейчас играет, и повторите попытку.";
+
+"snooze.hint" = "В меню ⋯ плеера можно временно скрыть трек, чтобы он пропускался. Нажмите на трек здесь, чтобы снять скрытие. Постоянные блокировки сохранятся.";
+
+"snooze.month" = "На один месяц";
+
+"snooze.until" = "Скрыт до %@";
+
+"snooze.week" = "На одну неделю";
+
 "studio.album_logo" = "Логотип альбома";
 
 "studio.album_logos" = "Свои логотипы альбомов";
@@ -5155,3 +5533,18 @@
 "studio.x" = "Фокус по горизонтали";
 
 "studio.y" = "Фокус по вертикали";
+"timemachine.account" = "Войдите в аккаунт и снова откройте плейлист, чтобы увидеть его историю.";
+"timemachine.added" = "Добавлено · %lu";
+"timemachine.changed" = "Некоторые выбранные треки снова есть в плейлисте. Проверьте обновлённый список и выберите треки ещё раз.";
+"timemachine.choose" = "Выбрать плейлист (%lu)";
+"timemachine.compare" = "Сравнить с";
+"timemachine.first" = "Первая версия сохранена. После изменений снова откройте плейлист, чтобы увидеть добавленные и удалённые треки.";
+"timemachine.hint" = "Выберите до 100 удалённых треков, а затем плейлист, который вы можете редактировать в Spotify.";
+"timemachine.latest" = "Последний визит";
+"timemachine.picker_error" = "Не удалось открыть список плейлистов. Повторите попытку.";
+"timemachine.removed" = "Удалено · %lu";
+"timemachine.same" = "В обеих версиях одни и те же треки.";
+"timemachine.saved" = "Показаны сохранённые версии. Обновите данные, чтобы проверить текущий плейлист.";
+"timemachine.storage" = "Не удалось прочитать или сохранить историю плейлиста на этом устройстве.";
+"timemachine.subtitle" = "Сохраняйте недавние версии на этом устройстве отдельно для каждого аккаунта. Сравнивайте списки треков и возвращайте удалённые через меню ⋯.";
+"timemachine.title" = "История плейлиста";

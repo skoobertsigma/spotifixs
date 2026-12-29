@@ -447,8 +447,7 @@ void SGRPlayerLookChanged(void);
 // Music app icons flipped: the Connect glyph is looked up again, the connected device's own with them on (PlayerFooter.x).
 void SGRPlayerMusicIconsChanged(void);
 
-// Shuffle and repeat left out of the controls (PlayerControls.x), each on its own switch under Hide on the player, the
-// way the Music app keeps them off its main controls. Off until switched on, read at launch. The buttons go by alpha
+// Shuffle and repeat can be hidden independently and swapped in the layout editor. Both start visible. They go by alpha
 // and keep their slots, so previous, play and next stay centered; with neither shown (both hidden, or a row Spotify
 // builds without them), in portrait, previous and next move out from play (PlayerControls.x, spreadSkips).
 #define SGRKeyPlayerHideShuffle @"spotifyglass.redesign.player.hideShuffle"

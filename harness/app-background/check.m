@@ -520,6 +520,17 @@ static void checkArtist(UIView *home) {
         HARNESS_CHECK([ink.textColor isEqual:UIColor.whiteColor]);
         [page removeFromSuperview];
         HARNESS_CHECK(SGBackgroundForRoot(home).layer.sublayers.firstObject.contents == (__bridge id)wallpaper.CGImage);
+        __block NSUInteger changes = 0;
+        id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGVisualModeDidChange object:nil queue:nil
+            usingBlock:^(NSNotification *note) { ++changes; }];
+        SGSetAutomaticVisualMode(SGModeNormal);
+        SGSetAutomaticVisualMode(SGModeNormal);
+        HARNESS_CHECK(changes == 1 && !SGBackgroundForRoot(home) && !SGModeWallpaper());
+        HARNESS_CHECK([NSUserDefaults.standardUserDefaults integerForKey:SGKeyVisualMode] == SGModeNightCity);
+        SGSetAutomaticVisualMode(-1);
+        HARNESS_CHECK(changes == 2 && SGCurrentVisualMode() == SGModeNightCity);
+        HARNESS_CHECK(SGBackgroundForRoot(home).layer.sublayers.firstObject.contents == (__bridge id)SGModeWallpaper().CGImage);
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
         puts("background: artist canvas, template reuse and explicit backgrounds passed");
         exit(0);
     });

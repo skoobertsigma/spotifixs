@@ -43,6 +43,10 @@
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "PlayerQueue.h"
+#import "Shared/ListeningTools/ListeningTools.h"
+#import "Shared/SongBookmarks/SongBookmarks.h"
+#import "PlayerImmersive.h"
+#import "Shared/SongSnooze/SongSnooze.h"
 #import "ShareCards.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
@@ -310,6 +314,8 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
                 SGSetSongBlocked(uri, title, artist, !blocked);
         }];
         if (!blocked) block.attributes = UIMenuElementAttributesDestructive;
+        UIMenuElement *snooze = SGSongSnoozeMenu();
+        if (snooze) [items addObject:snooze];
         [items addObject:block];
     }
     [items addObject:[UIAction actionWithTitle:SGLyricsPiPMenuTitle() image:symbol(@"pip") identifier:@"lyricsPiP"
@@ -317,6 +323,18 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
     // What plays after this, a song's or an episode's (PlayerQueue.m).
     [items addObject:[UIAction actionWithTitle:SGL(@"settings.player.queue.menu", @"Playing Next") image:symbol(@"list.bullet") identifier:@"queue"
         handler:^(UIAction *action) { if ([identity isEqual:SGRPlayerMenuIdentity()]) SGRPlayerShowQueue(button, NO); }]];
+    if ([uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:local:"]) {
+        [items addObject:[UIAction actionWithTitle:SGL(@"settings.listening.title", @"Listening tools")
+            image:symbol(@"music.note.list") identifier:@"listeningTools" handler:^(UIAction *action) {
+                if ([identity isEqual:SGRPlayerMenuIdentity()]) SGShowListeningTools();
+            }]];
+        [items addObject:[UIAction actionWithTitle:SGL(@"bookmarks.add", @"Bookmark this moment")
+            image:symbol(@"bookmark") identifier:@"bookmarkNow" handler:^(UIAction *action) {
+                if ([identity isEqual:SGRPlayerMenuIdentity()]) SGBookmarkNow();
+            }]];
+        UIAction *immersive = SGRImmersiveAction(button);
+        if (immersive) [items addObject:immersive];
+    }
     // Not for a podcast: LRCLIB has songs.
     NSString *lyrics = [SGKaraokePlayingTrack() copy];
     UIAction *search = [sheetKind() isEqualToString:@"episode"] ? nil : SGRLyricsSearchAction(lyrics);
@@ -411,10 +429,10 @@ static BOOL modeStar(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        star = SGCurrentVisualMode() && ![defaults objectForKey:SGRKeyPlayerAddStyle]
+        star = ![defaults objectForKey:SGRKeyPlayerAddStyle]
             && ![defaults objectForKey:SGRKeyPlayerStarAdd];
     });
-    return star;
+    return star && SGCurrentVisualMode();
 }
 
 static NSString *heartTrack(void) {

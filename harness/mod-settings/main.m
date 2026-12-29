@@ -395,7 +395,7 @@ static NSUInteger searchPlacesChecks(void) {
     NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
     check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
           [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
-    SGModRow *power = nil, *layout = nil, *visual = nil;
+    SGModRow *power = nil, *layout = nil, *visual = nil, *schedule = nil, *albumThemes = nil, *listening = nil;
     SGModRow *discord = page.sections.lastObject.rows.firstObject;
     check(page.sections.lastObject.rows.count == 1 && [discord.searchIdentifier isEqual:@"community.discord"] &&
           discord.action && discord.subtitle.length && !discord.page, @"Discord is a single link below all settings");
@@ -404,10 +404,16 @@ static NSUInteger searchPlacesChecks(void) {
         SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
         check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&
               child.sections.firstObject.rows.count && child.tiles, @"each category opens a named page with its settings");
+        if ([link.title isEqual:headings[2]]) {
+            for (SGModRow *row in child.sections.firstObject.rows)
+                if ([row.searchIdentifier isEqual:@"listening.tools"]) listening = row;
+        }
         if ([link.title isEqual:headings.firstObject]) {
             for (SGModRow *row in child.sections.firstObject.rows) {
                 if ([row.key isEqual:SGKeyOptimizeLowPower]) power = row;
                 if ([row.searchIdentifier isEqual:SGRKeyHomeLayout]) layout = row;
+                if ([row.searchIdentifier isEqual:@"appearance.schedule"]) schedule = row;
+                if ([row.searchIdentifier isEqual:@"appearance.albumThemes"]) albumThemes = row;
                 if ([row.searchIdentifier isEqual:@"spotifyglass.redesign.visualMode"]) {
                     visual = row;
                     NSArray *rows = child.sections.firstObject.rows;
@@ -420,6 +426,10 @@ static NSUInteger searchPlacesChecks(void) {
     check([namedSections isEqual:headings], @"six categories in navigation order");
     checkLayoutSettings(layout);
     check(visual.choice && visual.visible, @"the visual mode picker is searchable");
+    check(listening.page && listening.page(), @"Audio & playback opens Listening tools");
+    check(schedule.page && albumThemes.page && schedule.visible && albumThemes.visible &&
+          schedule.visible() == visual.visible() && albumThemes.visible() == visual.visible(),
+          @"automatic mode settings follow the same layout gate as the visual picker");
     checkModeDraft(visual.page, check);
     checkSettingsHeaders();
     checkOptimizedMode(power);

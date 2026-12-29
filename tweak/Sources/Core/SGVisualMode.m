@@ -1,9 +1,11 @@
 #import "SGVisualMode.h"
 #import "SGUIMode.h"
+#import <stdatomic.h>
 
 // Match the layout hooks' launch snapshot. A pending restart must never give
 // newly mounted cells a different palette from the bars already on screen.
 static SGVisualMode sg_modeAtLaunch;
+static _Atomic(NSInteger) sg_automaticMode = -1;
 
 __attribute__((constructor)) static void sg_captureVisualMode(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyVisualMode];
@@ -13,7 +15,18 @@ __attribute__((constructor)) static void sg_captureVisualMode(void) {
         sg_modeAtLaunch = (SGVisualMode)index;
 }
 
-SGVisualMode SGCurrentVisualMode(void) { return sg_modeAtLaunch; }
+SGVisualMode SGCurrentVisualMode(void) {
+    NSInteger mode = atomic_load_explicit(&sg_automaticMode, memory_order_relaxed);
+    return mode < 0 ? sg_modeAtLaunch : (SGVisualMode)mode;
+}
+
+void SGSetAutomaticVisualMode(NSInteger mode) {
+    if (mode < 0 || mode >= SGModeCount || !SGRedesignedUI()) mode = -1;
+    SGVisualMode previous = SGCurrentVisualMode();
+    atomic_store_explicit(&sg_automaticMode, mode, memory_order_relaxed);
+    if (previous != SGCurrentVisualMode())
+        [NSNotificationCenter.defaultCenter postNotificationName:SGVisualModeDidChange object:nil];
+}
 
 // Pair by stable mode ID, never by the current order of the shader library.
 // The three shared films keep their original IDs and strength keys.
@@ -215,15 +228,16 @@ UIImage *SGModePickerPhoto(NSBundle *bundle, SGVisualMode mode) {
 }
 
 UIImage *SGModeActivePhoto(NSBundle *bundle) {
-    if (!bundle || !sg_modeAtLaunch) return nil;
-    // Share one frame and let iOS evict it under memory pressure when no view needs it.
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (!bundle || !mode) return nil;
+    // Keep the current and previous frames through a temporary album change.
     static dispatch_once_t once;
     static NSCache<NSString *, UIImage *> *cache;
-    dispatch_once(&once, ^{ cache = [NSCache new]; });
-    NSString *name = SGModeWallpaperName(sg_modeAtLaunch);
+    dispatch_once(&once, ^{ cache = [NSCache new]; cache.countLimit = 2; });
+    NSString *name = SGModeWallpaperName(mode);
     UIImage *photo = [cache objectForKey:name];
     if (!photo) {
-        photo = modePhoto(bundle, sg_modeAtLaunch, 0, 1.0);
+        photo = modePhoto(bundle, mode, 0, 1.0);
         if (photo) [cache setObject:photo forKey:name];
     }
     return photo;

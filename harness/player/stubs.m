@@ -280,6 +280,9 @@ BOOL SGKaraokeLookupEnded(NSString *trackID) { return trackID != nil; }
 BOOL SGLyricsPlaybackRequestsActive(void) { return NO; }
 NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification = @"harness.lyrics.idle";
 // No player, but for the settings and automix scenarios, whose recorder counts the commands sent to it.
+UIMenuElement *SGLyricsPracticeMenu(NSString *track, NSArray<SGKaraokeLine *> *lines) { return nil; }
+void SGPrepareFavouriteLyrics(void) {}
+UIAccessibilityCustomAction *SGFavouriteLyricAction(NSString *track, NSString *key, NSString *text, SGKaraokeLine *line) { return nil; }
 id SGKaraokePlayer(void) {
     const char *scenario = getenv("HARNESS_SCENARIO");
     return scenario && (!strcmp(scenario, "settings") || !strcmp(scenario, "automix")) ? playerRecorder() : nil;
@@ -416,6 +419,8 @@ BOOL SGLyricsPinIsAlsong(NSString *trackID) { return NO; }
 NSString *const SGImportedLRCKey = @"importedLRC";
 NSArray<NSString *> *SGImportedLRCFiles(void) { return @[]; }
 UIViewController *SGImportedLRCPage(void) { return nil; }
+UIViewController *SGFavouriteLyricsPage(void) { return nil; }
+UIViewController *SGSavedLyricsSearchPage(void) { return nil; }
 SGLyricsAsk SGImportedLRCAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { if (done) done(nil); };
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 

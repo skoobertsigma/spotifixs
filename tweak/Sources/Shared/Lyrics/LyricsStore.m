@@ -213,10 +213,14 @@ static NSURL *directory(void) {
     return sg_storeDirectory;
 }
 
-static NSURL *fileFor(NSString *track) {
+NSString *SGLyricsStoreSheetKey(NSString *track) {
     NSData *bytes = [track dataUsingEncoding:NSUTF8StringEncoding];
     NSString *key = SGDataSHA256(bytes);
-    return [directory() URLByAppendingPathComponent:[key stringByAppendingPathExtension:@"plist"]];
+    return [key stringByAppendingPathExtension:@"plist"];
+}
+
+static NSURL *fileFor(NSString *track) {
+    return [directory() URLByAppendingPathComponent:SGLyricsStoreSheetKey(track)];
 }
 
 static NSMutableDictionary<NSString *, NSMutableDictionary *> *sg_files;
@@ -392,6 +396,11 @@ static void translationFields(NSMutableDictionary *line, NSMutableArray *fields)
 static NSData *dataForRecord(NSMutableDictionary *record, NSError **error) {
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:record format:NSPropertyListBinaryFormat_v1_0 options:0 error:error];
     if (!data || data.length <= sg_byteCap) return data;
+    if (record[@"song"]) {
+        [record removeObjectForKey:@"song"];
+        data = [NSPropertyListSerialization dataWithPropertyList:record format:NSPropertyListBinaryFormat_v1_0 options:0 error:error];
+        if (!data || data.length <= sg_byteCap) return data;
+    }
     NSMutableArray *fields = [NSMutableArray array];
     for (NSMutableDictionary *line in record[@"lines"]) translationFields(line, fields);
     if (record[@"creditLinks"]) {
@@ -435,12 +444,20 @@ static BOOL sameRecord(SGLyricsDiskRecord *record, NSURL *url) {
 
 typedef NS_ENUM(NSInteger, SGSheetWrite) { SGPlaybackWrite, SGAutomaticFill, SGAutomaticRefresh };
 static void save(NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *credit, NSArray *creditLinks,
-                 BOOL required, SGLyricsResult *origin, SGLyricsLease *lease, SGSheetWrite mode, BOOL (^currentSelection)(void), void (^done)(SGBulkWrite)) {
+                 BOOL required, SGLyricsResult *source, SGLyricsLease *lease, SGSheetWrite mode, BOOL (^currentSelection)(void), void (^done)(SGBulkWrite)) {
     BOOL pixie = mode != SGPlaybackWrite;
+    SGLyricsResult *origin = pixie ? nil : source;
     // The keeper calls on main, where the provider credit registry lives. Snapshot before
     // generated translations/pronunciation can be attached; serialization and I/O stay off main.
     NSMutableDictionary *record = [SGLyricsStoreEncode(lines, credit) mutableCopy];
     if (!track.length || !record) { if (done) done(SGBulkFailed); return; }
+    // Keep identity inside this sheet so deletion, replacement and eviction
+    // retire it atomically. No separate persistent search index or query log.
+    if (SGLyricsIsSpotifyTrackID(track) || ([track hasPrefix:@"spotify:local:"] && track.length <= 4096)) {
+        SGLyricsQuery *names = NSThread.isMainThread ? SGLyricsQueryFor(track) : nil;
+        record[@"song"] = @{@"track":track, @"title":optionalText(names.title) ?: optionalText(source.title) ?: @"",
+                            @"artist":optionalText(names.artist) ?: optionalText(source.artist) ?: @""};
+    }
     if (pixie) record[@"automatic"] = @YES;
     if (origin.selection && origin.fetchedAt) {
         record[@"selection"] = origin.selection;
@@ -578,7 +595,7 @@ void SGLyricsStoreSaveAnswer(NSString *track, NSArray<SGKaraokeLine *> *lines, N
 }
 
 void SGLyricsStoreSaveAutomatic(NSString *track, SGLyricsResult *result, SGLyricsLease *lease, BOOL refresh, void (^done)(SGBulkWrite)) {
-    save(track, result.karaokeLines, result.provider, result.creditLinks, result.creditRequired, nil, lease,
+    save(track, result.karaokeLines, result.provider, result.creditLinks, result.creditRequired, result, lease,
          refresh ? SGAutomaticRefresh : SGAutomaticFill, nil, done);
 }
 
@@ -697,6 +714,44 @@ void SGLyricsStoreLoad(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *,
             done(SGLyricsProviderTranslationsForLanguage(lines, SGLyricsTranslationLanguage()), credit, metadata);
         });
     });
+}
+
+BOOL SGLyricsStoreVisitSaved(NSOperation *operation, void (^visit)(NSString *, NSString *, SGLyricsResult *)) {
+    if (!operation || !visit || operation.cancelled || NSThread.isMainThread) return NO;
+    __block NSArray *keys;
+    dispatch_sync(storeQueue(), ^{
+        if (inventory()) keys = [sg_files keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            return [b[@"date"] compare:a[@"date"]];
+        }];
+    });
+    if (!keys) return NO;
+    for (NSString *key in keys) @autoreleasepool {
+        if (operation.cancelled) return NO;
+        __block NSData *data;
+        dispatch_sync(storeQueue(), ^{
+            NSURL *url = sg_files[key][@"url"];
+            struct stat item;
+            if (!url || operation.cancelled || lstat(url.fileSystemRepresentation, &item) || !S_ISREG(item.st_mode) ||
+                item.st_size <= 0 || (unsigned long long)item.st_size > sg_byteCap) return;
+            data = [NSData dataWithContentsOfURL:url];
+        });
+        if (!data || operation.cancelled) continue;
+        id record = [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nil error:nil];
+        NSString *credit;
+        NSArray *lines = SGLyricsStoreDecode(record, &credit);
+        if (!lines || operation.cancelled) continue;
+        NSDictionary *song = [record[@"song"] isKindOfClass:NSDictionary.class] ? record[@"song"] : nil;
+        NSString *track = optionalText(song[@"track"]);
+        if (track && ![SGLyricsStoreSheetKey(track) isEqual:key]) continue;
+        SGLyricsResult *sheet = [SGLyricsResult new];
+        sheet.karaokeLines = lines;
+        sheet.provider = credit;
+        sheet.creditLinks = decodeLinks(record[@"creditLinks"]);
+        sheet.title = optionalText(song[@"title"]);
+        sheet.artist = optionalText(song[@"artist"]);
+        visit(key, track, sheet);
+    }
+    return !operation.cancelled;
 }
 
 void SGLyricsStoreDelete(NSString *track) {

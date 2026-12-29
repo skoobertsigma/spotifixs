@@ -9,6 +9,20 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Open Listening tools from the player menu or Audio & playback. True Shuffle spaces out artists and favours songs you rarely hear. Link songs to keep them together, or preview a smoother order for selected songs.
+* Create Smart Playlists from Liked Songs or your listening history. Saved rules update the list each time you open it.
+* Turn on Playlist Time Machine in Playlist settings to compare visits and recover removed songs. Tracking starts with your first complete visit.
+* Bookmark a moment from the player menu. Open Song Bookmarks to jump back to it.
+* Save a Queue Preset to resume a session later. Snooze a song for a day, week or month and bring it back early in Listening tools.
+* Album Mode pauses shuffle, Echo and AutoMix while you play an album. Turn on Protect album transitions to skip mixing between consecutive tracks on the same disc, even in a playlist.
+* Shape an Echo journey from calm to upbeat or back again. Set the balance of familiar and new songs, avoid repeats for up to 30 days and swap individual picks in a five-song preview.
+* Check how a song will mix with the end of your queue from its menu or an album search result before you add it.
+* Save AutoMix transitions as templates. Apply the same sound and bar offsets to another pair, then adjust the result before saving.
+* Preview artwork and track details when importing files or a folder. Choose the songs to copy. Find matching local albums on artist pages or link the artist yourself.
+* Open Local Files settings to review missing tags and split albums, compare possible duplicates and choose which imported copy to keep.
+* Choose Practice lyrics in the lyrics menu to loop a range of timed lines. Hold a line to save it to Favourite lyrics. Find songs by searching your saved lyrics.
+* Schedule daytime and evening modes in Look & navigation. An album theme takes priority while that album plays, then your schedule or usual mode returns.
+* Tap or drag controls in the player preview to change your layout. Choose Immersive mode in the player menu to see just the artwork and synced lyrics. Tap to return.
 * Preview the mini player, full player and a playlist together without interrupting playback.
 * All 28 modes add a subtle tint to the player and Liquid Glass playlist controls. Artist pages keep the artist’s own backdrop.
 * Animated artwork now tries Apple Music first, then Spotify Canvas, on the player and Lock Screen. Your saved artwork choices still come first.

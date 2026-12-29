@@ -12,6 +12,16 @@ static char reflectionKey;
 @end
 
 @implementation SGRModeCoverLayer
+- (instancetype)init {
+    if ((self = [super init]))
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(modeChanged:) name:SGVisualModeDidChange object:nil];
+    return self;
+}
+- (void)modeChanged:(NSNotification *)note {
+    CALayer *host = self.waiting ?: self.superlayer;
+    UIView *view = (id)host.delegate;
+    if ([view isKindOfClass:UIView.class] && view.layer == host) SGRModeFinishCover(view);
+}
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(CALayer *)layer change:(NSDictionary *)change context:(void *)context {
     if (CGRectIsEmpty(layer.bounds)) return;
     [layer removeObserver:self forKeyPath:@"bounds"];
@@ -22,7 +32,7 @@ static char reflectionKey;
 @end
 
 void SGRModeRemoveReflection(UIView *art) {
-    if (!SGCurrentVisualMode() || !art) return;
+    if (!art) return;
     SGRModeCoverLayer *shine = objc_getAssociatedObject(art, &reflectionKey);
     if (!shine) return;
     [shine.waiting removeObserver:shine forKeyPath:@"bounds"];
@@ -38,7 +48,8 @@ void SGRModeRemoveReflection(UIView *art) {
 
 void SGRModeFinishCover(UIView *art) {
     SGVisualMode mode = SGCurrentVisualMode();
-    if (!mode || !art) return;
+    if (!art) return;
+    if (!mode) { SGRModeRemoveReflection(art); return; }
     SGRModeCoverLayer *shine = objc_getAssociatedObject(art, &reflectionKey);
     CALayer *host = art.layer;
     CGRect bounds = art.bounds;
@@ -61,6 +72,7 @@ void SGRModeFinishCover(UIView *art) {
         return;
     }
     if (shine && shine.superlayer == host && CGRectEqualToRect(shine.frame, bounds) &&
+        shine.cornerRadius == SGRModeCoverRadiusFor(mode, side) &&
         shine.cornerRadius == host.cornerRadius && shine.cornerCurve == host.cornerCurve && host.masksToBounds) return;
     // A recycled 160pt jacket can shrink to 32pt with the old 18pt radius
     // still attached. Only Spotify's own round outline denotes a portrait.

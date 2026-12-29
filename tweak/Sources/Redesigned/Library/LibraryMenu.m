@@ -1,3 +1,4 @@
+#import "Shared/ListeningTools/ListeningTools.h"
 // Compact library's menu (Library.h): with the root's filter chips hidden, a button in the header whose menu
 // reaches what the chips and the list's sort row offer, through Spotify's own controls. Nothing here keeps a sort
 // order, a view or a filter of its own: each item finds Spotify's control as the menu opens and fires it the way a
@@ -424,6 +425,11 @@ NSArray<UIMenuElement *> *SGRLibraryMenuElements(UIView *page) {
         }];
         [elements addObject:section(@[clear])];
     }
+    UIAction *smart = [UIAction actionWithTitle:SGL(@"settings.listening.smart", @"Smart Playlists")
+        image:symbol(@"music.note.list") identifier:@"smartPlaylists" handler:^(UIAction *action) {
+            if (weakPage.window) SGShowSmartPlaylists();
+        }];
+    [elements addObject:section(@[smart])];
     return elements;
 }
 

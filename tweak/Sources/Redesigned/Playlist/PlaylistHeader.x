@@ -1080,6 +1080,7 @@ static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *roo
     pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
     info.playlistURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
     pinned.menuURI = info.playlistURI;
+    SGRPlaylistBindHistory(page, info.playlistURI);
     pinned.followsHeaderMaterial = !artistPage;
     SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil).followsHeaderMaterial = !artistPage;
     SGRLayoutCompactTitle(page, info, title, nil);

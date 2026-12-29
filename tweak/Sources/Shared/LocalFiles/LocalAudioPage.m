@@ -1,12 +1,16 @@
 // Browsing and managing imports are separate. Only Imported files offers swipe to delete.
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "LocalAudioImport.h"
+#import "LocalImportReview.h"
 #import "LocalMusicPages.h"
 #import "LocalMusicStore.h"
+#import "Shared/LocalDuplicates/LocalDuplicates.h"
+#import "Shared/LocalOrganiser/LocalOrganiser.h"
 
 @interface SGAudioListing : NSObject
 @property (nonatomic, copy) void (^publish)(NSArray<NSString *> *);
@@ -172,29 +176,46 @@ static void report(UIViewController *presenter, NSUInteger imported, NSArray<NSS
 
 @implementation SGAudioPicker
 
+- (void)showReview:(SGLocalImportReviewPage *)review afterPicker:(UIDocumentPickerViewController *)picker {
+    __weak UIViewController *presenter = self.presenter;
+    dispatch_block_t show = ^{
+        UIViewController *page = presenter;
+        if (!page.viewIfLoaded.window || page.presentedViewController) return;
+        UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:review];
+        SGPresentDark(navigation);
+        [page presentViewController:navigation animated:YES completion:nil];
+    };
+    if (picker.isBeingDismissed && [picker.transitionCoordinator animateAlongsideTransition:nil
+        completion:^(id<UIViewControllerTransitionCoordinatorContext> context) { show(); }]) return;
+    if (self.presenter.presentedViewController == picker) [picker dismissViewControllerAnimated:YES completion:show];
+    else dispatch_async(dispatch_get_main_queue(), show);
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     if (!urls.count) return;
     __weak UIViewController *presenter = self.presenter;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray<NSString *> *failed = nil;
-        NSUInteger imported = SGLocalAudioImport(urls, SGLocalAudioFolder(), NSUserDefaults.standardUserDefaults, &failed).count;
-        dispatch_async(dispatch_get_main_queue(), ^{
+    SGLocalImportReviewPage *review = [[SGLocalImportReviewPage alloc] initWithURLs:urls
+        copyFile:^BOOL(NSURL *url) {
+            NSArray<NSString *> *failed = nil;
+            return SGLocalAudioImport(@[url], SGLocalAudioFolder(), NSUserDefaults.standardUserDefaults, &failed).count == 1;
+        } finished:^(NSUInteger imported, NSArray<NSString *> *failed) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicFilesDidChangeNotification object:nil];
             UIViewController *page = presenter;
             if (page.viewIfLoaded.window) report(page, imported, failed);
-        });
-    });
+        }];
+    [self showReview:review afterPicker:picker];
 }
 
 @end
 
 void SGLocalAudioPresentPicker(UIViewController *top) {
-    static SGAudioPicker *delegate;
-    if (!delegate) delegate = [SGAudioPicker new];
+    static char owner;
+    SGAudioPicker *delegate = [SGAudioPicker new];
     delegate.presenter = top;
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio] asCopy:YES];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio, UTTypeFolder] asCopy:NO];
     picker.allowsMultipleSelection = YES;
     picker.delegate = delegate;
+    objc_setAssociatedObject(picker, &owner, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGPresentDark(picker);
     [top presentViewController:picker animated:YES completion:nil];
 }
@@ -243,6 +264,12 @@ UIViewController *SGLocalFilesSettingsPage(void) {
                 ^UIViewController *{ return SGLocalMusicLibraryPage(YES); }), @"music.note"),
         ]),
         SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.")),
+        SGSection(nil, @[
+            SGWithSymbol(SGPageRow(SGL(@"localorganiser.title", @"Organise albums"),
+                ^UIViewController *{ return SGLocalOrganiserPage(); }), @"rectangle.stack"),
+            SGWithSymbol(SGPageRow(SGL(@"localduplicates.title", @"Duplicate Finder"),
+                ^UIViewController *{ return SGLocalDuplicatesPage(); }), @"square.on.square"),
+        ]),
     ] footer:nil];
     weakPage = page;
     return page;

@@ -157,6 +157,7 @@ BOOL SGPlayerMenuIsPlayers(UIViewController *menu) { classified = YES; return pl
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
 @interface SGSongMenuModel : NSObject @end
+void SGMixCompatibilityInstall(UIViewController *sheet, UITableView *table, NSString *candidate) {}
 @implementation SGSongMenuModel
 + (id)model:(id)sheet { return nil; }
 @end
@@ -219,6 +220,10 @@ NSString *SGLyricsPiPMenuTitle(void) { return @"PiP"; }
 void SGLyricsPiPToggle(UIView *from) {}
 UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title ?: @"" children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
+void SGShowListeningTools(void) {}
+void SGBookmarkNow(void) {}
+UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
+UIAction *SGRImmersiveAction(UIView *source) { return nil; }
 void SGAlbumQueueInstall(UIViewController *menu) {}
 void SGArtistProfileInstall(UIViewController *menu) {}
 void SGFolderMenuInstall(UIViewController *menu) {}

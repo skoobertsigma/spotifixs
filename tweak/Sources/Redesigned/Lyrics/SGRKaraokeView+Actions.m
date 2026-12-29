@@ -4,6 +4,7 @@
 #import "MeaningSheet.h"
 #import "LyricCardPicker.h"
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/FavouriteLyrics/FavouriteLyrics.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -267,6 +268,10 @@ NSString *SGRLyricsShareText(NSString *line, NSString *title, NSString *artist, 
                                        handler:^(UIAction *action) { perform(^{ [weakSelf shareLine:text from:view]; }); }]];
     [items addObject:[UIAction actionWithTitle:SGL(@"settings.lyrics.hold.card", @"Share as Card") image:nil identifier:nil
                                        handler:^(UIAction *action) { perform(^{ [weakSelf shareCardFrom:view]; }); }]];
+    UIAccessibilityCustomAction *favourite = SGFavouriteLyricAction(view.sourceTrack, view.correctionKey, text, view.line);
+    if (favourite) [items addObject:[UIAction actionWithTitle:favourite.name image:nil identifier:nil handler:^(UIAction *action) {
+        perform(^{ favourite.actionHandler(favourite); });
+    }]];
     [items addObject:[UIAction actionWithTitle:SGL(@"settings.lyrics.hold.edit", @"Edit") image:nil identifier:nil
                                        handler:^(UIAction *action) { perform(^{ [weakSelf editLine:view]; }); }]];
     return [UIMenu menuWithChildren:items];

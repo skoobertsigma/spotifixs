@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "ArtistBlock.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SongMenuURI.h"
 #import "Headers/SPTNowPlayingPlaybackController.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import <os/lock.h>
@@ -11,6 +12,7 @@ static NSMapTable<id, SPTNowPlayingPlaybackControllerImplementation *> *controll
 static os_unfair_lock controllerLock = OS_UNFAIR_LOCK_INIT;
 static const NSUInteger kMaxSkips = 5;
 static const NSTimeInterval kSkipWindowSeconds = 10;
+static BOOL (*snoozed)(NSString *);
 
 NSArray<NSDictionary *> *SGPlayingArtists(void) {
     return SGArtistsOfTrack(SGPlayerState().track);
@@ -30,8 +32,9 @@ static NSSet<NSString *> *eligibleCredits(SPTPlayerTrack *track) {
 static BOOL blocked(SPTPlayerTrack *track, NSString *songEdit, NSString *artistEdit) {
     NSString *uri = SGURIString(track.URI);
     if (!uri.length) return NO;
-    if (songEdit) return [songEdit isEqual:uri] && SGSongBlocked(uri);
-    if (!artistEdit && SGSongBlocked(uri)) return YES;
+    if (songEdit && ![songEdit isEqual:uri]) return NO;
+    if (!artistEdit && (SGSongBlocked(uri) || (snoozed && snoozed(uri)))) return YES;
+    if (songEdit) return NO;
     for (NSString *credit in eligibleCredits(track)) {
         if ((!artistEdit || [artistEdit isEqual:credit]) && SGArtistBlocked(credit)) return YES;
     }
@@ -108,10 +111,19 @@ enum { confirmURI = 1, confirmPlayback = 2, confirmUID = 4 };
 }
 
 - (void)listsChangedForSong:(NSString *)song artist:(NSString *)artist {
-    _hasBlocks = SGBlockedSongs().count || SGBlockedArtists().count;
+    _hasBlocks = snoozed || SGBlockedSongs().count || SGBlockedArtists().count;
     if (!_hasBlocks) return;
     if (!_uri) [self playerStateDidReport:SGPlayerState()];
     else [self considerSong:song artist:artist];
+}
+
+- (void)snoozesChanged:(NSString *)changedURI {
+    _hasBlocks = snoozed || SGBlockedSongs().count || SGBlockedArtists().count;
+    if (!snoozed || !changedURI) return;
+    NSString *playing = SGURIString(SGPlayerState().track.URI);
+    // An undo, expiry or edit to a different song mustn't retry a refused skip.
+    if (![changedURI isEqual:SGSongMenuCanonicalURI(playing)]) return;
+    if (snoozed(playing)) [self listsChangedForSong:playing artist:nil];
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
@@ -153,6 +165,13 @@ enum { confirmURI = 1, confirmPlayback = 2, confirmUID = 4 };
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
 @end
 
+static SGSkipObserver *observer;
+
+void SGUpdateSongSnoozes(BOOL (*lookup)(NSString *), NSString *changedURI) {
+    snoozed = lookup;
+    [observer snoozesChanged:changedURI];
+}
+
 static void onMain(dispatch_block_t work) {
     if (NSThread.isMainThread) work();
     else dispatch_async(dispatch_get_main_queue(), work);
@@ -182,7 +201,6 @@ static void onMain(dispatch_block_t work) {
         %init(SkipController);
     }
     onMain(^{
-        static SGSkipObserver *observer;
         observer = [SGSkipObserver new];
         SGAddPlayerStateObserver(observer);
         [observer listsChangedForSong:nil artist:nil];

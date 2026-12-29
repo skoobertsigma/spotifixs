@@ -4,6 +4,8 @@
 #import "Settings/SGPageStyle.h"
 #import "Lyrics.h"
 #import "LyricsStore.h"
+#import "Shared/FavouriteLyrics/FavouriteLyrics.h"
+#import "Shared/LyricsSearch/LyricsSearch.h"
 #import "PixieLyricsQueue.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Core/SGGlass.h"
@@ -61,6 +63,10 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
     };
     SGModRow *words = SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"), SGL(@"settings.lyrics.prefer_words.subtitle", @"In In order mode, keep looking past line-timed lyrics"), SGKeyLyricsPreferWordTiming);
     NSMutableArray *files = [NSMutableArray arrayWithObjects:imported, offline, SGDeleteSavedLyricsRow(nil), nil];
+    [files addObject:SGPageRow(SGL(@"settings.listening.favourite_lyrics", @"Favourite lyrics"),
+        ^UIViewController *{ return SGFavouriteLyricsPage(); })];
+    [files addObject:SGPageRow(SGL(@"settings.listening.search_lyrics", @"Search saved lyrics"),
+        ^UIViewController *{ return SGSavedLyricsSearchPage(); })];
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words,
         SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch

@@ -1240,7 +1240,7 @@ static SGRThemeFollower *follower;
             customBackground = custom;
             if (SGRThemeEnabled()) apply();
         }];
-        [center addObserverForName:SGRThemeStored object:nil queue:nil usingBlock:^(NSNotification *note) {
+        void (^reloadTheme)(NSNotification *) = ^(NSNotification *note) {
             if (!bindings && (SGCurrentVisualMode() || ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark])) {
                 bindings = [NSMapTable weakToStrongObjectsMapTable];
                 %init(SGRThemePaintHooks);
@@ -1265,7 +1265,9 @@ static SGRThemeFollower *follower;
                 SGAddPlayerStateObserver(follower);
             }
             refreshArtwork(YES);
-        }];
+        };
+        for (NSString *name in @[SGRThemeStored, SGVisualModeDidChange])
+            [center addObserverForName:name object:nil queue:nil usingBlock:reloadTheme];
         if (SGCurrentVisualMode() || [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme])
             [center postNotificationName:SGRThemeStored object:nil];
     });

@@ -13,8 +13,7 @@
 //     PlaylistRows.x    the track rows on the field with no surface of their own, rounded artwork, a
 //                       hairline between them, and the curation pills collapsed
 //     PlaylistRecommendations.x and .swift   the extender sections below the tracks
-//     PlaylistMenu.x    Sort and Mix, the two of the curation pills the ⋯ menu does not already offer,
-//                       put on that menu's own sheet
+//     PlaylistMenu.x    Sort, Mix and Playlist Time Machine on the playlist's ⋯ sheet
 //     PlaylistSettings.m the redesign's Playlists page
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
@@ -35,6 +34,7 @@
 #define SGRKeyPlaylistHideRecommendations @"spotifyglass.redesign.playlist.hide.recommendations"
 // PlaylistMenu.x: Sort and Mix on the ⋯ sheet.
 #define SGRKeyPlaylistMenuSortMix @"spotifyglass.redesign.playlist.menuSortMix"
+#define SGRKeyPlaylistHistory @"spotifyglass.redesign.playlist.history"
 UIViewController *SGRPlaylistSettingsPage(void);
 
 // The page's list (trees/clean/playlist/02.txt:23).
@@ -54,6 +54,10 @@ void SGRPlaylistTakeCuration(UIView *cell);
 // And keeps Spotify's own Sort button from the header's find-on-page toolbar, which sorts the same list
 // and, unlike the pill, is in the header rather than in a cell the list reuses.
 void SGRPlaylistTakeSort(UIView *page, UIView *button);
+// The identity can arrive before or after viewDidAppear. Capture once per
+// appearance, regardless of the number of header layout passes.
+void SGRPlaylistBindHistory(UIView *page, NSString *uri);
+void SGRPlaylistHistoryVisible(UIView *page, BOOL visible);
 
 // The playlist page `view` is on, or nil: SPTFreeTierPlaylistEncoreHeaderViewController's own view, the one
 // the tree names PL.Header, for anything under the header, and FTPViewController's view for the list.

@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Lyrics/LyricsStore.h"
+#import "Shared/LyricsSearch/LyricsSearchText.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "credit-registry.inc"
 #import "../sha256-fixture.h"
@@ -10,6 +11,14 @@
 
 static NSString *sg_translationLanguage;
 NSString *SGLyricsTranslationLanguage(void) { return sg_translationLanguage; }
+
+SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) {
+    CHECK(NSThread.isMainThread);
+    SGLyricsQuery *query = [SGLyricsQuery new];
+    query.title = @"Fixture title";
+    query.artist = @"Fixture artist";
+    return query;
+}
 
 static SGKaraokeLine *line(NSString *text, NSInteger start) {
     SGKaraokeWord *a = [SGKaraokeWord new], *b = [SGKaraokeWord new];
@@ -63,6 +72,69 @@ static NSURL *temp(void) {
 static void ageAll(NSURL *dir, NSTimeInterval time) {
     for (NSURL *url in files(dir)) CHECK([NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: [NSDate dateWithTimeIntervalSince1970:time]}
         ofItemAtPath:url.path error:nil]);
+}
+
+static void checkSavedSearch(void) {
+    NSURL *dir = temp();
+    SGLyricsStoreConfigureForTests(dir, 1000, 30 * 1024 * 1024);
+    NSString *track = @"000000000000000000001a";
+    SGLyricsStoreSave(track, @[line(@"Café", 3000)], @"Fixture provider");
+    SGLyricsStoreSave(@"legacy", @[line(@"Older", 0)], nil);
+    size();
+    ageAll(dir, 100);
+    __block BOOL done = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSOperation *work = [NSOperation new];
+        __block NSUInteger seen = 0;
+        BOOL ok = SGLyricsStoreVisitSaved(work, ^(NSString *key, NSString *identity, SGLyricsResult *sheet) {
+            ++seen;
+            CHECK(!NSThread.isMainThread);
+            if (!identity) {
+                CHECK([key isEqual:SGLyricsStoreSheetKey(@"legacy")]);
+                return;
+            }
+            CHECK([track isEqual:identity] && [key isEqual:SGLyricsStoreSheetKey(track)]);
+            CHECK([sheet.title isEqual:@"Fixture title"] && [sheet.artist isEqual:@"Fixture artist"]);
+            CHECK([sheet.provider isEqual:@"Fixture provider"]);
+            SGKaraokeLine *first = sheet.karaokeLines.firstObject;
+            CHECK(first.start == 3000);
+            NSString *text = SGKaraokeLineText(first);
+            CHECK(SGFindSavedLyric(text, @"CAFE!").location == 0);
+            CHECK(SGFindSavedLyric(text, @"unrelated").location == NSNotFound);
+            CHECK(SGFindSavedLyric(text, @"").location == NSNotFound);
+            CHECK(SGFindSavedLyric(@"a cafe\u0301", @"CAFÉ").location == 2);
+            NSString *padding = [@"x" stringByPaddingToLength:1000 withString:@"ab" startingAtIndex:0];
+            NSString *longLine = [NSString stringWithFormat:@"%@CAFÉ%@", padding, padding];
+            NSRange match = SGFindSavedLyric(longLine, @"cafe");
+            NSString *excerpt = SGLyricExcerpt(longLine, &match);
+            CHECK(excerpt.length < 200 && [[excerpt substringWithRange:match] isEqual:@"CAFÉ"]);
+        });
+        CHECK(ok && seen == 2);
+        seen = 0;
+        ok = SGLyricsStoreVisitSaved(work, ^(NSString *key, NSString *identity, SGLyricsResult *sheet) {
+            ++seen;
+            [work cancel];
+        });
+        CHECK(!ok && seen == 1);
+        dispatch_async(dispatch_get_main_queue(), ^{ done = YES; });
+    });
+    pump(^BOOL { return done; });
+    for (NSURL *file in files(dir)) {
+        NSDictionary *info = [NSFileManager.defaultManager attributesOfItemAtPath:file.path error:nil];
+        CHECK([info[NSFileModificationDate] timeIntervalSince1970] == 100);
+    }
+    SGLyricsStoreDelete(track);
+    SGLyricsStoreDelete(@"legacy");
+    done = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        BOOL ok = SGLyricsStoreVisitSaved([NSOperation new], ^(NSString *key, NSString *identity, SGLyricsResult *sheet) {
+            CHECK(NO);
+        });
+        CHECK(ok);
+        dispatch_async(dispatch_get_main_queue(), ^{ done = YES; });
+    });
+    pump(^BOOL { return done; });
+    CHECK([NSFileManager.defaultManager removeItemAtURL:dir error:nil]);
 }
 
 static void checkTranslationLanguage(void) {
@@ -345,6 +417,7 @@ static void checkFinalRename(void) {
 
 int main(void) {
     @autoreleasepool {
+        checkSavedSearch();
         checkFinalRename();
         checkPlaybackPruneCancellation();
         checkInventoryBatch();

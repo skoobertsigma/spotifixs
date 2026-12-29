@@ -146,10 +146,10 @@ static UIImage *storedPhoto(void) {
     _blur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self addSubview:_blur];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserver:self selector:@selector(reload) name:SGRPlayerPhotoDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(reloadForChange:) name:SGRPlayerPhotoDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(contrastChanged) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
-    if (SGCurrentVisualMode())
-        [center addObserver:self selector:@selector(strengthChanged:) name:SGModeStrengthDidChange object:nil];
+    [center addObserver:self selector:@selector(strengthChanged:) name:SGModeStrengthDidChange object:nil];
+    [center addObserver:self selector:@selector(reloadForChange:) name:SGVisualModeDidChange object:nil];
     [self reload];
     return self;
 }
@@ -157,6 +157,8 @@ static UIImage *storedPhoto(void) {
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
+
+- (void)reloadForChange:(NSNotification *)note { [self reload]; }
 
 - (void)reload {
     _kind = SGRPlayerBackground();
@@ -177,12 +179,14 @@ static UIImage *storedPhoto(void) {
     // Anchor one static fade to the visible photo, outside the field's bleed.
     BOOL stereo = _kind == SGRPlayerBackgroundScene && SGCurrentVisualMode() == SGModeTokyoStereo && _photo.image;
     if (wasPoster != _poster) [self setNeedsLayout];
-    if ((stereo || _poster) && !_deck) {
-        _deck = [CAGradientLayer layer];
+    if (stereo || _poster) {
+        if (!_deck) {
+            _deck = [CAGradientLayer layer];
+            [_photo.layer addSublayer:_deck];
+        }
         _deck.colors = _poster ? SGRPosterColors() : @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
                          (id)[UIColor colorWithRed:0.05 green:0.08 blue:0.09 alpha:0.68].CGColor,
                          (id)[UIColor colorWithRed:0.05 green:0.08 blue:0.09 alpha:0.94].CGColor];
-        [_photo.layer addSublayer:_deck];
         [self setNeedsLayout];
     }
     _deck.hidden = !(stereo || _poster);

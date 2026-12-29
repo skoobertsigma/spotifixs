@@ -52,6 +52,7 @@
 #import "Redesigned/Kit/SGRAdaptiveLayout.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverSlot.h"
+#import "PlayerImmersive.h"
 #import "PlayerLyricLine.h"
 #import "PlayerQueue.h"
 
@@ -120,6 +121,7 @@ static __weak UIView *sg_host;              // SPTNowPlayingView
 static __weak UIViewController *sg_info, *sg_duration, *sg_floating, *sg_header;
 static __weak UIView *sg_titleElement;      // the arranged element view holding the title and the artist
 static __weak UIViewController *sg_player;  // NowPlayingViewController, whose units the controls are
+static __weak UIViewController *sg_immersive;
 BOOL SGRPlayerInteractiveMorph(void) {
     return sg_player.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact &&
         sg_player.transitionCoordinator.initiallyInteractive;
@@ -421,7 +423,7 @@ static BOOL keepsTitle(void) {
 }
 
 - (void)updateRendering {
-    _lyrics.renderingSuspended = self.hidden || !SGViewForegroundActive(self) || SGRPlayerLandscapeCovers(self.window);
+    _lyrics.renderingSuspended = self.hidden || sg_immersive || !SGViewForegroundActive(self) || SGRPlayerLandscapeCovers(self.window);
 }
 
 - (void)setHidden:(BOOL)hidden {
@@ -925,7 +927,7 @@ static BOOL coveredBySheet(void) {
 static BOOL mayCount(void) {
     SPTPlayerState *state = SGPlayerState();
     UIView *host = sg_host;
-    return !sg_wide && SGRLyricsHideMode() != SGRLyricsHideOff && sg_open && !sg_queuePage && !sg_alone && !sg_touching && host.window && state && !state.isPaused
+    return !sg_immersive && !sg_wide && SGRLyricsHideMode() != SGRLyricsHideOff && sg_open && !sg_queuePage && !sg_alone && !sg_touching && host.window && state && !state.isPaused
         && !UIAccessibilityIsVoiceOverRunning()
         && SGViewForegroundActive(host);
 }
@@ -1168,6 +1170,7 @@ static void setAlone(BOOL alone, BOOL animated) {
 }
 
 #import "Redesigned/Player/PlayerLyricsStage.inc"
+#import "Redesigned/Player/PlayerImmersive.inc"
 
 void SGRPlayerToggleLyrics(void) {
     forgetPreview();
@@ -1401,6 +1404,8 @@ static void replace(void) {
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
+    if ((UIViewController *)self == sg_player && sg_immersive && !sg_immersive.isBeingPresented)
+        [(SGRImmersiveController *)sg_immersive closeAnimated:NO];
     forgetPreview();
     if (sg_open && !sg_wide) {
         UIViewController *player = (UIViewController *)self;

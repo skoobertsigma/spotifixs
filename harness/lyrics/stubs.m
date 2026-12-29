@@ -249,6 +249,18 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.kept";
 @end
 static __weak id sg_listener;
 static SGHarnessPlayback *sg_playback;
+UIMenuElement *SGLyricsPracticeMenu(NSString *track, NSArray<SGKaraokeLine *> *lines) { return nil; }
+void SGPrepareFavouriteLyrics(void) {}
+NSString *SGHarnessFavouriteLine;
+UIAccessibilityCustomAction *SGFavouriteLyricAction(NSString *track, NSString *key, NSString *text, SGKaraokeLine *line) {
+    if (!SGHarnessFavouriteLine || !track.length || !key.length || ![text isEqual:SGKaraokeLineText(line)]) return nil;
+    BOOL saved = [SGHarnessFavouriteLine isEqual:text];
+    return [[UIAccessibilityCustomAction alloc] initWithName:saved ? @"Remove from favourites" : @"Add to favourites"
+        actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            SGHarnessFavouriteLine = saved ? @"" : text;
+            return YES;
+        }];
+}
 id SGKaraokePlayer(void) { return nil; }
 void SGAddPlayerStateObserver(id observer) { sg_listener = observer; }
 id SGPlayerState(void) {

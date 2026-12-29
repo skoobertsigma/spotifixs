@@ -1,4 +1,5 @@
 #import "SGRKaraokeInternal.h"
+#import "Shared/FavouriteLyrics/FavouriteLyrics.h"
 #import "MeaningSheet.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -716,12 +717,25 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     return NSNotFound;
 }
 
+// Read the saved state as VoiceOver asks for the actions, including after the
+// held-line menu changes the favourite while the row stays on screen.
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    NSArray *base = [super accessibilityCustomActions];
+    if (!base.count || !self.sourceTrack.length) return base;
+    UIAccessibilityCustomAction *action = SGFavouriteLyricAction(self.sourceTrack, self.correctionKey, heldLineText(self.line), self.line);
+    if (!action) return base;
+    NSMutableArray *actions = [base mutableCopy];
+    [actions insertObject:action atIndex:actions.count - 1];
+    return actions;
+}
+
 - (void)buildActions {
     NSString *text = heldLineText(self.line);
     if (!text.length || !self.copyText || !self.isAccessibilityElement) {
         self.accessibilityCustomActions = nil;
         return;
     }
+    SGPrepareFavouriteLyrics();
     NSMutableArray<UIAccessibilityCustomAction *> *actions = [NSMutableArray array];
     [actions addObjectsFromArray:_meaningActions];
     __weak SGRKaraokeLineView *weakSelf = self;

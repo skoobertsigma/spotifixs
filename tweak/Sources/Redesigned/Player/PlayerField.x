@@ -733,6 +733,13 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     SGRedesignForceFlags(@"player", flags);
     if (!SGRedesignedUI()) return;
     %init;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGVisualModeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        ++sg_backgroundGeneration;
+        discardPreparedField();
+        if (sg_field.window) reconcileField(YES);
+        else SGRPlayerBackgroundDidChange();
+        SGRBackdropInkFollow(0);
+    }];
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             sg_resigned = YES;

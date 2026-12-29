@@ -24,13 +24,14 @@
 // (Kit/SGRActionRow.h), so it records its page as it is tapped and a sheet that appears within
 // SGRPinnedMoreWindow of that belongs to it. Under the native look nothing pins a ⋯ and nothing here runs.
 //
-// What each row does is fire Spotify's own pill, so the action, the sheet Sort opens and the state Mix
+// Sort and Mix fire Spotify's own pills, so the action, the sheet Sort opens and the state Mix
 // keeps are all Spotify's; the words are read off the pills for the same reason. The pills sit in a list
 // cell closed up to nothing, which the page hands over as it lays out (SGRPlaylistTakeCuration) and which
 // is held from the page, so they are still there to fire once the list has scrolled past them.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
+#import "PlaylistVisit.h"
 
 NSString *const SGRPlaylistCurationIdentifier = @"PlaylistCuration.Row.CurationActionsToolbar";
 
@@ -44,6 +45,26 @@ static NSString *const kMixIdentifier = @"ListPlatform.ToolbarActions.MixButton"
 static const CGFloat kRowHeight = 56, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
 
 static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
+static char kVisitKey, kVisibleKey;
+static BOOL sg_menuSortMix, sg_history;
+
+void SGRPlaylistBindHistory(UIView *page, NSString *uri) {
+    if (!page || !sg_history) return;
+    SGRPlaylistVisit *visit = objc_getAssociatedObject(page, &kVisitKey);
+    if (visit.uri == uri || [visit.uri isEqual:uri]) return;
+    // The isolated playlist and pinned-button harnesses link the menu
+    // without the account, network and persistence features.
+    visit = uri ? [[NSClassFromString(@"SGRPlaylistVisit") alloc] initWithURI:uri] : nil;
+    objc_setAssociatedObject(page, &kVisitKey, visit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(page, &kVisibleKey)) [visit capture];
+}
+
+void SGRPlaylistHistoryVisible(UIView *page, BOOL visible) {
+    if (!page || !sg_history || (objc_getAssociatedObject(page, &kVisibleKey) != nil) == visible) return;
+    objc_setAssociatedObject(page, &kVisibleKey, visible ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRPlaylistVisit *visit = objc_getAssociatedObject(page, &kVisitKey);
+    if (visible) [visit capture];
+}
 
 #pragma mark - Spotify's pills
 
@@ -212,21 +233,24 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
 @interface SGRMenuBlock : UIView
 @property (nonatomic, weak) UIViewController *menu;
-- (void)showSort:(UIView *)sort mix:(UIView *)mix;
+@property (nonatomic, weak) SGRPlaylistVisit *visit;
+- (void)showSort:(UIView *)sort mix:(UIView *)mix visit:(SGRPlaylistVisit *)visit;
 - (CGFloat)wantedHeight;
 @end
 
 @implementation SGRMenuBlock {
-    SGRMenuRow *_sort, *_mix;
+    SGRMenuRow *_sort, *_mix, *_history;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _sort = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
     _mix = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
+    _history = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
+    _history.accessibilityIdentifier = @"spotifyglass.playlistHistory";
     _sort.accessibilityIdentifier = @"spotifyglass.playlistSort";
     _mix.accessibilityIdentifier = @"spotifyglass.playlistMix";
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    for (SGRMenuRow *row in @[_sort, _mix, _history]) {
         row.hidden = YES;
         [row addTarget:self action:@selector(sgr_rowTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:row];
@@ -237,7 +261,10 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 // The glyphs are the system's rather than Spotify's: Encore draws its own into a view of its own, and a
 // copy of one is a snapshot to keep right, where these two say the same thing on every build. The words
 // stay Spotify's, so the rows are in the app's language.
-- (void)showSort:(UIView *)sort mix:(UIView *)mix {
+- (void)showSort:(UIView *)sort mix:(UIView *)mix visit:(SGRPlaylistVisit *)visit {
+    self.visit = visit;
+    if (visit) [_history showWord:SGL(@"timemachine.title", @"Playlist Time Machine") symbol:@"clock.arrow.circlepath"];
+    _history.hidden = visit == nil;
     _sort.pill = sort;
     _mix.pill = mix;
     if (sort) [_sort showWord:pillWord(sort) symbol:@"arrow.up.arrow.down"];
@@ -249,14 +276,14 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
 - (CGFloat)wantedHeight {
     CGFloat height = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) height += row.hidden ? 0 : kRowHeight;
+    for (SGRMenuRow *row in @[_sort, _mix, _history]) height += row.hidden ? 0 : kRowHeight;
     return height;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat y = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    for (SGRMenuRow *row in @[_sort, _mix, _history]) {
         if (row.hidden) continue;
         row.frame = CGRectMake(0, y, self.bounds.size.width, kRowHeight);
         y += kRowHeight;
@@ -269,7 +296,15 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 - (void)sgr_rowTapped:(SGRMenuRow *)row {
     UIView *pill = row.pill;
     UIViewController *menu = self.menu;
+    UIViewController *presented = menu.navigationController ?: menu;
+    UIViewController *presenter = presented.presentingViewController;
+    SGRPlaylistVisit *visit = self.visit;
+    BOOL history = row == _history;
     void (^fire)(void) = ^{
+        if (history) {
+            [visit presentFrom:presenter ?: menu];
+            return;
+        }
         SGRActivate(pill);
         static BOOL logged;
         if (!logged) {
@@ -278,7 +313,6 @@ void SGRPlaylistTakeCuration(UIView *cell) {
                   pill.window ? @"yes" : @"no");
         }
     };
-    UIViewController *presented = menu.navigationController ?: menu;
     if (presented.presentingViewController) [presented dismissViewControllerAnimated:YES completion:fire];
     else fire();
 }
@@ -328,6 +362,8 @@ static void install(UIViewController *menu) {
     UIView *root = menu.viewIfLoaded;
     UIView *page = root ? pageFor(menu) : nil;
     if (!page) return;
+    SGRPlaylistVisit *visit = objc_getAssociatedObject(page, &kVisitKey);
+    if (!sg_menuSortMix && !visit) return;
     UITableView *table = tableIn(root, 0);
     CGFloat width = table.bounds.size.width;
     if (!table || width <= 0) return;
@@ -352,9 +388,11 @@ static void install(UIViewController *menu) {
     // reused -- and the curation pill only where it has not, which is how it was found before the header's
     // button was (device 2026-09-20: the pill's glyph did not answer and the row went missing).
     UIView *sort = nil, *mix = nil;
-    pillsIn(curationIn(page), &sort, &mix);
-    sort = objc_getAssociatedObject(page, &kSortKey) ?: sort;
-    [block showSort:sort mix:mix];
+    if (sg_menuSortMix) {
+        pillsIn(curationIn(page), &sort, &mix);
+        sort = objc_getAssociatedObject(page, &kSortKey) ?: sort;
+    }
+    [block showSort:sort mix:mix visit:visit];
     // Nothing to show yet is not an answer: the page fills in as it lays out, and the next pass is asked
     // again rather than the sheet being written off.
     CGFloat height = [block wantedHeight];
@@ -384,8 +422,9 @@ static void install(UIViewController *menu) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Switched off (SGRKeyPlaylistMenuSortMix), the sheet is Spotify's alone.
-    if (!SGEnabled(SGRKeyPlaylistMenuSortMix)) return;
+    sg_menuSortMix = SGEnabled(SGRKeyPlaylistMenuSortMix);
+    sg_history = SGHidden(SGRKeyPlaylistHistory);
+    if (!sg_menuSortMix && !sg_history) return;
     %init;
     SGRequireClasses(@[@"_TtC24ContextMenu_InternalImpl25ContextMenuViewController"]);
 }

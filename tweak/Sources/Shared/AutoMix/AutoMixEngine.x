@@ -33,6 +33,8 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Core/SGOptionalWork.h"
+#import "Shared/AlbumMode/AlbumMode.h"
+#import "Shared/AlbumTransitions/AlbumTransitions.h"
 #import "Shared/Player/PlaybackLog.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
@@ -334,6 +336,7 @@ static NSString *refusal(SPTPlayerState *state, SPTPlayerTrack *next) {
     if (state.options.repeatingTrack) return @"the song is on repeat";
     if (state.duration < kShortestSong) return @"the song is short";
     if (!isSong(next)) return @"no song follows it";
+    if (!sg_preview && SGProtectAlbumTransition(state.track, next)) return @"consecutive album tracks";
     // Turned on again in Settings > Playback: Spotify would overlap the songs itself and the engine's lead with them.
     SGTransitionSettings spotify;
     if (SGTransitionSettingsRead(&spotify) && (spotify.crossfade || spotify.automix)) return @"Spotify's own Crossfade or Automix is on";
@@ -747,7 +750,7 @@ static void askForMap(SPTPlayerTrack *track) {
 }
 
 static void schedule(SPTPlayerState *state) {
-    if (sg_gathering || !SGAutoMixEngineOn()) { cancelGatherWake(); return; }
+    if (sg_gathering || !SGAutoMixEngineOn() || SGAlbumModeActive()) { cancelGatherWake(); return; }
     // A boundary just asked is not in the phase yet: a gather now would be of the new song, before its mix.
     SGAutoMixPhase phase = SGAutoMixEnginePhase();
     if (CFAbsoluteTimeGetCurrent() - sg_boundaryAt < 1 || phase == SGAutoMixLookahead || phase == SGAutoMixMixing) {
@@ -1164,7 +1167,7 @@ static void networkChanged(void) {
 @implementation SGAutoMixDriver
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!SGAutoMixEngineOn()) {
+    if (!SGAutoMixEngineOn() || SGAlbumModeActive()) {
         // Off, what was held when it was switched off plays out (release), and waits while Spotify is paused.
         SGAutoMixEngineSetHold(state.isPaused);
         SGAutoMixPhase phase = SGAutoMixEnginePhase();
@@ -1282,6 +1285,11 @@ static void networkChanged(void) {
         sg_track = track;
     }
     sg_last = state;
+    if (sg_gathering && !sg_skippedOut && !sg_preview &&
+        SGConfirmedAlbumTransition(state.track, nextSong(SGPlayerFuture(state)))) {
+        release(@"consecutive album tracks");
+        return;
+    }
     // The song after this one changed during the gather (the DJ's pick went in): its exit and skip are made again.
     // Only for the DJ's pick: a song queued by hand, a shuffle or a mix's refresh leaves the gather as it was before the
     // DJ, so AutoMix with the DJ off behaves as it always has.
@@ -1397,7 +1405,7 @@ void SGAutoMixEngineStart(void) {
 
 // A map came: the gather is timed again, from the song's exit now.
 void SGAutoMixMapsArrived(void) {
-    if (!SGAutoMixEngineOn()) return;
+    if (!SGAutoMixEngineOn() || SGAlbumModeActive()) return;
     if (!sg_gathering) schedule(SGPlayerState());
     // The song after this one changed during the gather and had no map then: its exit is chosen again with it.
     else if (sg_nextChanged && !sg_chosen && !sg_skippedOut && !sg_preview && sg_exitNext.length
@@ -1467,6 +1475,7 @@ NSString *SGAutoMixPlayTransition(void) {
     SPTPlayerState *state = SGPlayerState();
     id player = SGPlayer();
     if (!SGAutoMixEngineOn()) return @"AutoMix is off. Turn it on to hear the transition.";
+    if (SGAlbumModeActive()) return SGL(@"settings.albummode.paused", @"Turn off Album Mode to preview this transition.");
     if (![player respondsToSelector:@selector(seekTo:)]) return @"Spotify can't jump to that spot, so this can't play here.";
     if (!SGAutoMixEngineIsSetUp() || SGAutoMixEngineRate() <= 0) return @"AutoMix can't blend on this audio output.";
     if (fabs(SGPlayerSpeed() - 1) > 0.001) return @"Set the speed to 1x to hear it.";
@@ -1513,7 +1522,10 @@ void SGAutoMixStopTransition(void) {
 void SGAutoMixEngineSettingsChanged(void) {
     if (SGAutoMixEngineOn()) SGAutoMixEngineStart();
     networkChanged();
-    if (!SGAutoMixEngineOn()) release(@"switched off");
+    if (!SGAutoMixEngineOn() || SGAlbumModeActive()) release(@"switched off");
+    else if (sg_gathering && !sg_skippedOut && !sg_preview &&
+             SGConfirmedAlbumTransition(SGPlayerState().track, nextSong(SGPlayerFuture(SGPlayerState()))))
+        release(@"consecutive album tracks");
     else schedule(SGPlayerState());
 }
 

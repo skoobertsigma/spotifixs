@@ -20,7 +20,7 @@
 // background again, and an answer that comes for the one before is dropped. The card works only while the page is on
 // screen: away, its clip and hills are taken off and nothing it asked for is shown when it comes.
 //
-// Under Animated a tap on the card, or on its Without a clip button, shows the song as it would be without a clip,
+// Under Animated a tap outside the editable controls, or on Without a clip, shows the song as it would be without a clip,
 // what Song without a clip picks (the cover art over Fluid, the full-screen cover, or the Visualizer), and a tap again
 // shows it as it is; picking a choice there shows it too. It is the card's alone: nothing is asked of the player, and
 // another background ends it. Under Low Power Mode, serious heat or Reduce Motion it is the cover art, as the player shows then.
@@ -58,6 +58,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
+#import "PlayerLayout.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerElements.h"
 #import "PlayerCoverCD.h"
@@ -230,7 +231,9 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     return box;
 }
 
-@interface SGRPlayerPreview : UIView <SGPlayerStateObserver>
+@interface SGRPlayerPreview : UIView <SGPlayerStateObserver, UIGestureRecognizerDelegate>
+@property (nonatomic, copy) void (^pickPosition)(SGRLayoutItem item, UIView *source);
+@property (nonatomic, copy) void (^dropPosition)(SGRLayoutItem item, SGRLayoutPosition position);
 // The height the compact layout needs at the card's text size.
 @property (nonatomic, readonly) CGFloat minimumHeight;
 // The song shown without a clip; only under Animated.
@@ -252,7 +255,7 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     UIImageView *_still;          // the full-screen cover, the demo's
     CAGradientLayer *_stillDim;
     UILabel *_context;
-    UIButton *_demoButton;
+    UIButton *_demoButton, *_layoutButton;
     UIImageView *_cover;
     SGRPlayerCoverCDView *_cd;
     UIView *_chip;
@@ -264,13 +267,15 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     UIView *_progress, *_progressFill;
     UILabel *_elapsed, *_remaining;
     UIImageView *_shuffle, *_previous, *_play, *_next, *_repeat;
+    SGRLayoutItem _moving;
+    UIImageView *_dragging;
     UIContentSizeCategory _fontsFor;
     CGSize _demoSize;
     NSString *_demoText;
     CGFloat _chipWidth, _chipHeight, _titleHeight, _artistHeight, _timeHeight, _titleWidth, _artistWidth;
     CGFloat _position;
     BOOL _paused, _active, _demo, _previewMiss, _advancing;
-    BOOL _hideShuffle, _hideRepeat, _hideVideo;
+    BOOL _hideShuffle, _hideRepeat, _hideVideo, _swapOptions;
     BOOL _centerTitle, _addLeading, _moreLeading;
     NSString *_track;      // the shown track
     NSString *_albumURI;
@@ -375,7 +380,19 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     _demoButton.accessibilityLabel = SGL(@"settings.player.preview.demo.a11y", @"Preview without a clip");
     [_demoButton addTarget:self action:@selector(toggleDemo) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_demoButton];
-    [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleDemo)]];
+    _layoutButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _layoutButton.accessibilityLabel = SGL(@"settings.player.layout.title", @"Player layout");
+    _layoutButton.tintColor = SGRPrimary();
+    [_layoutButton setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
+    [_layoutButton addTarget:self action:@selector(openLayout) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_layoutButton];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(previewTapped:)];
+    tap.delegate = self;
+    [self addGestureRecognizer:tap];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragControl:)];
+    pan.delegate = self;
+    pan.maximumNumberOfTouches = 1;
+    [self addGestureRecognizer:pan];
 
     SGAddPlayerStateObserver(self);
     [self readFonts];
@@ -383,6 +400,80 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     [self showArtwork:nil identity:nil];
     [self holdField];
     return self;
+}
+
+- (UIImageView *)controlImage:(SGRLayoutItem)item {
+    switch (item) {
+        case SGRLayoutAdd: return _star;
+        case SGRLayoutMore: return _more;
+        case SGRLayoutShuffle: return _shuffle;
+        case SGRLayoutRepeat: return _repeat;
+        default: return nil;
+    }
+}
+
+// Pick the nearest visible glyph when the 44-point targets touch. The
+// clip demo still owns its button and the rest of the preview.
+- (SGRLayoutItem)controlAt:(CGPoint)point {
+    SGRLayoutItem hit = SGRLayoutNone;
+    CGFloat nearest = CGFLOAT_MAX;
+    for (SGRLayoutItem item = SGRLayoutAdd; item <= SGRLayoutRepeat; ++item) {
+        UIImageView *image = [self controlImage:item];
+        if (image.hidden || image.alpha < 0.01) continue;
+        CGFloat dx = fabs(image.center.x - point.x), dy = fabs(image.center.y - point.y);
+        if (dx > 22 || dy > 22 || dx + dy >= nearest) continue;
+        nearest = dx + dy;
+        hit = item;
+    }
+    return hit;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    return ![touch.view isDescendantOfView:_demoButton] && ![touch.view isDescendantOfView:_layoutButton];
+}
+
+- (void)openLayout {
+    if (self.pickPosition) self.pickPosition(SGRLayoutNone, _layoutButton);
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    if (![recognizer isKindOfClass:UIPanGestureRecognizer.class]) return YES;
+    UIPanGestureRecognizer *pan = (id)recognizer;
+    CGPoint velocity = [pan velocityInView:_canvas];
+    if (!self.dropPosition || fabs(velocity.x) <= fabs(velocity.y)) return NO;
+    CGPoint point = [pan locationInView:_canvas], movement = [pan translationInView:_canvas];
+    _moving = [self controlAt:CGPointMake(point.x - movement.x, point.y - movement.y)];
+    return _moving != SGRLayoutNone;
+}
+
+- (void)previewTapped:(UITapGestureRecognizer *)tap {
+    SGRLayoutItem item = [self controlAt:[tap locationInView:_canvas]];
+    if (item && self.pickPosition) self.pickPosition(item, [self controlImage:item]);
+    else [self toggleDemo];
+}
+
+- (void)dragControl:(UIPanGestureRecognizer *)pan {
+    UIImageView *glyph = [self controlImage:_moving];
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        _dragging = [[UIImageView alloc] initWithImage:glyph.image];
+        _dragging.tintColor = UIColor.whiteColor;
+        _dragging.backgroundColor = [UIColor colorWithWhite:0 alpha:.72];
+        _dragging.contentMode = UIViewContentModeCenter;
+        _dragging.bounds = CGRectMake(0, 0, 44, 44);
+        _dragging.layer.cornerRadius = 22;
+        _dragging.clipsToBounds = YES;
+        [_canvas addSubview:_dragging];
+    }
+    CGPoint point = [pan locationInView:_canvas];
+    _dragging.center = CGPointMake(MAX(22, MIN(_canvas.bounds.size.width - 22, point.x)), glyph.center.y);
+    if (pan.state == UIGestureRecognizerStateBegan || pan.state == UIGestureRecognizerStateChanged) return;
+    [_dragging removeFromSuperview];
+    _dragging = nil;
+    if (pan.state == UIGestureRecognizerStateEnded && _moving && !glyph.hidden && glyph.alpha > .01 && self.dropPosition) {
+        BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        self.dropPosition(_moving, SGRLayoutDropPosition(point.x >= CGRectGetMidX(_canvas.bounds), rtl));
+    }
+    _moving = SGRLayoutNone;
 }
 
 - (void)dealloc {
@@ -535,6 +626,8 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 }
 
 - (void)reloadLook {
+    _previous.tintColor = _play.tintColor = _next.tintColor = SGCurrentVisualMode() ? SGRModeTint() : SGRPrimary();
+    _swapOptions = SGHidden(SGRKeyPlayerSwapOptions);
     _context.alpha = SGFlag(SGRKeyPlayerHideContext, !SGRFocus()) ? 0 : 1;
     _context.accessibilityElementsHidden = SGFlag(SGRKeyPlayerHideContext, !SGRFocus());
     _hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
@@ -765,6 +858,9 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     // The header.
     CGFloat middleX = p + kHeaderSide, middleWidth = MAX(0, w - 2 * middleX);
     _context.frame = CGRectMake(middleX, kCardTop, middleWidth, kHeaderRow);
+    _layoutButton.hidden = !self.pickPosition;
+    CGFloat layoutX = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? 8 : w - 52;
+    _layoutButton.frame = CGRectMake(layoutX, kCardTop + (kHeaderRow - 44) / 2, 44, 44);
     CGSize demo = _demoSize;
     demo = CGSizeMake(MIN(middleWidth, ceil(demo.width)), MIN(kHeaderRow, ceil(demo.height)));
     _demoButton.frame = CGRectMake(round((w - demo.width) / 2), kCardTop + round((kHeaderRow - demo.height) / 2), demo.width, demo.height);
@@ -781,11 +877,13 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     // Five slots across; with shuffle and repeat both left out, previous and next stand a third of the row from play.
     CGFloat slot = inner / 5, playX = p + inner / 2, rowY = transportY + kTransportRow / 2;
     CGFloat skip = _hideShuffle && _hideRepeat ? MAX(slot, MIN(inner / 3, inner / 2 - kTransportRow / 2)) : slot;
-    _shuffle.center = CGPointMake(p + slot / 2, rowY);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL mirrored = _swapOptions != rtl;
+    _shuffle.center = CGPointMake(p + (mirrored ? inner - slot / 2 : slot / 2), rowY);
     _previous.center = CGPointMake(playX - skip, rowY);
     _play.center = CGPointMake(playX, rowY);
     _next.center = CGPointMake(playX + skip, rowY);
-    _repeat.center = CGPointMake(p + inner - slot / 2, rowY);
+    _repeat.center = CGPointMake(p + (mirrored ? slot / 2 : inner - slot / 2), rowY);
 
     // The words over the progress line, and the cover.
     CGFloat titleHeight = _titleHeight, artistHeight = _artistHeight;
@@ -796,7 +894,6 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 
     // The title stays centered even with both buttons on one side. The video
     // chip can use the empty space opposite those buttons on compact cards.
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     BOOL addLeft = _addLeading != rtl, moreLeft = _moreLeading != rtl;
     CGFloat left = kMoreSlot * (moreLeft + (addLeft && !_star.hidden));
     CGFloat right = kMoreSlot * (!moreLeft + (!addLeft && !_star.hidden));
@@ -953,6 +1050,7 @@ static NSArray<NSString *> *buttonNames(void) {
 - (void)chipTapped:(UIButton *)chip {
     BOOL shown = !chip.selected;
     SGSetEnabled(buttonKeys()[(NSUInteger)chip.tag], !shown);
+    if (chip.tag < 2) [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLayoutDidChange object:nil];
     SGRPlayHaptic(SGRHapticSelection);
     [UIView transitionWithView:self.contentView duration:SGRTimingFor(SGRCurrentMotion(), kChipTransition, 0).duration options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
         [self paint:chip selected:shown];
@@ -1006,7 +1104,7 @@ SGModSection *SGRPlayerButtonsSection(void) {
     row.title = SGL(@"settings.player.buttons.header", @"Buttons");
     row.searchIdentifier = @"spotifyglass.redesign.player.buttons";
     SGSearchKeywords(row, [buttonNames() componentsJoinedByString:@" "]);
-    return SGNotedSection(row.title, @[row], SGL(@"settings.player.buttons.footer", @"The player shows the selected buttons. Applies after you restart Spotify."));
+    return SGNotedSection(row.title, @[row], SGL(@"settings.player.layout.video", @"Shuffle and Repeat update immediately. Restart Spotify after changing Video."));
 }
 
 #pragma mark - the page
@@ -1023,6 +1121,8 @@ SGModSection *SGRPlayerButtonsSection(void) {
 - (void)noClipPicked;
 @end
 
+#import "PlayerLayoutEditor.inc"
+
 @implementation SGRPlayerPage {
     BOOL _pageVisible;
     UIView *_pinned;   // the card's place over the rows, in the page's color around it
@@ -1037,6 +1137,12 @@ SGModSection *SGRPlayerButtonsSection(void) {
     [super viewDidLoad];
     // Search reads the rows, including for Recents. Only a displayed page needs the preview and its player observer.
     self.preview = [[SGRPlayerPreview alloc] initWithFrame:CGRectMake(0, 0, 320, kPreviewCompactHeight)];
+    __weak SGRPlayerPage *owner = self;
+    self.preview.pickPosition = ^(SGRLayoutItem item, UIView *source) {
+        if (item == SGRLayoutNone) [owner revealRowTitled:layoutTitle(SGRLayoutShuffle)];
+        else layoutPick(owner, item, source);
+    };
+    self.preview.dropPosition = ^(SGRLayoutItem item, SGRLayoutPosition position) { layoutSet(owner, item, position); };
     self.backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
     self.backgrounds.selectedSegmentIndex = segmentOf(SGRPlayerBackground());
     self.backgrounds.accessibilityLabel = SGL(@"settings.player.background.a11y", @"Background");
@@ -1045,6 +1151,7 @@ SGModSection *SGRPlayerButtonsSection(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(appActivityChanged:) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(appActivityChanged:) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(modeChanged:) name:SGVisualModeDidChange object:nil];
     _pinned = [UIView new];
     _pinned.backgroundColor = self.tableView.backgroundColor;   // the rows scroll under it
     [_pinned addSubview:self.preview];
@@ -1058,6 +1165,15 @@ SGModSection *SGRPlayerButtonsSection(void) {
     [_header addSubview:_note];
     [self showNote];
     self.tableView.tableHeaderView = _header;
+}
+
+- (void)modeChanged:(NSNotification *)note {
+    _pinned.backgroundColor = SGPageBackground();
+    _note.textColor = SGGrey();
+    for (SGModSection *section in self.sections) for (SGModRow *row in section.rows)
+        if ([row.searchIdentifier isEqual:@"player.behind"]) row.menu = behindNames();
+    [self.preview reloadLook];
+    [self backgroundChanged];
 }
 
 - (void)showNote {
@@ -1178,7 +1294,14 @@ SGModSection *SGRPlayerButtonsSection(void) {
         ?: [[SGRPlayerButtonsCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"buttons"];
     cell.backgroundColor = SGCardBackground();
     __weak SGRPlayerPage *weakSelf = self;
-    cell.changed = ^{ [weakSelf.preview reloadLook]; };
+    cell.changed = ^{
+        [weakSelf.preview reloadLook];
+        for (NSIndexPath *visible in weakSelf.tableView.indexPathsForVisibleRows) {
+            NSString *key = [weakSelf rowAt:visible].searchIdentifier;
+            if ([key isEqual:SGRKeyPlayerHideShuffle] || [key isEqual:SGRKeyPlayerHideRepeat])
+                [weakSelf.tableView reloadRowsAtIndexPaths:@[visible] withRowAnimation:UITableViewRowAnimationNone];
+        }
+    };
     [cell readKeys];
     return cell;
 }
@@ -1382,6 +1505,7 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     }, ^(NSInteger index) {
         SGRSelectPlayerBackground(index ? (SGRPlayerBackgroundKind)(SGRPlayerBackgroundBlack + index - 1) : SGRPlayerArtworkBackground(), host(), changed);
     });
+    if (!sheet) SGSearchIdentified(behind, @"player.behind");
     SGModRow *choosePhoto = SGActionRow(SGL(@"settings.player.photo.choose", @"Choose Photo"), nil, ^{
         SGRPlayerPickPhoto(host(), nil);
     });
@@ -1433,22 +1557,6 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
 
 NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
     return backgroundSections(host, nil, nil, nil);
-}
-
-static SGModRow *titleSideRow(NSString *title, NSString *key, NSInteger fallback, dispatch_block_t changed) {
-    // Store leading/trailing so a change of reading direction mirrors the row.
-    NSString *left = SGL(@"settings.lyrics.pip.left", @"Left"), *right = SGL(@"settings.lyrics.pip.right", @"Right");
-    BOOL rtl = [UIView userInterfaceLayoutDirectionForSemanticContentAttribute:UISemanticContentAttributeUnspecified] == UIUserInterfaceLayoutDirectionRightToLeft;
-    NSArray *sides = rtl ? @[right, left] : @[left, right];
-    SGModRow *row = SGMenuRow(title, sides, ^NSString *{
-        NSInteger side = SGInt(key, fallback);
-        return sides[side == 0 || side == 1 ? side : fallback];
-    }, ^(NSInteger side) {
-        SGSetInt(key, side);
-        changed();
-    });
-    row.waitsOn = SGRKeyPlayerCenterTitle;
-    return SGSearchIdentified(row, key);
 }
 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
@@ -1519,10 +1627,6 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGL(@"settings.player.center_title.subtitle", @"Center the song title and artist between the player buttons."),
         SGRKeyPlayerCenterTitle);
     centerTitle.changed = ^(BOOL on) { updateTitle(); };
-    SGModRow *addSide = titleSideRow(SGL(@"settings.player.title_add_side.title", @"Add button position"),
-        SGRKeyPlayerTitleAddSide, 0, updateTitle);
-    SGModRow *moreSide = titleSideRow(SGL(@"settings.player.title_more_side.title", @"More button position"),
-        SGRKeyPlayerTitleMoreSide, 1, updateTitle);
     // Add button stores only its own key; nothing stored keeps Star add button's switch (SGRPlayerAddStyleFrom).
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
                                        SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart"),
@@ -1563,14 +1667,19 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
 
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
+    SGRPlayerPage *(^host)(void) = ^{ return weakPlayerPage; };
     [sections addObjectsFromArray:@[
-        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
+        SGNotedSection(SGL(@"settings.player.layout.title", @"Player layout"),
+            @[layoutRow(SGRLayoutShuffle, host), layoutRow(SGRLayoutRepeat, host), hideContext, centerTitle,
+              layoutRow(SGRLayoutAdd, host), layoutRow(SGRLayoutMore, host), layoutResetRow(host)],
+            SGL(@"settings.player.layout.hint", @"Tap or drag Shuffle, Repeat, Add or More in the preview. Moving Add or More centers the title. Moving Shuffle or Repeat swaps sides.")),
+        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
                                       SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover),
                                       lyricsLine, size, coverCD, SGSimplifyTitlesRow(),
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
-                                      addButton, centerTitle, addSide, moreSide,
+                                      addButton,
                                       hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
                                       SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
                                       SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),

@@ -50,19 +50,21 @@ static inline UIColor *SGRModePlaylistFillFor(SGVisualMode mode) {
     return [SGColorRGB(shade) colorWithAlphaComponent:.90];
 }
 
-// The live mode is fixed at launch. Only the picker needs draft colors.
+// Cache by stable ID so a temporary mode can be restored without stale colors.
 static inline UIColor *SGRModeTint(void) {
-    static UIColor *ink;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ ink = SGRModeTintFor(SGCurrentVisualMode()); });
-    return ink;
+    SGVisualMode mode = SGCurrentVisualMode();
+    static UIColor *ink[SGModeCount];
+    static dispatch_once_t once[SGModeCount];
+    dispatch_once(&once[mode], ^{ ink[mode] = SGRModeTintFor(mode); });
+    return ink[mode];
 }
 
 static inline UIColor *SGRModeAccent(void) {
-    static UIColor *ink;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ ink = SGRModeAccentFor(SGCurrentVisualMode()); });
-    return ink;
+    SGVisualMode mode = SGCurrentVisualMode();
+    static UIColor *ink[SGModeCount];
+    static dispatch_once_t once[SGModeCount];
+    dispatch_once(&once[mode], ^{ ink[mode] = SGRModeAccentFor(mode); });
+    return ink[mode];
 }
 
 typedef NS_ENUM(NSInteger, SGRModeSurface) {

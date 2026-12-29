@@ -34,6 +34,7 @@
 #import "Shared/SGMediaClock.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Player.h"
+#import "PlayerLayout.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
@@ -141,16 +142,35 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
 
 #pragma mark - shuffle and repeat
 
-// Each switched on under Hide on the player (SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat), read at launch. By
-// alpha in their slots: the row is Spotify's stack of five, and setting `hidden` in an Encore stack crashes. Kept by
-// SGRSuppress, since Spotify's state render sets a button's alpha back to 1 when shuffle or repeat changes.
-static BOOL sg_hideShuffle, sg_hideRepeat;
+// Keep the native stack intact. Its buttons may repaint themselves between
+// layout passes, so temporarily hold their alpha until shown again.
+static BOOL sg_hideShuffle, sg_hideRepeat, sg_swapOptions;
+static char optionVisibilityKey;
 // The ordinary player's controls, apart from sg_controlsHost, which the DJ's set too.
 static __weak UIView *sg_buttonsHost;
 static BOOL isHiddenButton(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
     return (sg_hideShuffle && [identifier isEqualToString:SGRPlayerShuffleID])
         || (sg_hideRepeat && [identifier isEqualToString:SGRPlayerRepeatID]);
+}
+
+static void optionVisibility(UIView *button, BOOL hide) {
+    if (!button) return;
+    NSArray<NSNumber *> *saved = objc_getAssociatedObject(button, &optionVisibilityKey);
+    if (hide) {
+        if (!saved) {
+            saved = @[@(button.alpha), @(button.userInteractionEnabled), @(button.accessibilityElementsHidden)];
+            objc_setAssociatedObject(button, &optionVisibilityKey, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SGRHideDropdownPeer(button, YES);
+        }
+        SGRVanish(button);
+    } else if (saved) {
+        SGRHideDropdownPeer(button, NO);
+        button.alpha = saved[0].doubleValue;
+        button.userInteractionEnabled = saved[1].boolValue;
+        button.accessibilityElementsHidden = saved[2].boolValue;
+        objc_setAssociatedObject(button, &optionVisibilityKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
 }
 
 // Spotify also swaps in a new button a moment after the controls lay out (seen for repeat on 9.1.90: the instance
@@ -168,7 +188,7 @@ static BOOL isHiddenButton(UIView *view) {
     UIView *view = (UIView *)self;
     UIView *host = sg_buttonsHost;
     if (!view.window || !SGRPlayerIsOption(view) || !host || ![view isDescendantOfView:host]) return;
-    if (isHiddenButton(view)) SGRSuppress(view);
+    optionVisibility(view, isHiddenButton(view));
     [host setNeedsLayout];
 }
 %end
@@ -200,7 +220,7 @@ static BOOL emptyEnd(UIView *end, UIView *hiddenButton) {
 // Each is looked for only in its own end of the row, so a row without it (a podcast's) costs a walk of one
 // element, not the unit; one switched off is hidden. YES when both ends of the row are empty (emptyEnd): both
 // switched off, or Spotify built the row without them (a Free account's).
-static BOOL shuffleAndRepeatGone(UIView *host, UIStackView *row) {
+static BOOL shuffleAndRepeatGone(UIView *host, UIStackView *row, BOOL *swap) {
     sg_buttonsHost = host;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
     UIView *first = arranged.firstObject, *last = arranged.lastObject;
@@ -212,10 +232,11 @@ static BOOL shuffleAndRepeatGone(UIView *host, UIStackView *row) {
         SGRThemePlayerOption(repeat, options);
     }
     watchArrivals(shuffle ?: repeat);
+    optionVisibility(shuffle, sg_hideShuffle);
+    optionVisibility(repeat, sg_hideRepeat);
+    *swap = sg_swapOptions && arranged.count == 5 && shuffle && repeat && !(sg_hideShuffle && sg_hideRepeat);
     if (!sg_hideShuffle) shuffle = nil;
     if (!sg_hideRepeat) repeat = nil;
-    if (shuffle) SGRSuppress(shuffle);
-    if (repeat) SGRSuppress(repeat);
     return first != last && emptyEnd(first, shuffle) && emptyEnd(last, repeat);
 }
 
@@ -284,7 +305,12 @@ static void quietEnds(UIStackView *row, BOOL quiet) {
     }
 }
 
-static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
+static BOOL ownsSlotTransform(UIView *slot) {
+    NSValue *mine = objc_getAssociatedObject(slot, &kSpreadShiftKey);
+    return CGAffineTransformEqualToTransform(slot.transform, mine ? mine.CGAffineTransformValue : CGAffineTransformIdentity);
+}
+
+static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty, BOOL swap) {
     UIView *play = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPlayID, &kPlayKey));
     UIView *previous = slotOf(row, SGRFindByIdentifier(host, SGRPlayerPreviousID, &kPreviousKey));
     UIView *next = slotOf(row, SGRFindByIdentifier(host, SGRPlayerNextID, &kNextKey));
@@ -308,10 +334,18 @@ static void spreadSkips(UIView *host, UIStackView *row, BOOL endsEmpty) {
         previousShift = outward(previous);
         nextShift = outward(next);
     }
-    // A slot shifted before that is no longer previous or next (the row was rebuilt) goes back first.
+    // A replacement row can contain podcast actions at either end. Move
+    // only a confirmed pair of song controls, and restore both as a unit.
+    UIView *a = row.arrangedSubviews.firstObject, *b = row.arrangedSubviews.lastObject;
+    swap = swap && portrait && !spread && ownsSlotTransform(a) && ownsSlotTransform(b);
     NSHashTable<UIView *> *shifted = objc_getAssociatedObject(row, &kSpreadSlotsKey);
     for (UIView *slot in shifted.allObjects) {
-        if (slot != previous && slot != next) shiftSlot(row, slot, 0);
+        if (slot != previous && slot != next && !(swap && (slot == a || slot == b))) shiftSlot(row, slot, 0);
+    }
+    if (swap) {
+        CGFloat shift = b.center.x - a.center.x;
+        shiftSlot(row, a, shift);
+        shiftSlot(row, b, -shift);
     }
     if (previous) shiftSlot(row, previous, previousShift);
     if (next) shiftSlot(row, next, nextShift);
@@ -452,8 +486,9 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     skipGlyph(host, SGRPlayerPreviousID, &kPreviousKey, SGRTransportSkipSymbol(NO), SGRPressNudgeBack);
     skipGlyph(host, SGRPlayerNextID, &kNextKey, SGRTransportSkipSymbol(YES), SGRPressNudgeForward);
     SGRPlayerPlayGlyphIn(host);
-    BOOL endsEmpty = shuffleAndRepeatGone(host, row);
-    if (row) spreadSkips(host, row, endsEmpty);
+    BOOL swap = NO;
+    BOOL endsEmpty = shuffleAndRepeatGone(host, row, &swap);
+    if (row) spreadSkips(host, row, endsEmpty, swap);
     SGRPlayerFitSpeedLabel(host);
 }
 %end
@@ -2047,6 +2082,14 @@ static Class sg_episodeSlider, sg_episodeAudio;
     %init;
     sg_hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
     sg_hideRepeat = SGHidden(SGRKeyPlayerHideRepeat);
+    sg_swapOptions = SGHidden(SGRKeyPlayerSwapOptions);
+    for (NSString *name in @[SGRPlayerLayoutDidChange, SGVisualModeDidChange])
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            sg_hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
+            sg_hideRepeat = SGHidden(SGRKeyPlayerHideRepeat);
+            sg_swapOptions = SGHidden(SGRKeyPlayerSwapOptions);
+            [sg_buttonsHost setNeedsLayout];
+        }];
     sg_rollingDigits = SGEnabled(SGRKeyPlayerRollingDigits);
     Class djDuration = SGRDJClass(@"DJMDurationElementsUnit");
     if (djDuration) { %init(SGRDJControlsDurationHooks, SGRDJControlsDurationUnit = djDuration); }

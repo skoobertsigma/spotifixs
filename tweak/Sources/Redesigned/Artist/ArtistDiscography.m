@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/LocalArtists/LocalArtists.h"
 #import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Artist.h"
@@ -9,12 +10,13 @@
 #import "ArtistHiddenReleases.h"
 
 enum { ArtistV4 = 8, AlbumV4 = 9 };
-typedef NS_ENUM(NSUInteger, ReleaseKind) { Albums = 5, Singles, Compilations };
+typedef NS_ENUM(NSUInteger, ReleaseKind) { Albums = 5, Singles, Compilations, LocalAlbums };
 static const NSUInteger shelfLimit = 12, albumBatchSize = 10;
 
 @interface SGRDiscRecord : NSObject
 @property (nonatomic, copy) NSString *uri, *title, *year;
 @property (nonatomic, strong) NSURL *image;
+@property (nonatomic, strong) SGLocalMusicGroup *localAlbum;
 @property (nonatomic) ReleaseKind kind;
 @end
 @implementation SGRDiscRecord @end
@@ -97,6 +99,7 @@ static NSString *discError(NSError *error) {
 }
 
 @interface SGRDiscLoad : NSObject
+@property (nonatomic, copy) NSString *artistName;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, SGRDiscRecord *> *records;
 @property (nonatomic, strong) NSArray<NSString *> *order;
 @property (nonatomic, strong) NSMutableArray<NSArray<NSString *> *> *batches;
@@ -108,6 +111,7 @@ static NSString *discError(NSError *error) {
 // A group contains alternate editions of one release. Pick the displayed edition
 // even when its group falls beyond the shelf's preview.
 static void artistRecords(NSArray *artist, NSArray *rows, SGRDiscLoad *load, NSUInteger *groups) {
+    load.artistName = SGPBText(SGPBFirst(artist, 2));
     NSMutableOrderedSet *order = [NSMutableOrderedSet orderedSetWithArray:rows];
     NSMutableDictionary *records = [NSMutableDictionary dictionary];
     NSMutableArray *optional[] = {[NSMutableArray array], [NSMutableArray array], [NSMutableArray array]};
@@ -160,6 +164,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
 @end
 
 @interface SGRArtistDiscography () <UICollectionViewDataSource, UICollectionViewDelegate, SGRArtistReleaseTitles>
+@property (nonatomic, strong) SGLocalArtistCatalog *imports;
 - (SGRDiscCoverRequest *)loadCover:(NSURL *)url into:(UIImageView *)target;
 @end
 
@@ -171,6 +176,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     UIImageView *_art;
     UILabel *_title, *_year;
     SGRDiscCoverRequest *_request;
+    NSOperation *_localRequest;
     SGRDiscRecord *_record;
     NSString *_artist;
 }
@@ -194,6 +200,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     SGRArtistAddReleaseHold(self, ^NSString *(UICollectionViewCell *cell, NSString **artist, NSString **title, NSString **name) {
         SGRDiscCard *card = (id)cell;
+        if (card->_record.localAlbum) return nil;
         if (![card->_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(card), name)]) return nil;
         *artist = card->_artist;
         if (title) *title = card->_record.title;
@@ -216,6 +223,8 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
         [self layoutCaption];
 }
 - (void)detachCover {
+    [_localRequest cancel];
+    _localRequest = nil;
     [_request.targets removeObject:_art];
     _request = nil;
 }
@@ -235,6 +244,20 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     self.accessibilityLabel = item.title;
     self.accessibilityValue = item.year;
     [self layoutCaption];
+    if (item.localAlbum) {
+        _art.contentMode = UIViewContentModeCenter;
+        _art.image = [UIImage systemImageNamed:@"music.note"];
+        __weak SGRDiscCard *weakCard = self;
+        _localRequest = [shelf.imports cover:item.localAlbum pixels:(NSUInteger)ceil(coverSide * self.traitCollection.displayScale)
+                                  completion:^(UIImage *image) {
+            SGRDiscCard *card = weakCard;
+            if (!card || card->_record != item || !image) return;
+            card->_art.contentMode = UIViewContentModeScaleAspectFill;
+            card->_art.image = image;
+        }];
+        return;
+    }
+    _art.contentMode = UIViewContentModeScaleAspectFill;
     _request = [shelf loadCover:item.image into:_art];
 }
 @end
@@ -251,6 +274,7 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     NSMutableDictionary<NSNumber *, NSArray<SGRDiscRecord *> *> *_sections;
     NSCache<NSURL *, UIImage *> *_covers;
     NSMapTable<NSURL *, SGRDiscCoverRequest *> *_pending;
+    BOOL _linkOnly;
 }
 - (SGRDiscCoverRequest *)loadCover:(NSURL *)url into:(UIImageView *)target {
     target.image = [_covers objectForKey:url];
@@ -337,7 +361,19 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
         }
         BOOL success = [_required isSubsetOfSet:available];
         _albums = success ? available : [NSSet set];
-        if (success) _records = items;
+        if (success) {
+            _records = items;
+            __weak SGRArtistDiscography *weakShelf = self;
+            dispatch_block_t finished = load.finished;
+            _imports = SGLocalArtistReleases(_artist, load.artistName, [items valueForKey:@"title"], ^{
+                SGRArtistDiscography *shelf = weakShelf;
+                if (!shelf) return;
+                NSDictionary *hidden = shelf->_hidden;
+                shelf->_hidden = nil;
+                if (hidden) [shelf filterHidden:hidden];
+                finished();
+            });
+        }
         SGLog(@"artist disc: result=%@ reason=%@ required=%lu available=%lu shelves=%lu/%lu/%lu",
             success ? @"ready" : @"native", success ? @"complete" : load.order ? @"required-incomplete" : @"artist-unavailable",
             (unsigned long)_required.count, (unsigned long)available.count, (unsigned long)counts[0],
@@ -377,6 +413,9 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     if (_activateNative && _activateNative()) return;
     SGOpenSpotifyURI([NSURL URLWithString:[_artist stringByAppendingString:@":releases"]]);
 }
+- (void)showImports {
+    if ([_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(self), NULL)]) [_imports chooseArtist];
+}
 - (void)filterHidden:(NSDictionary *)hidden {
     if (!_records || [_hidden isEqual:hidden]) return;
     _hidden = [hidden copy];
@@ -385,10 +424,26 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
                              @(Compilations):SGL(@"settings.pixie.category.compilations", @"Compilations")};
     for (UIView *view in self.subviews) [view removeFromSuperview];
     [_sections removeAllObjects];
-    for (ReleaseKind kind = Albums; kind <= Compilations; kind++) {
+    _linkOnly = NO;
+    for (ReleaseKind kind = Albums; kind <= LocalAlbums; kind++) {
         NSMutableArray *items = [NSMutableArray array];
-        for (SGRDiscRecord *item in _records) if (item.kind == kind && !hidden[item.uri]) [items addObject:item];
-        if (!items.count) continue;
+        NSString *label = titles[@(kind)];
+        if (kind == LocalAlbums) {
+            label = _imports.heading;
+            if (!label.length) continue;
+            for (SGLocalMusicGroup *album in _imports.albums) {
+                SGRDiscRecord *item = [SGRDiscRecord new];
+                item.kind = LocalAlbums;
+                item.localAlbum = album;
+                item.title = album.name;
+                item.year = album.artist;
+                [items addObject:item];
+            }
+            _linkOnly = !items.count;
+        } else {
+            for (SGRDiscRecord *item in _records) if (item.kind == kind && !hidden[item.uri]) [items addObject:item];
+            if (!items.count) continue;
+        }
         _sections[@(kind)] = items;
         UIButtonConfiguration *config = UIButtonConfiguration.plainButtonConfiguration;
         config.baseForegroundColor = SGRPrimary();
@@ -396,15 +451,17 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
         config.imagePlacement = NSDirectionalRectEdgeTrailing;
         config.imagePadding = SGRGrid / 2;
         config.contentInsets = NSDirectionalEdgeInsetsMake(0, SGRSideMargin, 0, SGRSideMargin);
-        config.attributedTitle = [[NSAttributedString alloc] initWithString:titles[@(kind)]
+        config.attributedTitle = [[NSAttributedString alloc] initWithString:label
             attributes:@{NSFontAttributeName:[UIFont boldSystemFontOfSize:20]}];
         UIButton *heading = [UIButton buttonWithConfiguration:config primaryAction:nil];
         heading.isAccessibilityElement = YES;
-        heading.accessibilityLabel = titles[@(kind)];
+        heading.accessibilityLabel = label;
         heading.accessibilityTraits = UIAccessibilityTraitButton | UIAccessibilityTraitHeader;
         heading.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-        [heading addTarget:self action:@selector(showAll) forControlEvents:UIControlEventTouchUpInside];
+        [heading addTarget:self action:kind == LocalAlbums ? @selector(showImports) : @selector(showAll)
+          forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:heading];
+        if (!items.count) continue;
         SGRDiscFlow *flow = [SGRDiscFlow new];
         flow.scrollDirection = UICollectionViewScrollDirectionHorizontal;
         flow.itemSize = CGSizeMake(coverSide, coverSide + captionHeight);
@@ -423,7 +480,9 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
     [self setNeedsLayout];
 }
 - (NSArray *)sgr_releaseTitles { return [_records valueForKey:@"title"]; }
-- (CGFloat)height { return _sections.count * (headingHeight + coverSide + captionHeight); }
+- (CGFloat)height {
+    return _sections.count * (headingHeight + coverSide + captionHeight) - (_linkOnly ? coverSide + captionHeight : 0);
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat y = 0;
@@ -446,6 +505,9 @@ static const CGFloat coverSide = 156, headingHeight = 48, captionHeight = 72;
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {
     [list deselectItemAtIndexPath:path animated:NO];
     if (![_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(self), NULL)]) return;
-    SGOpenSpotifyURI([NSURL URLWithString:_sections[@(list.tag)][path.item].uri]);
+    if (list.superview != self || path.item >= _sections[@(list.tag)].count) return;
+    SGRDiscRecord *item = _sections[@(list.tag)][path.item];
+    if (item.localAlbum) [_imports openAlbum:item.localAlbum];
+    else SGOpenSpotifyURI([NSURL URLWithString:item.uri]);
 }
 @end

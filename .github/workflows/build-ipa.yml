@@ -182,6 +182,10 @@ jobs:
       - name: Check DJ picks, memory backups and Echo Stage
         run: sh harness/mix-dj/check.sh
 
+      - name: Check listening tools and queue changes
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        run: sh harness/listening-tools/check.sh
+
       - name: Check lyric timing, cached track changes and provider credits
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
         run: sh harness/lyrics-sources/state-build.sh --word-sync

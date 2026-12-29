@@ -56,6 +56,10 @@ UIAction *SGRLyricsSearchAction(NSString *track) {
 // LyricsStyle.m and PlayerQueue.m: the lyrics style submenu and Playing Next, whose own items are not under test.
 UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
+void SGShowListeningTools(void) {}
+void SGBookmarkNow(void) {}
+UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
+UIAction *SGRImmersiveAction(UIView *source) { return nil; }
 // Audio effects owns its settings sheet; this lane exercises the lyrics menu.
 void SGDSPShowSettingsSheet(UIView *from) {}
 NSString *SGDSPSummary(void) { return @"Off"; }
@@ -102,11 +106,12 @@ void SGTestRedesignMenu(void) {
     SGTestAssert(menuItems != nil, @"redesign ⋯ is put in the title row with the player's items");
     SGTestPiPState(NO, NO, NO);
     NSArray *items = menuItems(button);
-    SGTestAssert(items.count == 11 && [((UIAction *)items[9]).title isEqual:@"Lyrics Source"] &&
+    SGTestAssert(items.count == 13 && [((UIAction *)items[11]).title isEqual:@"Lyrics Source"] &&
         [((UIAction *)items.lastObject).identifier isEqual:@"dj"] && [((UIAction *)items[0]).title isEqual:@"Speed, Pitch & Reverb"]
         && [((UIAction *)items[1]).title isEqual:@"Audio effects"]
         && [((UIAction *)items[2]).title isEqual:@"Share Song Card"] && [((UIAction *)items[5]).title isEqual:@"Playing Next"]
-        && [((UIAction *)items[6]).title isEqual:@"Search Lyrics"] && [items[7] isKindOfClass:UIMenu.class]
+        && [((UIAction *)items[6]).identifier isEqual:@"listeningTools"] && [((UIAction *)items[7]).identifier isEqual:@"bookmarkNow"]
+        && [((UIAction *)items[8]).title isEqual:@"Search Lyrics"] && [items[9] isKindOfClass:UIMenu.class]
         && [menuKind() isEqual:@"track"],
         @"redesign preserves sound, queue, lyric search, lyric style, background and DJ items");
     UIAction *line = (UIAction *)leadingItems(button).firstObject;
@@ -119,15 +124,15 @@ void SGTestRedesignMenu(void) {
     SGTestAssert(SGHidden(SGRKeyPlayerLyricLine), @"stale menu action cannot invert a newer choice");
     hasTransition = YES;
     NSArray *withTransition = menuItems(button);
-    UIAction *transition = (UIAction *)withTransition[10];
-    SGTestAssert(withTransition.count == 12 && [transition.identifier isEqual:@"autoMixTransition"] &&
+    UIAction *transition = (UIAction *)withTransition[12];
+    SGTestAssert(withTransition.count == 14 && [transition.identifier isEqual:@"autoMixTransition"] &&
         [transition.subtitle isEqual:@"Saved transition"] && [((UIAction *)withTransition.lastObject).identifier isEqual:@"dj"],
         @"saved transition appears alongside DJ without displacing PiP");
     tap(transition);
     SGTestAssert(transitionOpens == 1, @"transition opens its editor");
     hasTransition = NO;
     for (NSString *subtitle in @[@"Still", @"Colors", @"Fluid", @"Animated", @"Visualizer · Cut", @"Pure Black", @"Your Photo"]) {
-        UIAction *item = (UIAction *)menuItems(button)[8];
+        UIAction *item = (UIAction *)menuItems(button)[10];
         SGTestAssert([item.title isEqual:@"Background"] && [item.subtitle isEqual:subtitle], @"live background choice when rebuilding the song menu");
         if (background != SGRPlayerBackgroundPhoto) background++;
     }

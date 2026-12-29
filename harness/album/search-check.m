@@ -48,6 +48,11 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 static BOOL available, confirmed;
 static NSString *liked, *playlist;
 static NSArray *queued;
+static NSString *compared;
+UIAction *SGMixCompatibilityAction(NSString *uri) {
+    return [UIAction actionWithTitle:@"Mix compatibility" image:nil identifier:nil
+        handler:^(UIAction *action) { compared = uri; }];
+}
 BOOL SGOpenSpotifyURI(NSURL *url) {
     HARNESS_CHECK([url.absoluteString hasPrefix:@"spotify:add-to-playlist?entities="]);
     playlist = url.absoluteString;
@@ -254,6 +259,10 @@ static void exerciseActions(UITableView *table, BOOL visible) {
     available = YES;
     liked = playlist = nil;
     queued = nil;
+    compared = nil;
+    HARNESS_CHECK(items[@"Mix compatibility"]);
+    [button sendAction:items[@"Mix compatibility"]];
+    HARNESS_CHECK([compared isEqual:guestTrack] && !queued && !played && !confirmed);
     [button sendAction:like];
     HARNESS_CHECK([liked isEqual:guestTrack] && !notice && !played && table.window);
     [button sendAction:queue];

@@ -13,24 +13,25 @@
 #import <objc/runtime.h>
 
 UIColor *SGRHomeCinemaFill(void) {
-    static UIColor *glass, *opaque;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSInteger shade = SGCinemaBarColors(SGCurrentVisualMode()).shade;
-        opaque = [UIColor colorWithRed:((shade >> 16) & 255)/255.0 green:((shade >> 8) & 255)/255.0
+    SGVisualMode mode = SGCurrentVisualMode();
+    static UIColor *glass[SGModeCount], *opaque[SGModeCount];
+    static dispatch_once_t once[SGModeCount];
+    dispatch_once(&once[mode], ^{
+        NSInteger shade = SGCinemaBarColors(mode).shade;
+        opaque[mode] = [UIColor colorWithRed:((shade >> 16) & 255)/255.0 green:((shade >> 8) & 255)/255.0
                                  blue:(shade & 255)/255.0 alpha:1];
-        glass = [opaque colorWithAlphaComponent:.76];
+        glass[mode] = [opaque[mode] colorWithAlphaComponent:.76];
     });
-    return SGRHomeSolidGlass() ? opaque : glass;
+    return SGRHomeSolidGlass() ? opaque[mode] : glass[mode];
 }
 
-// A single small premultiplied highlight map for the launch scene. The
+// One small premultiplied highlight map per visited scene. The
 // existing glass, mat or backing supplies the colour underneath it.
 static UIImage *reflection(void) {
-    static UIImage *image;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        SGVisualMode mode = SGCurrentVisualMode();
+    SGVisualMode mode = SGCurrentVisualMode();
+    static UIImage *image[SGModeCount];
+    static dispatch_once_t once[SGModeCount];
+    dispatch_once(&once[mode], ^{
         NSInteger ink = SGCinemaBarColors(mode).ink;
         const size_t w = 160, h = 80;
         CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -50,12 +51,12 @@ static UIImage *reflection(void) {
         }
         CGImageRef bitmap = CGBitmapContextCreateImage(context);
         if (bitmap) {
-            image = [UIImage imageWithCGImage:bitmap];
+            image[mode] = [UIImage imageWithCGImage:bitmap];
             CGImageRelease(bitmap);
         }
         CGContextRelease(context);
     });
-    return image;
+    return image[mode];
 }
 
 typedef NS_ENUM(NSUInteger, HomeFinish) {
@@ -122,6 +123,12 @@ static const UIControlEvents releasePress = UIControlEventTouchUpInside | UICont
 - (void)refresh:(NSNotification *)note {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self refresh:nil]; });
+        return;
+    }
+    if ([note.name isEqual:SGVisualModeDidChange]) {
+        UIView *card = self.card;
+        SGRHomeCinemaClear(card);
+        [card setNeedsLayout];
         return;
     }
     if (_kind != HomePanel) _picture = pictureBehindShelf();
@@ -218,6 +225,7 @@ static SGRHomeCinemaFinish *finishFor(UIView *card, UIView *host, HomeFinish kin
         }
     }
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:finish selector:@selector(refresh:) name:SGVisualModeDidChange object:nil];
     if (kind != HomePanel) {
         finish.picture = pictureBehindShelf();
         [center addObserver:finish selector:@selector(refresh:) name:SGAppBackgroundChanged object:nil];

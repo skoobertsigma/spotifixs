@@ -2,6 +2,7 @@
 #import "LyricsText.h"
 #import "SongLanguage.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/LyricsPractice/LyricsPractice.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 
 // The lines' text for a translator, "" for a line with no words or a translation already.
@@ -254,6 +255,8 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
             [children addObject:estimate];
         }
     }
+    UIMenuElement *practice = SGLyricsPracticeMenu(track, lines);
+    if (practice) [children addObject:practice];
     [children addObject:sync];
     return [UIMenu menuWithTitle:heading image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
 }

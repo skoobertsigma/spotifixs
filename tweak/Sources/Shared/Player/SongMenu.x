@@ -3,6 +3,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ContextMenu/SheetMenu.h"
+#import "Shared/MixCompatibility/MixCompatibility.h"
 #import "SpeedPitch.h"
 #import "PlayerState.h"
 #import "SongMenuHeader.h"
@@ -70,6 +71,7 @@ static void update(UIViewController *sheet) {
     if (!discover && !showAlbum) return;
     SGSongMenuModel *model = [SGSongMenuModel model:sheet];
     NSString *key = discover ? sheetKey(model.uri) : nil;
+    if (discover) SGMixCompatibilityInstall(sheet, table, model.uri);
     if (key) SGSheetMenuUpdate(table, key);
     if (!showAlbum) return;
     UIView *root = nil;
@@ -124,7 +126,9 @@ static void update(UIViewController *sheet) {
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
     UIViewController *sheet = (UIViewController *)self;
-    SGSheetMenuDidDisappear(SGTableIn(sheet.viewIfLoaded, 6));
+    UITableView *table = SGTableIn(sheet.viewIfLoaded, 6);
+    SGMixCompatibilityInstall(sheet, table, nil);
+    SGSheetMenuDidDisappear(table);
     detach(sheet);
 }
 %end

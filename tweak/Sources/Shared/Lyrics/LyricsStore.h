@@ -23,6 +23,12 @@ void SGLyricsStoreDelete(NSString *track);
 void SGLyricsStoreSize(void (^done)(unsigned long long bytes));
 void SGLyricsStoreDeleteAll(void (^done)(unsigned long long remainingBytes));
 
+// Read-only search. Call on a worker, never on the store queue. Each read yields
+// to pending writes. The visitor runs on the calling worker, without changing LRU
+// dates or registering credits. Legacy sheets have a key but no embedded track.
+NSString *SGLyricsStoreSheetKey(NSString *track);
+BOOL SGLyricsStoreVisitSaved(NSOperation *operation, void (^visit)(NSString *key, NSString *track, SGLyricsResult *sheet));
+
 @class SGLyricsLease;
 void SGLyricsStoreSaveAnswer(NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *credit,
                              SGLyricsResult *origin, SGLyricsLease *lease, BOOL (^currentSelection)(void), void (^published)(BOOL));

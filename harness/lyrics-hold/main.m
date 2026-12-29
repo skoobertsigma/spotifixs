@@ -28,6 +28,7 @@
 #include "lyric-card-picker.inc"
 
 extern NSString *SGHarnessPlayingTrack;
+extern NSString *SGHarnessFavouriteLine;
 extern void (^SGHarnessLyricCardPresented)(NSArray<SGRLyricCardLine *> *, NSUInteger);
 
 static NSArray<SGRLyricCardLine *> *sg_sharedCardLines;
@@ -337,6 +338,20 @@ static void runActionChecks(SGRKaraokeView *view, NSArray<SGKaraokeLine *> *line
     BOOL ran = copy.actionHandler && copy.actionHandler(copy);
     check(ran && [UIPasteboard.generalPasteboard.string isEqualToString:SGKaraokeLineText(lines[0])],
           [NSString stringWithFormat:@"Copy line copies it too (\"%@\")", UIPasteboard.generalPasteboard.string]);
+
+    SGHarnessFavouriteLine = @"";
+    pressLine(view, plain);
+    UIMenu *favourites = menuFor(view, sg_presented);
+    NSUInteger add = [titlesOf(favourites) indexOfObject:@"Add to favourites"];
+    if (add != NSNotFound) tapAction(favourites.children[add]);
+    dismissMenu(view, sg_presented);
+    check([SGHarnessFavouriteLine isEqual:SGKaraokeLineText(lines[0])], @"the held-line menu saves its own words");
+    UIAccessibilityCustomAction *remove = nil;
+    for (UIAccessibilityCustomAction *item in plain.accessibilityCustomActions)
+        if ([item.name isEqual:@"Remove from favourites"]) remove = item;
+    check(remove.actionHandler && remove.actionHandler(remove) && !SGHarnessFavouriteLine.length,
+          @"VoiceOver can remove a line saved from its menu while it remains on screen");
+    SGHarnessFavouriteLine = nil;
 
     // What Share says, the three cases, off the real thing's own function.
     NSString *said = SGRLyricsShareText(@"a line", @"Title", @"Artist", @"spotify:track:abc123", YES);

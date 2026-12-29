@@ -68,6 +68,9 @@ static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
 #undef SGLocalAudioFolder
 #undef dispatch_async
 
+UIViewController *SGLocalOrganiserPage(void) { return [UIViewController new]; }
+UIViewController *SGLocalDuplicatesPage(void) { return [UIViewController new]; }
+
 static NSString *rendered, *failureMessage;
 static NSUInteger ticks;
 NSNotificationName const SGLocalMusicFilesDidChangeNotification = @"imports-changed";
@@ -110,6 +113,13 @@ UIView *SGNote(NSString *text) { return nil; }
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom) {}
 void SGInsetForBars(UITableView *table) {}
 UIColor *SGGrey(void) { return nil; }
+NSDictionary *SGLocalFileTags(NSString *uri) { return @{}; }
+UIListContentConfiguration *SGPrepareCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbol) {
+    UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
+    content.text = title;
+    content.secondaryText = subtitle;
+    return content;
+}
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) { return [UITableViewCell new]; }
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbol) {
     HARNESS_CHECK(NSThread.isMainThread);
@@ -164,6 +174,89 @@ static dispatch_block_t swipe(SGImportedAudioPage *page, NSIndexPath *path, BOOL
     return ^{ confirm(nil); };
 }
 
+@interface SGReviewTestPicker : SGAudioPicker
+@property (nonatomic, strong) SGLocalImportReviewPage *review;
+@end
+@implementation SGReviewTestPicker
+- (void)showReview:(SGLocalImportReviewPage *)review afterPicker:(UIDocumentPickerViewController *)picker {
+    self.review = review;
+    [review loadViewIfNeeded];
+}
+@end
+
+static void pickAndConfirm(SGReviewTestPicker *picker, NSArray<NSURL *> *urls) {
+    [picker documentPicker:(id)[NSObject new] didPickDocumentsAtURLs:urls];
+    HARNESS_AWAIT(picker.review.songs != nil);
+    HARNESS_CHECK(picker.review.songs.count == urls.count && picker.review.selection.count == urls.count);
+    [picker.review confirmImport];
+}
+
+static void reviewChecks(NSURL *root) {
+    NSURL *folder = makeDirectory(root, @"review");
+    NSURL *a = [folder URLByAppendingPathComponent:@"01.flac"];
+    NSURL *b = [folder URLByAppendingPathComponent:@"02.mp3"];
+    NSURL *c = [folder URLByAppendingPathComponent:@"03.m4a"];
+    put(b, @"two");
+    put(c, @"three");
+    put([folder URLByAppendingPathComponent:@"notes.txt"], @"not audio");
+    put([folder URLByAppendingPathComponent:@".hidden.mp3"], @"hidden");
+    HARNESS_CHECK([files createSymbolicLinkAtURL:[folder URLByAppendingPathComponent:@"alias.mp3"] withDestinationURL:b error:nil]);
+    // FLAC comment and front-picture blocks. No audio samples are needed.
+    NSArray *fields = @[@"TITLE=Intro", @"ALBUM=Set", @"ARTIST=Test", @"TRACKNUMBER=01/03", @"DISCNUMBER=2"];
+    uint32_t words[] = {0, CFSwapInt32HostToLittle((uint32_t)fields.count)};
+    NSMutableData *tags = [NSMutableData dataWithBytes:words length:sizeof(words)];
+    for (NSString *field in fields) {
+        NSData *bytes = [field dataUsingEncoding:NSUTF8StringEncoding];
+        uint32_t length = CFSwapInt32HostToLittle((uint32_t)bytes.length);
+        [tags appendBytes:&length length:4];
+        [tags appendData:bytes];
+    }
+    NSMutableData *flac = [NSMutableData dataWithBytes:"fLaC" length:4];
+    uint32_t header = CFSwapInt32HostToBig(0x04000000 | (uint32_t)tags.length);
+    [flac appendBytes:&header length:4];
+    [flac appendData:tags];
+    uint32_t cover[] = {CFSwapInt32HostToBig(0x86000024), CFSwapInt32HostToBig(3), 0, 0, 0, 0, 0, 0, CFSwapInt32HostToBig(4), 0};
+    [flac appendBytes:cover length:sizeof(cover)];
+    HARNESS_CHECK([flac writeToURL:a atomically:YES]);
+    __block NSUInteger copies = 0;
+    __block BOOL done = NO;
+    SGLocalImportReviewPage *(^review)(void) = ^{
+        SGLocalImportReviewPage *page = [[SGLocalImportReviewPage alloc] initWithURLs:@[folder, a]
+            copyFile:^BOOL(NSURL *url) {
+                HARNESS_CHECK(!NSThread.isMainThread && [url.lastPathComponent isEqual:a.lastPathComponent]);
+                copies++;
+                return YES;
+            } finished:^(NSUInteger count, NSArray *failed) {
+                HARNESS_CHECK(NSThread.isMainThread && count == 1 && copies == 1);
+                EXPECT_EQ(failed, (@[@"03.m4a"]));
+                done = YES;
+            }];
+        [page loadViewIfNeeded];
+        HARNESS_AWAIT(page.songs != nil);
+        return page;
+    };
+    SGLocalImportReviewPage *page = review();
+    HARNESS_CHECK(!copies && page.songs.count == 3 && page.selection.count == 3);
+    SGLocalMusicSong *first = page.songs.firstObject;
+    HARNESS_CHECK([first.title isEqual:@"Intro"] && [first.artist isEqual:@"Test"] && [first.album isEqual:@"Set"]);
+    HARNESS_CHECK(first.track == 1 && first.disc == 2 && first.artwork.pictureRange.length == 4);
+    [page cancelImport];
+    [page confirmImport];
+    HARNESS_CHECK(!copies && !done);
+    page = review();
+    NSIndexPath *all = [NSIndexPath indexPathForRow:0 inSection:0];
+    [page tableView:page.tableView didSelectRowAtIndexPath:all];
+    HARNESS_CHECK(!page.selection.count);
+    [page tableView:page.tableView didSelectRowAtIndexPath:all];
+    [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
+    HARNESS_CHECK(page.selection.count == 2 && ![page.selection containsIndex:1]);
+    put(c, @"changed after review");
+    [page confirmImport];
+    [page confirmImport];
+    HARNESS_AWAIT(done);
+    puts("Import review: metadata, cover, folder filtering, cancellation, selection and partial copy passed");
+}
+
 static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     pageStore = store;
     pageFolder = makeDirectory(root, @"page");
@@ -185,10 +278,9 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     HARNESS_AWAIT(held != nil);
     HARNESS_CHECK(!row.value());
-    SGAudioPicker *picker = [SGAudioPicker new];
-    UIDocumentPickerViewController *sender = (id)[NSObject new];
+    SGReviewTestPicker *picker = [SGReviewTestPicker new];
     NSURL *a = [picked URLByAppendingPathComponent:@"song.mp3"], *b = [picked URLByAppendingPathComponent:@"fresh.m4a"];
-    [picker documentPicker:sender didPickDocumentsAtURLs:@[a, b]];
+    pickAndConfirm(picker, @[a, b]);
     HARNESS_AWAIT([row.value() isEqual:@"2"]);
     held(); held = nil;
     unsigned before = scans;
@@ -219,7 +311,7 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     confirm();
     HARNESS_AWAIT(answers && [rowTitle(page, first) isEqual:@"No imported files"]);
     HARNESS_CHECK(answers == 1 && ![files fileExistsAtPath:[pageFolder URLByAppendingPathComponent:@"fresh.m4a"].path]);
-    [picker documentPicker:sender didPickDocumentsAtURLs:@[a]];
+    pickAndConfirm(picker, @[a]);
     HARNESS_AWAIT([rowTitle(page, first) isEqual:@"song.mp3"]);
     refuseNextStat = YES;
     holdNext = YES;
@@ -228,7 +320,7 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     held(); held = nil;
     HARNESS_CHECK(!refuseNextStat);
     EXPECT_EQ(rowTitle(page, first), @"song.mp3");
-    [picker documentPicker:sender didPickDocumentsAtURLs:@[b]];
+    pickAndConfirm(picker, @[b]);
     HARNESS_AWAIT([page tableView:page.tableView numberOfRowsInSection:0] == 2);
     EXPECT_EQ(rowTitle(page, first), @"song.mp3");
     HARNESS_CHECK(SGLocalAudioDelete(@"fresh.m4a", pageFolder, store));
@@ -395,6 +487,7 @@ int main(int argc, char **argv) {
         HARNESS_CHECK(SGLocalAudioDelete(imported.firstObject, documents, store));
         HARNESS_CHECK(![files fileExistsAtPath:[documents URLByAppendingPathComponent:imported.firstObject].path]);
 
+        reviewChecks(root);
         pageChecks(root, picked, store);
         [store removePersistentDomainForName:suite];
         [files removeItemAtURL:root error:nil];

@@ -8,6 +8,10 @@
 #import "Settings/SGPageStyle.h"
 #import "MixDJ.h"
 #import "EchoStage.h"
+#import "EchoCooldown.h"
+#import "EchoJourney.h"
+#import "EchoPreview.h"
+#import "EchoDiscovery.h"
 #import "MixDJVoice.h"
 #import "MixDJEleven.h"
 #import "MixDJBadge.h"
@@ -312,6 +316,9 @@ UIViewController *SGMixDJSettingsPage(void) {
     NSString *talkNote = SGL(@"settings.mixdj.voice_note", @"Music dips while Echo speaks. Volume changes apply to the next line. At zero, the music stays up. Early announcements use the iPhone voice. Other new lines can use ElevenLabs credits.");
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"menu.dj", @"DJ") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, chat, suggestions, review, vibe, learned, SGMixDJTasteBackupRow(reload), bans, onPlayer, sayWhy, technical], how),
+        SGSection(SGL(@"settings.player.queue.menu", @"Playing Next"), @[
+            SGEchoPreviewRow(), SGEchoJourneyRow(), SGEchoDiscoveryRow(), SGEchoCooldownRow()
+        ]),
         SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[SGEchoStageRow(), talk, level, announce, voice, eleven, credits, dailyLimit, saved], talkNote),
         SGNotedSection(SGL(@"settings.mixdj.brain", @"Brain"), @[brain, key, model, transitions, replan], brainFooter),
         SGNotedSection(nil, @[log], nil),

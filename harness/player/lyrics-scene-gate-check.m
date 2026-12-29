@@ -272,6 +272,9 @@ id SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choi
 void SGPresentDark(UIViewController *controller) {}
 UIColor *SGRAccentColor(void) { return nil; }
 SPTPlayerState *SGPlayerState(void) { return g_trackURI.length ? [SPTPlayerState new] : nil; }
+UIMenuElement *SGLyricsPracticeMenu(NSString *track, NSArray<SGKaraokeLine *> *lines) { return nil; }
+void SGPrepareFavouriteLyrics(void) {}
+UIAccessibilityCustomAction *SGFavouriteLyricAction(NSString *track, NSString *key, NSString *text, SGKaraokeLine *line) { return nil; }
 id SGKaraokePlayer(void) { return nil; }
 id SGKaraokeTrackFor(NSString *trackID) { return g_trackURI.length ? [SPTPlayerTrack new] : nil; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }

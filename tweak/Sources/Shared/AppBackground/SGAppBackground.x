@@ -357,7 +357,6 @@ static void reconcile(void) {
         return (playlistsChanged && SGBackgroundPlaylistOwner(view.nextResponder)) ||
                (artistsChanged && [view.accessibilityIdentifier isEqual:artistIdentifier]);
     })) stop();
-    if (SGBackgroundPaint) { refreshAll(); return; }
     if (!hosts) {
         hosts = [NSMapTable weakToStrongObjectsMapTable];
         fills = [NSMapTable weakToStrongObjectsMapTable];
@@ -365,11 +364,14 @@ static void reconcile(void) {
         awaitingSize = [NSHashTable weakObjectsHashTable];
         sizing = [SGBackgroundSizing new];
         %init(SGBackgroundAttachments);
-        if (SGCurrentVisualMode()) {
-            %init(SGArtistBackgroundAttachments);
-            %init(SGDrawerAttachments);
-        }
     }
+    static BOOL modeAttachments;
+    if (!modeAttachments && SGCurrentVisualMode()) {
+        modeAttachments = YES;
+        %init(SGArtistBackgroundAttachments);
+        %init(SGDrawerAttachments);
+    }
+    if (SGBackgroundPaint) { refreshAll(); return; }
     updating = YES;
     SGBackgroundPaint = repaint;
     UIWindow *window = SGAppWindow();
@@ -388,7 +390,7 @@ static void reconcile(void) {
         [center addObserverForName:SGBackgroundThemeWillChange object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (SGBackgroundPaint) stop();
         }];
-        for (NSString *name in @[SGAppBackgroundChanged, SGPageThemeDidChange])
+        for (NSString *name in @[SGAppBackgroundChanged, SGPageThemeDidChange, SGVisualModeDidChange])
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { reconcile(); }];
         [center addObserverForName:SGModeStrengthDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (SGBackgroundEffectiveMode() == SGBackgroundScene) refreshAll();

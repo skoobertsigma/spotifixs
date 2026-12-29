@@ -5,6 +5,7 @@
 #define SGKeyVisualMode @"spotifyglass.redesign.visualMode"
 #define SGKeyModeStrengths @"spotifyglass.redesign.visualMode.strengths"
 #define SGModeStrengthDidChange @"SGModeStrengthDidChange"
+#define SGVisualModeDidChange @"SGVisualModeDidChange"
 #define SGKeyModePlayerBackground @"spotifyglass.redesign.visualMode.playerBackground"
 // Persisted choice indices. Append new modes before SGModeCount.
 typedef NS_ENUM(NSInteger, SGVisualMode) {
@@ -20,6 +21,8 @@ typedef NS_ENUM(NSInteger, SGVisualMode) {
 };
 
 SGVisualMode SGCurrentVisualMode(void);
+// Main thread. Pass -1 to resume this launch's manual choice.
+void SGSetAutomaticVisualMode(NSInteger mode);
 
 // Movie and scene names are the titles in Chroma's bundled catalog.
 typedef struct {

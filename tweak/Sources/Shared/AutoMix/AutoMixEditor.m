@@ -19,6 +19,8 @@
 #import "Core/SGGlass.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Account/SGAccountScope.h"
+#import "SGTransitionTemplate.h"
 #import "AutoMix.h"
 #import "AutoMixMark.h"
 #import "SGAutoMixEngine.h"
@@ -35,24 +37,12 @@ static NSString *clockText(double seconds) {
 }
 
 static double nearestBarStart(const SGAutoMixSongMap *m, double t) {
-    double best = t, gap = INFINITY;
-    for (int i = 0; i < m->bars; i++) {
-        double d = fabs(m->bar[i] - t);
-        if (d < gap) { gap = d; best = m->bar[i]; }
-    }
-    return best;
+    return m->bars && m->bar ? m->bar[SGTransitionBarIndex(m, t)] : t;
 }
 
 // The bar start `steps` bars from the one at `t` (the nearest), kept within the song.
 static double stepBars(const SGAutoMixSongMap *m, double t, int steps) {
-    int at = 0;
-    double gap = INFINITY;
-    for (int i = 0; i < m->bars; i++) {
-        double d = fabs(m->bar[i] - t);
-        if (d < gap) { gap = d; at = i; }
-    }
-    int to = MAX(0, MIN(m->bars - 1, at + steps));
-    return m->bars ? m->bar[to] : t;
+    return SGTransitionOffsetCue(m, t, steps);
 }
 
 static NSString *trackIDOf(SPTPlayerTrack *track) {
@@ -674,6 +664,8 @@ typedef enum { SGPreviewIdle, SGPreviewStarting, SGPreviewPlaying, SGPreviewDone
 @property (nonatomic, strong) UIScrollView *scroll;
 @property (nonatomic, strong) UILabel *heading, *intro, *link, *waiting, *soundCaption, *soundNote, *tip, *status;
 @property (nonatomic, strong) UIButton *close, *play, *automatic, *useTip;
+@property (nonatomic, strong) UIButton *templates;
+@property (nonatomic, strong) SGAccountScope *templateOwner;
 @property (nonatomic, strong) SGAutoMixHoldButton *save;
 @property (nonatomic, strong) UIView *sound, *tipBox;
 @property (nonatomic, strong) CAGradientLayer *shade;
@@ -691,6 +683,8 @@ typedef enum { SGPreviewIdle, SGPreviewStarting, SGPreviewPlaying, SGPreviewDone
 @end
 
 @implementation SGAutoMixEditor
+
+#include "SGTransitionTemplates.inc"
 
 - (double)blend {
     return (double)SGInt(SGKeyAutoMixBlendSeconds, kSGAutoMixDefaultBlend);
@@ -855,6 +849,17 @@ typedef enum { SGPreviewIdle, SGPreviewStarting, SGPreviewPlaying, SGPreviewDone
     }
     self.soundNames = names;
     self.soundPickers = pickers;
+    self.templateOwner = SGAccountScope.current;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(templateAccountChanged:) name:SGAccountDidChange object:nil];
+    UIButtonConfiguration *templates = buttonStyle(NO);
+    templates.title = SGL(@"settings.mixtemplate.title", @"Transition templates");
+    templates.titleLineBreakMode = NSLineBreakByWordWrapping;
+    templates.image = [UIImage systemImageNamed:@"square.stack.3d.up"];
+    templates.imagePadding = 8;
+    self.templates = [UIButton buttonWithConfiguration:templates primaryAction:nil];
+    self.templates.showsMenuAsPrimaryAction = YES;
+    [self.sound addSubview:self.templates];
+    [self updateTemplateMenu];
     self.soundNote = [self labelWithSize:12 alpha:0.5];
     [self.sound addSubview:self.soundNote];
 
@@ -1345,6 +1350,9 @@ typedef enum { SGPreviewIdle, SGPreviewStarting, SGPreviewPlaying, SGPreviewDone
         self.soundNames[i].frame = CGRectMake(16, sy, inner - pickerWidth - 8, 44);
         sy += 50;
     }
+    CGFloat templateHeight = MAX(44, [self.templates sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height);
+    self.templates.frame = CGRectMake(16, sy, inner, templateHeight);
+    sy += templateHeight + 10;
     self.soundNote.hidden = !self.soundNote.text.length;
     if (!self.soundNote.hidden) {
         CGFloat noteHeight = [self.soundNote sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height;

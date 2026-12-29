@@ -12,6 +12,7 @@
 //              the log says whether the cover took that room back, PASS or FAIL
 //     immersive the lyrics left alone: what fades, where the lines go, the tap that brings the controls
 //              back, a scroll and the thumbnail; the log says PASS or FAIL
+//     immersive-mode  the separate menu action, synced and missing lyrics, VoiceOver exit and restoration
 //     artwork  issue #58: tracks change while the covers on screen and the picture server lag behind,
 //              checked by color at the end of each step; the log says PASS or FAIL
 //     landscape the landscape lyrics at 3 s, a line's meanings over them, a pause and a resume; each
@@ -79,6 +80,7 @@ CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerLayout.h"
 #import "Redesigned/Player/PlayerBackgroundSheet.h"
 #import "Core/SGDataRoot.h"
 #import <PhotosUI/PhotosUI.h>
@@ -97,6 +99,7 @@ CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "../immersive/session.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGPowerMode.h"
 #import "Core/SGViewTree.h"
@@ -1688,6 +1691,12 @@ static void loadLyrics(void) {
         }, ^{
             [self checkPlaceholder:previewShell title:titleElement band:band];
         });
+        return YES;
+    }
+    if ([scenario() isEqual:@"immersive-mode"]) {
+        HarnessWhen(@"active player with synced lyrics", ^BOOL{
+            return host.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && SGRPlayerLyricsAvailable();
+        }, ^{ SGCheckImmersiveSession(root, player); });
         return YES;
     }
     if ([scenario() isEqual:@"lyrics-open"]) {
@@ -4814,6 +4823,25 @@ static void checkPlayerSearch(void) {
     when(^BOOL { return SGRPlayerMotionShowing(); }, ^{ open(); });
     when(^BOOL { return settingsPresented && motionOn() != nil && card().window != nil; }, ^{
         playerBefore = playerNow();
+        SGModRow *shufflePosition = rowTitled(@"Shuffle position");
+        SGModRow *repeatPosition = rowTitled(@"Repeat position");
+        void (^drop)(SGRLayoutItem, SGRLayoutPosition) = [card() valueForKey:@"dropPosition"];
+        HARNESS_CHECK(drop && shufflePosition.chosen && repeatPosition.chosen && rowTitled(@"Reset player layout").action);
+        HARNESS_CHECK((![[card() valueForKey:@"_layoutButton"] isHidden]));
+        drop(SGRLayoutRepeat, SGRLayoutLeading);
+        [card() layoutIfNeeded];
+        UIView *shufflePreview = [card() valueForKey:@"_shuffle"], *repeatPreview = [card() valueForKey:@"_repeat"];
+        HARNESS_CHECK(SGHidden(SGRKeyPlayerSwapOptions) && repeatPreview.center.x < shufflePreview.center.x);
+        HARNESS_CHECK([shufflePosition.value() isEqual:@"Right"] && [repeatPosition.value() isEqual:@"Left"]);
+        shufflePosition.chosen(SGRLayoutHidden);
+        HARNESS_CHECK(shufflePreview.alpha == 0 && repeatPreview.alpha == 1 && SGHidden(SGRKeyPlayerHideShuffle));
+        shufflePosition.chosen(SGRLayoutLeading);
+        [card() layoutIfNeeded];
+        HARNESS_CHECK(shufflePreview.alpha == 1 && shufflePreview.center.x < repeatPreview.center.x);
+        HARNESS_CHECK(!SGHidden(SGRKeyPlayerSwapOptions) && [playerBefore isEqual:playerNow()]);
+        for (NSString *key in @[SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat, SGRKeyPlayerSwapOptions])
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        SGPrefsChanged();
         SGModRow *blur = rowTitled(@"Blur behind controls");
         HARNESS_CHECK(blur.defaultOn && [blur.key isEqual:SGRKeyPlayerControlsBlur] && SGEnabled(blur.key));
         UIView *plane = SGRPlayerField().superview;
@@ -6257,6 +6285,24 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
     seen = state(&right, YES);
     [self expect:right step:@"portrait again: spread" detail:seen];
 
+    // Restoring the hidden controls must release the alpha hold on the
+    // same buttons, then swap their actual hit areas along with the glyphs.
+    SGSetEnabled(SGRKeyPlayerHideShuffle, NO);
+    SGSetEnabled(SGRKeyPlayerHideRepeat, NO);
+    SGSetEnabled(SGRKeyPlayerSwapOptions, YES);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLayoutDidChange object:nil];
+    pass();
+    UIView *shuffleButton = shuffleEnd.subviews.firstObject.subviews.firstObject;
+    UIView *repeatButton = repeatEnd.subviews.firstObject.subviews.firstObject;
+    HARNESS_CHECK(shuffleButton.alpha == 1 && shuffleButton.userInteractionEnabled && !shuffleButton.accessibilityElementsHidden);
+    HARNESS_CHECK(repeatButton.alpha == 1 && repeatButton.userInteractionEnabled && !repeatButton.accessibilityElementsHidden);
+    HARNESS_CHECK(fabs(shuffleEnd.center.x + shuffleEnd.transform.tx - repeatEnd.center.x) < .01);
+    HARNESS_CHECK(fabs(repeatEnd.center.x + repeatEnd.transform.tx - shuffleEnd.center.x) < .01);
+    HARNESS_CHECK([[row hitTest:shuffleEnd.center withEvent:nil] isDescendantOfView:repeatButton]);
+    HARNESS_CHECK([[row hitTest:repeatEnd.center withEvent:nil] isDescendantOfView:shuffleButton]);
+    pass();
+    HARNESS_CHECK(CGAffineTransformIsIdentity(previous.transform) && CGAffineTransformIsIdentity(next.transform));
+
     // A podcast's row in the same holders: other controls at the ends.
     for (UIView *end in @[shuffleEnd, repeatEnd]) {
         UIView *inner = end.subviews.firstObject;
@@ -6266,6 +6312,10 @@ static UIView *controlSlot(UIStackView *row, CGFloat side, Class cls, NSString *
     pass();
     seen = state(&right, NO);
     [self expect:right step:@"a podcast's row in the same holders: Spotify's places, the ends' touches back" detail:seen];
+    HARNESS_CHECK(CGAffineTransformIsIdentity(shuffleEnd.transform) && CGAffineTransformIsIdentity(repeatEnd.transform));
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerSwapOptions];
+    SGPrefsChanged();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLayoutDidChange object:nil];
     [host removeFromSuperview];
 }
 

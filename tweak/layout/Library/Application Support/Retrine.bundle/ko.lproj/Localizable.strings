@@ -18,6 +18,22 @@
 "album.search.like" = "좋아요한 곡에 추가";
 "album.search.menu_failed" = "곡 옵션을 열 수 없어요. 앨범에서 곡 옆의 ⋯을 눌러 보세요.";
 
+"bookmarks.account" = "북마크를 사용하려면 Spotify에 로그인하세요.";
+
+"bookmarks.add" = "이 지점에 북마크 추가";
+
+"bookmarks.empty" = "아직 북마크가 없어요.";
+
+"bookmarks.hint" = "북마크를 탭하면 해당 지점으로 이동해요. 삭제하려면 왼쪽으로 쓸어넘기세요.";
+
+"bookmarks.name" = "북마크 이름(선택 사항)";
+
+"bookmarks.need_song" = "북마크를 추가하려면 먼저 곡을 재생하세요.";
+
+"bookmarks.play_error" = "해당 북마크로 이동할 수 없어요. 이 iPhone에서 곡을 재생할 수 있는지 확인하세요.";
+
+"bookmarks.storage" = "북마크에 접근할 수 없어요. 다시 시도하세요.";
+
 "bulk.all_saved" = "모든 곡에 이 언어로 저장된 번역이 있어요.";
 
 "bulk.auth" = "번역 서비스에서 접근을 거부했어요. API 키나 계정을 확인하세요.";
@@ -221,6 +237,41 @@
 
 "dj.unavailable" = "다음 DJ 세트로 넘어갈 수 없어요";
 
+"echo.preview" = "Echo 추천 미리 보기";
+
+"echo.preview.after" = "%@ 곡은 이미 대기열에 있어요. 아래 추천 곡을 탭하면 다른 곡으로 바뀌어요.";
+"echo.preview.apply" = "이 추천 곡 사용";
+"echo.preview.hint" = "다음 추천 곡을 최대 5곡까지 확인하고 바꿔 보세요.";
+"echo.preview.no_more" = "이 곡에 대한 다른 추천이 없어요.";
+"echo.preview.ready" = "추천 곡이 준비됐어요.";
+"echo.preview.refresh" = "추천 새로 고침";
+"echo.preview.saved" = "Echo가 이 순서대로 추천해요. 직접 대기열에 추가한 곡이 먼저 재생돼요.";
+"echo.preview.stale" = "대기열이나 추천 곡이 변경됐어요. 새로 고침하여 최신 추천을 확인하세요.";
+"echo.preview.tap" = "추천 곡을 탭하면 다른 곡으로 바뀌어요. 확인해야 변경 사항이 적용돼요.";
+"echo.preview.wait" = "Echo를 켜고 곡을 재생하세요. Echo가 준비되고 직접 대기열에 추가한 곡이 없으면 추천이 표시돼요.";
+
+"favourites.account" = "좋아하는 가사를 저장하려면 Spotify에 로그인하세요.";
+
+"favourites.add" = "즐겨찾기에 추가";
+
+"favourites.added" = "가사를 즐겨찾기에 추가했습니다";
+
+"favourites.empty" = "전체 화면 가사에서 한 줄을 길게 눌러 즐겨찾기에 추가하세요.";
+
+"favourites.jump" = "이 가사로 이동";
+
+"favourites.no_matches" = "일치하는 가사가 없습니다.";
+
+"favourites.play_error" = "이 가사로 이동할 수 없습니다. 이 iPhone에서 곡을 재생할 수 있는지 확인하세요.";
+
+"favourites.remove" = "즐겨찾기에서 삭제";
+
+"favourites.removed" = "가사를 즐겨찾기에서 삭제했습니다";
+
+"favourites.search" = "가사, 곡 또는 아티스트 검색";
+
+"favourites.storage" = "좋아하는 가사를 불러올 수 없습니다. 다시 시도하세요.";
+
 "folder.cover.edit" = "폴더 커버 변경";
 "folder.cover.error" = "폴더 커버를 변경하지 못했어요. 사진과 남은 저장 공간을 확인해 주세요.";
 
@@ -246,6 +297,30 @@
 "home.welcome.back" = "다시 오셨네요";
 "home.welcome.evening" = "좋은 저녁이에요";
 "home.welcome.morning" = "좋은 아침이에요";
+
+"immersive.back" = "플레이어로 돌아가기";
+
+"immersive.exit" = "몰입 모드 종료";
+
+"immersive.unavailable" = "이 곡에는 동기화된 가사가 없습니다";
+
+"import.all" = "모두 선택";
+
+"import.clear" = "모두 선택 해제";
+
+"import.confirm" = "가져오기";
+
+"import.copying" = "선택한 파일 복사 중…";
+
+"import.none" = "오디오 파일을 찾을 수 없어요";
+
+"import.reading" = "오디오 파일 읽는 중…";
+
+"import.review" = "가져올 파일 확인";
+
+"import.selection" = "%lu개 선택됨 (전체 %lu개)";
+
+"import.unreadable" = "다음 파일을 읽을 수 없어요\n%@";
 
 "liked.all" = "전체 선택";
 
@@ -275,6 +350,68 @@
 "liked.sort" = "정렬 기준";
 
 "liked.visible" = "화면에 보이는 곡 선택";
+
+"localduplicates.bytes" = "모든 바이트가 일치합니다. 파일 이름과 Spotifix에서 편집한 내용은 다를 수 있습니다.";
+
+"localduplicates.changed" = "파일을 확인할 수 없습니다. 뒤로 돌아가 다시 검색하세요.";
+
+"localduplicates.choose_delete" = "삭제할 다른 파일을 탭해 확인하세요. 보관할 파일을 바꾸려면 체크 표시된 파일을 탭하세요.";
+
+"localduplicates.choose_keep" = "보관할 파일을 선택하세요. 그런 다음 다른 사본을 하나씩 삭제할 수 있습니다.";
+
+"localduplicates.confirm" = "이 iPhone에서 ‘%@’ 파일을 삭제할까요?";
+
+"localduplicates.confirm_body" = "%@\n\n‘%@’ 보관\n%@\n\n가져온 파일 중 선택한 파일만 삭제됩니다. 이 작업은 취소할 수 없습니다.";
+
+"localduplicates.deleted" = "가져온 사본을 삭제했습니다";
+
+"localduplicates.distinct" = "이 파일들의 데이터는 서로 다릅니다.";
+
+"localduplicates.editions" = "다른 버전으로 추정되는 파일";
+
+"localduplicates.empty" = "가져온 파일에서 중복 항목을 찾지 못했습니다.";
+
+"localduplicates.failed" = "가져온 파일을 읽을 수 없습니다. 다시 시도하세요.";
+
+"localduplicates.files" = "파일 · %lu개";
+
+"localduplicates.identical" = "동일한 파일";
+
+"localduplicates.keeping" = "보관 · %@";
+
+"localduplicates.partial" = "일부 파일을 확인할 수 없어 건너뛰었습니다.";
+
+"localduplicates.review" = "그룹을 열어 파일 이름, 앨범, 재생 시간, 크기를 비교하세요. 확인 없이 삭제되는 파일은 없습니다.";
+
+"localduplicates.scanning" = "가져온 파일 확인 중…";
+
+"localduplicates.similar" = "아티스트, 제목, 재생 시간은 비슷하지만 파일은 다릅니다. 삭제하기 전에 버전과 형식을 확인하세요.";
+
+"localduplicates.title" = "중복 파일 찾기";
+
+"localorganiser.album" = "앨범 누락";
+
+"localorganiser.artist" = "아티스트 누락";
+
+"localorganiser.both" = "앨범과 아티스트 누락";
+
+"localorganiser.clear" = "제안할 변경 사항이 없습니다";
+
+"localorganiser.enter" = "탭하여 이름 입력";
+
+"localorganiser.failed" = "일부 변경 사항을 저장하지 못했습니다. 뒤로 돌아가 새로고침된 라이브러리를 확인하세요.";
+
+"localorganiser.note" = "저장하기 전에 제안된 이름을 확인하세요. 이름은 Spotifix에서만 사용되며 파일은 변경되지 않습니다.";
+
+"localorganiser.review" = "제안 검토";
+
+"localorganiser.selected" = "선택한 곡에만 앨범 이름이 적용됩니다. 아티스트 정보는 그대로 유지됩니다.";
+
+"localorganiser.skipped" = "개별적으로 구분할 수 없는 파일은 건너뛰었습니다.";
+
+"localorganiser.split" = "나뉜 것으로 보이는 앨범";
+
+"localorganiser.title" = "앨범 정리";
 
 "marks.add" = "투명 PNG 또는 SVG 추가";
 
@@ -582,6 +719,52 @@
 
 "podcast.unavailable" = "이 에피소드에는 대본이 없어요.";
 
+"practice.hint" = "한 줄을 탭하면 해당 줄을 반복해요. 다른 줄을 탭하면 두 줄 사이의 모든 가사가 포함돼요.";
+
+"practice.loop" = "반복";
+
+"practice.stop" = "연습 중지";
+
+"practice.title" = "가사 연습";
+
+"practice.unavailable" = "이 iPhone에서 곡을 재생하고 시간 정보가 있는 가사 줄을 선택해 시작하세요.";
+
+"presets.account" = "대기열 프리셋을 사용하려면 Spotify에 로그인하세요.";
+
+"presets.delete" = "이 프리셋을 삭제할까요?";
+
+"presets.full" = "다른 프리셋을 저장하려면 기존 프리셋을 하나 삭제하세요.";
+
+"presets.hint" = "이 기기에서 계정당 프리셋을 최대 %d개까지 저장할 수 있습니다. 각 프리셋에는 현재 곡, 재생 위치, Spotify가 표시하는 다음 곡 최대 %d개가 저장됩니다. 로컬 파일, 에피소드 및 재생할 수 없는 항목은 제외됩니다.";
+
+"presets.name" = "프리셋 이름(최대 %d자)";
+
+"presets.need_song" = "이 iPhone에서 Spotify 곡을 재생한 후 대기열이 로드될 때까지 기다리세요. 로컬 파일이나 에피소드로 프리셋을 시작할 수 없습니다.";
+
+"presets.rename" = "이름 변경";
+
+"presets.replace" = "현재 대기열을 교체할까요?";
+
+"presets.restore" = "대기열 복원";
+
+"presets.restored" = "대기열을 복원했습니다";
+
+"presets.restoring" = "대기열 복원 중…";
+
+"presets.save" = "현재 대기열 저장";
+
+"presets.skipped" = "건너뜀 · %lu";
+
+"presets.storage" = "저장된 대기열에 접근할 수 없습니다. 목록을 다시 열고 시도하세요.";
+
+"presets.unavailable" = "지금은 대기열을 복원할 수 없습니다. 이 iPhone에서 음악을 재생하고 다시 시도하세요.";
+
+"presets.unconfirmed" = "저장된 재생 위치나 순서를 확인할 수 없습니다. 현재 재생 중인 곡을 확인한 후 다시 시도하세요.";
+
+"presets.upcoming" = "다음 곡 · %lu";
+
+"presets.warning" = "저장된 위치에서 재생을 시작합니다. 직접 추가한 곡을 포함해 현재 대기열이 교체되며 셔플과 반복 재생이 꺼집니다. Spotify에서 재생할 수 없는 곡은 건너뛸 수 있습니다.";
+
 "settings.addtab.action.use_link" = "링크 사용";
 "settings.addtab.add_tab.title" = "탭 추가";
 "settings.addtab.all_glyphs.header" = "모든 글리프";
@@ -700,6 +883,19 @@
 "settings.album.title" = "앨범";
 "settings.album.track_numbers" = "트랙 번호";
 "settings.album.tracks.header" = "트랙";
+
+"settings.albummode.detail" = "이 iPhone에서 앨범을 순서대로 재생합니다. 앨범을 벗어나면 셔플, Echo, AutoMix가 다시 시작됩니다.";
+"settings.albummode.paused" = "이 전환을 미리 들으려면 앨범 모드를 끄세요.";
+"settings.albummode.title" = "앨범 모드";
+
+"settings.albumthemes.default" = "기본값 사용";
+"settings.albumthemes.intro" = "앨범 테마는 플레이리스트에서도 적용됩니다. 테마를 삭제하고 평소 모드나 예약 설정으로 돌아가려면 ‘기본값 사용’을 선택하세요.";
+"settings.albumthemes.menu" = "이 앨범의 테마";
+"settings.albumthemes.play" = "Spotify에서 곡을 재생하여 해당 앨범의 테마를 선택하세요.";
+"settings.albumthemes.playing" = "지금 재생 중";
+"settings.albumthemes.saved" = "저장된 앨범";
+"settings.albumthemes.sign_in" = "앨범 테마를 저장하려면 로그인하세요.";
+"settings.albumthemes.title" = "앨범 테마";
 
 "settings.appbackground.artwork" = "재생 중인 곡의 앨범 커버";
 "settings.appbackground.failed" = "배경 사진을 변경할 수 없어요";
@@ -1798,6 +1994,18 @@
 "settings.home.top_picks_heading.title" = "추천 항목 제목 표시";
 "settings.home.top_picks_missing.note" = "현재 홈에 표시되지 않는 선반을 선택하면 해당 선반이 다시 나타날 때까지 추천 항목이 꺼집니다.";
 
+"settings.journey.arc" = "차분하게 → 신나게 → 차분하게";
+"settings.journey.build" = "차분하게 → 신나게";
+"settings.journey.down" = "신나게 → 차분하게";
+"settings.journey.duration" = "시간";
+"settings.journey.info" = "Echo가 다음 추천곡의 분위기를 조금씩 바꿉니다. 재생을 멈추면 타이머도 일시 정지되며 대기열에 있는 곡의 순서는 유지됩니다.";
+"settings.journey.left" = "남은 시간";
+"settings.journey.path" = "분위기";
+"settings.journey.require" = "여정을 시작하려면 Echo를 켜고 앨범 모드를 종료하세요.";
+"settings.journey.start" = "여정 시작";
+"settings.journey.stop" = "여정 종료";
+"settings.journey.title" = "여정";
+
 "settings.karaoke.advanced.footer" = "노래방 기능은 이 iPhone에서만 실행되는 음성 모델을 통해 따라 부를 수 있도록 노래의 보컬을 줄이거나, 보컬만 들을 수 있도록 반주를 줄입니다. 어떤 오디오도 외부로 전송되지 않습니다. 재생 위치보다 몇 초 앞서 오디오를 분석하므로 노래 시작 또는 탐색 후 몇 초가 지나야 보컬 볼륨이 변경됩니다.";
 "settings.karaoke.advanced.header" = "고급";
 "settings.karaoke.card.notplaying.subtitle" = "노래방 기능을 들으려면 노래를 재생하세요";
@@ -2031,6 +2239,30 @@
 
 "settings.licenses.credit" = "Retrine, Vitrine, spoti.pw를 기반으로 한 Spotifix";
 
+"settings.linked.add" = "대기열에서 곡 연결";
+"settings.linked.choose" = "재생할 순서대로 두 곡 이상 탭하세요. 다시 탭하면 선택이 해제됩니다. 다른 그룹에 속한 곡은 표시되지 않습니다.";
+"settings.linked.empty" = "연결되지 않은 곡이 두 곡 이상 있는 재생목록을 재생한 후 이 목록을 다시 여세요.";
+"settings.linked.intro" = "셔플할 때 연결된 곡은 선택한 순서로 이어서 재생됩니다. 재생목록에서 대기열에 들어온 곡만 이동하며 직접 추가한 곡은 그대로 유지됩니다.";
+"settings.linked.sign_in" = "이 계정에서 곡을 연결하려면 로그인하세요.";
+"settings.linked.unlink" = "곡 연결 해제";
+
+"settings.listening.bookmarks" = "곡 북마크";
+"settings.listening.favourite_lyrics" = "좋아하는 가사";
+"settings.listening.linked" = "연결된 곡";
+"settings.listening.order" = "스마트 대기열 정렬";
+"settings.listening.presets" = "대기열 프리셋";
+"settings.listening.protect_album" = "앨범 전환 보호";
+"settings.listening.protect_album_note" = "재생목록에서도 같은 디스크의 연속된 두 곡 사이에는 AutoMix를 적용하지 않습니다. 저장한 전환은 그대로 유지됩니다.";
+"settings.listening.search_lyrics" = "저장한 가사 검색";
+"settings.listening.shuffle" = "스마트 셔플";
+"settings.listening.shuffle_hint" = "다음 곡을 섞어 같은 아티스트의 곡을 띄우고 잘 듣지 않은 곡을 우선합니다.";
+"settings.listening.shuffled" = "대기열이 준비되었습니다.";
+"settings.listening.smart" = "스마트 플레이리스트";
+"settings.listening.snooze" = "이 곡 일시적으로 숨기기";
+"settings.listening.snoozed" = "일시적으로 숨긴 곡";
+"settings.listening.title" = "감상 도구";
+"settings.listening.unavailable" = "대기열을 정렬할 수 없습니다. 이 iPhone에서 같은 출처의 곡을 두 곡 이상 대기열에 추가하고 다시 시도하세요.";
+
 "settings.liveactivity.alignment.choice.center" = "가운데";
 "settings.liveactivity.alignment.choice.left" = "왼쪽";
 "settings.liveactivity.alignment.title" = "정렬";
@@ -2096,6 +2328,13 @@
 
 "settings.load_ahead.subtitle" = "다음 곡의 아트워크와 가사를 미리 불러옵니다. 이 설정을 꺼도 현재 곡에는 영향을 주지 않습니다.";
 "settings.load_ahead.title" = "미리 불러오기";
+
+"settings.localartists.automatic" = "자동으로 연결";
+"settings.localartists.claimed" = "다른 아티스트와 연결됨";
+"settings.localartists.hint" = "아티스트 이름과 앨범 제목이 모두 일치하면 자동으로 연결됩니다. 연결을 변경하려면 아래에서 다른 로컬 아티스트를 선택하세요.";
+"settings.localartists.link" = "로컬 아티스트 연결";
+"settings.localartists.search" = "로컬 아티스트 검색";
+"settings.localartists.unlink" = "아티스트 연결 해제";
 
 "settings.localfiles.delete.failed" = "파일을 삭제할 수 없음";
 "settings.localfiles.delete.message" = "%@ 파일이 이 iPhone에서 삭제되고 Spotify의 로컬 파일에서도 사라집니다.";
@@ -2451,6 +2690,16 @@
 "settings.lyrics.use_beside_eevee.subtitle" = "EeveeSpotify의 가사가 완전히 꺼져 있는 경우에만 사용";
 "settings.lyrics.use_beside_eevee.title" = "이 소스 계속 사용";
 
+"settings.lyricsearch.busy" = "저장한 가사 검색 중…";
+"settings.lyricsearch.empty" = "아직 이 기기에 저장된 가사가 없습니다.";
+"settings.lyricsearch.failed" = "이 부분을 재생할 수 없습니다. 곡을 이용할 수 있는지, 이 기기에서 재생 중인지 확인하세요.";
+"settings.lyricsearch.intro" = "이 기기에 저장된 가사를 검색하세요. 시간이 표시된 가사를 탭하면 해당 지점부터 재생됩니다.";
+"settings.lyricsearch.limit" = "처음 500개 줄을 표시합니다. 검색어를 추가하여 범위를 좁혀 보세요.";
+"settings.lyricsearch.none" = "일치하는 가사가 없습니다.";
+"settings.lyricsearch.placeholder" = "노래 가사 일부";
+"settings.lyricsearch.unknown" = "이전에 저장한 알 수 없는 곡";
+"settings.lyricsearch.unreadable" = "저장한 가사를 읽을 수 없습니다. 다시 검색해 주세요.";
+
 "settings.lyricslook.adjust.a11y" = "조절";
 "settings.lyricslook.adjust.hint.a11y" = "슬라이더 열기";
 "settings.lyricslook.adjust.value.custom" = "사용자 지정";
@@ -2749,10 +2998,16 @@
 "settings.mixdj.clear_title" = "저장된 멘트를 지울까요?";
 "settings.mixdj.clips" = "저장된 멘트";
 "settings.mixdj.clips_hint" = "이 iPhone에 저장되어 다시 재생해도 크레딧이 들지 않습니다. 탭하면 삭제합니다.";
+"settings.mixdj.cooldown" = "Echo 추천곡 반복 방지";
+"settings.mixdj.cooldown_hint" = "Echo 추천곡 재생 시점부터 적용됩니다. 직접 대기열에 추가한 곡에는 영향을 주지 않습니다. 끄면 이 계정의 반복 방지 기록이 지워집니다.";
+"settings.mixdj.cooldown_sign_in" = "계정에서 이 옵션을 변경하려면 로그인하세요.";
+"settings.mixdj.cooldown_wait" = "Echo가 당분간 이 곡을 추천하지 않습니다. 대기열의 다음 곡을 재생합니다.";
 "settings.mixdj.cost" = "새 멘트는 약 60크레딧을 사용합니다. 이전 멘트는 기기에서 재생하므로 크레딧을 사용하지 않습니다.";
 "settings.mixdj.create_hint" = "API 키를 추가하면 Echo가 청취 기록을 바탕으로 분위기별 선곡을 만듭니다.";
 "settings.mixdj.created" = "청취 기록을 바탕으로 만들었습니다. 새로 만들려면 API 키를 추가하세요.";
 "settings.mixdj.current_playlist" = "현재 재생목록";
+"settings.mixdj.discovery" = "새로운 곡 발견";
+"settings.mixdj.discovery_hint" = "익숙한 곡을 들으려면 왼쪽으로, 새로운 곡을 찾으려면 오른쪽으로 미세요. 50%에서는 Echo의 기본 균형을 유지합니다. 최근 90일의 청취 기록과 Echo의 기억을 활용합니다.";
 "settings.mixdj.eleven" = "ElevenLabs 키";
 "settings.mixdj.eleven_hint" = "사람처럼 자연스러운 목소리를 사용합니다.";
 "settings.mixdj.eleven_key" = "ElevenLabs API 키";
@@ -2865,6 +3120,34 @@
 "settings.mixdj.voice_hint" = "분위기마다 어울리는 이름을 가진 DJ가 배정됩니다.";
 
 "settings.mixdj.voice_note" = "Echo가 말할 때 음악이 작아집니다. 볼륨 변경은 다음 문장부터 적용되며 0이면 음악이 작아지지 않습니다. 전환 전 소개에는 iPhone 음성을 사용합니다. 그 외에 새 문장은 ElevenLabs 크레딧을 사용할 수 있습니다.";
+"settings.mixfit.after" = "선택한 곡";
+"settings.mixfit.before" = "이전 곡";
+"settings.mixfit.changed" = "대기열이 변경되었습니다. 전환을 다시 확인하세요.";
+"settings.mixfit.local" = "다음 전환을 비교하려면 이 iPhone에서 Spotify 곡을 재생하세요.";
+"settings.mixfit.moderate" = "보통 수준의 전환";
+"settings.mixfit.smooth" = "자연스러운 전환";
+"settings.mixfit.title" = "믹스 호환성";
+"settings.mixfit.unknown" = "두 곡을 비교할 오디오 데이터가 부족합니다.";
+"settings.mixfit.wide" = "큰 변화";
+"settings.mixorder.applied" = "대기열 업데이트됨";
+"settings.mixorder.apply" = "이 순서 적용";
+"settings.mixorder.choose" = "최대 30곡 선택";
+"settings.mixorder.edit" = "선택 변경";
+"settings.mixorder.hint" = "2~30곡을 선택하세요. 대기열의 각 구역에서 템포, 조성, 에너지에 맞게 정렬합니다. 나머지 곡의 위치는 유지됩니다.";
+"settings.mixorder.linked" = "연결된 곡 함께 유지";
+"settings.mixorder.loading" = "곡 분석 중…";
+"settings.mixorder.missing" = "선택한 곡 중 분석 정보가 있는 곡이 두 곡 미만입니다. 나중에 다시 시도하세요.";
+"settings.mixorder.preview" = "순서 미리 보기";
+"settings.mixorder.remote" = "곡 순서를 바꾸려면 이 iPhone으로 재생 기기를 변경하세요.";
+"settings.mixorder.same" = "선택한 곡을 더 자연스럽게 연결할 순서를 찾지 못했습니다.";
+"settings.mixorder.stale" = "이 순서를 적용할 수 없습니다. 현재 대기열을 확인하고 다시 시도하세요.";
+"settings.mixorder.unavailable" = "분석 정보 없음 · 위치 유지";
+"settings.mixtemplate.delete" = "이 템플릿을 삭제할까요?";
+"settings.mixtemplate.detail" = "음량, EQ, 효과, 마커 이동량을 마디 단위로 저장합니다. 템플릿을 적용해도 길게 눌러 저장할 때까지 초안만 바뀝니다.";
+"settings.mixtemplate.invalid" = "1~80자의 새 이름을 입력하세요. 템플릿을 업데이트하려면 해당 메뉴에서 교체를 선택하세요.";
+"settings.mixtemplate.replace" = "이 템플릿을 현재 전환으로 바꿀까요?";
+"settings.mixtemplate.save" = "템플릿으로 저장";
+"settings.mixtemplate.title" = "전환 템플릿";
 "settings.mod.about.header.version" = "버전 %@";
 "settings.mod.about.title" = "정보";
 "settings.mod.backup.action.import_and_restart" = "가져오기 및 다시 시작";
@@ -3913,7 +4196,6 @@
 "settings.player.bg_visualizer.format" = "비주얼라이저 배경, %@";
 "settings.player.blocked_artists.title" = "차단한 아티스트";
 "settings.player.bottom_sheets.header" = "하단 시트";
-"settings.player.buttons.footer" = "선택한 버튼이 플레이어에 표시됩니다. Spotify를 다시 시작한 후에 적용됩니다.";
 "settings.player.buttons.header" = "버튼";
 "settings.player.buttons.video" = "비디오";
 "settings.player.center_title.subtitle" = "곡 제목과 아티스트 이름을 플레이어 버튼 사이에 가운데 정렬합니다.";
@@ -3983,6 +4265,7 @@
 "settings.player.hide_on_player.header" = "플레이어에서 숨기기";
 "settings.player.hide_video_switch.subtitle" = "뮤직비디오가 있는 노래 제목 위의 칩";
 "settings.player.hide_video_switch.title" = "비디오로 전환";
+"settings.player.immersive" = "몰입 모드";
 "settings.player.ipad.queue" = "대기열";
 "settings.player.ipad.repeat" = "반복";
 "settings.player.ipad.repeat.all" = "전체";
@@ -4005,6 +4288,13 @@
 "settings.player.landscape.subtitle" = "가사를 닫은 상태에서도 플레이어를 연 채 iPhone을 돌립니다.";
 "settings.player.landscape.tap" = "탭할 때만 컨트롤 숨기기";
 "settings.player.landscape.title" = "가로 모드 플레이어";
+"settings.player.layout.confirm" = "재생 출처, 제목 정렬, 버튼 위치와 셔플 및 반복 버튼 표시 설정을 초기화할까요?";
+"settings.player.layout.hint" = "미리보기에서 셔플, 반복, 추가 또는 더 보기를 탭하거나 드래그하세요. 추가 또는 더 보기를 옮기면 제목이 가운데 정렬됩니다. 셔플 또는 반복을 옮기면 두 버튼의 위치가 바뀝니다.";
+"settings.player.layout.repeat" = "반복 위치";
+"settings.player.layout.reset" = "플레이어 레이아웃 재설정";
+"settings.player.layout.shuffle" = "셔플 위치";
+"settings.player.layout.title" = "플레이어 레이아웃";
+"settings.player.layout.video" = "셔플과 반복은 즉시 적용됩니다. 동영상 설정을 변경한 후 Spotify를 다시 시작하세요.";
 "settings.player.like_dislike.subtitle" = "'별로 전환'이 켜져 있으면 끔으로 고정되며 별이 이 자리를 대신합니다";
 "settings.player.like_dislike.title" = "좋아요 및 싫어요 버튼";
 "settings.player.lit_device.keywords" = "에어플레이 AirPlay 커넥트 Connect 출력 스피커 연결 색상";
@@ -4269,6 +4559,15 @@
 "settings.root.status.both_on" = "DJ와 AutoMix가 켜져 있습니다.";
 "settings.root.status.dj_off" = "DJ 꺼짐.";
 "settings.root.status.dj_on" = "DJ 켜짐.";
+
+"settings.schedule.conflict" = "낮과 밤의 시작 시간을 다르게 설정하세요.";
+"settings.schedule.current" = "현재 모드";
+"settings.schedule.day" = "낮";
+"settings.schedule.enable" = "예약 사용";
+"settings.schedule.hint" = "현지 시간에 따라 모드가 바뀌며 앨범 테마가 우선 적용됩니다. 예약을 끄면 직접 선택한 모드로 돌아갑니다.";
+"settings.schedule.night" = "밤";
+"settings.schedule.start" = "시작 시간";
+"settings.schedule.title" = "모드 예약";
 
 "settings.search.about.keywords" = "정보 버전 라이선스 저장 공간";
 "settings.search.accept" = "검색어 자동 완성";
@@ -5116,6 +5415,85 @@
 "settings.wireguard.username" = "사용자 이름";
 "settings.wireguard.yes" = "예";
 
+"smart.access" = "좋아요 표시한 곡에 접근할 수 없습니다. Spotify에서 좋아요 표시한 곡을 열고 다시 시도하세요.";
+
+"smart.account" = "Spotify에 로그인한 후 스마트 플레이리스트를 다시 여세요.";
+
+"smart.any" = "제한 없음";
+
+"smart.artist" = "아티스트 이름에 포함된 글자";
+
+"smart.count" = "곡 수 · %lu";
+
+"smart.create" = "새 스마트 플레이리스트";
+
+"smart.date.hint" = "연도, 연월 또는 날짜를 입력하세요. 예를 들어 2024, 2024-06 또는 2024-06-15입니다.";
+
+"smart.days" = "마지막 재생 이후 최소 일수";
+
+"smart.days.summary" = "마지막 재생 후 %@일 이상";
+
+"smart.delete" = "이 스마트 플레이리스트를 삭제할까요?";
+
+"smart.edit" = "플레이리스트 편집";
+
+"smart.empty" = "일치하는 곡이 없습니다. 필터를 변경해 보세요.";
+
+"smart.filters.hint" = "이 기기의 청취 기록을 사용합니다. 일수 필터에는 재생 기록이 없는 곡도 포함됩니다. 제외하려면 최소 재생 횟수를 1로 설정하세요.";
+
+"smart.history.empty" = "일치하는 Spotify 곡이 없습니다. 청취 통계에서 재생을 기록하거나 곡 ID가 포함된 기록을 가져오세요.";
+"smart.history.error" = "이 기기의 청취 기록을 읽지 못했습니다.";
+
+"smart.intro" = "이 계정의 규칙을 이 기기에 저장합니다. 플레이리스트는 열 때마다 업데이트됩니다. 아래로 당겨 곡을 새로 고치세요.";
+
+"smart.liked" = "좋아요 표시한 날짜";
+
+"smart.limit" = "Spotify에서 요청을 제한하고 있습니다. 나중에 다시 시도하세요.";
+
+"smart.match" = "모든 필터와 일치";
+
+"smart.minimum" = "최소 재생 횟수";
+
+"smart.minimum.summary" = "%@회 이상 재생";
+
+"smart.network" = "좋아요 표시한 곡을 모두 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.";
+
+"smart.number.hint" = "999999 이하의 양수를 입력하세요. 필터를 제거하려면 비워 두세요.";
+
+"smart.play" = "모두 재생";
+
+"smart.play.error" = "Spotify에서 재생을 시작하지 못했습니다. 다른 곡을 선택해 보세요.";
+
+"smart.scanning" = "좋아요 표시한 곡 확인 중 · %lu / %lu";
+
+"smart.source" = "출처";
+
+"smart.storage" = "저장된 규칙에 접근할 수 없습니다. 스마트 플레이리스트를 다시 열고 시도하세요.";
+
+"smart.text.hint" = "최대 120자";
+
+"snooze.account" = "곡을 일시적으로 숨기려면 Spotify에 로그인하세요.";
+
+"snooze.blocked" = "이 곡은 여전히 차단되어 있습니다.";
+
+"snooze.day" = "하루 동안";
+
+"snooze.empty" = "일시적으로 숨긴 곡이 없습니다";
+
+"snooze.end" = "숨기기 해제";
+
+"snooze.ended" = "일시 숨기기가 해제되었습니다";
+
+"snooze.failed" = "숨기기 설정을 변경할 수 없습니다. 현재 재생 중인 곡을 확인하고 다시 시도하세요.";
+
+"snooze.hint" = "플레이어의 ⋯ 메뉴에서 곡을 숨기면 일정 기간 동안 건너뜁니다. 여기서 곡을 탭하면 숨기기가 해제됩니다. 영구 차단은 유지됩니다.";
+
+"snooze.month" = "한 달 동안";
+
+"snooze.until" = "%@까지 숨김";
+
+"snooze.week" = "일주일 동안";
+
 "studio.album_logo" = "앨범 로고";
 
 "studio.album_logos" = "사용자 지정 앨범 로고";
@@ -5155,3 +5533,18 @@
 "studio.x" = "가로 초점";
 
 "studio.y" = "세로 초점";
+"timemachine.account" = "로그인한 후 플레이리스트를 다시 열어 기록을 확인하세요.";
+"timemachine.added" = "추가된 곡 · %lu";
+"timemachine.changed" = "선택한 곡 중 일부가 이 플레이리스트에 다시 추가되었습니다. 업데이트된 목록을 확인하고 곡을 다시 선택하세요.";
+"timemachine.choose" = "플레이리스트 선택 (%lu)";
+"timemachine.compare" = "비교할 시점";
+"timemachine.first" = "첫 방문 기록을 저장했습니다. 플레이리스트가 변경된 후 다시 열면 추가되거나 삭제된 곡을 볼 수 있습니다.";
+"timemachine.hint" = "삭제된 곡을 최대 100곡까지 선택한 후 Spotify에서 편집할 수 있는 플레이리스트를 선택하세요.";
+"timemachine.latest" = "최근 방문";
+"timemachine.picker_error" = "플레이리스트 선택 화면을 열 수 없습니다. 다시 시도하세요.";
+"timemachine.removed" = "삭제된 곡 · %lu";
+"timemachine.same" = "두 시점의 곡 목록이 같습니다.";
+"timemachine.saved" = "저장된 방문 기록을 표시합니다. 새로 고침하여 현재 플레이리스트를 확인하세요.";
+"timemachine.storage" = "이 기기에서 플레이리스트 기록을 읽거나 저장할 수 없습니다.";
+"timemachine.subtitle" = "계정별로 최근 버전을 이 기기에 보관합니다. ⋯ 메뉴에서 곡을 비교하고 삭제된 곡을 복구할 수 있습니다.";
+"timemachine.title" = "플레이리스트 타임머신";

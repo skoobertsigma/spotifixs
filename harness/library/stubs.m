@@ -1,4 +1,5 @@
 #import "../shared/redesigned-page-stubs.m"
+void SGShowSmartPlaylists(void) {}
 #import "../album/motion-player-double.h"
 #import "../shared/placeholder-artwork.m"
 #import "../shared/no-music-spectrum.h"
