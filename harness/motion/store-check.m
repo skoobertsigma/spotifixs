@@ -336,7 +336,7 @@ static void checkDeferredClear(void (^clear)(void), UIImage *frame) {
     NSURL *path = SGMotionMadeFile(@"overlap");
     NSURL *poster = [path URLByAppendingPathExtension:@"jpg"];
     @autoreleasepool {
-        NSURL *first = SGMotionMadeFile(@"overlap");
+        __attribute__((objc_precise_lifetime)) NSURL *first = SGMotionMadeFile(@"overlap");
         @autoreleasepool {
             NSURL *second = SGMotionMadeFile(@"overlap");
             CHECK(first != second);
@@ -355,6 +355,8 @@ static void checkDeferredClear(void (^clear)(void), UIImage *frame) {
         frameReply(frame.CGImage, kCMTimeZero, nil);
         frameReply = nil;
         waitFor(^BOOL { return delivered; });
+        // The image callback can run before the store finishes writing its JPEG.
+        dispatch_sync(SGMotionStoreQueue(), ^{});
         CHECK([fm fileExistsAtPath:poster.path]);
     }
     dispatch_sync(SGMotionStoreQueue(), ^{});
