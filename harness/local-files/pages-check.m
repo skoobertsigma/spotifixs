@@ -132,7 +132,6 @@ static void checkAlbumIndex(void) {
 int main(void) {
     @autoreleasepool {
         checkAlbumIndex();
-        checkLibrary();
         SGLocalMusicSong *a = song(@"Live/A.flac", @{@"title": @"A", @"artist": @"Guest", @"albumArtist": @"Ensemble", @"album": @"Night", @"disc": @2, @"track": @1}, @{});
         SGLocalMusicSong *b = song(@"Live/B.m4a", @{@"title": @"B", @"artist": @"Ensemble", @"album": @"Night", @"disc": @1, @"track": @2}, @{});
         SGLocalMusicSong *c = song(@"C.mp3", @{@"title": @"C", @"artist": @"Ensemble", @"album": @"Night", @"disc": @1, @"track": @1}, @{});
@@ -209,6 +208,7 @@ int main(void) {
         HARNESS_CHECK(![artwork imageForReference:two.artwork pixelSize:2 decode:^{ return (UIImage *)nil; }]);
         checkPlaybackMappings();
         checkFLAC(red);
+        checkLibrary();
         NSLog(@"[harness] PASS local pages: grouping, ordering, edit overlay, artist lookup, build gating and Spotify refusal messages");
         NSLog(@"[harness] PASS reimport identity/pending replacement and shared album artwork cache entry");
         NSLog(@"[harness] PASS stale playback observation rejection, fresh-load verification and missing-selector gating");

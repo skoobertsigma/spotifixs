@@ -26,6 +26,7 @@ void SGShowPage(UIViewController *owner, UIViewController *page) {
     HARNESS_CHECK([page isKindOfClass:SGLocalMusicPage.class]);
     opened = (SGLocalMusicPage *)page;
     [opened loadViewIfNeeded];
+    opened.tableView.frame = owner.view.bounds;
 }
 
 static UIControl *findControl(UIView *view, NSString *identifier) {
@@ -36,6 +37,14 @@ static UIControl *findControl(UIView *view, NSString *identifier) {
         if (found) return found;
     }
     return nil;
+}
+
+// A command-line Catalyst process has no UIApplication to route control events.
+// Exercise the actual handlers registered on the field, tile and tab.
+static SEL registeredAction(UIControl *control, id target, UIControlEvents event) {
+    NSArray *names = [control actionsForTarget:target forControlEvent:event];
+    HARNESS_CHECK(names.count == 1);
+    return NSSelectorFromString(names.firstObject);
 }
 
 static void checkLibrary(void) {
@@ -61,9 +70,12 @@ static void checkLibrary(void) {
     HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 2);
     UISearchTextField *search = (id)findControl(table.tableHeaderView, nil);
     HARNESS_CHECK(search);
+    SEL changed = registeredAction(search, page, UIControlEventEditingChanged);
+    void (*edit)(id, SEL) = (void *)[page methodForSelector:changed];
     for (NSString *term in @[@"Missing", @"Guest"]) {
         search.text = term;
-        [search sendActionsForControlEvents:UIControlEventEditingChanged];
+        HARNESS_CHECK([search.text isEqual:term]);
+        edit(page, changed);
     }
     NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:0];
     HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 1);
@@ -71,13 +83,22 @@ static void checkLibrary(void) {
     HARNESS_CHECK([row isKindOfClass:SGLocalMusicAlbumRow.class]);
     UIControl *album = findControl(row, @"Lines, Band");
     HARNESS_CHECK(album && !findControl(row, @"Lines (Live), Band"));
-    [album sendActionsForControlEvents:UIControlEventTouchUpInside];
+    SEL open = registeredAction(album, row, UIControlEventTouchUpInside);
+    void (*tap)(id, SEL, id) = (void *)[row methodForSelector:open];
+    tap(row, open, album);
+    HARNESS_CHECK(opened);
     HARNESS_AWAIT([opened numberOfSectionsInTableView:opened.tableView] == 2);
     HARNESS_CHECK([opened.title isEqual:@"Lines"]);
     HARNESS_CHECK([opened tableView:opened.tableView numberOfRowsInSection:1] == 1);
     HARNESS_CHECK([findControl(opened.tableView.tableHeaderView, @"local.shuffle") isKindOfClass:UIButton.class]);
     opened = nil;
-    [findControl(table.tableHeaderView, @"local.tab.song") sendActionsForControlEvents:UIControlEventTouchUpInside];
+    UIControl *tab = findControl(table.tableHeaderView, @"local.tab.song");
+    __block UIAction *selectTab;
+    [tab enumerateEventHandlers:^(UIAction *action, id target, SEL selector, UIControlEvents events, BOOL *stop) {
+        if (action && (events & UIControlEventTouchUpInside)) selectTab = action;
+    }];
+    HARNESS_CHECK(selectTab);
+    [selectTab performWithSender:tab target:nil];
     HARNESS_AWAIT([page tableView:table numberOfRowsInSection:0] == 5);
     NSLog(@"[harness] PASS album grid, latest search, disc sections, playback order, All Songs and loose files");
 }
