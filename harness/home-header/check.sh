@@ -31,6 +31,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
     "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
+    "$SRC/Shared/Loading/SGLoadingView.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
     -o "$APP/Contents/MacOS/home-header-check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

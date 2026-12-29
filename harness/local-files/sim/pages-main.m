@@ -4,6 +4,8 @@
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicPlayback.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Account/SGAccountScope.h"
 #import "../../harness-fail.h"
 #import "../../harness-wait.h"
 
@@ -15,6 +17,12 @@
 @end
 
 static NSUInteger imports;
+NSNotificationName const SGAccountDidChange = @"fixture.account";
+NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"fixture.location";
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
+SPTPlayerState *SGPlayerState(void) { return nil; }
+id SGPlayerInstance(void) { return nil; }
 void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
 BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }
@@ -23,8 +31,8 @@ void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) { HARN
 NSDictionary *SGLocalMusicPlaybackMappings(void) { return nil; }
 NSString *SGLocalMusicVerifiedURI(NSDictionary *mappings, NSString *name, NSArray *identity) { return nil; }
 BOOL SGLocalMusicCanPlaySongs(NSArray *songs) { return NO; }
-void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, NSUInteger start, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture played"); }
-void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture queued"); }
+void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, NSUInteger start, void (^done)(NSError *)) { HARNESS_FAIL(@"Unexpected preview playback"); }
+void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unexpected preview queue"); }
 
 @interface PagesApp : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;

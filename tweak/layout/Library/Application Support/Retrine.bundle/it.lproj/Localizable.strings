@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Importato 1 file";
 "settings.localfiles.import.failed.message" = "Impossibile copiare questi file:\n%@";
 "settings.localfiles.import.failed.title" = "Importazione non riuscita";
-"settings.localfiles.import.footer" = "I file importati appariranno in File locali di Spotify quando attivi l’opzione per mostrare i file audio di questo dispositivo nelle impostazioni di Spotify. Se il nome è già in uso, viene aggiunto un numero.";
+"settings.localfiles.import.footer" = "Riproduci subito i file importati in Album o Tutti i brani. Per vederli in File locali di Spotify, attiva l’audio locale nelle impostazioni di Spotify. Se il nome è già in uso, viene aggiunto un numero.";
 "settings.localfiles.import.subtitle" = "Copiati da File, mai spostati";
 "settings.localfiles.import.title" = "Importa file audio";
 "settings.localfiles.imported.empty" = "Nessun file importato";
@@ -2146,6 +2146,7 @@
 "settings.localmusic.albums" = "Album";
 "settings.localmusic.all_songs" = "Tutti i brani";
 "settings.localmusic.artists" = "Artisti";
+"settings.localmusic.cannot_play" = "Impossibile riprodurre questo file audio.";
 "settings.localmusic.disc" = "Disco %ld";
 "settings.localmusic.empty" = "Nessun file importato";
 "settings.localmusic.failed" = "Spotify non è riuscito a riprodurre il contenuto.";
@@ -2160,7 +2161,6 @@
 "settings.localmusic.no_matches" = "Nessuna corrispondenza";
 "settings.localmusic.one_song" = "1 brano";
 "settings.localmusic.play" = "Riproduci";
-"settings.localmusic.play_available" = "Riproduci i brani disponibili";
 "settings.localmusic.play_next" = "Riproduci dopo";
 "settings.localmusic.queue" = "Aggiungi alla coda";
 "settings.localmusic.search_albums" = "Cerca album";
@@ -2173,10 +2173,8 @@
 "settings.localmusic.sort_artist" = "Artista";
 "settings.localmusic.sort_recent" = "Aggiunti di recente";
 "settings.localmusic.sort_title" = "Titolo dell’album";
-"settings.localmusic.unavailable" = "La riproduzione non è disponibile in questa versione di Spotify.";
 "settings.localmusic.unknown" = "Sconosciuto";
 "settings.localmusic.various" = "Artisti vari";
-"settings.localmusic.verify" = "Ascolta i brani una volta in File locali di Spotify per poterli riprodurre qui.";
 
 "settings.lockscreen.artwork.choice.every_song" = "Ogni brano";
 "settings.lockscreen.artwork.choice.lyrics" = "Testi";

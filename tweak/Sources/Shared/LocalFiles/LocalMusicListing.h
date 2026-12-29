@@ -5,7 +5,7 @@
 @interface SGLocalMusicListing : NSObject
 @property (nonatomic, readonly, strong) SGLocalMusicGroup *group;
 @property (nonatomic, readonly, copy) NSArray<SGLocalMusicGroup *> *groups, *artistAlbums;
-@property (nonatomic, readonly, copy) NSArray<SGLocalMusicSong *> *songs, *playable;
+@property (nonatomic, readonly, copy) NSArray<SGLocalMusicSong *> *songs;
 @property (nonatomic, readonly, copy) NSArray<NSArray<SGLocalMusicSong *> *> *discs;
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray *)key
                         query:(NSString *)query sort:(SGLocalMusicSort)sort;

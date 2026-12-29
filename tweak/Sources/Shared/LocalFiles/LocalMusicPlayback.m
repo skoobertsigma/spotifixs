@@ -1,4 +1,5 @@
 #import "LocalMusicPlayback.h"
+#import "LocalDevicePlayer.h"
 #import "LocalMusicStore.h"
 #import "LocalAudioImport.h"
 #import "Core/SGCore.h"
@@ -288,7 +289,12 @@ static void prepare(NSArray<SGLocalMusicSong *> *songs, void (^done)(NSError *),
     });
 }
 void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, NSUInteger startIndex, void (^done)(NSError *)) {
-    if (!shuffle && startIndex >= songs.count) { done(unavailable()); return; }
+    if (!songs.count || (!shuffle && startIndex >= songs.count) || sg_command) { done(unavailable()); return; }
+    // Play mixed selections as a single queue. Spotify's skipTo cannot disambiguate duplicate URIs.
+    if (!SGLocalMusicCanPlaySongs(songs) || [NSSet setWithArray:[songs valueForKey:@"playbackURI"]].count != songs.count) {
+        [SGLocalDevicePlayer.sharedPlayer playSongs:songs shuffle:shuffle start:startIndex done:done];
+        return;
+    }
     prepare(songs, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextWithTracks:tracks];
         context.URI = [NSURL URLWithString:@"spotify:local-files"];
@@ -300,11 +306,17 @@ void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, NSUInteg
         SPTSkipToTrack *skip = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:tracks[start].URI];
         if (!context || !options || !overrides || !skip) { [request finish:unavailable()]; return; }
         options.skipTo = skip;
+        [SGLocalDevicePlayer.sharedPlayer stop];
         SGLog(@"local music: %@ %lu songs", shuffle ? @"shuffle" : @"play", (unsigned long)tracks.count);
         [request observe:[(id<SGLocalMusicPlayer>)SGPlayer() playContext:context options:options]];
     });
 }
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) {
+    if (song && SGLocalDevicePlayer.sharedPlayer.currentSong) {
+        [SGLocalDevicePlayer.sharedPlayer enqueue:song next:next];
+        done(nil);
+        return;
+    }
     if (!SGLocalMusicQueueAvailable()) { done(unavailable()); return; }
     prepare(song ? @[song] : @[], done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         request.wrapper = [[NSClassFromString(@"SPTPlayerQueueWrapperImpl") alloc] initWithPlayer:SGPlayer()];
@@ -319,6 +331,6 @@ __attribute__((constructor)) static void localMusicPlayback(void) {
         if (!supported()) return;
         sg_observationAvailable = SGLocalMusicObservationContract(NSClassFromString(@"SPTPlayerState"), NSClassFromString(@"SPTPlayerTrack"));
         if (sg_observationAvailable) observer = [SGLocalMusicIdentityObserver new];
-        else SGLog(@"local music: missing player observation selectors; browse only");
+        else SGLog(@"local music: missing player observation selectors; using device playback");
     });
 }

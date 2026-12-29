@@ -148,6 +148,27 @@ BOOL UIAccessibilityIsReduceTransparencyEnabled(void) { return solid; }
 @end
 @interface LibraryBinder : NSObject <UICollectionViewDataSource> @end
 
+static void checkLibraryURI(void) {
+    LibraryFixture *list = [[LibraryFixture alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
+    __attribute__((objc_precise_lifetime)) LibraryBinder *binder = [LibraryBinder new];
+    [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"binder"];
+    list.dataSource = binder;
+    UICollectionViewCell *cell = [UICollectionViewCell new];
+    [list addSubview:cell];
+    list.itemIndex = 10;
+    HARNESS_CHECK([[SGRLibraryItem libraryURIIn:cell] isEqual:@"spotify:local-files"]);
+    list.itemIndex = 11;
+    HARNESS_CHECK([[SGRLibraryItem libraryURIIn:cell] isEqual:@"spotify:local-files?source=library#top"]);
+    cell.accessibilityLabel = @"Local Files";
+    list.itemIndex = 2;
+    HARNESS_CHECK([[SGRLibraryItem libraryURIIn:cell] isEqual:@"spotify:playlist:0000000000000000000001"]);
+    for (NSNumber *index in @[@-1, @1, @8, @12, @13]) {
+        list.itemIndex = index.integerValue;
+        HARNESS_CHECK(![SGRLibraryItem libraryURIIn:cell]);
+    }
+    puts("PASS Library cell URI, Local Files query retention, playlist reuse, missing and out-of-window items");
+}
+
 @implementation SPTLikedSongsPlaylistValidator
 + (BOOL)isNewLikedSongsPlaylistWithUrl:(NSURL *)url {
     return [url.absoluteString isEqual:@"spotify:playlist:0000000000000000000002"];
@@ -517,6 +538,7 @@ static void checkDetails(UICollectionViewCell *cell) {
         Class covers = objc_allocateClassPair(FixtureCovers.class, "SGRAnimatedCovers", 0);
         HARNESS_CHECK(covers);
         objc_registerClassPair(covers);
+        checkLibraryURI();
         if (!SGRedesignedUI()) {
             checkFolders((UIWindowScene *)scene);
             return;

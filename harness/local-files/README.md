@@ -86,17 +86,24 @@ read on demand. The library check uses the real grid and controllers with a test
 and navigation stack. It exercises rapid search changes, opening an album with two discs
 and switching to All Songs. The playback checks submit ordered and shuffled contexts to
 a test player and exercise queued file assignments, replacement and session changes.
+The device playback fixture uses temporary files and replaces only the audio output
+and Spotify player. It covers an unplayed track, mixed albums, queue changes, stale
+loads and handoff. A loading indicator fixture checks motion, reuse and restoration.
 
 For the optional iPhone simulator preview, run `BUILD_DIR="$(mktemp -d)" bash pages-build.sh <udid>`
 from this directory with a booted simulator. The preview uses generated artwork and a
 sample library. It checks the album grid, artist shelf, folder and import entry.
 
-On an iPhone, open Spotifix Settings → Playback & local files → Local files. Import copies
+On an iPhone, open Your Library → Local Files from both list and grid. Confirm Albums
+opens directly, the list icon opens Spotify’s original list, and Back returns to Your
+Library. Check a regular playlist named Local Files still opens normally. Import copies
 with different editions and one untagged track. Check Albums by title, artist and recent
 import, and find the untagged file by name in All Songs. Verify the first and last rows
-remain reachable while the mini-player is showing. Start a local song in Spotify to
-populate its file assignments. Check Play, Shuffle and a mid-album tap against the actual
-queue, including the transition to a second disc.
+remain reachable while the mini-player is showing. Before opening Spotify’s own Local
+Files, play a fresh import, tap a track midway through an album and try Shuffle. Check
+the second disc, Up Next, lock-screen controls, scrubbing and headphone disconnect.
+Resume Spotify playback and verify that the local player stops. Repeat with an album
+containing a mix of previously played and freshly imported songs.
 
 ## Edit info in the simulator
 

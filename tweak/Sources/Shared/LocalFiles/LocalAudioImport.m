@@ -120,6 +120,20 @@ NSArray<NSString *> *SGLocalAudioImportedNames(NSURL *folder, NSUserDefaults *st
     return SGLocalAudioScanImportedNames(folder, store) ?: @[];
 }
 
+BOOL SGLocalAudioIsImported(NSString *name, NSURL *folder, NSUserDefaults *store) {
+    @synchronized(listLock()) {
+        for (NSDictionary *entry in listed(store)) {
+            if (![entry[kName] isEqual:name]) continue;
+            int directory = openFolder(folder);
+            if (directory < 0) return NO;
+            BOOL valid = inspectEntry(directory, entry) == Regular;
+            close(directory);
+            return valid;
+        }
+        return NO;
+    }
+}
+
 NSArray<NSString *> *SGLocalAudioScanImportedNames(NSURL *folder, NSUserDefaults *store) {
     @synchronized(listLock()) {
         int directory = openFolder(folder);

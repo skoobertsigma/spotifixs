@@ -6,6 +6,9 @@
 #import "Settings/SGPageStyle.h"
 #import "LocalMusicShelf.h"
 #import "LocalMusicPlayback.h"
+#import "LocalDevicePlayer.h"
+#import "LocalMusicControls.h"
+#import "Shared/Loading/SGLoadingView.h"
 
 static NSString *unknown(void) { return SGL(@"settings.localmusic.unknown", @"Unknown"); }
 static NSString *groupTitle(SGLocalMusicGroup *group, NSString *kind) {
@@ -48,7 +51,6 @@ static UIColor *coverColour(UIImage *image) {
     UIStackView *_header, *_buttons;
     UISearchTextField *_search;
     UIButton *_sortButton;
-    UILabel *_notice;
     NSOperation *_coverRequest;
 }
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray<NSString *> *)key {
@@ -78,10 +80,18 @@ static UIColor *coverColour(UIImage *image) {
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
         target:self action:@selector(addFiles)];
     self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.localmusic.add", @"Add Files");
+    if (self.spotifyListAction) {
+        UIBarButtonItem *list = [[UIBarButtonItem alloc] initWithPrimaryAction:self.spotifyListAction];
+        list.title = nil;
+        list.accessibilityLabel = self.spotifyListAction.title;
+        self.navigationItem.rightBarButtonItems = @[self.navigationItem.rightBarButtonItem, list];
+    }
     self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(styleChanged) name:UIContentSizeCategoryDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(styleChanged) name:SGPageThemeDidChange object:nil];
+    [center addObserver:self selector:@selector(devicePlayerChanged) name:SGLocalDevicePlayerDidChange object:nil];
+    [self devicePlayerChanged];
     if (_live) {
         [center addObserver:self selector:@selector(indexChanged) name:SGLocalMusicIndexDidChangeNotification object:SGLocalMusicStore.sharedStore];
         [center addObserver:self selector:@selector(becameActive) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -89,6 +99,11 @@ static UIColor *coverColour(UIImage *image) {
     }
     if (!_key) [self buildHeader];
     [self refreshListing];
+}
+- (void)devicePlayerChanged {
+    if (!SGLocalDevicePlayer.sharedPlayer.currentSong) self.navigationItem.titleView = nil;
+    else if (!self.navigationItem.titleView)
+        self.navigationItem.titleView = [[SGLocalMusicControls alloc] initWithOwner:self];
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
@@ -364,25 +379,11 @@ static UIColor *coverColour(UIImage *image) {
     _buttons.spacing = 12;
     _buttons.hidden = YES;
     [_header addArrangedSubview:_buttons];
-    _notice = [self label:nil style:UIFontTextStyleFootnote];
-    _notice.textColor = _key ? [UIColor colorWithWhite:1 alpha:0.8] : SGQuietText();
-    _notice.hidden = YES;
-    [_header addArrangedSubview:_notice];
     _fittedWidth = 0;
     [self fitHeader];
 }
 - (void)updateControls {
-    BOOL supported = SGLocalMusicPlaybackAvailable();
-    NSUInteger total = _listing.songs.count, ready = _listing.playable.count;
-    _buttons.hidden = !total;
-    for (UIButton *button in _buttons.arrangedSubviews) button.enabled = supported && ready > 0;
-    NSString *notice = nil;
-    if (total && !supported) notice = SGL(@"settings.localmusic.unavailable", @"Playback is unavailable in this version of Spotify.");
-    else if (total && !ready) notice = SGL(@"settings.localmusic.verify", @"Play songs once in Spotify’s Local Files to make them available here.");
-    else if (ready < total) notice = [NSString stringWithFormat:@"%@  ·  %lu / %lu",
-        SGL(@"settings.localmusic.play_available", @"Play available songs"), (unsigned long)ready, (unsigned long)total];
-    _notice.text = notice;
-    _notice.hidden = !notice;
+    _buttons.hidden = !_listing.songs.count;
     _fittedWidth = 0;
     [self fitHeader];
 }
@@ -419,10 +420,10 @@ static UIColor *coverColour(UIImage *image) {
     if (error) SGPresentInformation(self, SGLocalMusicFailureMessage(error), nil);
 }
 - (void)playAt:(NSUInteger)start shuffle:(BOOL)shuffle {
-    if (start >= _listing.playable.count) return;
+    if (start >= _listing.songs.count) return;
     [_search resignFirstResponder];
     __weak typeof(self) weakSelf = self;
-    SGLocalMusicPlay(_listing.playable, shuffle, start, ^(NSError *error) { [weakSelf showPlaybackError:error]; });
+    SGLocalMusicPlay(_listing.songs, shuffle, start, ^(NSError *error) { [weakSelf showPlaybackError:error]; });
 }
 - (void)queueSong:(SGLocalMusicSong *)song next:(BOOL)next {
     __weak typeof(self) weakSelf = self;
@@ -492,6 +493,7 @@ static UIColor *coverColour(UIImage *image) {
     }
     SGLocalMusicRowCell *cell = [table dequeueReusableCellWithIdentifier:@"row" forIndexPath:path];
     cell.backgroundColor = UIColor.clearColor;
+    cell.accessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     UIListContentConfiguration *content = cell.defaultContentConfiguration;
@@ -511,11 +513,15 @@ static UIColor *coverColour(UIImage *image) {
         NSString *artist = song.artist.length ? song.artist : unknown();
         content.secondaryText = !album && song.album.length ? [NSString stringWithFormat:@"%@  ·  %@", artist, song.album] : artist;
         if (!album) content.image = [UIImage systemImageNamed:@"music.note"];
-        if (!song.playbackURI.length) cell.accessoryType = UITableViewCellAccessoryDetailButton;
     } else if ([self artistPreview]) {
         content.text = SGL(@"settings.localmusic.see_all", @"See All");
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
+        if (!_listing) {
+            SGLoadingView *wave = [[SGLoadingView alloc] initWithFrame:CGRectMake(0, 0, 32, 26)];
+            wave.tintColor = SGGreen();
+            cell.accessoryView = wave;
+        }
         content.text = [self emptyMessage];
         content.textProperties.alignment = UIListContentTextAlignmentCenter;
         content.textProperties.color = SGGrey();
@@ -551,11 +557,6 @@ static UIColor *coverColour(UIImage *image) {
     if ([item isKindOfClass:SGLocalMusicAlbumRow.class]) [(SGLocalMusicAlbumRow *)item cancelArtwork];
     if ([item isKindOfClass:SGLocalMusicRowCell.class]) [((SGLocalMusicRowCell *)item).artworkRequest cancel];
 }
-- (void)tableView:(UITableView *)table accessoryButtonTappedForRowWithIndexPath:(NSIndexPath *)path {
-    SGPresentInformation(self, [self songAt:path].title, SGLocalMusicPlaybackAvailable() ?
-        SGL(@"settings.localmusic.verify", @"Play songs once in Spotify’s Local Files to make them available here.") :
-        SGL(@"settings.localmusic.unavailable", @"Playback is unavailable in this version of Spotify."));
-}
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     if ([self grid] || [self shelf:path.section]) return;
@@ -567,9 +568,8 @@ static UIColor *coverColour(UIImage *image) {
     } else {
         SGLocalMusicSong *song = [self songAt:path];
         if (!song) return;
-        NSUInteger start = [_listing.playable indexOfObjectIdenticalTo:song];
-        if (start != NSNotFound && SGLocalMusicPlaybackAvailable()) [self playAt:start shuffle:NO];
-        else [self tableView:table accessoryButtonTappedForRowWithIndexPath:path];
+        NSUInteger start = [_listing.songs indexOfObjectIdenticalTo:song];
+        if (start != NSNotFound) [self playAt:start shuffle:NO];
     }
 }
 - (UIContextMenuConfiguration *)tableView:(UITableView *)table contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
@@ -577,7 +577,7 @@ static UIColor *coverColour(UIImage *image) {
     if (!song) return nil;
     SGLocalMusicGroup *artist = [_index artistNamed:song.artist];
     SGLocalMusicGroup *album = [_kind isEqual:@"album"] ? nil : [_index albumForSong:song];
-    BOOL queue = SGLocalMusicQueueAvailable() && SGLocalMusicCanPlaySongs(@[song]);
+    BOOL queue = SGLocalDevicePlayer.sharedPlayer.currentSong || (SGLocalMusicQueueAvailable() && SGLocalMusicCanPlaySongs(@[song]));
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *suggested) {
         NSMutableArray *actions = [NSMutableArray array];

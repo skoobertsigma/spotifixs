@@ -18,6 +18,7 @@ UIFont *SGSectionHeaderFont(void) { return [UIFont boldSystemFontOfSize:14]; }
 UIFont *SGStatusFont(void) { return [UIFont systemFontOfSize:15]; }
 BOOL SGAccessibilityTextSize(void) { return NO; }
 void SGInsetForBars(UITableView *table) {}
+void SGPresentDark(UIViewController *page) {}
 void SGLocalAudioPresentPicker(UIViewController *page) { HARNESS_FAIL(@"Unexpected picker"); }
 void SGLocalFilePresentEditor(UIViewController *page, NSString *uri) { HARNESS_FAIL(@"Unexpected editor"); }
 void SGPresentInformation(UIViewController *page, NSString *title, NSString *message) { HARNESS_FAIL(@"Unexpected alert"); }
@@ -57,12 +58,12 @@ static void checkLibrary(void) {
     next.playbackURI = @"spotify:local:::next:1";
     SGLocalMusicIndex *index = [[SGLocalMusicIndex alloc] initWithSongs:@[next, live, demo, loose, intro]];
     SGLocalMusicListing *all = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"song" key:nil query:@"memo.wav" sort:SGLocalMusicSortTitle];
-    HARNESS_CHECK([all.songs isEqual:@[loose]] && !all.playable.count);
+    HARNESS_CHECK([all.songs isEqual:@[loose]] && !loose.playbackURI);
     SGLocalMusicListing *grid = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"album" key:nil query:@"Lines" sort:SGLocalMusicSortRecent];
     HARNESS_CHECK(grid.groups.count == 2);
-    HARNESS_CHECK(([grid.songs isEqual:@[intro, next, live]] && [grid.playable isEqual:@[intro, next]]));
+    HARNESS_CHECK(([grid.songs isEqual:@[intro, next, live]] && !live.playbackURI));
     SGLocalMusicListing *detail = [[SGLocalMusicListing alloc] initWithIndex:index kind:@"album" key:grid.groups.firstObject.key query:nil sort:SGLocalMusicSortTitle];
-    HARNESS_CHECK(([detail.discs isEqual:@[@[intro], @[next]]] && [detail.playable isEqual:grid.playable]));
+    HARNESS_CHECK(([detail.discs isEqual:@[@[intro], @[next]]] && [detail.songs isEqual:@[intro, next]]));
 
     SGLocalMusicPage *page = [[SGLocalMusicPage alloc] initWithIndex:index kind:@"library" key:nil];
     UITableView *table = page.tableView;

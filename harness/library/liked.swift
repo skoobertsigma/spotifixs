@@ -56,16 +56,19 @@ final class LibraryBinder: NSObject, UICollectionViewDataSource {
             .playlist(URL(string: "spotify:list:liked-songs-artist:0000000000000000000001"), stock),
             .contentItem(data: Entity(entityType: .album(0), entityInfo: Info(uri: liked, imageURI: stock))),
             .savedContentByArtistItem(data: Entity(entityType: .playlist(0), entityInfo: Info(uri: liked, imageURI: stock))),
-            .playlist(liked, stock)
+            .playlist(liked, stock),
+            .playlist(URL(string: "spotify:local-files"), nil),
+            .playlist(URL(string: "spotify:local-files?source=library#top"), nil),
+            .playlist(nil, nil)
         ]
-        let range = 2...9
+        let range = 2...12
     }
     struct Section { let items = Window() }
     struct Content { let sections = [Section()] }
     struct Model { let content = Content() }
     let model: Model? = Model()
 
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 10 }
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 13 }
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         collectionView.dequeueReusableCell(withReuseIdentifier: "binder", for: indexPath)
     }

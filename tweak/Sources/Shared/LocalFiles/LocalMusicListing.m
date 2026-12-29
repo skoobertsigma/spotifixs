@@ -38,9 +38,6 @@ static NSArray *allSongs(SGLocalMusicIndex *index, NSString *query) {
         }
     }
 
-    _playable = [_songs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGLocalMusicSong *song, NSDictionary *bindings) {
-        return song.playbackURI.length > 0;
-    }]];
     if (key && album && _songs.lastObject.disc > 1) {
         NSMutableArray *discs = [NSMutableArray array];
         NSInteger previous = 0;

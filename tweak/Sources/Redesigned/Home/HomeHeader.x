@@ -21,6 +21,7 @@
 // so it follows the app's language.
 #import "Core/SGCore.h"
 #import "Core/SGPageWash.h"
+#import "Shared/Loading/SGLoadingView.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
@@ -834,7 +835,7 @@ static BOOL feedHasContent(UIView *root) {
 }
 
 static void endLoading(UIView *root) {
-    UIActivityIndicatorView *loading = objc_getAssociatedObject(root, &kLoadingKey);
+    SGLoadingView *loading = objc_getAssociatedObject(root, &kLoadingKey);
     [loading removeFromSuperview];
     objc_setAssociatedObject(root, &kLoadingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -859,9 +860,8 @@ static void beginFeedChange(UIView *root, UIView *snapshot) {
     // second or more. Retire it as soon as cells arrive, even without a new
     // controller layout, and give Spotify's own empty/error screens priority.
     endLoading(root);
-    UIActivityIndicatorView *loading = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-    loading.userInteractionEnabled = NO;
-    loading.accessibilityElementsHidden = YES;
+    SGLoadingView *loading = [[SGLoadingView alloc] initWithFrame:CGRectMake(0, 0, 38, 38)];
+    loading.tintColor = SGRAccent();
     objc_setAssociatedObject(root, &kLoadingKey, loading, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 240 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         UIView *current = weakRoot;
@@ -874,7 +874,6 @@ static void beginFeedChange(UIView *root, UIView *snapshot) {
         loading.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
             UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
         [current addSubview:loading];
-        [loading startAnimating];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             UIView *owner = weakRoot;
             if (owner && objc_getAssociatedObject(owner, &kLoadingKey) == loading) endLoading(owner);
@@ -1682,7 +1681,7 @@ static void reconcileHome(UIView *root) {
     UIView *unshown = nil;
     UIView *page = shownPage(root, &unshown);
     UICollectionView *list = feedListIn(page);
-    UIActivityIndicatorView *loading = objc_getAssociatedObject(root, &kLoadingKey);
+    SGLoadingView *loading = objc_getAssociatedObject(root, &kLoadingKey);
     if (loading.superview && feedHasContent(root)) endLoading(root);
     UIView *header = objc_getAssociatedObject(root, &kHomeRootKey);
     if (![header isDescendantOfView:root]) header = nil;
@@ -2155,7 +2154,7 @@ static UIView *feedPageAround(UIView *view) {
 
 void SGRHomeContentChanged(UIView *view) {
     UIView *root = sg_pageView;
-    UIActivityIndicatorView *loading = objc_getAssociatedObject(root, &kLoadingKey);
+    SGLoadingView *loading = objc_getAssociatedObject(root, &kLoadingKey);
     if (loading.superview && sg_feed && [view isDescendantOfView:sg_feed] && !view.hidden && view.alpha > 0 &&
         view.bounds.size.height > 2 && CGRectIntersectsRect([view convertRect:view.bounds toView:sg_feed], sg_feed.bounds))
         endLoading(root);

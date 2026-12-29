@@ -33,6 +33,7 @@ cc "$HERE/check.m" "$HERE/../scene.m" "$OUT/glass.o" "$OUT/HomeHeader.m" "$OUT/H
     "$SRC/Redesigned/Home/HomeCinema.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
+    "$SRC/Shared/Loading/SGLoadingView.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
     "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Following"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

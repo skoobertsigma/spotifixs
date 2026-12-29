@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Đã nhập 1 tệp";
 "settings.localfiles.import.failed.message" = "Không thể sao chép các tệp sau:\n%@";
 "settings.localfiles.import.failed.title" = "Không thể nhập";
-"settings.localfiles.import.footer" = "Các tệp đã nhập sẽ xuất hiện trong Tệp cục bộ của Spotify sau khi bạn bật tùy chọn hiển thị tệp âm thanh từ thiết bị này trong cài đặt của Spotify. Tệp trùng tên sẽ được thêm số ở cuối.";
+"settings.localfiles.import.footer" = "Phát ngay các tệp đã nhập trong mục Album hoặc Tất cả bài hát. Để xem các tệp này trong mục Tệp cục bộ của Spotify, hãy bật âm thanh cục bộ trong phần cài đặt của Spotify. Tệp trùng tên sẽ được thêm số ở cuối.";
 "settings.localfiles.import.subtitle" = "Sao chép từ Tệp, không bao giờ di chuyển bản gốc";
 "settings.localfiles.import.title" = "Nhập tệp âm thanh";
 "settings.localfiles.imported.empty" = "Chưa có tệp nào được nhập";
@@ -2146,6 +2146,7 @@
 "settings.localmusic.albums" = "Album";
 "settings.localmusic.all_songs" = "Tất cả bài hát";
 "settings.localmusic.artists" = "Nghệ sĩ";
+"settings.localmusic.cannot_play" = "Không thể phát tệp âm thanh này.";
 "settings.localmusic.disc" = "Đĩa %ld";
 "settings.localmusic.empty" = "Chưa có tệp nào được nhập";
 "settings.localmusic.failed" = "Spotify không thể phát bài này.";
@@ -2160,7 +2161,6 @@
 "settings.localmusic.no_matches" = "Không có kết quả phù hợp";
 "settings.localmusic.one_song" = "1 bài hát";
 "settings.localmusic.play" = "Phát";
-"settings.localmusic.play_available" = "Phát các bài hát có sẵn";
 "settings.localmusic.play_next" = "Phát tiếp theo";
 "settings.localmusic.queue" = "Thêm vào hàng chờ";
 "settings.localmusic.search_albums" = "Tìm album";
@@ -2173,10 +2173,8 @@
 "settings.localmusic.sort_artist" = "Nghệ sĩ";
 "settings.localmusic.sort_recent" = "Mới thêm";
 "settings.localmusic.sort_title" = "Tên album";
-"settings.localmusic.unavailable" = "Phiên bản Spotify này không hỗ trợ phát nhạc tại đây.";
 "settings.localmusic.unknown" = "Không rõ";
 "settings.localmusic.various" = "Nhiều nghệ sĩ";
-"settings.localmusic.verify" = "Hãy phát mỗi bài một lần trong mục Tệp cục bộ của Spotify để có thể nghe tại đây.";
 
 "settings.lockscreen.artwork.choice.every_song" = "Mọi bài hát";
 "settings.lockscreen.artwork.choice.lyrics" = "Lời bài hát";

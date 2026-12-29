@@ -2105,7 +2105,7 @@
 "settings.localfiles.import.done.one" = "Imported 1 file";
 "settings.localfiles.import.failed.message" = "These files could not be copied:\n%@";
 "settings.localfiles.import.failed.title" = "Could not import";
-"settings.localfiles.import.footer" = "Imported files show in Spotify's Local Files once its setting for showing audio files from this device is on, in Spotify's settings. A file with a name already in use gets a number after it.";
+"settings.localfiles.import.footer" = "Play imports right away in Albums or All Songs. To see them in Spotify’s own Local Files, turn on local audio in Spotify’s settings. Duplicate names get a number.";
 "settings.localfiles.import.subtitle" = "Copied from Files, never moved";
 "settings.localfiles.import.title" = "Import audio files";
 "settings.localfiles.imported.empty" = "No imported files";
@@ -2147,6 +2147,7 @@
 "settings.localmusic.albums" = "Albums";
 "settings.localmusic.all_songs" = "All Songs";
 "settings.localmusic.artists" = "Artists";
+"settings.localmusic.cannot_play" = "This audio file couldn’t be played.";
 "settings.localmusic.disc" = "Disc %ld";
 "settings.localmusic.empty" = "No imported files";
 "settings.localmusic.failed" = "Spotify could not play this.";
@@ -2161,7 +2162,6 @@
 "settings.localmusic.no_matches" = "No matches";
 "settings.localmusic.one_song" = "1 song";
 "settings.localmusic.play" = "Play";
-"settings.localmusic.play_available" = "Play available songs";
 "settings.localmusic.play_next" = "Play Next";
 "settings.localmusic.queue" = "Add to Queue";
 "settings.localmusic.search_albums" = "Search Albums";
@@ -2174,10 +2174,8 @@
 "settings.localmusic.sort_artist" = "Artist";
 "settings.localmusic.sort_recent" = "Recently added";
 "settings.localmusic.sort_title" = "Album title";
-"settings.localmusic.unavailable" = "Playback is unavailable in this version of Spotify.";
 "settings.localmusic.unknown" = "Unknown";
 "settings.localmusic.various" = "Various Artists";
-"settings.localmusic.verify" = "Play songs once in Spotify’s Local Files to make them available here.";
 
 "settings.lockscreen.artwork.choice.every_song" = "Every song";
 "settings.lockscreen.artwork.choice.lyrics" = "Lyrics";

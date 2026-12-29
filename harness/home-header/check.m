@@ -1675,11 +1675,12 @@ static void checkFridayListLate(void) {
     drainMainQueue();
     HARNESS_CHECK(!feedHasContent(page.view));
     beginFeedChange(page.view, nil);
-    UIActivityIndicatorView *first = objc_getAssociatedObject(page.view, &kLoadingKey);
+    SGLoadingView *first = objc_getAssociatedObject(page.view, &kLoadingKey);
     HARNESS_CHECK(first && !first.superview);
     beginFeedChange(page.view, nil);
-    UIActivityIndicatorView *loading = objc_getAssociatedObject(page.view, &kLoadingKey);
-    waitFor(@"the filter's activity indicator", ^BOOL { return loading.isAnimating; });
+    SGLoadingView *loading = objc_getAssociatedObject(page.view, &kLoadingKey);
+    waitFor(@"the filter's loading wave", ^BOOL { return loading.superview == page.view; });
+    HARNESS_CHECK([loading isKindOfClass:SGLoadingView.class] && loading.layer.sublayers.count == 5);
     HARNESS_CHECK(!first.superview && !loading.userInteractionEnabled && loading.accessibilityElementsHidden);
     UILabel *title = objc_getAssociatedObject(page.element.header, &kTitleKey);
     oldList.contentOffset = CGPointMake(0, title.bounds.size.height * 0.5 - oldList.adjustedContentInset.top);

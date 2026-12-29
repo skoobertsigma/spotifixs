@@ -242,7 +242,7 @@ UIViewController *SGLocalFilesSettingsPage(void) {
             SGWithSymbol(SGPageRow(SGL(@"settings.localmusic.all_songs", @"All Songs"),
                 ^UIViewController *{ return SGLocalMusicLibraryPage(YES); }), @"music.note"),
         ]),
-        SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Imported files show in Spotify's Local Files once its setting for showing audio files from this device is on, in Spotify's settings. A file with a name already in use gets a number after it.")),
+        SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Play imports right away in Albums or All Songs. To see them in Spotify’s own Local Files, turn on local audio in Spotify’s settings. Duplicate names get a number.")),
     ] footer:nil];
     weakPage = page;
     return page;

@@ -6,6 +6,7 @@ BOOL SGFolderCoverDisplayed(UIView *cell);
 @interface SGRLibraryItem : NSObject
 + (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
 + (NSString *)folderURIIn:(UIView *)cell;
++ (NSString *)libraryURIIn:(UIView *)cell;
 @end
 
 static inline UIView *itemAround(UIView *cell, UIView *art) {

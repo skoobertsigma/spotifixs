@@ -26,6 +26,9 @@ static SGLocalMusicSong *song(NSString *name, NSDictionary *tags, NSDictionary *
 
 #import "playback-check.inc"
 #import "library-check.inc"
+#import "device-check.inc"
+#import "route-check.inc"
+#import "../loading/check.inc"
 
 static void appendWord(NSMutableData *data, uint32_t value) {
     uint32_t word = CFSwapInt32HostToBig(value);
@@ -209,6 +212,9 @@ int main(void) {
         checkPlaybackMappings();
         checkFLAC(red);
         checkLibrary();
+        checkDevicePlayback();
+        checkLibraryRoute();
+        SGCheckLoadingView();
         NSLog(@"[harness] PASS local pages: grouping, ordering, edit overlay, artist lookup, build gating and Spotify refusal messages");
         NSLog(@"[harness] PASS reimport identity/pending replacement and shared album artwork cache entry");
         NSLog(@"[harness] PASS stale playback observation rejection, fresh-load verification and missing-selector gating");

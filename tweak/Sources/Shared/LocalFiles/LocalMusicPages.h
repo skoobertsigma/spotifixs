@@ -7,5 +7,7 @@ void SGLocalAudioPresentPicker(UIViewController *presenter);
 
 // A supplied snapshot is useful for previews; live pages use the shared store instead.
 @interface SGLocalMusicPage : SGPage
+// The Your Library entry keeps a shortcut to Spotify's original list.
+@property (nonatomic, strong) UIAction *spotifyListAction;
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray<NSString *> *)key;
 @end

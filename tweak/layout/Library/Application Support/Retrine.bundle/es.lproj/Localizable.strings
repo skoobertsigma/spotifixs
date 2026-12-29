@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Se importó 1 archivo";
 "settings.localfiles.import.failed.message" = "No se pudieron copiar estos archivos:\n%@";
 "settings.localfiles.import.failed.title" = "No se pudo importar";
-"settings.localfiles.import.footer" = "Los archivos importados aparecen en Archivos locales de Spotify cuando su ajuste para mostrar archivos de audio de este dispositivo está activado en la configuración de Spotify. Si un nombre ya existe, se le añade un número.";
+"settings.localfiles.import.footer" = "Reproduce los archivos importados al instante en Álbumes o Todas las canciones. Para verlos en Archivos locales de Spotify, activa el audio local en los ajustes de Spotify. Si el nombre ya existe, se le añade un número.";
 "settings.localfiles.import.subtitle" = "Copiados desde Archivos, nunca movidos";
 "settings.localfiles.import.title" = "Importar archivos de audio";
 "settings.localfiles.imported.empty" = "No hay archivos importados";
@@ -2146,6 +2146,7 @@
 "settings.localmusic.albums" = "Álbumes";
 "settings.localmusic.all_songs" = "Todas las canciones";
 "settings.localmusic.artists" = "Artistas";
+"settings.localmusic.cannot_play" = "No se ha podido reproducir este archivo de audio.";
 "settings.localmusic.disc" = "Disco %ld";
 "settings.localmusic.empty" = "No hay archivos importados";
 "settings.localmusic.failed" = "Spotify no pudo reproducir esto.";
@@ -2160,7 +2161,6 @@
 "settings.localmusic.no_matches" = "No hay coincidencias";
 "settings.localmusic.one_song" = "1 canción";
 "settings.localmusic.play" = "Reproducir";
-"settings.localmusic.play_available" = "Reproducir canciones disponibles";
 "settings.localmusic.play_next" = "Reproducir a continuación";
 "settings.localmusic.queue" = "Añadir a la cola";
 "settings.localmusic.search_albums" = "Buscar álbumes";
@@ -2173,10 +2173,8 @@
 "settings.localmusic.sort_artist" = "Artista";
 "settings.localmusic.sort_recent" = "Añadidos recientemente";
 "settings.localmusic.sort_title" = "Título del álbum";
-"settings.localmusic.unavailable" = "La reproducción no está disponible en esta versión de Spotify.";
 "settings.localmusic.unknown" = "Desconocido";
 "settings.localmusic.various" = "Varios artistas";
-"settings.localmusic.verify" = "Reproduce las canciones una vez en Archivos locales de Spotify para poder escucharlas aquí.";
 
 "settings.lockscreen.artwork.choice.every_song" = "Cada canción";
 "settings.lockscreen.artwork.choice.lyrics" = "Letras";

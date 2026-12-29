@@ -1,6 +1,6 @@
 // Audio files the user imports from Retrine into the app's Documents folder, where Spotify scans its own
-// Local Files once its setting for audio files on this device is on. Retrine only copies a file in; Spotify
-// indexes and plays it.
+// Local Files once its setting for audio files on this device is on. The local library can also play the
+// imported copy before Spotify has indexed it.
 //
 //     LocalAudioImport.m   the copy (never over a file, a number after a name that is taken), the list of
 //                          what was imported and the delete, which touches only a file on that list
@@ -32,6 +32,8 @@ NSArray<NSString *> *SGLocalAudioImport(NSArray<NSURL *> *urls, NSURL *folder, N
 // The listed names whose file in `folder` is still the file the copy made (same device, inode and size, not
 // followed through a link). Unverifiable entries stay registered but are not returned.
 NSArray<NSString *> *SGLocalAudioImportedNames(NSURL *folder, NSUserDefaults *store);
+// Validate just the selected copy without scanning the filesystem for every song at each advance.
+BOOL SGLocalAudioIsImported(NSString *name, NSURL *folder, NSUserDefaults *store);
 // For page snapshots, nil distinguishes an inconclusive scan from confirmed absence.
 NSArray<NSString *> *SGLocalAudioScanImportedNames(NSURL *folder, NSUserDefaults *store);
 

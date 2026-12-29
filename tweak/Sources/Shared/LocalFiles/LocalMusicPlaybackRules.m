@@ -43,6 +43,8 @@ BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass) {
 @end
 
 NSString *SGLocalMusicFailureMessage(NSError *error) {
+    if ([error.domain isEqual:@"Spotifix.LocalDevice"])
+        return SGL(@"settings.localmusic.cannot_play", @"This audio file couldn’t be played.");
     id reasons = error.userInfo[@"kSPTPlayerErrorDisallowReasonsKey"];
     if ([error.domain isEqual:@"com.spotify.SPTPlayer"] &&
         ([reasons isKindOfClass:NSSet.class] || [reasons isKindOfClass:NSArray.class]) &&

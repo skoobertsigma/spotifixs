@@ -305,6 +305,9 @@ int main(int argc, char **argv) {
         NSArray<NSString *> *expected = @[@"song 2.mp3", @"song 3.mp3", @"song 4.mp3", @"fresh.m4a", @"song 5.mp3"];
         NSArray *registry = [store arrayForKey:SGKeyLocalAudioImported];
         EXPECT_EQ([registry valueForKey:@"name"], expected);
+        HARNESS_CHECK(SGLocalAudioIsImported(@"song 2.mp3", documents, store));
+        HARNESS_CHECK(!SGLocalAudioIsImported(@"song.mp3", documents, store));
+        HARNESS_CHECK(!SGLocalAudioIsImported(@"../song 2.mp3", documents, store));
         EXPECT_EQ(SGLocalAudioImportedNames(documents, store), expected);
         NSURL *moved = [root URLByAppendingPathComponent:@"offline"];
         HARNESS_CHECK([files moveItemAtURL:documents toURL:moved error:nil]);
@@ -377,6 +380,7 @@ int main(int argc, char **argv) {
             } else {
                 HARNESS_CHECK([files createSymbolicLinkAtURL:url withDestinationURL:[documents URLByAppendingPathComponent:@"keep.mp3"] error:nil]);
             }
+            HARNESS_CHECK(!SGLocalAudioIsImported(name, documents, store));
             if (!during) EXPECT_EQ(SGLocalAudioImportedNames(documents, store), (@[]));
             HARNESS_CHECK(!SGLocalAudioDelete(name, documents, store));
             EXPECT_EQ([store arrayForKey:SGKeyLocalAudioImported] ?: @[], (@[]));

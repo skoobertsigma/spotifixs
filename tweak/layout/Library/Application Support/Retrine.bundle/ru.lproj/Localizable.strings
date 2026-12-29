@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Импортирован 1 файл";
 "settings.localfiles.import.failed.message" = "Не удалось скопировать эти файлы:\n%@";
 "settings.localfiles.import.failed.title" = "Не удалось импортировать";
-"settings.localfiles.import.footer" = "Импортированные файлы появятся в разделе «Локальные файлы» Spotify, если в настройках Spotify включено отображение аудиофайлов с этого устройства. При совпадении имени к новому файлу добавляется номер.";
+"settings.localfiles.import.footer" = "Слушайте импортированные файлы сразу в разделах «Альбомы» или «Все песни». Чтобы они появились и в разделе «Локальные файлы» Spotify, включите показ аудиофайлов с устройства в настройках Spotify. К повторяющимся именам добавляется номер.";
 "settings.localfiles.import.subtitle" = "Копируются из Файлов, не перемещаются";
 "settings.localfiles.import.title" = "Импортировать аудиофайлы";
 "settings.localfiles.imported.empty" = "Нет импортированных файлов";
@@ -2146,6 +2146,7 @@
 "settings.localmusic.albums" = "Альбомы";
 "settings.localmusic.all_songs" = "Все песни";
 "settings.localmusic.artists" = "Исполнители";
+"settings.localmusic.cannot_play" = "Не удалось воспроизвести этот аудиофайл.";
 "settings.localmusic.disc" = "Диск %ld";
 "settings.localmusic.empty" = "Нет импортированных файлов";
 "settings.localmusic.failed" = "Spotify не удалось воспроизвести это.";
@@ -2160,7 +2161,6 @@
 "settings.localmusic.no_matches" = "Совпадений нет";
 "settings.localmusic.one_song" = "1 песня";
 "settings.localmusic.play" = "Воспроизвести";
-"settings.localmusic.play_available" = "Включить доступные песни";
 "settings.localmusic.play_next" = "Следующим";
 "settings.localmusic.queue" = "В очередь";
 "settings.localmusic.search_albums" = "Поиск альбомов";
@@ -2173,10 +2173,8 @@
 "settings.localmusic.sort_artist" = "Исполнитель";
 "settings.localmusic.sort_recent" = "Недавно добавленные";
 "settings.localmusic.sort_title" = "Название альбома";
-"settings.localmusic.unavailable" = "В этой версии Spotify воспроизведение недоступно.";
 "settings.localmusic.unknown" = "Неизвестно";
 "settings.localmusic.various" = "Разные исполнители";
-"settings.localmusic.verify" = "Чтобы слушать песни здесь, сначала включите их по одному разу в разделе «Локальные файлы» Spotify.";
 
 "settings.lockscreen.artwork.choice.every_song" = "Для каждой песни";
 "settings.lockscreen.artwork.choice.lyrics" = "Текст песни";

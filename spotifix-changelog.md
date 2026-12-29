@@ -16,6 +16,8 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 * Turn Lyrics Line on or off from the player menu. The change takes effect immediately.
 * With VoiceOver, use Move Up and Move Down to reorder songs in your queue. You’ll hear each song’s new position.
 * Preview your tabs and mini player when choosing an app layout. Settings search shows recent destinations as soon as you open it.
+* Open Local Files in Your Library to browse albums, search editions and play new imports right away. Tap the local mini player to scrub or choose what plays next.
+* A new animated waveform shows when pages and songs are loading. It stays still with Reduce Motion enabled.
 
 ### Fixes
 

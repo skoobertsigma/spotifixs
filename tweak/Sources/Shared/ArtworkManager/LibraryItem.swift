@@ -36,6 +36,14 @@ final class SGRLibraryItem: NSObject {
         return uri.absoluteString
     }
 
+    @objc(libraryURIIn:)
+    static func libraryURI(in cell: UIView) -> String? {
+        guard let entity = entity(in: cell),
+              let info = SGStoredField.child(entity, "entityInfo"),
+              let uri = SGStoredField.child(info, "uri") as? URL else { return nil }
+        return uri.absoluteString
+    }
+
     private static func windowItem(_ window: Any, at offset: Int) -> Any? {
         guard let range = SGStoredField.child(window, "range") as? ClosedRange<Int>,
               range.lowerBound >= 0, range.contains(offset),
