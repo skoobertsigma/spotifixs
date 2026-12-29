@@ -19,7 +19,7 @@ UIFont *SGStatusFont(void) { return [UIFont systemFontOfSize:15]; }
 BOOL SGAccessibilityTextSize(void) { return NO; }
 void SGInsetForBars(UITableView *table) {}
 void SGPresentDark(UIViewController *page) {}
-void SGLocalAudioPresentPicker(UIViewController *page) { HARNESS_FAIL(@"Unexpected picker"); }
+void SGLocalAudioPresentPicker(UIViewController *page, BOOL folder) { HARNESS_FAIL(@"Unexpected picker"); }
 void SGLocalFilePresentEditor(UIViewController *page, NSString *uri) { HARNESS_FAIL(@"Unexpected editor"); }
 void SGPresentInformation(UIViewController *page, NSString *title, NSString *message) { HARNESS_FAIL(@"Unexpected alert"); }
 static SGLocalMusicPage *opened;

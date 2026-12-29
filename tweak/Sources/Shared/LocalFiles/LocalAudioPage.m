@@ -172,27 +172,55 @@ static void report(UIViewController *presenter, NSUInteger imported, NSArray<NSS
 
 @interface SGAudioPicker : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic, weak) UIViewController *presenter;   // the page that opened Files
+@property (nonatomic) BOOL receivedSelection;
 @end
 
 @implementation SGAudioPicker
 
-- (void)showReview:(SGLocalImportReviewPage *)review afterPicker:(UIDocumentPickerViewController *)picker {
-    __weak UIViewController *presenter = self.presenter;
-    dispatch_block_t show = ^{
-        UIViewController *page = presenter;
-        if (!page.viewIfLoaded.window || page.presentedViewController) return;
+- (void)showReview:(SGLocalImportReviewPage *)review afterPicker:(UIDocumentPickerViewController *)picker
+          deadline:(NSTimeInterval)deadline dismissalStarted:(BOOL)started {
+    UIViewController *page = self.presenter;
+    if (!page) return;
+    BOOL attached = picker.presentingViewController != nil;
+    BOOL transitioning = picker.isBeingDismissed || picker.transitionCoordinator;
+    for (UIViewController *owner = page; owner; owner = owner.parentViewController) {
+        UIViewController *modal = owner.presentedViewController;
+        if (owner.isBeingDismissed || owner.isMovingFromParentViewController || (modal && modal != picker)) return;
+        if (modal == picker) attached = YES;
+        if (owner.isBeingPresented || owner.transitionCoordinator) transitioning = YES;
+    }
+    if (page.viewIfLoaded.window && !attached && !transitioning) {
         UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:review];
         SGPresentDark(navigation);
         [page presentViewController:navigation animated:YES completion:nil];
-    };
-    if (picker.isBeingDismissed && [picker.transitionCoordinator animateAlongsideTransition:nil
-        completion:^(id<UIViewControllerTransitionCoordinatorContext> context) { show(); }]) return;
-    if (self.presenter.presentedViewController == picker) [picker dismissViewControllerAnimated:YES completion:show];
-    else dispatch_async(dispatch_get_main_queue(), show);
+        return;
+    }
+    if (NSProcessInfo.processInfo.systemUptime >= deadline) return;
+    started |= picker.isBeingDismissed;
+    if (attached && !started) {
+        started = YES;
+        [picker dismissViewControllerAnimated:YES completion:nil];
+    }
+    // Files can finish its transition before UIKit restores the presenting page's window.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [self showReview:review afterPicker:picker deadline:deadline dismissalStarted:started];
+    });
+}
+
+- (void)showReview:(SGLocalImportReviewPage *)review afterPicker:(UIDocumentPickerViewController *)picker {
+    BOOL started = picker.isBeingDismissed;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self showReview:review afterPicker:picker deadline:NSProcessInfo.processInfo.systemUptime + 3 dismissalStarted:started];
+    });
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentAtURL:(NSURL *)url {
+    if (url) [self documentPicker:picker didPickDocumentsAtURLs:@[url]];
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    if (!urls.count) return;
+    if (!urls.count || self.receivedSelection) return;
+    self.receivedSelection = YES;
     __weak UIViewController *presenter = self.presenter;
     SGLocalImportReviewPage *review = [[SGLocalImportReviewPage alloc] initWithURLs:urls
         copyFile:^BOOL(NSURL *url) {
@@ -208,14 +236,21 @@ static void report(UIViewController *presenter, NSUInteger imported, NSArray<NSS
 
 @end
 
-void SGLocalAudioPresentPicker(UIViewController *top) {
+static UIDocumentPickerViewController *audioPicker(UIViewController *top, BOOL folder) {
     static char owner;
     SGAudioPicker *delegate = [SGAudioPicker new];
     delegate.presenter = top;
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeAudio, UTTypeFolder] asCopy:NO];
-    picker.allowsMultipleSelection = YES;
+    // Individual tracks need a readable local copy throughout review. Only a folder needs in-place access.
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[folder ? UTTypeFolder : UTTypeAudio] asCopy:!folder];
+    picker.allowsMultipleSelection = !folder;
     picker.delegate = delegate;
     objc_setAssociatedObject(picker, &owner, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return picker;
+}
+
+void SGLocalAudioPresentPicker(UIViewController *top, BOOL folder) {
+    UIDocumentPickerViewController *picker = audioPicker(top, folder);
     SGPresentDark(picker);
     [top presentViewController:picker animated:YES completion:nil];
 }
@@ -251,9 +286,12 @@ void SGLocalAudioPresentPicker(UIViewController *top) {
 @end
 
 UIViewController *SGLocalFilesSettingsPage(void) {
-    SGModRow *import = SGWithSymbol(SGActionRow(SGL(@"settings.localfiles.import.title", @"Import audio files"),
-        SGL(@"settings.localfiles.import.subtitle", @"Preview songs and artwork from files or folders, then choose what to copy."), ^{ SGLocalAudioPresentPicker(SGTopController()); }), @"square.and.arrow.down");
+    SGModRow *import = SGWithSymbol(SGActionRow(SGL(@"settings.localfiles.import.title", @"Import audio files"), nil,
+        ^{ SGLocalAudioPresentPicker(SGTopController(), NO); }), @"square.and.arrow.down");
     SGWithNew(import, @"160.listening.importReview");
+    SGModRow *folder = SGWithSymbol(SGActionRow(SGL(@"settings.stats.action.import_folder", @"Import a folder"), nil,
+        ^{ SGLocalAudioPresentPicker(SGTopController(), YES); }), @"folder.badge.plus");
+    SGWithNew(folder, @"160.listening.importFolder");
     SGModRow *imported = SGWithSymbol(SGPageRow(SGL(@"settings.localfiles.imported.title", @"Imported files"), ^UIViewController *{ return [SGImportedAudioPage new]; }), @"music.note.list");
     __block __weak SGLocalAudioSettingsPage *weakPage;
     imported.value = ^NSString *{ return weakPage.importCount; };
@@ -264,7 +302,8 @@ UIViewController *SGLocalFilesSettingsPage(void) {
             SGWithSymbol(SGPageRow(SGL(@"settings.localmusic.all_songs", @"All Songs"),
                 ^UIViewController *{ return SGLocalMusicLibraryPage(YES); }), @"music.note"),
         ]),
-        SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.")),
+        SGNotedSection(nil, @[imported], SGL(@"settings.localfiles.import.footer", @"Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.")),
+        SGNotedSection(nil, @[import, folder], SGL(@"settings.localfiles.import.subtitle", @"Preview songs and artwork from files or folders, then choose what to copy.")),
         SGSection(nil, @[
             SGWithNew(SGWithSymbol(SGPageRow(SGL(@"localorganiser.title", @"Organise albums"),
                 ^UIViewController *{ return SGLocalOrganiserPage(); }), @"rectangle.stack"), @"160.listening.organise"),

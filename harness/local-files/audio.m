@@ -56,6 +56,21 @@ static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
     });
 }
 
+// Record the requested mode without presenting Files or changing UIKit at runtime.
+static NSArray<UTType *> *requestedTypes;
+static BOOL requestedCopy;
+@interface UIDocumentPickerViewController (AudioHarness)
+- (instancetype)initForAudioHarness:(NSArray<UTType *> *)types asCopy:(BOOL)copy;
+@end
+@implementation UIDocumentPickerViewController (AudioHarness)
+- (instancetype)initForAudioHarness:(NSArray<UTType *> *)types asCopy:(BOOL)copy {
+    requestedTypes = [types copy];
+    requestedCopy = copy;
+    return [self initForOpeningContentTypes:types asCopy:copy];
+}
+@end
+
+#define initForOpeningContentTypes initForAudioHarness
 #define dispatch_async schedule
 #define SGLocalAudioFolder workerFolder
 #define SGLocalAudioScanImportedNames scan
@@ -67,6 +82,7 @@ static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
 #undef SGLocalAudioScanImportedNames
 #undef SGLocalAudioFolder
 #undef dispatch_async
+#undef initForOpeningContentTypes
 
 UIViewController *SGLocalOrganiserPage(void) { return [UIViewController new]; }
 UIViewController *SGLocalDuplicatesPage(void) { return [UIViewController new]; }
@@ -185,11 +201,103 @@ static dispatch_block_t swipe(SGImportedAudioPage *page, NSIndexPath *path, BOOL
 }
 @end
 
-static void pickAndConfirm(SGReviewTestPicker *picker, NSArray<NSURL *> *urls) {
+static void pickAndConfirm(NSArray<NSURL *> *urls) {
+    SGReviewTestPicker *picker = [SGReviewTestPicker new];
     [picker documentPicker:(id)[NSObject new] didPickDocumentsAtURLs:urls];
     HARNESS_AWAIT(picker.review.songs != nil);
     HARNESS_CHECK(picker.review.songs.count == urls.count && picker.review.selection.count == urls.count);
     [picker.review confirmImport];
+}
+
+@interface SGPickerHostView : UIView
+@property (nonatomic) BOOL attached;
+@property (nonatomic) NSUInteger windowChecks;
+@end
+@implementation SGPickerHostView
+- (UIWindow *)window { self.windowChecks++; return self.attached ? (id)self : nil; }
+@end
+
+@interface SGPickerHost : UIViewController
+@property (nonatomic, strong) SGPickerHostView *surface;
+@property (nonatomic, strong) UIViewController *modal;
+@property (nonatomic) NSUInteger modalChecks;
+@property (nonatomic, strong) SGLocalImportReviewPage *review;
+@end
+@implementation SGPickerHost
+- (UIView *)viewIfLoaded { return self.surface; }
+- (UIViewController *)presentedViewController { self.modalChecks++; return self.modal; }
+- (void)presentViewController:(UIViewController *)page animated:(BOOL)animated completion:(void (^)(void))completion {
+    HARNESS_CHECK(NSThread.isMainThread && self.viewIfLoaded.window && !self.modal && !self.review);
+    HARNESS_CHECK([page isKindOfClass:UINavigationController.class]);
+    self.review = (id)((UINavigationController *)page).topViewController;
+    HARNESS_CHECK([self.review isKindOfClass:SGLocalImportReviewPage.class]);
+    if (completion) completion();
+}
+@end
+
+@interface SGClosingPicker : UIDocumentPickerViewController
+@property (nonatomic) BOOL closing;
+@end
+@implementation SGClosingPicker
+- (BOOL)isBeingDismissed { return self.closing; }
+- (id<UIViewControllerTransitionCoordinator>)transitionCoordinator { return nil; }
+- (void)dismissViewControllerAnimated:(BOOL)animated completion:(void (^)(void))completion {
+    HARNESS_FAIL(@"Files was already dismissing");
+}
+@end
+
+static void pickerChecks(NSURL *song) {
+    SGPickerHost *host = [SGPickerHost new];
+    SGPickerHostView *view = [SGPickerHostView new];
+    host.surface = view;
+    UIDocumentPickerViewController *audio = audioPicker(host, NO);
+    EXPECT_EQ(requestedTypes, @[UTTypeAudio]);
+    HARNESS_CHECK(requestedCopy && audio.allowsMultipleSelection && audio.delegate);
+    UIDocumentPickerViewController *folder = audioPicker(host, YES);
+    EXPECT_EQ(requestedTypes, @[UTTypeFolder]);
+    HARNESS_CHECK(!requestedCopy && !folder.allowsMultipleSelection && folder.delegate);
+
+    // Files can begin dismissal without a coordinator, then detach before the host returns.
+    SGClosingPicker *picker = [[SGClosingPicker alloc] initForOpeningContentTypes:@[UTTypeAudio] asCopy:YES];
+    host.modal = picker;
+    picker.closing = YES;
+    [audio.delegate documentPicker:picker didPickDocumentsAtURLs:@[song]];
+    NSUInteger checks = host.modalChecks;
+    HARNESS_AWAIT(host.modalChecks > checks);
+    HARNESS_CHECK(!host.review);
+    picker.closing = NO;
+    checks = host.modalChecks;
+    HARNESS_AWAIT(host.modalChecks > checks);
+    host.modal = nil;
+    NSUInteger windows = view.windowChecks;
+    HARNESS_AWAIT(view.windowChecks > windows);
+    HARNESS_CHECK(!host.review);
+    view.attached = YES;
+    HARNESS_AWAIT(host.review);
+    // A different modal must not be dismissed or covered by a late answer.
+    UIViewController *other = [UIViewController new];
+    host.modal = other;
+    checks = host.modalChecks;
+    [folder.delegate documentPicker:folder didPickDocumentsAtURLs:@[song.URLByDeletingLastPathComponent]];
+    HARNESS_AWAIT(host.modalChecks > checks);
+    HARNESS_CHECK(host.modal == other);
+    view.attached = NO;
+    [host.review loadViewIfNeeded];
+    HARNESS_AWAIT(host.review.songs != nil);
+    HARNESS_CHECK(host.review.songs.count == 1);
+    [host.review cancelImport];
+
+    // A compatibility delegate can deliver the same pick through both selectors.
+    SGReviewTestPicker *legacy = [SGReviewTestPicker new];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    [legacy documentPicker:audio didPickDocumentAtURL:song];
+#pragma clang diagnostic pop
+    SGLocalImportReviewPage *first = legacy.review;
+    [legacy documentPicker:audio didPickDocumentsAtURLs:@[song]];
+    HARNESS_CHECK(first && first == legacy.review);
+    [first cancelImport];
+    puts("audio picker: copy mode, folder mode, delayed return to the host and single review passed");
 }
 
 static void reviewChecks(NSURL *root) {
@@ -279,9 +387,8 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     HARNESS_AWAIT(held != nil);
     HARNESS_CHECK(!row.value());
-    SGReviewTestPicker *picker = [SGReviewTestPicker new];
     NSURL *a = [picked URLByAppendingPathComponent:@"song.mp3"], *b = [picked URLByAppendingPathComponent:@"fresh.m4a"];
-    pickAndConfirm(picker, @[a, b]);
+    pickAndConfirm(@[a, b]);
     HARNESS_AWAIT([row.value() isEqual:@"2"]);
     held(); held = nil;
     unsigned before = scans;
@@ -312,7 +419,7 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     confirm();
     HARNESS_AWAIT(answers && [rowTitle(page, first) isEqual:@"No imported files"]);
     HARNESS_CHECK(answers == 1 && ![files fileExistsAtPath:[pageFolder URLByAppendingPathComponent:@"fresh.m4a"].path]);
-    pickAndConfirm(picker, @[a]);
+    pickAndConfirm(@[a]);
     HARNESS_AWAIT([rowTitle(page, first) isEqual:@"song.mp3"]);
     refuseNextStat = YES;
     holdNext = YES;
@@ -321,7 +428,7 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     held(); held = nil;
     HARNESS_CHECK(!refuseNextStat);
     EXPECT_EQ(rowTitle(page, first), @"song.mp3");
-    pickAndConfirm(picker, @[b]);
+    pickAndConfirm(@[b]);
     HARNESS_AWAIT([page tableView:page.tableView numberOfRowsInSection:0] == 2);
     EXPECT_EQ(rowTitle(page, first), @"song.mp3");
     HARNESS_CHECK(SGLocalAudioDelete(@"fresh.m4a", pageFolder, store));
@@ -489,6 +596,7 @@ int main(int argc, char **argv) {
         HARNESS_CHECK(![files fileExistsAtPath:[documents URLByAppendingPathComponent:imported.firstObject].path]);
 
         reviewChecks(root);
+        pickerChecks([picked URLByAppendingPathComponent:@"song.mp3"]);
         pageChecks(root, picked, store);
         [store removePersistentDomainForName:suite];
         [files removeItemAtURL:root error:nil];

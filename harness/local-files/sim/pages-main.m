@@ -25,7 +25,7 @@ SPTPlayerState *SGPlayerState(void) { return nil; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { HARNESS_FAIL(@"Unexpected settings link"); }
 NSNotificationName const SGLocalMusicSkippedSongsNotification = @"fixture.skipped";
-void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
+void SGLocalAudioPresentPicker(UIViewController *presenter, BOOL folder) { HARNESS_CHECK(!folder); ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
 BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }
 BOOL SGLocalMusicQueueAvailable(void) { return NO; }

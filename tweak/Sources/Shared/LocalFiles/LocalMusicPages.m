@@ -133,6 +133,13 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
         target:self action:@selector(addFiles)];
     self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.localmusic.add", @"Add Files");
+    __weak typeof(self) weakSelf = self;
+    self.navigationItem.rightBarButtonItem.menu = [UIMenu menuWithChildren:@[
+        [UIAction actionWithTitle:SGL(@"settings.localfiles.import.title", @"Import audio files") image:[UIImage systemImageNamed:@"music.note"]
+            identifier:nil handler:^(UIAction *action) { [weakSelf addFiles]; }],
+        [UIAction actionWithTitle:SGL(@"settings.stats.action.import_folder", @"Import a folder") image:[UIImage systemImageNamed:@"folder.badge.plus"]
+            identifier:nil handler:^(UIAction *action) { SGLocalAudioPresentPicker(weakSelf, YES); }],
+    ]];
     if (self.openSpotifyList) {
         UIBarButtonItem *list = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.rectangle"]
             style:UIBarButtonItemStylePlain target:self action:@selector(showSpotifyList)];
@@ -172,7 +179,7 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     [_coverRequest cancel];
     [_filter cancelAllOperations];
 }
-- (void)addFiles { SGLocalAudioPresentPicker(self); }
+- (void)addFiles { SGLocalAudioPresentPicker(self, NO); }
 - (void)showSpotifyList { if (_openSpotifyList) _openSpotifyList(); }
 - (void)indexChanged {
     _index = SGLocalMusicStore.sharedStore.index;
