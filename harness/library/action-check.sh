@@ -11,14 +11,14 @@ mkdir -p "$APP/Contents/MacOS"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Shared/ArtworkManager/SGFolderRows.x" > "$out/SGFolderRows.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$src/Shared/ContextMenu/SGFolderMenu.x" > "$out/SGFolderMenu.m"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
-xcrun swiftc -target arm64-apple-ios17.0-macabi -sdk "$sdk" -parse-as-library -emit-object -wmo -module-name LibraryFields \
+xcrun swiftc -target "$(uname -m)-apple-ios17.0-macabi" -sdk "$sdk" -parse-as-library -emit-object -wmo -module-name LibraryFields \
     -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/lib/swift" \
     -import-objc-header "$src/Shared/SGSwiftBridge.h" "$src/Shared/Player/SongMenuModel.swift" \
     "$src/Shared/ContextMenu/SGFolderSubject.swift" "$src/Shared/AlbumQueue/AlbumPage.swift" \
     "$src/Shared/ArtworkManager/LibraryItem.swift" "$here/liked.swift" "$here/folders.swift" -o "$out/fields.o"
-xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
+xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -I"$src" -include "$here/folder-probe.h" -c "$src/Shared/ArtworkManager/SGFolderCovers.m" -o "$out/folders.o"
-xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
+xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
     "$out/fields.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$sdk/usr/lib/swift" \
     -fobjc-arc -Wno-deprecated-declarations -I"$src" -I"$src/Redesigned/Library" -I"$out" "$here/action-check.m" "$out/FolderRows.gen.m" \
     "$src/Core/SGVisualMode.m" "$src/Redesigned/Kit/SGRModeCover.m" \

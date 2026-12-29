@@ -199,6 +199,7 @@ static UIColor *coverColour(UIImage *image) {
             [weakSelf selectKind:kind];
         }] forControlEvents:UIControlEventTouchUpInside];
         button.accessibilityIdentifier = [@"local.tab." stringByAppendingString:kind];
+        button.selected = current;
         if (current) button.accessibilityTraits |= UIAccessibilityTraitSelected;
         [stack addArrangedSubview:button];
     }

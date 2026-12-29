@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "harness-fail.h"
+#import "harness-wait.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return NO; }
@@ -654,18 +655,24 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     [self applyPhase];
 }
 - (void)checkDuplicateShelves {
+    // Let UIKit finish the restore transaction and deliver its display link
+    // before requesting the opposite change. Both drains run on the main queue.
     SGRHomeSetShelfShown(nil, YES);
-    waitUntil(^BOOL{
+    HarnessWhen(@"restore every duplicate from a fully collapsed feed", ^BOOL{
         [self.list layoutIfNeeded];
-        return self.list.visibleCells.count && self.list.contentSize.height == 2688;
-    }, @"restore every duplicate from a fully collapsed feed");
-    SGRHomeSetShelfShown(@"Hidden shelf", NO);
-    waitUntil(^BOOL{
-        [self.list layoutIfNeeded];
-        return !self.list.visibleCells.count && self.list.contentSize.height == 0;
-    }, @"hide every duplicate without a new snapshot");
-    self.phase++;
-    [self applyPhase];
+        return self.list.visibleCells.count && self.list.contentSize.height == 2688 && !self.list.hasUncommittedUpdates;
+    }, ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRHomeSetShelfShown(@"Hidden shelf", NO);
+            HarnessWhen(@"hide every duplicate without a new snapshot", ^BOOL{
+                [self.list layoutIfNeeded];
+                return !self.list.visibleCells.count && self.list.contentSize.height == 0;
+            }, ^{
+                self.phase++;
+                [self applyPhase];
+            });
+        });
+    });
 }
 @end
 

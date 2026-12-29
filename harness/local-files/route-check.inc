@@ -51,8 +51,12 @@ static void checkLibraryRoute(void) {
         selectedLibraryURI = uri;
         [binder collectionView:list didSelectItemAtIndexPath:list.index];
         HARNESS_CHECK(list.deselected && binder.forwarded == 6 && opened);
+        // Our headless navigation stub gives the table its width after viewDidLoad.
+        // A live page with no index yet has no asynchronous listing to trigger layout.
+        [opened viewDidLayoutSubviews];
         UIView *header = opened.tableView.tableHeaderView;
-        HARNESS_CHECK(findControl(header, @"local.tab.album").accessibilityTraits & UIAccessibilityTraitSelected);
+        HARNESS_CHECK(header && findControl(header, @"local.tab.album").selected);
+        HARNESS_CHECK(!findControl(header, @"local.tab.song").selected);
         HARNESS_CHECK(findControl(header, @"local.tab.song") && findControl(header, @"local.tab.artist") && findControl(header, @"local.tab.folder"));
         NSArray<UIBarButtonItem *> *items = opened.navigationItem.rightBarButtonItems;
         HARNESS_CHECK(items.count == 2 && items.firstObject.action == @selector(addFiles));

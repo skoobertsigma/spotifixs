@@ -210,6 +210,12 @@ jobs:
       # Validate the input before tool setup. Run UI checks before downloading and converting the models.
       - uses: ./.github/actions/setup-theos
 
+      - name: Check Local Files, Your Library and Home loading on Mac Catalyst
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: python3 -B scripts/harness-plan.py run --names "Local files and LRC" "Library Add thumbnail reuse" "Home podcasts"
+
       # Surface shelf sizing and offscreen selection regressions before the longer UI batch.
       - name: Check Home shelf layout and offscreen resets
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
@@ -226,10 +232,10 @@ jobs:
             "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
             "Player title notification" "Player title style" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
-            "Mode preview" "Redesigned themes" "Playlist chip row" "Local files and LRC" "Moving artwork" \
+            "Mode preview" "Redesigned themes" "Playlist chip row" "Moving artwork" \
             "Search result rows" "Artist profiles" "Artist logo choices" "Browsing backgrounds" "Motion and haptics" \
             "Now playing bar text" "Update offline" "Release notes layout" "Now playing" \
-            "Home header" "Home shortcut tiles" "Home podcasts" "Library Add thumbnail reuse" \
+            "Home header" "Home shortcut tiles" \
             "Album notes" "Album ordinal layout" "Album page layout" "Detail large titles" "Album cover" \
             "Player motion lifecycle" "Player progress timers" || failed=1
           OUT="$RUNNER_TEMP/lock-screen-check" sh harness/now-playing/build.sh --clover || failed=1
