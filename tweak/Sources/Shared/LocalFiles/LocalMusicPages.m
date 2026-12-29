@@ -197,7 +197,8 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     if (path.length) {
         if (!path.isAbsolutePath) return nil;
         NSString *expected = [SGLocalAudioFolder() URLByAppendingPathComponent:path.lastPathComponent].path;
-        return [expected.stringByStandardizingPath isEqual:path.stringByStandardizingPath] ? path.lastPathComponent : nil;
+        return [SGLocalMusicPathKey(expected.stringByStandardizingPath) isEqual:SGLocalMusicPathKey(path.stringByStandardizingPath)]
+            ? SGLocalMusicPathKey(path.lastPathComponent) : nil;
     }
     NSString *name = nil;
     for (SGLocalMusicSong *song in _index.songs) {
@@ -205,14 +206,15 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
         if (name) return nil;
         name = song.name;
     }
-    return name;
+    return SGLocalMusicPathKey(name);
 }
 - (void)updateRow:(SGLocalMusicRowCell *)cell {
     SGLocalMusicSong *song = cell.song;
     if (!song) return;
     BOOL pending = [song.name isEqual:_pendingSong.name] &&
         (song == _pendingSong || [song.fileIdentity isEqual:_pendingSong.fileIdentity]);
-    cell.playback = pending ? SGLocalPending : [song.name isEqual:_currentName] ? _currentState : SGLocalIdle;
+    cell.playback = pending ? SGLocalPending :
+        _currentName && [SGLocalMusicPathKey(song.name) isEqual:_currentName] ? _currentState : SGLocalIdle;
 }
 - (void)updateVisibleSongs {
     for (UITableViewCell *cell in self.tableView.visibleCells)

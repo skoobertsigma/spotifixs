@@ -17,9 +17,11 @@
     NSString *result;
     if ([method isEqual:@"GetLocalFileUri"]) {
         self.reads++;
-        HARNESS_CHECK(request.isAbsolutePath && [imported containsObject:request.lastPathComponent]);
-        if ([request.lastPathComponent isEqual:self.lateName] && self.misses) self.misses--;
-        else result = self.uris[request.lastPathComponent];
+        HARNESS_CHECK(request.isAbsolutePath);
+        NSString *filename = request.lastPathComponent.precomposedStringWithCanonicalMapping;
+        HARNESS_CHECK([imported containsObject:filename]);
+        if ([filename isEqual:self.lateName] && self.misses) self.misses--;
+        else result = self.uris[filename];
     } else {
         HARNESS_CHECK([method isEqual:@"GetLocalFilePath"] && [request hasPrefix:@"spotify:local:"]);
         result = self.paths[request];
@@ -54,6 +56,8 @@ static void checkNativePlayback(void) {
     musicFolder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
     HARNESS_CHECK([files createDirectoryAtURL:musicFolder withIntermediateDirectories:YES attributes:nil error:nil]);
     imported = @[@"first.wav", @"été + 2.wav", @"third.wav"];
+    HARNESS_CHECK([SGLocalMusicPathKey(@"/private/var/test/e\u0301te\u0301 + 2.wav") isEqual:@"/var/test/été + 2.wav"]);
+    HARNESS_CHECK(![SGLocalMusicPathKey(@"Été.wav") isEqual:SGLocalMusicPathKey(@"été.wav")]);
     NSArray *uris = @[@"spotify:local:Artist:Record:One:120", @"spotify:local:Guest:Record:Two:90", @"spotify:local:Artist:Record:Three:115"];
     NSMutableArray<SGLocalMusicSong *> *tracks = [NSMutableArray array];
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
@@ -62,7 +66,7 @@ static void checkNativePlayback(void) {
         HARNESS_CHECK([@"fixture" writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         SGLocalMusicSong *item = song(name, @{@"album": @"Record", @"artist": @"Band", @"track": @(tracks.count + 1)}, nil);
         item.fileIdentity = SGLocalMusicFileIdentity(url);
-        paths[uris[tracks.count]] = url.path;
+        paths[uris[tracks.count]] = url.path.decomposedStringWithCanonicalMapping;
         [tracks addObject:item];
     }
     localObservers = [NSHashTable weakObjectsHashTable];

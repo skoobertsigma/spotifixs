@@ -1,6 +1,13 @@
 #import "LocalMusicPlayback.h"
 #import "Core/SGLocalize.h"
 
+NSString *SGLocalMusicPathKey(NSString *path) {
+    // File URLs and the scanner can use different Unicode normalization forms
+    // and /private/var aliases. Preserve case, punctuation and all components.
+    if ([path hasPrefix:@"/private/var/"]) path = [path substringFromIndex:8];
+    return path.precomposedStringWithCanonicalMapping;
+}
+
 BOOL SGLocalMusicSupportsVersion(NSString *version) {
     // Keep in sync with the supported app builds. Runtime selectors and each file's
     // assignment still have to check out before exposing a command.

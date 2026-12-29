@@ -1,5 +1,8 @@
 #import "LocalMusicIndex.h"
 
+// Comparison only. Preserve the original filename for file I/O and registry keys.
+NSString *SGLocalMusicPathKey(NSString *path);
+
 extern NSNotificationName const SGLocalMusicPlaybackDidChangeNotification;
 extern NSNotificationName const SGLocalMusicSkippedSongsNotification;
 typedef NS_ENUM(NSInteger, SGLocalMusicError) {

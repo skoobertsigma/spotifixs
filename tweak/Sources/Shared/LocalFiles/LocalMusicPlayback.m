@@ -85,7 +85,8 @@ static NSString *playerPath(SPTPlayerTrack *track, NSString *uri) {
 static NSString *localPath(NSString *raw, NSURL *folder) {
     if (!raw) return nil;
     NSString *path = [raw stringByStandardizingPath];
-    return [[folder URLByAppendingPathComponent:path.lastPathComponent].path.stringByStandardizingPath isEqual:path] ? path : nil;
+    NSString *expected = [folder URLByAppendingPathComponent:path.lastPathComponent].path.stringByStandardizingPath;
+    return [SGLocalMusicPathKey(expected) isEqual:SGLocalMusicPathKey(path)] ? path : nil;
 }
 
 @interface SGLocalMusicIdentityObserver : NSObject <SGPlayerStateObserver>
@@ -180,9 +181,18 @@ static NSString *localPath(NSString *raw, NSURL *folder) {
             NSDictionary *mapping = @{@"uri": item[@"uri"], @"identity": item[@"identity"], @"version": version};
             if ([mapping isEqual:mappings[key]]) continue;
             if (!names) names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, defaults)];
-            if (![names containsObject:key]) continue;
-            NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:key]);
-            if ([self->_observations verifiedObservation:item currentIdentity:identity]) updates[key] = mapping;
+            NSString *registered = [names member:key];
+            if (!registered) {
+                NSString *normalized = SGLocalMusicPathKey(key);
+                for (NSString *candidate in names) {
+                    if (![SGLocalMusicPathKey(candidate) isEqual:normalized]) continue;
+                    if (registered) { registered = nil; break; }
+                    registered = candidate;
+                }
+                if (!registered || (mappings[registered] && ![key isEqual:name]) || [mapping isEqual:mappings[registered]]) continue;
+            }
+            NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:registered]);
+            if ([self->_observations verifiedObservation:item currentIdentity:identity]) updates[registered] = mapping;
         }
         if (!updates.count || account != SGAccountScope.current) return;
         NSMutableDictionary *entries = [mappings mutableCopy] ?: [NSMutableDictionary dictionary];
@@ -255,7 +265,8 @@ static SGLocalMusicCommand *sg_command;
     // The index already verified both directions. A playback path, when present,
     // must still agree. It can arrive later than the first playing report.
     NSString *path = playerPath(state.track, self.expectedURI);
-    if (path && ![localPath(path, SGLocalAudioFolder()).lastPathComponent isEqual:self.startSong.name]) {
+    if (path && ![SGLocalMusicPathKey(localPath(path, SGLocalAudioFolder()).lastPathComponent)
+                    isEqual:SGLocalMusicPathKey(self.startSong.name)]) {
         [self finish:musicError(SGLocalMusicAmbiguous)];
         return;
     }

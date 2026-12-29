@@ -1,5 +1,6 @@
 #import "LocalMusicResolver.h"
 #import "LocalMusicTransport.h"
+#import "LocalMusicPlayback.h"
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/Account/SGAccountScope.h"
 
@@ -11,12 +12,6 @@ static NSString *localString(NSData *data) {
     NSString *value = SGPBText(SGPBFirst(fields, 1));
     if (!value.length || [value rangeOfString:@"\0" options:NSLiteralSearch].location != NSNotFound) return nil;
     return value;
-}
-
-static NSString *normalizedPath(NSString *path) {
-    // iOS may report the same sandbox under either prefix. Avoid filesystem
-    // resolution here. The actual identity is checked again on a worker.
-    return [path hasPrefix:@"/private/var/"] ? [path substringFromIndex:8] : path;
 }
 
 @interface SGLocalMusicResolution : NSObject
@@ -70,8 +65,12 @@ static NSString *normalizedPath(NSString *path) {
 - (void)lookup:(NSString *)name {
     NSString *path = [_folder URLByAppendingPathComponent:name].path;
     if (_round % 2) {
-        if ([path hasPrefix:@"/private/var/"]) path = normalizedPath(path);
+        if ([path hasPrefix:@"/private/var/"]) path = [path substringFromIndex:8];
         else if ([path hasPrefix:@"/var/"]) path = [@"/private" stringByAppendingString:path];
+    }
+    if (_round == 2 || _round == 3) {
+        NSString *composed = path.precomposedStringWithCanonicalMapping;
+        path = [path isEqual:composed] ? path.decomposedStringWithCanonicalMapping : composed;
     }
     __weak typeof(self) weakSelf = self;
     _inFlight[name] = SGLocalMusicQuery(@"GetLocalFileUri", SGPBSerialize(@[SGPBString(1, path)]), ^(NSData *data) {
@@ -88,7 +87,7 @@ static NSString *normalizedPath(NSString *path) {
             SGLocalMusicResolution *current = weakSelf;
             if (!current || !current->_done) return;
             NSString *back = localString(reply);
-            BOOL matches = [normalizedPath(path) isEqual:normalizedPath(back)];
+            BOOL matches = [SGLocalMusicPathKey(path) isEqual:SGLocalMusicPathKey(back)];
             if (back.length && !matches) [current->_conflicts addObject:name];
             [current finishName:name uri:matches ? uri : nil];
         });
