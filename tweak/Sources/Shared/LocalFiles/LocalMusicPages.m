@@ -80,10 +80,10 @@ static UIColor *coverColour(UIImage *image) {
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
         target:self action:@selector(addFiles)];
     self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.localmusic.add", @"Add Files");
-    if (self.spotifyListAction) {
-        UIBarButtonItem *list = [[UIBarButtonItem alloc] initWithPrimaryAction:self.spotifyListAction];
-        list.title = nil;
-        list.accessibilityLabel = self.spotifyListAction.title;
+    if (self.openSpotifyList) {
+        UIBarButtonItem *list = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.rectangle"]
+            style:UIBarButtonItemStylePlain target:self action:@selector(showSpotifyList)];
+        list.accessibilityLabel = [@"Spotify · " stringByAppendingString:SGL(@"settings.localfiles.title", @"Local files")];
         self.navigationItem.rightBarButtonItems = @[self.navigationItem.rightBarButtonItem, list];
     }
     self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
@@ -117,6 +117,7 @@ static UIColor *coverColour(UIImage *image) {
     [_filter cancelAllOperations];
 }
 - (void)addFiles { SGLocalAudioPresentPicker(self); }
+- (void)showSpotifyList { if (_openSpotifyList) _openSpotifyList(); }
 - (void)indexChanged {
     _index = SGLocalMusicStore.sharedStore.index;
     [self refreshListing];

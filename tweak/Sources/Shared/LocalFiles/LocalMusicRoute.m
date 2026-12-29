@@ -1,5 +1,4 @@
 #import "LocalMusicPages.h"
-#import "Core/SGLocalize.h"
 #import "Shared/ArtworkManager/SGLibraryArtwork.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/WireGuard/SGWGABI.h"
@@ -23,11 +22,7 @@ static BOOL openLocalCollection(UICollectionView *list, NSIndexPath *path) {
         (owner.navigationController && owner.navigationController.topViewController != owner)) return NO;
 
     SGLocalMusicPage *page = (id)SGLocalMusicLibraryPage(NO);
-    NSString *title = [@"Spotify · " stringByAppendingString:SGL(@"settings.localfiles.title", @"Local files")];
-    page.spotifyListAction = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:@"list.bullet.rectangle"]
-        identifier:@"local.spotify-list" handler:^(UIAction *action) {
-            SGOpenSpotifyURI([NSURL URLWithString:uri]);
-        }];
+    page.openSpotifyList = ^{ SGOpenSpotifyURI([NSURL URLWithString:uri]); };
     [list deselectItemAtIndexPath:path animated:NO];
     SGShowPage(owner, page);
     return YES;

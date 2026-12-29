@@ -60,7 +60,10 @@ static void checkLibraryRoute(void) {
         HARNESS_CHECK(findControl(header, @"local.tab.song") && findControl(header, @"local.tab.artist") && findControl(header, @"local.tab.folder"));
         NSArray<UIBarButtonItem *> *items = opened.navigationItem.rightBarButtonItems;
         HARNESS_CHECK(items.count == 2 && items.firstObject.action == @selector(addFiles));
-        [items.lastObject.primaryAction performWithSender:items.lastObject target:nil];
+        UIBarButtonItem *listButton = items.lastObject;
+        HARNESS_CHECK(listButton.target == opened && listButton.action == @selector(showSpotifyList));
+        void (*tap)(id, SEL) = (void *)[listButton.target methodForSelector:listButton.action];
+        tap(listButton.target, listButton.action);
         HARNESS_CHECK([nativeList.absoluteString isEqual:uri]);
         opened = nil;
         list.deselected = NO;
