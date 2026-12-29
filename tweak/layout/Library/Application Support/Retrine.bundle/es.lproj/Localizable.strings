@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Se importó 1 archivo";
 "settings.localfiles.import.failed.message" = "No se pudieron copiar estos archivos:\n%@";
 "settings.localfiles.import.failed.title" = "No se pudo importar";
-"settings.localfiles.import.footer" = "Reproduce los archivos importados al instante en Álbumes o Todas las canciones. Para verlos en Archivos locales de Spotify, activa el audio local en los ajustes de Spotify. Si el nombre ya existe, se le añade un número.";
+"settings.localfiles.import.footer" = "Reproduce tus archivos importados con el reproductor de Spotify desde Álbumes o Todas las canciones. Activa el audio local en los ajustes de Spotify para que pueda encontrar archivos nuevos. Si el nombre ya existe, se le añade un número.";
 "settings.localfiles.import.subtitle" = "Copiados desde Archivos, nunca movidos";
 "settings.localfiles.import.title" = "Importar archivos de audio";
 "settings.localfiles.imported.empty" = "No hay archivos importados";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "Añadir archivos";
 "settings.localmusic.albums" = "Álbumes";
 "settings.localmusic.all_songs" = "Todas las canciones";
+"settings.localmusic.ambiguous" = "Spotify ha asociado esta canción a otro archivo. Comprueba si has importado la misma canción más de una vez.";
 "settings.localmusic.artists" = "Artistas";
-"settings.localmusic.cannot_play" = "No se ha podido reproducir este archivo de audio.";
 "settings.localmusic.disc" = "Disco %ld";
 "settings.localmusic.empty" = "No hay archivos importados";
 "settings.localmusic.failed" = "Spotify no pudo reproducir esto.";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "Ir al álbum";
 "settings.localmusic.go_artist" = "Ir al artista";
 "settings.localmusic.imported" = "Importado";
+"settings.localmusic.indexing" = "Spotify aún no ha indexado este archivo. Comprueba que el audio local esté activado y vuelve a intentarlo.";
 "settings.localmusic.library" = "Biblioteca local";
 "settings.localmusic.loading" = "Cargando archivos locales…";
 "settings.localmusic.no_albums" = "Las canciones sin etiqueta de álbum están en Todas las canciones.";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "Reproducir";
 "settings.localmusic.play_next" = "Reproducir a continuación";
 "settings.localmusic.queue" = "Añadir a la cola";
+"settings.localmusic.remote" = "Para reproducir archivos locales, cambia la reproducción a este iPhone.";
 "settings.localmusic.search_albums" = "Buscar álbumes";
 "settings.localmusic.search_songs" = "Buscar canciones";
 "settings.localmusic.see_all" = "Ver todo";
+"settings.localmusic.settings" = "Ajustes de archivos locales";
 "settings.localmusic.shuffle" = "Aleatorio";
+"settings.localmusic.skipped" = "Algunos archivos aún no están disponibles en Spotify y no se han añadido a esta cola.";
 "settings.localmusic.song_count" = "%lu canciones";
 "settings.localmusic.songs" = "Canciones";
 "settings.localmusic.sort" = "Ordenar álbumes";

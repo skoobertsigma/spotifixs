@@ -86,9 +86,11 @@ read on demand. The library check uses the real grid and controllers with a test
 and navigation stack. It exercises rapid search changes, opening an album with two discs
 and switching to All Songs. The playback checks submit ordered and shuffled contexts to
 a test player and exercise queued file assignments, replacement and session changes.
-The device playback fixture uses temporary files and replaces only the audio output
-and Spotify player. It covers an unplayed track, mixed albums, queue changes, stale
-loads and handoff. A loading indicator fixture checks motion, reuse and restoration.
+The native playback fixture uses temporary files and a local Spotify index double.
+It checks path-to-URI lookup and reverse verification, delayed indexing, mixed albums,
+task and player confirmation, playback indicators, conflicts, queue operations and
+account changes. The transport check exercises real method forwarding, cancellation
+and timeouts. The loading indicator fixture covers motion, reuse and restoration.
 
 For the optional iPhone simulator preview, run `BUILD_DIR="$(mktemp -d)" bash pages-build.sh <udid>`
 from this directory with a booted simulator. The preview uses generated artwork and a
@@ -102,7 +104,8 @@ import, and find the untagged file by name in All Songs. Verify the first and la
 remain reachable while the mini-player is showing. Before opening Spotify’s own Local
 Files, play a fresh import, tap a track midway through an album and try Shuffle. Check
 the second disc, Up Next, lock-screen controls, scrubbing and headphone disconnect.
-Resume Spotify playback and verify that the local player stops. Repeat with an album
+Verify Spotify?s normal mini-player, full player and queue all show the same track.
+Switch local audio off and verify the settings shortcut. Repeat with an album
 containing a mix of previously played and freshly imported songs.
 
 ## Edit info in the simulator

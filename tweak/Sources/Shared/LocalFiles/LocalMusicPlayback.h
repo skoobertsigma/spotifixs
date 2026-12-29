@@ -1,6 +1,14 @@
 #import "LocalMusicIndex.h"
 
 extern NSNotificationName const SGLocalMusicPlaybackDidChangeNotification;
+extern NSNotificationName const SGLocalMusicSkippedSongsNotification;
+typedef NS_ENUM(NSInteger, SGLocalMusicError) {
+    SGLocalMusicUnavailable = 1,
+    SGLocalMusicIndexing,
+    SGLocalMusicRemote,
+    SGLocalMusicAmbiguous,
+};
+BOOL SGLocalMusicNeedsSettings(NSError *error);
 BOOL SGLocalMusicSupportsVersion(NSString *version);
 NSString *SGLocalMusicFailureMessage(NSError *error);
 BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass);

@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "已导入 1 个文件";
 "settings.localfiles.import.failed.message" = "无法复制这些文件：\n%@";
 "settings.localfiles.import.failed.title" = "无法导入";
-"settings.localfiles.import.footer" = "导入后即可在“专辑”或“所有歌曲”中播放。要让这些文件也显示在 Spotify 的“本地文件”中，请在 Spotify 设置中开启本地音频。重名文件会自动在名称后加上编号。";
+"settings.localfiles.import.footer" = "在“专辑”或“所有歌曲”中，使用 Spotify 播放器播放已导入的文件。请在 Spotify 设置中开启本地音频，以便 Spotify 找到新文件。重名文件会自动在名称后加上编号。";
 "settings.localfiles.import.subtitle" = "从“文件”App 复制，不会移动";
 "settings.localfiles.import.title" = "导入音频文件";
 "settings.localfiles.imported.empty" = "没有导入的文件";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "添加文件";
 "settings.localmusic.albums" = "专辑";
 "settings.localmusic.all_songs" = "所有歌曲";
+"settings.localmusic.ambiguous" = "Spotify 将这首歌关联到了另一个文件。请检查是否重复导入了同一首歌。";
 "settings.localmusic.artists" = "艺人";
-"settings.localmusic.cannot_play" = "无法播放此音频文件。";
 "settings.localmusic.disc" = "第 %ld 张碟";
 "settings.localmusic.empty" = "没有导入的文件";
 "settings.localmusic.failed" = "Spotify 无法播放此内容。";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "前往专辑";
 "settings.localmusic.go_artist" = "前往艺人";
 "settings.localmusic.imported" = "已导入";
+"settings.localmusic.indexing" = "Spotify 尚未为此文件建立索引。请确认已开启本地音频，然后重试。";
 "settings.localmusic.library" = "本地音乐库";
 "settings.localmusic.loading" = "正在加载本地文件…";
 "settings.localmusic.no_albums" = "没有专辑标签的歌曲可在“所有歌曲”中找到。";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "播放";
 "settings.localmusic.play_next" = "下一首播放";
 "settings.localmusic.queue" = "添加到播放队列";
+"settings.localmusic.remote" = "请将播放设备切换到这台 iPhone，以播放本地文件。";
 "settings.localmusic.search_albums" = "搜索专辑";
 "settings.localmusic.search_songs" = "搜索歌曲";
 "settings.localmusic.see_all" = "查看全部";
+"settings.localmusic.settings" = "本地文件设置";
 "settings.localmusic.shuffle" = "随机播放";
+"settings.localmusic.skipped" = "部分文件在 Spotify 中尚未就绪，因此未加入本次播放队列。";
 "settings.localmusic.song_count" = "%lu 首歌曲";
 "settings.localmusic.songs" = "歌曲";
 "settings.localmusic.sort" = "专辑排序";

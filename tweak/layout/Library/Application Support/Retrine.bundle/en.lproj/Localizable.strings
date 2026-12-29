@@ -2105,7 +2105,7 @@
 "settings.localfiles.import.done.one" = "Imported 1 file";
 "settings.localfiles.import.failed.message" = "These files could not be copied:\n%@";
 "settings.localfiles.import.failed.title" = "Could not import";
-"settings.localfiles.import.footer" = "Play imports right away in Albums or All Songs. To see them in Spotify’s own Local Files, turn on local audio in Spotify’s settings. Duplicate names get a number.";
+"settings.localfiles.import.footer" = "Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.";
 "settings.localfiles.import.subtitle" = "Copied from Files, never moved";
 "settings.localfiles.import.title" = "Import audio files";
 "settings.localfiles.imported.empty" = "No imported files";
@@ -2146,8 +2146,8 @@
 "settings.localmusic.add" = "Add Files";
 "settings.localmusic.albums" = "Albums";
 "settings.localmusic.all_songs" = "All Songs";
+"settings.localmusic.ambiguous" = "Spotify matched this song to a different file. Check for duplicate imports.";
 "settings.localmusic.artists" = "Artists";
-"settings.localmusic.cannot_play" = "This audio file couldn’t be played.";
 "settings.localmusic.disc" = "Disc %ld";
 "settings.localmusic.empty" = "No imported files";
 "settings.localmusic.failed" = "Spotify could not play this.";
@@ -2156,6 +2156,7 @@
 "settings.localmusic.go_album" = "Go to Album";
 "settings.localmusic.go_artist" = "Go to Artist";
 "settings.localmusic.imported" = "Imported";
+"settings.localmusic.indexing" = "Spotify hasn’t indexed this file yet. Check that local audio is on, then try again.";
 "settings.localmusic.library" = "Local Library";
 "settings.localmusic.loading" = "Loading local files…";
 "settings.localmusic.no_albums" = "Songs without album tags are in All Songs.";
@@ -2164,10 +2165,13 @@
 "settings.localmusic.play" = "Play";
 "settings.localmusic.play_next" = "Play Next";
 "settings.localmusic.queue" = "Add to Queue";
+"settings.localmusic.remote" = "Switch playback to this iPhone to play local files.";
 "settings.localmusic.search_albums" = "Search Albums";
 "settings.localmusic.search_songs" = "Search Songs";
 "settings.localmusic.see_all" = "See All";
+"settings.localmusic.settings" = "Local Files Settings";
 "settings.localmusic.shuffle" = "Shuffle";
+"settings.localmusic.skipped" = "Some files aren’t ready in Spotify and were left out of this queue.";
 "settings.localmusic.song_count" = "%lu songs";
 "settings.localmusic.songs" = "Songs";
 "settings.localmusic.sort" = "Sort albums";

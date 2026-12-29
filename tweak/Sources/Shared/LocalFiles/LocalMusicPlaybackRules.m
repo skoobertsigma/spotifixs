@@ -42,9 +42,17 @@ BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass) {
 }
 @end
 
+BOOL SGLocalMusicNeedsSettings(NSError *error) {
+    return [error.domain isEqual:@"Retrine.LocalMusic"] && error.code == SGLocalMusicIndexing;
+}
+
 NSString *SGLocalMusicFailureMessage(NSError *error) {
-    if ([error.domain isEqual:@"Spotifix.LocalDevice"])
-        return SGL(@"settings.localmusic.cannot_play", @"This audio file couldn’t be played.");
+    if (SGLocalMusicNeedsSettings(error))
+        return SGL(@"settings.localmusic.indexing", @"Spotify hasn’t indexed this file yet. Check that local audio is on, then try again.");
+    if ([error.domain isEqual:@"Retrine.LocalMusic"] && error.code == SGLocalMusicRemote)
+        return SGL(@"settings.localmusic.remote", @"Switch playback to this iPhone to play local files.");
+    if ([error.domain isEqual:@"Retrine.LocalMusic"] && error.code == SGLocalMusicAmbiguous)
+        return SGL(@"settings.localmusic.ambiguous", @"Spotify matched this song to a different file. Check for duplicate imports.");
     id reasons = error.userInfo[@"kSPTPlayerErrorDisallowReasonsKey"];
     if ([error.domain isEqual:@"com.spotify.SPTPlayer"] &&
         ([reasons isKindOfClass:NSSet.class] || [reasons isKindOfClass:NSArray.class]) &&

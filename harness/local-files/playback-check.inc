@@ -23,7 +23,16 @@ NSArray *SGLocalAudioImportedNames(NSURL *folder, NSUserDefaults *defaults) {
     if (duringScan) { duringScan(); duringScan = nil; }
     return imported;
 }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+NSNotificationName const SGAccountDidChange = @"fixture.account";
+NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"fixture.location";
+static NSHashTable *localObservers;
+static ObservationState *nativeState;
+static BOOL remotePlayback;
+SPTPlayerState *SGPlayerState(void) { return (id)nativeState; }
+BOOL SGPlayerPlaybackIsRemote(void) { return remotePlayback; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
+    if (localObservers) [localObservers addObject:observer];
+}
 static BOOL localPlayback = YES;
 BOOL SGPlayerPlaybackIsLocal(void) { return localPlayback; }
 NSString *SGURIString(id uri) {
@@ -36,6 +45,11 @@ static BOOL missingQueue;
 static NSArray *submittedTracks;
 static NSURL *submittedStart;
 static NSNumber *submittedShuffle;
+static NSString *queuedURI;
+static BOOL queuedNext;
+static NSError *fixtureRefusal;
+static dispatch_block_t onSubmit;
+static NSUInteger nativeSubmissions;
 @interface CommandFixture : NSObject
 @property (nonatomic, strong) NSURL *URI;
 @property (nonatomic, copy) NSArray *tracks;
@@ -54,13 +68,30 @@ static NSNumber *submittedShuffle;
     submittedTracks = [context.tracks valueForKeyPath:@"URI.absoluteString"];
     submittedStart = options.skipTo.URI;
     submittedShuffle = options.playerOptionsOverride.shufflingContext;
+    nativeSubmissions++;
+    if (onSubmit) onSubmit();
     return [self new];
 }
+- (instancetype)initWithPlayer:(id)player { return [super init]; }
+- (id)queueTrackPlayNext:(CommandFixture *)track {
+    queuedNext = YES;
+    queuedURI = track.URI.absoluteString;
+    return [CommandFixture new];
+}
+- (id)queueMultipleTracks:(NSArray<CommandFixture *> *)tracks loggingParams:(id)params {
+    HARNESS_CHECK(tracks.count == 1);
+    queuedNext = NO;
+    queuedURI = tracks.firstObject.URI.absoluteString;
+    return [CommandFixture new];
+}
 - (id)addCallback:(void (^)(id))callback on:(dispatch_queue_t)queue {
-    dispatch_async(queue, ^{ callback(nil); });
+    if (!fixtureRefusal) dispatch_async(queue, ^{ callback(nil); });
     return self;
 }
-- (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue { return self; }
+- (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue {
+    if (fixtureRefusal) dispatch_async(queue, ^{ callback(fixtureRefusal); });
+    return self;
+}
 - (instancetype)initWithTrackURI:(NSURL *)uri {
     if ((self = [super init])) _URI = uri;
     return self;
@@ -155,7 +186,7 @@ static void reportLoad(SGLocalMusicIdentityObserver *observer, NSString *name, N
 static BOOL commandAccepts(NSArray *songs) {
     __block BOOL done = NO, accepted = NO;
     sg_observationAvailable = YES;
-    prepare(songs, ^(NSError *error) {
+    prepare(songs, 0, ^(NSError *error) {
         HARNESS_CHECK(NSThread.isMainThread && !done && accepted == !error);
         done = YES;
     }, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
@@ -351,7 +382,7 @@ static void checkPlaybackMappings(void) {
     duringWrite = ^{
         // Another validation starting inside the write must not consume the still-visible old value.
         uint64_t revision;
-        HARNESS_CHECK(!validateSongs(previous, &revision));
+        HARNESS_CHECK(!validateSongs(previous, &revision, nil, nil));
     };
     duringIdentityRead = ^(NSURL *url) {
         HARNESS_CHECK(!NSThread.isMainThread && [url.lastPathComponent isEqual:c]);

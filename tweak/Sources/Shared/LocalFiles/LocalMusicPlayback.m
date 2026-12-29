@@ -1,5 +1,5 @@
 #import "LocalMusicPlayback.h"
-#import "LocalDevicePlayer.h"
+#import "LocalMusicResolver.h"
 #import "LocalMusicStore.h"
 #import "LocalAudioImport.h"
 #import "Core/SGCore.h"
@@ -8,6 +8,7 @@
 #import <stdatomic.h>
 
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"spotifyglass.localFiles.playbackDidChange";
+NSNotificationName const SGLocalMusicSkippedSongsNotification = @"spotifyglass.localFiles.skippedSongs";
 static NSString *const kIdentitiesKey = @"spotifyglass.localFiles.playbackIdentities";
 static NSTimeInterval const kCommandTimeoutSeconds = 15;
 static BOOL sg_observationAvailable;
@@ -201,15 +202,27 @@ static NSString *localPath(NSString *raw, NSURL *folder) {
 
 BOOL SGLocalMusicCanPlaySongs(NSArray<SGLocalMusicSong *> *songs) {
     if (!songs.count || !SGLocalMusicPlaybackAvailable()) return NO;
-    for (SGLocalMusicSong *song in songs) if (!song.playbackURI.length) return NO;
+    for (SGLocalMusicSong *song in songs) if (!song.fileIdentity.count || !song.name.length) return NO;
     return YES;
 }
-static NSError *unavailable(void) { return [NSError errorWithDomain:@"Retrine.LocalMusic" code:1 userInfo:nil]; }
-@interface SGLocalMusicCommand : NSObject
+
+static NSError *musicError(SGLocalMusicError code) {
+    return [NSError errorWithDomain:@"Retrine.LocalMusic" code:code userInfo:nil];
+}
+static NSError *unavailable(void) { return musicError(SGLocalMusicUnavailable); }
+
+@interface SGLocalMusicCommand : NSObject <SGPlayerStateObserver>
 @property (nonatomic, strong) id<SGLocalMusicTask> task;
 @property (nonatomic, strong) SPTPlayerQueueWrapperImpl *wrapper;
+@property (nonatomic, strong) SGAccountScope *account;
 @property (nonatomic, copy) void (^done)(NSError *);
-@property (nonatomic) BOOL finished;
+@property (nonatomic, copy) dispatch_block_t cancelResolution;
+@property (nonatomic, strong) NSArray *partialSelection;
+@property (nonatomic, copy) NSString *expectedURI;
+@property (nonatomic, strong) SGLocalMusicSong *startSong;
+@property (nonatomic, strong) id previousLoad;
+@property (nonatomic) NSUInteger start;
+@property (nonatomic) BOOL finished, acknowledged, confirmed;
 - (void)finish:(NSError *)error;
 - (void)observe:(id)task;
 @end
@@ -218,109 +231,210 @@ static SGLocalMusicCommand *sg_command;
 - (void)finish:(NSError *)error {
     if (self.finished) return;
     self.finished = YES;
+    if (self.cancelResolution) self.cancelResolution();
+    self.cancelResolution = nil;
     void (^done)(NSError *) = self.done;
     self.done = nil; self.task = nil; self.wrapper = nil;
     sg_command = nil;
-    if (error) SGLog(@"local music: command refused %@", error);
+    if (self.account != SGAccountScope.current) {
+        done([NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]); return;
+    }
+    if (error) SGLog(@"local music: command refused (%@ %ld)", error.domain, (long)error.code);
     else SGLog(@"local music: command confirmed");
     done(error);
+    if (!error && self.partialSelection)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicSkippedSongsNotification object:self.partialSelection];
+}
+- (void)changedAccount { [self finish:unavailable()]; }
+- (void)playerStateDidChange:(SPTPlayerState *)state {}
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (self.finished || !self.expectedURI || self.confirmed || !state.isPlaying || state.isPaused || state.isLoading ||
+        !state.playbackId || [self.previousLoad isEqual:state.playbackId] ||
+        ![self.expectedURI isEqual:SGURIString(state.track.URI)]) return;
+    if (SGPlayerPlaybackIsRemote()) { [self finish:musicError(SGLocalMusicRemote)]; return; }
+    // The index already verified both directions. A playback path, when present,
+    // must still agree. It can arrive later than the first playing report.
+    NSString *path = playerPath(state.track, self.expectedURI);
+    if (path && ![localPath(path, SGLocalAudioFolder()).lastPathComponent isEqual:self.startSong.name]) {
+        [self finish:musicError(SGLocalMusicAmbiguous)];
+        return;
+    }
+    self.confirmed = YES;
+    if (self.acknowledged) [self finish:nil];
 }
 - (void)observe:(id)task {
+    if (self.finished) return;
     if (![task respondsToSelector:@selector(addCallback:on:)] || ![task respondsToSelector:@selector(addErrorCallback:on:)]) {
         [self finish:unavailable()]; return;
     }
     self.task = task;
     __weak typeof(self) weakSelf = self;
-    [task addCallback:^(id value) { [weakSelf finish:nil]; } on:dispatch_get_main_queue()];
-    [task addErrorCallback:^(NSError *error) { [weakSelf finish:error]; } on:dispatch_get_main_queue()];
+    [task addCallback:^(id value) {
+        SGLocalMusicCommand *command = weakSelf;
+        command.acknowledged = YES;
+        if (!command.expectedURI || command.confirmed) [command finish:nil];
+    } on:dispatch_get_main_queue()];
+    [task addErrorCallback:^(NSError *error) { [weakSelf finish:error ?: unavailable()]; } on:dispatch_get_main_queue()];
 }
 @end
 
-// Always recheck membership and physical identity for a command, even for a known assignment.
-static BOOL validateSongs(NSArray<SGLocalMusicSong *> *songs, uint64_t *revision) {
+// Import membership, physical identity and prior assignments are checked before
+// asking Spotify about a path and again after the last asynchronous answer.
+static BOOL validateSongs(NSArray<SGLocalMusicSong *> *songs, uint64_t *revision,
+                          NSMutableDictionary *known, NSDictionary *resolved) {
     NSURL *folder = SGLocalAudioFolder();
     NSSet *names = [NSSet setWithArray:SGLocalAudioImportedNames(folder, NSUserDefaults.standardUserDefaults)];
     if (!names.count) return NO;
     *revision = atomic_load(&sg_mappingRevision);
     if (*revision & 1) return NO;
     NSDictionary *mappings = SGLocalMusicPlaybackMappings();
-    if (!mappings.count) return NO;
+    NSCountedSet *uses = [NSCountedSet new];
+    if (known) for (NSString *name in mappings) {
+        id entry = mappings[name];
+        if (![entry isKindOfClass:NSDictionary.class] || ![names containsObject:name]) continue;
+        NSString *uri = SGLocalMusicVerifiedURI(mappings, name, entry[@"identity"]);
+        if (uri) [uses addObject:uri];
+    }
     for (SGLocalMusicSong *song in songs) {
         @autoreleasepool {
             if (![names containsObject:song.name]) return NO;
             NSArray *identity = SGLocalMusicFileIdentity([folder URLByAppendingPathComponent:song.name]);
-            if (![identity isEqual:song.fileIdentity] ||
-                ![SGLocalMusicVerifiedURI(mappings, song.name, identity) isEqual:song.playbackURI]) return NO;
+            if (![identity isEqual:song.fileIdentity]) return NO;
+            NSString *verified = SGLocalMusicVerifiedURI(mappings, song.name, identity);
+            if (song.playbackURI && ![verified isEqual:song.playbackURI]) return NO;
+            if (resolved[song.name] && verified && ![verified isEqual:resolved[song.name]]) return NO;
+            // Spotify may assign two imports the same URI. Do not guess which
+            // copy the player will load, even in a filtered view of one of them.
+            if (known && verified && [uses countForObject:verified] == 1) known[song.name] = verified;
         }
     }
     return *revision == atomic_load(&sg_mappingRevision);
 }
 
-static void prepare(NSArray<SGLocalMusicSong *> *songs, void (^done)(NSError *),
-                    void (^submit)(SGLocalMusicCommand *, NSArray<SPTPlayerTrack *> *)) {
-    if (!songs.count) { done(nil); return; }
-    if (sg_command || !SGLocalMusicCanPlaySongs(songs)) { done(unavailable()); return; }
+typedef void (^SGLocalSubmit)(SGLocalMusicCommand *, NSArray<SPTPlayerTrack *> *);
+
+static BOOL currentCommand(SGLocalMusicCommand *request) {
+    if (request.finished) return NO;
+    if (request.account != SGAccountScope.current || !SGLocalMusicPlaybackAvailable()) {
+        [request finish:unavailable()]; return NO;
+    }
+    if (SGPlayerPlaybackIsRemote()) { [request finish:musicError(SGLocalMusicRemote)]; return NO; }
+    return YES;
+}
+
+static void submitSongs(SGLocalMusicCommand *request, NSArray<SGLocalMusicSong *> *songs, NSUInteger selected,
+                        NSDictionary *uris, NSSet *conflicts, uint64_t revision, SGLocalSubmit submit) {
+    if (!currentCommand(request)) return;
+    // Shuffle chooses from verified tracks only. An explicit tap must always
+    // play that exact file, even if the rest of the album is already ready.
+    SGLocalMusicSong *chosen = selected == NSNotFound ? nil : songs[selected];
+    if (chosen && !uris[chosen.name]) {
+        [request finish:musicError([conflicts containsObject:chosen.name] ? SGLocalMusicAmbiguous : SGLocalMusicIndexing)];
+        return;
+    }
+    NSMutableArray *tracks = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    for (SGLocalMusicSong *song in songs) {
+        NSString *uri = uris[song.name];
+        if (!uri) continue;
+        if ([seen containsObject:uri]) { [request finish:musicError(SGLocalMusicAmbiguous)]; return; }
+        [seen addObject:uri];
+        SPTPlayerTrack *track = [[NSClassFromString(@"SPTPlayerTrack") alloc]
+            initWithURI:[NSURL URLWithString:uri] albumURI:nil artistURI:nil andUID:nil];
+        if (!track) { [request finish:unavailable()]; return; }
+        if (song == chosen || (!chosen && arc4random_uniform((uint32_t)tracks.count + 1) == 0)) {
+            request.start = tracks.count;
+            request.startSong = song;
+        }
+        [tracks addObject:track];
+    }
+    if (!tracks.count) {
+        [request finish:musicError(conflicts.count ? SGLocalMusicAmbiguous : SGLocalMusicIndexing)];
+        return;
+    }
+    if (tracks.count != songs.count) request.partialSelection = songs;
+    if (!currentCommand(request)) return;
+    if (revision != atomic_load(&sg_mappingRevision)) { [request finish:unavailable()]; return; }
+    submit(request, tracks);
+}
+
+static void prepare(NSArray<SGLocalMusicSong *> *songs, NSUInteger selected, void (^done)(NSError *), SGLocalSubmit submit) {
+    if (sg_command || (selected != NSNotFound && selected >= songs.count) || !SGLocalMusicCanPlaySongs(songs)) {
+        done(unavailable()); return;
+    }
+    if (SGPlayerPlaybackIsRemote()) { done(musicError(SGLocalMusicRemote)); return; }
     SGLocalMusicCommand *request = [SGLocalMusicCommand new];
-    request.done = done; sg_command = request;
-    SGAccountScope *account = SGAccountScope.current;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    request.account = SGAccountScope.current;
+    request.done = done;
+    sg_command = request;
+    [NSNotificationCenter.defaultCenter addObserver:request selector:@selector(changedAccount) name:SGAccountDidChange object:nil];
+    __weak SGLocalMusicCommand *weakRequest = request;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCommandTimeoutSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGLocalMusicCommand *pending = weakRequest;
+        [pending finish:pending.expectedURI && pending.acknowledged ? musicError(SGLocalMusicIndexing) : unavailable()];
+    });
+    dispatch_queue_t worker = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_async(worker, ^{
         uint64_t revision = 0;
-        BOOL valid = validateSongs(songs, &revision);
+        NSMutableDictionary *known = [NSMutableDictionary dictionary];
+        BOOL valid = validateSongs(songs, &revision, known, nil);
+        NSURL *folder = SGLocalAudioFolder();
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!valid || account != SGAccountScope.current || !SGLocalMusicPlaybackAvailable()) { [request finish:unavailable()]; return; }
-            NSMutableArray *tracks = [NSMutableArray array];
-            for (SGLocalMusicSong *song in songs) {
-                SPTPlayerTrack *track = [[NSClassFromString(@"SPTPlayerTrack") alloc]
-                    initWithURI:[NSURL URLWithString:song.playbackURI] albumURI:nil artistURI:nil andUID:nil];
-                if (!track) { [request finish:unavailable()]; return; }
-                [tracks addObject:track];
+            if (!currentCommand(request)) return;
+            if (!valid || revision != atomic_load(&sg_mappingRevision)) { [request finish:unavailable()]; return; }
+            if (known.count == songs.count) {
+                submitSongs(request, songs, selected, known, nil, revision, submit);
+                return;
             }
-            // A reassignment can also land while the main queue is waiting or building tracks.
-            if (account != SGAccountScope.current || revision != atomic_load(&sg_mappingRevision)) {
-                [request finish:unavailable()]; return;
-            }
-            submit(request, tracks);
-            if (request.finished) return;
-            __weak SGLocalMusicCommand *weakRequest = request;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCommandTimeoutSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [weakRequest finish:unavailable()];
+            // Resolve the tapped track first. Preserve the original order in the
+            // context even if asynchronous replies arrive out of order.
+            NSMutableArray *ordered = [songs mutableCopy];
+            if (selected != NSNotFound) [ordered exchangeObjectAtIndex:0 withObjectAtIndex:selected];
+            request.cancelResolution = SGLocalMusicResolve(ordered, folder, known, ^(NSDictionary *uris, NSSet *conflicts) {
+                request.cancelResolution = nil;
+                if (!currentCommand(request)) return;
+                dispatch_async(worker, ^{
+                    uint64_t fresh = 0;
+                    BOOL checked = validateSongs(songs, &fresh, nil, uris);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (!checked) { [request finish:unavailable()]; return; }
+                        submitSongs(request, songs, selected, uris, conflicts, fresh, submit);
+                    });
+                });
             });
         });
     });
 }
+
 void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, NSUInteger startIndex, void (^done)(NSError *)) {
-    if (!songs.count || (!shuffle && startIndex >= songs.count) || sg_command) { done(unavailable()); return; }
-    // Play mixed selections as a single queue. Spotify's skipTo cannot disambiguate duplicate URIs.
-    if (!SGLocalMusicCanPlaySongs(songs) || [NSSet setWithArray:[songs valueForKey:@"playbackURI"]].count != songs.count) {
-        [SGLocalDevicePlayer.sharedPlayer playSongs:songs shuffle:shuffle start:startIndex done:done];
-        return;
-    }
-    prepare(songs, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
+    if (!songs.count || (!shuffle && startIndex >= songs.count)) { done(unavailable()); return; }
+    NSUInteger selected = shuffle ? NSNotFound : startIndex;
+    prepare(songs, selected, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextWithTracks:tracks];
         context.URI = [NSURL URLWithString:@"spotify:local-files"];
         SPTPlayerOptionOverrides *overrides = [NSClassFromString(@"SPTPlayerOptionOverrides") new];
         overrides.shufflingContext = @(shuffle);
         SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
         options.playerOptionsOverride = overrides;
-        NSUInteger start = shuffle ? arc4random_uniform((uint32_t)tracks.count) : startIndex;
-        SPTSkipToTrack *skip = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:tracks[start].URI];
+        NSURL *start = tracks[request.start].URI;
+        SPTSkipToTrack *skip = [[NSClassFromString(@"SPTSkipToTrack") alloc] initWithTrackURI:start];
         if (!context || !options || !overrides || !skip) { [request finish:unavailable()]; return; }
         options.skipTo = skip;
-        [SGLocalDevicePlayer.sharedPlayer stop];
-        SGLog(@"local music: %@ %lu songs", shuffle ? @"shuffle" : @"play", (unsigned long)tracks.count);
+        if (!request.startSong.playbackURI) {
+            request.expectedURI = start.absoluteString;
+            request.previousLoad = SGPlayerState().playbackId;
+            SGAddPlayerStateObserver(request);
+        }
+        SGLog(@"local music: native %@ %lu songs", shuffle ? @"shuffle" : @"play", (unsigned long)tracks.count);
         [request observe:[(id<SGLocalMusicPlayer>)SGPlayer() playContext:context options:options]];
     });
 }
+
 void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) {
-    if (song && SGLocalDevicePlayer.sharedPlayer.currentSong) {
-        [SGLocalDevicePlayer.sharedPlayer enqueue:song next:next];
-        done(nil);
-        return;
-    }
-    if (!SGLocalMusicQueueAvailable()) { done(unavailable()); return; }
-    prepare(song ? @[song] : @[], done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
+    if (!song || !SGLocalMusicQueueAvailable()) { done(unavailable()); return; }
+    prepare(@[song], 0, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
+        if (!SGLocalMusicQueueAvailable()) { [request finish:unavailable()]; return; }
         request.wrapper = [[NSClassFromString(@"SPTPlayerQueueWrapperImpl") alloc] initWithPlayer:SGPlayer()];
-        SGLog(@"local music: %@ %@", next ? @"play next" : @"add to queue", song.playbackURI);
         [request observe:next ? [request.wrapper queueTrackPlayNext:tracks.firstObject]
             : [request.wrapper queueMultipleTracks:tracks loggingParams:nil]];
     });
@@ -331,6 +445,6 @@ __attribute__((constructor)) static void localMusicPlayback(void) {
         if (!supported()) return;
         sg_observationAvailable = SGLocalMusicObservationContract(NSClassFromString(@"SPTPlayerState"), NSClassFromString(@"SPTPlayerTrack"));
         if (sg_observationAvailable) observer = [SGLocalMusicIdentityObserver new];
-        else SGLog(@"local music: missing player observation selectors; using device playback");
+        else SGLog(@"local music: missing player observation selectors");
     });
 }

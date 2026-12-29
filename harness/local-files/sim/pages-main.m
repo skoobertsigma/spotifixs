@@ -22,7 +22,9 @@ NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"fixtu
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
 SPTPlayerState *SGPlayerState(void) { return nil; }
-id SGPlayerInstance(void) { return nil; }
+NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
+BOOL SGOpenSpotifyURI(NSURL *uri) { HARNESS_FAIL(@"Unexpected settings link"); }
+NSNotificationName const SGLocalMusicSkippedSongsNotification = @"fixture.skipped";
 void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
 BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }

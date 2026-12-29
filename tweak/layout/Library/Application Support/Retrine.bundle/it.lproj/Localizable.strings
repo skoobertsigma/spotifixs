@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Importato 1 file";
 "settings.localfiles.import.failed.message" = "Impossibile copiare questi file:\n%@";
 "settings.localfiles.import.failed.title" = "Importazione non riuscita";
-"settings.localfiles.import.footer" = "Riproduci subito i file importati in Album o Tutti i brani. Per vederli in File locali di Spotify, attiva l’audio locale nelle impostazioni di Spotify. Se il nome è già in uso, viene aggiunto un numero.";
+"settings.localfiles.import.footer" = "Da Album o Tutti i brani, riproduci i file importati con il lettore di Spotify. Attiva l’audio locale nelle impostazioni di Spotify per consentire all’app di trovare i nuovi file. Se il nome è già in uso, viene aggiunto un numero.";
 "settings.localfiles.import.subtitle" = "Copiati da File, mai spostati";
 "settings.localfiles.import.title" = "Importa file audio";
 "settings.localfiles.imported.empty" = "Nessun file importato";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "Aggiungi file";
 "settings.localmusic.albums" = "Album";
 "settings.localmusic.all_songs" = "Tutti i brani";
+"settings.localmusic.ambiguous" = "Spotify ha associato questo brano a un altro file. Controlla se hai importato lo stesso brano più volte.";
 "settings.localmusic.artists" = "Artisti";
-"settings.localmusic.cannot_play" = "Impossibile riprodurre questo file audio.";
 "settings.localmusic.disc" = "Disco %ld";
 "settings.localmusic.empty" = "Nessun file importato";
 "settings.localmusic.failed" = "Spotify non è riuscito a riprodurre il contenuto.";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "Vai all’album";
 "settings.localmusic.go_artist" = "Vai all’artista";
 "settings.localmusic.imported" = "Importati";
+"settings.localmusic.indexing" = "Spotify non ha ancora indicizzato questo file. Verifica che l’audio locale sia attivo e riprova.";
 "settings.localmusic.library" = "Libreria locale";
 "settings.localmusic.loading" = "Caricamento file locali…";
 "settings.localmusic.no_albums" = "Trovi i brani senza tag dell’album in Tutti i brani.";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "Riproduci";
 "settings.localmusic.play_next" = "Riproduci dopo";
 "settings.localmusic.queue" = "Aggiungi alla coda";
+"settings.localmusic.remote" = "Per ascoltare i file locali, trasferisci la riproduzione su questo iPhone.";
 "settings.localmusic.search_albums" = "Cerca album";
 "settings.localmusic.search_songs" = "Cerca brani";
 "settings.localmusic.see_all" = "Vedi tutto";
+"settings.localmusic.settings" = "Impostazioni dei file locali";
 "settings.localmusic.shuffle" = "Riproduzione casuale";
+"settings.localmusic.skipped" = "Alcuni file non sono ancora disponibili su Spotify e non sono stati aggiunti a questa coda.";
 "settings.localmusic.song_count" = "%lu brani";
 "settings.localmusic.songs" = "Brani";
 "settings.localmusic.sort" = "Ordina album";

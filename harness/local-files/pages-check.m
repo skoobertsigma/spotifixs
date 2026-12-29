@@ -14,7 +14,7 @@ static SGLocalMusicSong *song(NSString *name, NSDictionary *tags, NSDictionary *
 @implementation ObservationStateWithoutLoading
 @end
 @interface ObservationState : ObservationStateWithoutLoading
-@property (nonatomic) BOOL isLoading;
+@property (nonatomic) BOOL isLoading, isPaused;
 @end
 @implementation ObservationState
 @end
@@ -25,8 +25,9 @@ static SGLocalMusicSong *song(NSString *name, NSDictionary *tags, NSDictionary *
 @end
 
 #import "playback-check.inc"
+#import "transport-check.inc"
 #import "library-check.inc"
-#import "device-check.inc"
+#import "native-check.inc"
 #import "route-check.inc"
 #import "../loading/check.inc"
 
@@ -212,7 +213,8 @@ int main(void) {
         checkPlaybackMappings();
         checkFLAC(red);
         checkLibrary();
-        checkDevicePlayback();
+        checkLocalTransport();
+        checkNativePlayback();
         SGCheckLoadingView();
         checkLibraryRoute();
         NSLog(@"[harness] PASS local pages: grouping, ordering, edit overlay, artist lookup, build gating and Spotify refusal messages");

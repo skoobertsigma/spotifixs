@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Импортирован 1 файл";
 "settings.localfiles.import.failed.message" = "Не удалось скопировать эти файлы:\n%@";
 "settings.localfiles.import.failed.title" = "Не удалось импортировать";
-"settings.localfiles.import.footer" = "Слушайте импортированные файлы сразу в разделах «Альбомы» или «Все песни». Чтобы они появились и в разделе «Локальные файлы» Spotify, включите показ аудиофайлов с устройства в настройках Spotify. К повторяющимся именам добавляется номер.";
+"settings.localfiles.import.footer" = "В разделах «Альбомы» и «Все песни» можно слушать импортированные файлы в плеере Spotify. Чтобы Spotify находил новые файлы, включите показ аудиофайлов с устройства в настройках Spotify. К повторяющимся именам добавляется номер.";
 "settings.localfiles.import.subtitle" = "Копируются из Файлов, не перемещаются";
 "settings.localfiles.import.title" = "Импортировать аудиофайлы";
 "settings.localfiles.imported.empty" = "Нет импортированных файлов";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "Добавить файлы";
 "settings.localmusic.albums" = "Альбомы";
 "settings.localmusic.all_songs" = "Все песни";
+"settings.localmusic.ambiguous" = "Spotify связал эту песню с другим файлом. Проверьте, не импортировали ли вы одну и ту же песню несколько раз.";
 "settings.localmusic.artists" = "Исполнители";
-"settings.localmusic.cannot_play" = "Не удалось воспроизвести этот аудиофайл.";
 "settings.localmusic.disc" = "Диск %ld";
 "settings.localmusic.empty" = "Нет импортированных файлов";
 "settings.localmusic.failed" = "Spotify не удалось воспроизвести это.";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "Перейти к альбому";
 "settings.localmusic.go_artist" = "Перейти к исполнителю";
 "settings.localmusic.imported" = "Импортировано";
+"settings.localmusic.indexing" = "Spotify ещё не проиндексировал этот файл. Убедитесь, что показ аудиофайлов с устройства включён, и повторите попытку.";
 "settings.localmusic.library" = "Локальная медиатека";
 "settings.localmusic.loading" = "Загрузка локальных файлов…";
 "settings.localmusic.no_albums" = "Песни без тега альбома можно найти в разделе «Все песни».";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "Воспроизвести";
 "settings.localmusic.play_next" = "Следующим";
 "settings.localmusic.queue" = "В очередь";
+"settings.localmusic.remote" = "Чтобы слушать локальные файлы, переключите воспроизведение на этот iPhone.";
 "settings.localmusic.search_albums" = "Поиск альбомов";
 "settings.localmusic.search_songs" = "Поиск песен";
 "settings.localmusic.see_all" = "Все";
+"settings.localmusic.settings" = "Настройки локальных файлов";
 "settings.localmusic.shuffle" = "Перемешать";
+"settings.localmusic.skipped" = "Некоторые файлы ещё недоступны в Spotify, поэтому они не попали в эту очередь.";
 "settings.localmusic.song_count" = "Песни (%lu)";
 "settings.localmusic.songs" = "Песни";
 "settings.localmusic.sort" = "Сортировка альбомов";

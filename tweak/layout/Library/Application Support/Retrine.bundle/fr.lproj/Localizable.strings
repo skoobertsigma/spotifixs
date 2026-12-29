@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Importé 1 fichier";
 "settings.localfiles.import.failed.message" = "Ces fichiers n'ont pas pu être copiés :\n%@";
 "settings.localfiles.import.failed.title" = "Impossible d'importer";
-"settings.localfiles.import.footer" = "Écoutez les fichiers importés dès maintenant dans Albums ou Tous les titres. Pour les voir dans Fichiers locaux de Spotify, activez l’audio local dans les paramètres de Spotify. Si un nom existe déjà, un numéro y est ajouté.";
+"settings.localfiles.import.footer" = "Depuis Albums ou Tous les titres, écoutez les fichiers importés avec le lecteur Spotify. Activez l’audio local dans les paramètres de Spotify pour que l’application détecte les nouveaux fichiers. Si un nom existe déjà, un numéro y est ajouté.";
 "settings.localfiles.import.subtitle" = "Copied from Files, jamais déplacé";
 "settings.localfiles.import.title" = "Importer des fichiers audio";
 "settings.localfiles.imported.empty" = "Aucun fichier importé";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "Ajouter des fichiers";
 "settings.localmusic.albums" = "Albums";
 "settings.localmusic.all_songs" = "Tous les titres";
+"settings.localmusic.ambiguous" = "Spotify a associé ce titre à un autre fichier. Vérifiez si vous avez importé le même titre plusieurs fois.";
 "settings.localmusic.artists" = "Artistes";
-"settings.localmusic.cannot_play" = "Impossible de lire ce fichier audio.";
 "settings.localmusic.disc" = "Disque %ld";
 "settings.localmusic.empty" = "Aucun fichier importé";
 "settings.localmusic.failed" = "Spotify ne pouvait pas jouer ça.";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "Aller à l’album";
 "settings.localmusic.go_artist" = "Aller à l'artiste";
 "settings.localmusic.imported" = "Importé";
+"settings.localmusic.indexing" = "Spotify n’a pas encore indexé ce fichier. Vérifiez que l’audio local est activé, puis réessayez.";
 "settings.localmusic.library" = "Bibliothèque locale";
 "settings.localmusic.loading" = "Chargement des fichiers locaux…";
 "settings.localmusic.no_albums" = "Les titres sans nom d’album se trouvent dans Tous les titres.";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "Lire";
 "settings.localmusic.play_next" = "Lire ensuite";
 "settings.localmusic.queue" = "Ajouter à la file";
+"settings.localmusic.remote" = "Pour écouter les fichiers locaux, transférez la lecture sur cet iPhone.";
 "settings.localmusic.search_albums" = "Rechercher des albums";
 "settings.localmusic.search_songs" = "Rechercher des titres";
 "settings.localmusic.see_all" = "Voir tout";
+"settings.localmusic.settings" = "Paramètres des fichiers locaux";
 "settings.localmusic.shuffle" = "Lecture aléatoire";
+"settings.localmusic.skipped" = "Certains fichiers ne sont pas encore disponibles dans Spotify et n’ont pas été ajoutés à cette file d’attente.";
 "settings.localmusic.song_count" = "%lu titres";
 "settings.localmusic.songs" = "Titres";
 "settings.localmusic.sort" = "Trier les albums";

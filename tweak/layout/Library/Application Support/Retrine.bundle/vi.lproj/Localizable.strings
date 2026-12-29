@@ -2104,7 +2104,7 @@
 "settings.localfiles.import.done.one" = "Đã nhập 1 tệp";
 "settings.localfiles.import.failed.message" = "Không thể sao chép các tệp sau:\n%@";
 "settings.localfiles.import.failed.title" = "Không thể nhập";
-"settings.localfiles.import.footer" = "Phát ngay các tệp đã nhập trong mục Album hoặc Tất cả bài hát. Để xem các tệp này trong mục Tệp cục bộ của Spotify, hãy bật âm thanh cục bộ trong phần cài đặt của Spotify. Tệp trùng tên sẽ được thêm số ở cuối.";
+"settings.localfiles.import.footer" = "Mở mục Album hoặc Tất cả bài hát để nghe các tệp đã nhập bằng trình phát của Spotify. Bật âm thanh cục bộ trong phần cài đặt của Spotify để ứng dụng tìm thấy tệp mới. Tệp trùng tên sẽ được thêm số ở cuối.";
 "settings.localfiles.import.subtitle" = "Sao chép từ Tệp, không bao giờ di chuyển bản gốc";
 "settings.localfiles.import.title" = "Nhập tệp âm thanh";
 "settings.localfiles.imported.empty" = "Chưa có tệp nào được nhập";
@@ -2145,8 +2145,8 @@
 "settings.localmusic.add" = "Thêm tệp";
 "settings.localmusic.albums" = "Album";
 "settings.localmusic.all_songs" = "Tất cả bài hát";
+"settings.localmusic.ambiguous" = "Spotify đã ghép bài hát này với một tệp khác. Hãy kiểm tra xem bạn có nhập cùng một bài hát nhiều lần không.";
 "settings.localmusic.artists" = "Nghệ sĩ";
-"settings.localmusic.cannot_play" = "Không thể phát tệp âm thanh này.";
 "settings.localmusic.disc" = "Đĩa %ld";
 "settings.localmusic.empty" = "Chưa có tệp nào được nhập";
 "settings.localmusic.failed" = "Spotify không thể phát bài này.";
@@ -2155,6 +2155,7 @@
 "settings.localmusic.go_album" = "Đi tới album";
 "settings.localmusic.go_artist" = "Đi tới nghệ sĩ";
 "settings.localmusic.imported" = "Đã nhập";
+"settings.localmusic.indexing" = "Spotify chưa lập chỉ mục cho tệp này. Hãy kiểm tra xem bạn đã bật âm thanh cục bộ chưa rồi thử lại.";
 "settings.localmusic.library" = "Thư viện cục bộ";
 "settings.localmusic.loading" = "Đang tải tệp cục bộ…";
 "settings.localmusic.no_albums" = "Các bài hát không có thẻ album nằm trong mục Tất cả bài hát.";
@@ -2163,10 +2164,13 @@
 "settings.localmusic.play" = "Phát";
 "settings.localmusic.play_next" = "Phát tiếp theo";
 "settings.localmusic.queue" = "Thêm vào hàng chờ";
+"settings.localmusic.remote" = "Hãy chuyển chế độ phát sang iPhone này để nghe các tệp cục bộ.";
 "settings.localmusic.search_albums" = "Tìm album";
 "settings.localmusic.search_songs" = "Tìm bài hát";
 "settings.localmusic.see_all" = "Xem tất cả";
+"settings.localmusic.settings" = "Cài đặt tệp cục bộ";
 "settings.localmusic.shuffle" = "Trộn bài";
+"settings.localmusic.skipped" = "Một số tệp chưa sẵn sàng trên Spotify nên chưa được thêm vào danh sách chờ này.";
 "settings.localmusic.song_count" = "%lu bài hát";
 "settings.localmusic.songs" = "Bài hát";
 "settings.localmusic.sort" = "Sắp xếp album";

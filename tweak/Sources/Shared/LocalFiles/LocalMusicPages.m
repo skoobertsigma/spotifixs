@@ -2,12 +2,14 @@
 #import "LocalMusicStore.h"
 #import "LocalMusicListing.h"
 #import "LocalFiles.h"
+#import "Core/SGGlass.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGPageStyle.h"
 #import "LocalMusicShelf.h"
 #import "LocalMusicPlayback.h"
-#import "LocalDevicePlayer.h"
-#import "LocalMusicControls.h"
+#import "LocalAudioImport.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerState.h"
 #import "Shared/Loading/SGLoadingView.h"
 
 static NSString *unknown(void) { return SGL(@"settings.localmusic.unknown", @"Unknown"); }
@@ -28,14 +30,58 @@ static UIColor *coverColour(UIImage *image) {
     return [UIColor colorWithRed:pixel[0] / 510.0 green:pixel[1] / 510.0 blue:pixel[2] / 510.0 alpha:1];
 }
 
+typedef NS_ENUM(NSUInteger, SGLocalRowState) {
+    SGLocalIdle, SGLocalPending, SGLocalPlaying, SGLocalPaused
+};
+
+static NSString *loadingLabel(void) { return SGL(@"settings.stats.status.loading", @"Loading…"); }
+static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
+    SGLoadingView *wave = [[SGLoadingView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
+    wave.tintColor = tint;
+    wave.accessibilityIdentifier = @"local.pending";
+    return wave;
+}
+
 @interface SGLocalMusicRowCell : UITableViewCell
 @property (nonatomic, strong) NSOperation *artworkRequest;
+@property (nonatomic, strong) SGLocalMusicSong *song;
+@property (nonatomic) SGLocalRowState playback;
 @end
 @implementation SGLocalMusicRowCell
-- (void)prepareForReuse { [super prepareForReuse]; [self.artworkRequest cancel]; self.artworkRequest = nil; }
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self.artworkRequest cancel];
+    self.artworkRequest = nil;
+    _song = nil;
+    _playback = SGLocalIdle;
+    self.accessoryView = nil;
+    self.accessibilityIdentifier = nil;
+    self.accessibilityValue = nil;
+    self.accessibilityTraits &= ~UIAccessibilityTraitButton;
+}
+- (void)setPlayback:(SGLocalRowState)playback {
+    if (_playback == playback) return;
+    _playback = playback;
+    UIListContentConfiguration *content = [(UIListContentConfiguration *)self.contentConfiguration copy];
+    content.textProperties.color = playback == SGLocalPlaying || playback == SGLocalPaused ? SGGreen() : SGPagePrimary();
+    self.contentConfiguration = content;
+    if (playback == SGLocalPlaying || playback == SGLocalPaused) {
+        BOOL paused = playback == SGLocalPaused;
+        UIImageView *status = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:paused ? @"pause.fill" : @"speaker.wave.2.fill"]];
+        status.tintColor = SGGreen();
+        status.accessibilityIdentifier = paused ? @"local.paused" : @"local.playing";
+        status.isAccessibilityElement = NO;
+        self.accessoryView = status;
+        self.accessibilityValue = paused ? SGL(@"settings.mixdj.backup.paused", @"Paused") :
+            SGL(@"settings.player.queue.now", @"Now Playing");
+    } else {
+        self.accessoryView = playback == SGLocalPending ? loadingWave(21, SGGreen()) : nil;
+        self.accessibilityValue = playback == SGLocalPending ? loadingLabel() : nil;
+    }
+}
 @end
 
-@interface SGLocalMusicPage () <UITextFieldDelegate>
+@interface SGLocalMusicPage () <UITextFieldDelegate, SGPlayerStateObserver>
 @end
 
 @implementation SGLocalMusicPage {
@@ -49,9 +95,16 @@ static UIColor *coverColour(UIImage *image) {
     CGFloat _fittedWidth;
     NSOperationQueue *_filter;
     UIStackView *_header, *_buttons;
+    UILabel *_skipped;
     UISearchTextField *_search;
     UIButton *_sortButton;
     NSOperation *_coverRequest;
+    NSString *_currentURI, *_currentPath, *_currentName;
+    SGLocalRowState _currentState;
+    SGLocalMusicSong *_pendingSong;
+    NSString *_pendingButton;
+    SGLoadingView *_pendingWave;
+    BOOL _offscreen;
 }
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray<NSString *> *)key {
     if (!(self = [super initWithStyle:UITableViewStyleGrouped])) return nil;
@@ -90,26 +143,29 @@ static UIColor *coverColour(UIImage *image) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(styleChanged) name:UIContentSizeCategoryDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(styleChanged) name:SGPageThemeDidChange object:nil];
-    [center addObserver:self selector:@selector(devicePlayerChanged) name:SGLocalDevicePlayerDidChange object:nil];
-    [self devicePlayerChanged];
+    [center addObserver:self selector:@selector(refreshPlayer) name:SGPlayerPlaybackLocationDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(skippedSongs:) name:SGLocalMusicSkippedSongsNotification object:nil];
+    SGAddPlayerStateObserver(self);
     if (_live) {
         [center addObserver:self selector:@selector(indexChanged) name:SGLocalMusicIndexDidChangeNotification object:SGLocalMusicStore.sharedStore];
         [center addObserver:self selector:@selector(becameActive) name:UIApplicationDidBecomeActiveNotification object:nil];
         _index = SGLocalMusicStore.sharedStore.index;
     }
+    [self refreshPlayer];
     if (!_key) [self buildHeader];
     [self refreshListing];
 }
-- (void)devicePlayerChanged {
-    if (!SGLocalDevicePlayer.sharedPlayer.currentSong) self.navigationItem.titleView = nil;
-    else if (!self.navigationItem.titleView)
-        self.navigationItem.titleView = [[SGLocalMusicControls alloc] initWithOwner:self];
-}
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    _offscreen = NO;
+    [self refreshPlayer];
     // Pushing an album and returning to the grid should not rescan every import twice.
     if (_live && !_appeared && (!_key || !_index)) [SGLocalMusicStore.sharedStore reload];
     _appeared = YES;
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    _offscreen = YES;
 }
 - (void)becameActive { if (self.viewIfLoaded.window) [SGLocalMusicStore.sharedStore reload]; }
 - (void)dealloc {
@@ -120,6 +176,8 @@ static UIColor *coverColour(UIImage *image) {
 - (void)showSpotifyList { if (_openSpotifyList) _openSpotifyList(); }
 - (void)indexChanged {
     _index = SGLocalMusicStore.sharedStore.index;
+    _currentURI = nil;
+    [self refreshPlayer];
     [self refreshListing];
 }
 - (void)styleChanged {
@@ -130,9 +188,68 @@ static UIColor *coverColour(UIImage *image) {
     [self.tableView reloadData];
 }
 
+#pragma mark - Spotify playback
+
+// Only a path inside the import folder identifies a file by name. If Spotify
+// hasn't supplied it yet, require a unique verified URI across the whole library.
+- (NSString *)nameForURI:(NSString *)uri path:(NSString *)path {
+    if (!uri) return nil;
+    if (path.length) {
+        if (!path.isAbsolutePath) return nil;
+        NSString *expected = [SGLocalAudioFolder() URLByAppendingPathComponent:path.lastPathComponent].path;
+        return [expected.stringByStandardizingPath isEqual:path.stringByStandardizingPath] ? path.lastPathComponent : nil;
+    }
+    NSString *name = nil;
+    for (SGLocalMusicSong *song in _index.songs) {
+        if (![song.playbackURI isEqual:uri]) continue;
+        if (name) return nil;
+        name = song.name;
+    }
+    return name;
+}
+- (void)updateRow:(SGLocalMusicRowCell *)cell {
+    SGLocalMusicSong *song = cell.song;
+    if (!song) return;
+    BOOL pending = [song.name isEqual:_pendingSong.name] &&
+        (song == _pendingSong || [song.fileIdentity isEqual:_pendingSong.fileIdentity]);
+    cell.playback = pending ? SGLocalPending : [song.name isEqual:_currentName] ? _currentState : SGLocalIdle;
+}
+- (void)updateVisibleSongs {
+    for (UITableViewCell *cell in self.tableView.visibleCells)
+        if ([cell isKindOfClass:SGLocalMusicRowCell.class]) [self updateRow:(id)cell];
+}
+- (void)refreshPlayer { [self playerStateDidReport:SGPlayerState()]; }
+- (void)playerStateDidChange:(SPTPlayerState *)state {}
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    // Paths can arrive after the initial state change. Position ticks do no
+    // enumeration, artwork work or table updates while the same song plays.
+    if (_offscreen) return;
+    NSString *uri = SGURIString(state.track.URI);
+    NSString *path = nil;
+    SGLocalRowState status = SGLocalIdle;
+    if ([uri hasPrefix:@"spotify:local:"] && !SGPlayerPlaybackIsRemote()) {
+        NSDictionary *metadata = state.track.metadata;
+        id raw = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"local_file_path"] : nil;
+        if ([raw isKindOfClass:NSString.class]) path = raw;
+        if (state.isLoading) status = SGLocalPending;
+        else if (state.isPaused) status = SGLocalPaused;
+        else if (state.isPlaying) status = SGLocalPlaying;
+    } else uri = nil;
+    if ((_currentURI == uri || [_currentURI isEqual:uri]) && (_currentPath == path || [_currentPath isEqual:path])) {
+        if (_currentState == status) return;
+    } else {
+        _currentURI = [uri copy];
+        _currentPath = [path copy];
+        _currentName = [self nameForURI:uri path:path];
+    }
+    _currentState = status;
+    [self updateVisibleSongs];
+}
+
 // Keep the search field and scroll position when a new snapshot arrives. Never let an
 // older query replace the results or playback buttons of a newer one.
 - (void)refreshListing {
+    [self clearSkipped];
     NSUInteger revision = ++_revision;
     [_filter cancelAllOperations];
     SGLocalMusicIndex *index = _index;
@@ -143,6 +260,7 @@ static UIColor *coverColour(UIImage *image) {
     void (^apply)(SGLocalMusicListing *) = ^(SGLocalMusicListing *listing) {
         SGLocalMusicPage *page = weakSelf;
         if (!page || revision != page->_revision) return;
+        [page clearSkipped];
         page->_listing = listing;
         if (key) [page buildHeader];
         [page updateControls];
@@ -353,7 +471,7 @@ static UIColor *coverColour(UIImage *image) {
     __weak typeof(self) weakSelf = self;
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
     [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        [weakSelf playAt:0 shuffle:shuffle];
+        [weakSelf playAt:0 shuffle:shuffle fromRow:NO];
     }] forControlEvents:UIControlEventTouchUpInside];
     button.accessibilityIdentifier = shuffle ? @"local.shuffle" : @"local.play";
     NSLayoutConstraint *height = [button.heightAnchor constraintGreaterThanOrEqualToConstant:44];
@@ -381,13 +499,57 @@ static UIColor *coverColour(UIImage *image) {
     _buttons.spacing = 12;
     _buttons.hidden = YES;
     [_header addArrangedSubview:_buttons];
+    _skipped = [self label:SGL(@"settings.localmusic.skipped", @"Some files aren’t ready in Spotify and were left out of this queue.")
+        style:UIFontTextStyleFootnote];
+    _skipped.accessibilityIdentifier = @"local.skipped";
+    _skipped.textColor = _key ? [UIColor colorWithWhite:1 alpha:0.8] : SGQuietText();
+    _skipped.hidden = YES;
+    [_header addArrangedSubview:_skipped];
+    _fittedWidth = 0;
+    [self fitHeader];
+}
+- (void)skippedSongs:(NSNotification *)note {
+    if (_offscreen || !note.object || note.object != _listing.songs) return;
+    _skipped.hidden = NO;
+    _fittedWidth = 0;
+    [self fitHeader];
+    if (self.viewIfLoaded.window) UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, _skipped.text);
+}
+- (void)clearSkipped {
+    if (!_skipped || _skipped.hidden) return;
+    _skipped.hidden = YES;
     _fittedWidth = 0;
     [self fitHeader];
 }
 - (void)updateControls {
     _buttons.hidden = !_listing.songs.count;
+    [self updateCommandButtons];
     _fittedWidth = 0;
     [self fitHeader];
+}
+- (BOOL)commandPending { return _pendingButton || _pendingSong; }
+- (void)updateCommandButtons {
+    [_pendingWave removeFromSuperview];
+    _pendingWave = nil;
+    for (UIButton *button in _buttons.arrangedSubviews) {
+        button.enabled = ![self commandPending];
+        BOOL busy = [_pendingButton isEqual:button.accessibilityIdentifier];
+        button.accessibilityValue = busy ? loadingLabel() : nil;
+        // Keep the symbol's space reserved so neither label nor button moves.
+        UIImageView *icon = button.imageView;
+        icon.alpha = busy ? 0 : 1;
+        if (!busy || !icon.superview) continue;
+        UIColor *ink = [button.accessibilityIdentifier isEqual:@"local.play"] ? SGOnAccent() : SGGreen();
+        _pendingWave = loadingWave(18, ink);
+        _pendingWave.translatesAutoresizingMaskIntoConstraints = NO;
+        [button addSubview:_pendingWave];
+        [NSLayoutConstraint activateConstraints:@[
+            [_pendingWave.centerXAnchor constraintEqualToAnchor:icon.centerXAnchor],
+            [_pendingWave.centerYAnchor constraintEqualToAnchor:icon.centerYAnchor],
+            [_pendingWave.widthAnchor constraintEqualToConstant:18],
+            [_pendingWave.heightAnchor constraintEqualToConstant:18],
+        ]];
+    }
 }
 - (void)fitHeader {
     if (!_header) return;
@@ -419,17 +581,46 @@ static UIColor *coverColour(UIImage *image) {
     SGShowPage(self, page);
 }
 - (void)showPlaybackError:(NSError *)error {
-    if (error) SGPresentInformation(self, SGLocalMusicFailureMessage(error), nil);
+    if (!error || _offscreen || ([error.domain isEqual:NSCocoaErrorDomain] && error.code == NSUserCancelledError)) return;
+    NSString *message = SGLocalMusicFailureMessage(error);
+    if (!SGLocalMusicNeedsSettings(error)) { SGPresentInformation(self, message, nil); return; }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.localfiles.title", @"Local files")
+        message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.localmusic.settings", @"Local Files Settings")
+        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            SGOpenSpotifyURI([NSURL URLWithString:@"spotify:config:localfiles"]);
+        }]];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
 }
-- (void)playAt:(NSUInteger)start shuffle:(BOOL)shuffle {
-    if (start >= _listing.songs.count) return;
+- (void)commandFinished:(NSError *)error {
+    _pendingButton = nil;
+    _pendingSong = nil;
+    [self updateCommandButtons];
+    [self updateVisibleSongs];
+    [self showPlaybackError:error];
+}
+- (void)commandStarted {
+    [self clearSkipped];
+    [self updateCommandButtons];
+    [self updateVisibleSongs];
+}
+- (void)playAt:(NSUInteger)start shuffle:(BOOL)shuffle fromRow:(BOOL)row {
+    if ([self commandPending] || start >= _listing.songs.count) return;
     [_search resignFirstResponder];
+    if (row) _pendingSong = _listing.songs[start];
+    else _pendingButton = shuffle ? @"local.shuffle" : @"local.play";
+    [self commandStarted];
     __weak typeof(self) weakSelf = self;
-    SGLocalMusicPlay(_listing.songs, shuffle, start, ^(NSError *error) { [weakSelf showPlaybackError:error]; });
+    SGLocalMusicPlay(_listing.songs, shuffle, start, ^(NSError *error) { [weakSelf commandFinished:error]; });
 }
 - (void)queueSong:(SGLocalMusicSong *)song next:(BOOL)next {
+    if (!song || [self commandPending]) return;
+    _pendingSong = song;
+    [self commandStarted];
     __weak typeof(self) weakSelf = self;
-    SGLocalMusicQueue(song, next, ^(NSError *error) { [weakSelf showPlaybackError:error]; });
+    SGLocalMusicQueue(song, next, ^(NSError *error) { [weakSelf commandFinished:error]; });
 }
 
 #pragma mark - Library and track rows
@@ -477,6 +668,12 @@ static UIColor *coverColour(UIImage *image) {
     if ([self grid] && _index.songs.count) return SGL(@"settings.localmusic.no_albums", @"Songs without album tags are in All Songs.");
     return SGL(@"settings.localmusic.empty", @"No imported files");
 }
+- (NSString *)emptyAction {
+    if (!_listing || _search.text.length) return nil;
+    if (!_index.songs.count) return @"local.empty.add";
+    if ([self grid] && !_index.albums.count) return @"local.empty.songs";
+    return nil;
+}
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     __weak typeof(self) weakSelf = self;
     if ([self grid] && _listing.groups.count) {
@@ -510,6 +707,7 @@ static UIColor *coverColour(UIImage *image) {
         content.image = [UIImage systemImageNamed:[_kind isEqual:@"artist"] ? @"person.crop.square" : @"folder"];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (song) {
+        cell.song = song;
         BOOL album = [_kind isEqual:@"album"];
         content.text = album && song.track ? [NSString stringWithFormat:@"%ld   %@", (long)song.track, song.title] : song.title;
         NSString *artist = song.artist.length ? song.artist : unknown();
@@ -518,12 +716,18 @@ static UIColor *coverColour(UIImage *image) {
     } else if ([self artistPreview]) {
         content.text = SGL(@"settings.localmusic.see_all", @"See All");
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else if ([self emptyAction]) {
+        cell.accessibilityIdentifier = [self emptyAction];
+        cell.accessibilityTraits |= UIAccessibilityTraitButton;
+        BOOL add = [cell.accessibilityIdentifier isEqual:@"local.empty.add"];
+        content.text = add ? SGL(@"settings.localmusic.add", @"Add Files") : SGL(@"settings.localmusic.all_songs", @"All Songs");
+        content.secondaryText = [self emptyMessage];
+        content.secondaryTextProperties.numberOfLines = 0;
+        content.textProperties.color = SGGreen();
+        content.image = [UIImage systemImageNamed:add ? @"plus.circle.fill" : @"music.note.list"];
+        if (!add) cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else {
-        if (!_listing) {
-            SGLoadingView *wave = [[SGLoadingView alloc] initWithFrame:CGRectMake(0, 0, 32, 26)];
-            wave.tintColor = SGGreen();
-            cell.accessoryView = wave;
-        }
+        if (!_listing) cell.accessoryView = loadingWave(26, SGGreen());
         content.text = [self emptyMessage];
         content.textProperties.alignment = UIListContentTextAlignmentCenter;
         content.textProperties.color = SGGrey();
@@ -533,15 +737,18 @@ static UIColor *coverColour(UIImage *image) {
         content.imageProperties.maximumSize = CGSizeMake(46, 46);
         content.imageProperties.reservedLayoutSize = CGSizeMake(46, 46);
         content.imageProperties.cornerRadius = 5;
-        content.imageProperties.tintColor = SGGrey();
+        content.imageProperties.tintColor = cell.accessibilityIdentifier ? SGGreen() : SGGrey();
     }
     cell.contentConfiguration = content;
+    [self updateRow:cell];
     return cell;
 }
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)item forRowAtIndexPath:(NSIndexPath *)path {
     if ([item isKindOfClass:SGLocalMusicAlbumRow.class]) { [(SGLocalMusicAlbumRow *)item loadArtwork]; return; }
-    if (![item isKindOfClass:SGLocalMusicRowCell.class] || [_kind isEqual:@"album"]) return;
+    if (![item isKindOfClass:SGLocalMusicRowCell.class]) return;
     SGLocalMusicRowCell *cell = (id)item;
+    [self updateRow:cell];
+    if ([_kind isEqual:@"album"]) return;
     [cell.artworkRequest cancel];
     SGLocalMusicArtworkReference *artwork = [self groupList] && _listing.groups.count ?
         _listing.groups[path.row].artwork : [self songAt:path].artwork;
@@ -561,6 +768,9 @@ static UIColor *coverColour(UIImage *image) {
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
+    NSString *action = [self emptyAction];
+    if ([action isEqual:@"local.empty.add"]) { [self addFiles]; return; }
+    if ([action isEqual:@"local.empty.songs"]) { [self selectKind:@"song"]; return; }
     if ([self grid] || [self shelf:path.section]) return;
     if ([self groupList] && _listing.groups.count) {
         [self openGroup:_listing.groups[path.row] kind:_kind];
@@ -571,7 +781,7 @@ static UIColor *coverColour(UIImage *image) {
         SGLocalMusicSong *song = [self songAt:path];
         if (!song) return;
         NSUInteger start = [_listing.songs indexOfObjectIdenticalTo:song];
-        if (start != NSNotFound) [self playAt:start shuffle:NO];
+        if (start != NSNotFound) [self playAt:start shuffle:NO fromRow:YES];
     }
 }
 - (UIContextMenuConfiguration *)tableView:(UITableView *)table contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
@@ -579,7 +789,7 @@ static UIColor *coverColour(UIImage *image) {
     if (!song) return nil;
     SGLocalMusicGroup *artist = [_index artistNamed:song.artist];
     SGLocalMusicGroup *album = [_kind isEqual:@"album"] ? nil : [_index albumForSong:song];
-    BOOL queue = SGLocalDevicePlayer.sharedPlayer.currentSong || (SGLocalMusicQueueAvailable() && SGLocalMusicCanPlaySongs(@[song]));
+    BOOL queue = ![self commandPending] && SGLocalMusicQueueAvailable() && SGLocalMusicCanPlaySongs(@[song]);
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *suggested) {
         NSMutableArray *actions = [NSMutableArray array];
