@@ -23,6 +23,7 @@
 #import "MixDJVoicePicker.h"
 #import "MixDJLines.h"
 #import "MixDJTaste.h"
+#import "EchoControls.h"
 
 // Spotify's sound while the DJ speaks (about 10 dB down), and how long a mood line waits for Claude before the
 // DJ says one of its own.
@@ -1335,6 +1336,21 @@ static NSString *openerFor(NSString *song) {
     return [NSString stringWithFormat:opener, song];
 }
 
+// The local DJ speaks English throughout. Keep non-default hosts brief and
+// rotate the fixed phrases so paid voice clips can be reused across songs.
+static NSString *hostLine(SGEchoHost host, NSString *title, NSString *song) {
+    BOOL names = SGEchoNamesSong(announceBefore(), usesEleven());
+    if (host == SGEchoMinimal) return names ? title : @"Next up.";
+    NSArray *phrases = host == SGEchoCurator ?
+        @[@"Listen for the rhythm.", @"Catch the little details.", @"Follow the melody."] :
+        @[@"Here we go!", @"Turn it up!", @"Let’s move!"];
+    static NSUInteger step;
+    NSString *phrase = phrases[step++ % phrases.count];
+    if (!names) return phrase;
+    NSString *line = [phrase stringByAppendingFormat:@" %@", song];
+    return line.length <= 58 ? line : [phrase stringByAppendingFormat:@" %@", title];
+}
+
 static NSArray<NSString *> *talkFor(NSDictionary *pick) {
     NSString *uri = pick[@"uri"];
     if (uri && [sg_decidedFor isEqualToString:uri]) return sg_decidedParts;
@@ -1365,7 +1381,10 @@ static NSArray<NSString *> *talkFor(NSDictionary *pick) {
     if (talk) {
         NSString *title = spokenTitle(pick[@"title"]), *artist = [pick[@"artist"] length] ? spokenTitle(pick[@"artist"]) : nil;
         NSString *song = artist ? [NSString stringWithFormat:@"%@, by %@", title, artist] : title;
-        if (announceBefore()) {
+        SGEchoHost host = SGEchoHostFor((int)SGInt(SGKeyEchoPersonality, SGEchoPresenter));
+        if (host != SGEchoPresenter && title.length) {
+            parts = @[hostLine(host, title, song)];
+        } else if (announceBefore()) {
             // A title is unique to a song. Never charge a voice credit or send
             // metadata to a voice service for these announcements.
             NSString *line = [NSString stringWithFormat:@"Up next, %@.", song];

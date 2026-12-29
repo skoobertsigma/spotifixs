@@ -7,7 +7,8 @@ SRC=tweak/Sources
 for test in linked-songs/check mix-order/main album-mode/main album-transitions/check \
             echo-journey/main mix-dj/cooldown mix-dj/discovery mix-compatibility/main \
             transition-templates/main local-artists/check album-themes/check mode-schedule/main \
-            lyrics-search/check player-layout/main; do
+            lyrics-search/check player-layout/main echo-tools/check history-extras/check \
+            library-extras/collections library-extras/credits library-extras/playlist library-extras/versions; do
     cc -std=c11 -I"$SRC" -Wall -Werror "harness/$test.c" -lm -o "$OUT/run"
     "$OUT/run"
 done
@@ -21,6 +22,8 @@ sh harness/echo-preview/check.sh
 sh harness/lyrics-practice/check.sh
 sh harness/favourite-lyrics/check.sh
 sh harness/immersive/check.sh
+sh harness/playback-tools/check.sh
+sh harness/player-extras/check.sh
 sh harness/lyrics-store/build.sh
 BUILD_DIR="$OUT/duplicates" sh harness/local-duplicates/check.sh
 sh harness/local-organiser/check.sh

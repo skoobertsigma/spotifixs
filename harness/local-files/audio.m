@@ -96,6 +96,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     SGModRow *row = [SGModRow new]; row.page = page; return row;
 }
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) { return row; }
+SGModRow *SGWithNew(SGModRow *row, NSString *identifier) { row.markedNewAs = identifier; return row; }
 SGModSection *SGSection(NSString *title, NSArray *rows) {
     SGModSection *section = [SGModSection new]; section.rows = rows; return section;
 }

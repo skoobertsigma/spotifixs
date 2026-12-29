@@ -9,6 +9,12 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Look for the New pill beside tools you haven’t tried. Open Listening tools to find them by category and learn where to use menu shortcuts.
+* Undo a queue edit, take a break to play another song or album, or use Finish By to fit music into the time you have. Queue Timeline estimates when each song starts. Custom Song Trimming remembers where to start and stop a song.
+* Bridge two songs with Echo. See why a pick fits, choose a host personality, space out artists and steer the mood while listening.
+* Save songs and albums for later, compare playlists, choose preferred recordings, tag songs and explore producers through song credits.
+* Revisit this date in earlier years, explore a listening heatmap and replay a past session. See which songs you skip more often and how your listening changes over time.
+* Try adaptive visual modes, train with quieter vocals each pass, or read lyrics with pronunciation and translation together. Keep a music journal and rate songs before revealing them in Blind listening.
 * Open Listening tools from the player menu or Audio & playback. True Shuffle spaces out artists and favours songs you rarely hear. Link songs to keep them together, or preview a smoother order for selected songs.
 * Create Smart Playlists from Liked Songs or your listening history. Saved rules update the list each time you open it.
 * Turn on Playlist Time Machine in Playlist settings to compare visits and recover removed songs. Tracking starts with your first complete visit.

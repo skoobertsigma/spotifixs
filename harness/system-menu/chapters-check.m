@@ -221,6 +221,8 @@ void SGLyricsPiPToggle(UIView *from) {}
 UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title ?: @"" children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 void SGShowListeningTools(void) {}
+UIMenu *SGLibrarySongMenu(NSString *uri) { return nil; }
+UIAction *SGLibraryPageAction(NSString *uri, void (^selected)(dispatch_block_t)) { return nil; }
 void SGBookmarkNow(void) {}
 UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
 UIAction *SGRImmersiveAction(UIView *source) { return nil; }

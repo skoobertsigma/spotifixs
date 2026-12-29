@@ -18,6 +18,7 @@ typedef NS_ENUM(NSInteger, SGRLyricsText) {
 #define SGRKeyLyricsProgressiveBacking @"spotifyglass.redesign.lyrics.progressiveBacking"
 // The three as the words "lyrics", "pronunciation" and "translation", largest first.
 #define SGRKeyLyricsTextOrder @"spotifyglass.redesign.lyricsTextOrder"
+#define SGRKeyBilingualLyrics @"spotifyglass.redesign.lyrics.bilingual"
 
 // Posted on the main queue when either switch or the order changes.
 extern NSNotificationName const SGRLyricsTextDidChangeNotification;

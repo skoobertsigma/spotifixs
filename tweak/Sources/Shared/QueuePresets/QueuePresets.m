@@ -1,6 +1,7 @@
 #import "QueuePresets.h"
 #import "PresetStore.h"
 #import "PresetPlayback.h"
+#import "Shared/PlaybackTools/PlaybackPage.h"
 #import "Core/SGDataRoot.h"
 #import "Core/SGGlass.h"
 #import "Core/SGLocalize.h"
@@ -251,7 +252,9 @@ static NSString *summary(NSDictionary *record) {
     [SGGlassNotice showIn:self.view.window title:SGL(@"presets.restoring", @"Restoring queue…")
                    detail:nil symbol:@"clock.arrow.circlepath"];
     __weak typeof(self) weakSelf = self;
+    NSDictionary *original = SGPlaybackCapture();
     SGPresetRestore(self.record, self.account, ^(SGPresetOutcome result) {
+        if (result == SGPresetRestored) SGRememberQueueReplacement(original);
         weakSelf.working = NO;
         NSString *message = result == SGPresetRestored ? SGL(@"presets.restored", @"Queue restored")
             : result == SGPresetUnavailable ? unavailable()

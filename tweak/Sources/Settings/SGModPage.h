@@ -24,6 +24,8 @@
 // ("spotifyglass.redesign.accent") while a setting both looks share does not ("page.vibrations"). A row with
 // neither a key nor this is not remembered.
 @property (nonatomic, copy) NSString *searchIdentifier;
+// Index the entry without constructing a dynamic list of songs or account data.
+@property (nonatomic) BOOL searchLeaf;
 // The rows behind a category can be indexed without instantiating a view controller.
 @property (nonatomic, strong) SGModSection *categoryContents;
 @property (nonatomic, copy) NSString *key;
@@ -182,4 +184,6 @@ SGModRow *SGSearchIdentified(SGModRow *row, NSString *identifier);
 // dictionary under SGKeySeenNew and the mark is gone for good. A slider row shows no mark.
 SGModRow *SGWithNew(SGModRow *row, NSString *identifier);
 void SGMarkVisitedPageSeen(UIViewController *page);
+// A shortcut outside the settings hierarchy opened the same feature.
+void SGMarkFeatureSeen(NSString *identifier);
 #define SGKeySeenNew @"spotifyglass.settings.seenNew"

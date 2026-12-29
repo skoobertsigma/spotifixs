@@ -6,6 +6,9 @@
 #import "Shared/Account/SGAccountScope.h"
 #import "Shared/AlbumThemes/AlbumThemes.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayingArtwork.h"
+
+extern NSInteger SGAdaptiveModeForState(SPTPlayerState *state);
 
 NSArray<NSString *> *SGAllVisualModeTitles(void) {
     NSMutableArray *titles = [SGClassicModeTitles() mutableCopy];
@@ -32,6 +35,7 @@ static void update(BOOL reschedule) {
         timer = nil;
     }
     NSInteger album = SGAlbumThemeForState(SGPlayerState());
+    if (album < 0) album = SGAdaptiveModeForState(SGPlayerState());
     if (!SGHidden(SGKeyModeSchedule)) {
         SGSetAutomaticVisualMode(album);
         return;
@@ -76,6 +80,9 @@ static SGModeScheduleObserver *observer;
         observer = [SGModeScheduleObserver new];
         SGAddPlayerStateObserver(observer);
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserverForName:SGCurrentArtworkDidChange object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            update(NO);
+        }];
         for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationSignificantTimeChangeNotification,
                                  NSSystemTimeZoneDidChangeNotification, SGAccountDidChange])
             [center addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

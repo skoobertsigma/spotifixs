@@ -749,7 +749,49 @@ static void checkNoteLayout(void) {
     HARNESS_CHECK(wrapper.bounds.size.height > height);
 }
 
+static void checkFeatureMarks(UINavigationController *nav) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *saved = [defaults dictionaryForKey:SGKeySeenNew];
+    [defaults removeObjectForKey:SGKeySeenNew];
+    __block NSUInteger opens = 0;
+    SGModRow *link = SGWithNew(pageRow(@"Listening Heatmap", ^UIViewController *{
+        opens++;
+        return pageOf(@"History", @[]);
+    }), @"fixture.history");
+    link.searchLeaf = YES;
+    __block double amount = 50;
+    SGModRow *level = SGWithNew(SGSliderRow(@"Discovery", @"Familiar or new music", 0, 100, 1,
+        ^double { return amount; }, ^(double n) { amount = n; }, nil), @"fixture.discovery");
+    SGModPage *page = pageOf(@"Listening tools", @[link, level]);
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:page];
+    [index step];
+    HARNESS_CHECK(!index.running && opens == 0 && [index hitsForQuery:@"heatmap"].count == 1);
+    HARNESS_CHECK(![defaults dictionaryForKey:SGKeySeenNew].count);
+    UIViewController *host = nav.topViewController;
+    [nav pushViewController:page animated:NO];
+    UITableView *table = page.tableView;
+    HARNESS_AWAIT(table.window && !nav.transitionCoordinator && table.visibleCells.count == 2);
+    UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    UISlider *slider = nil;
+    for (UIView *view in cell.contentView.subviews)
+        if ([view isKindOfClass:UISlider.class]) slider = (UISlider *)view;
+    HARNESS_CHECK(slider && [slider.accessibilityLabel hasPrefix:level.title] && ![slider.accessibilityLabel isEqual:level.title]);
+    slider.value = 65;
+    [slider sendActionsForControlEvents:UIControlEventValueChanged];
+    HARNESS_CHECK(amount == 65 && [slider.accessibilityLabel isEqual:level.title]);
+    NSDictionary *seen = [defaults dictionaryForKey:SGKeySeenNew];
+    HARNESS_CHECK([seen[level.markedNewAs] boolValue] && !seen[link.markedNewAs]);
+    SGMarkVisitedPageSeen(link.page());
+    HARNESS_CHECK(opens == 1 && [[defaults dictionaryForKey:SGKeySeenNew][link.markedNewAs] boolValue]);
+    HARNESS_CHECK([nav popViewControllerAnimated:NO] == page);
+    HARNESS_AWAIT(host.view.window && !nav.transitionCoordinator && !table.window);
+    if (saved) [defaults setObject:saved forKey:SGKeySeenNew];
+    else [defaults removeObjectForKey:SGKeySeenNew];
+}
+
 static void checkLiveRows(UINavigationController *nav) {
+    checkFeatureMarks(nav);
     __block NSString *current = @"Quiet";
     __block NSUInteger menuReads = 0, linkReads = 0;
     SGSetEnabled(kGate, NO);

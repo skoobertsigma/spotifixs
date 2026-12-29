@@ -304,6 +304,9 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *albumsMode = SGSearchIdentified(pageRow(SGL(@"settings.albumthemes.title", @"Album themes"),
         @"rectangle.stack.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGAlbumThemesPage(); }), @"appearance.albumThemes");
     schedule.visible = albumsMode.visible = visual.visible;
+    SGWithNew(schedule, @"160.listening.schedule");
+    SGWithNew(albumsMode, @"160.listening.albumThemes");
+    albumsMode.searchLeaf = YES;
 
     SGModRow *appearance = pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill",
                                   UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); });
@@ -414,6 +417,7 @@ static UIViewController *modSettingsPage(void) {
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
     SGModRow *listening = SGSearchIdentified(pageRow(SGL(@"settings.listening.title", @"Listening tools"),
         @"music.note.list", UIColor.systemTealColor, ^UIViewController *{ return SGListeningToolsPage(); }), @"listening.tools");
+    SGWithNew(listening, @"160.listening.tools");
     [sections addObject:category(@"audio", SGL(@"settings.main.audio.header", @"Audio & playback"),
         SGL(@"settings.main.audio.summary", @"Effects, karaoke, local files and stats"), @"waveform", UIColor.systemPinkColor,
         @[audioEffects, sing, playback, listening, stats], nil)];

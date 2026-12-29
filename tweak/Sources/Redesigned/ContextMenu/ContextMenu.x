@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/ListeningTools/LibraryActions.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenu.h"
@@ -269,6 +270,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 @property (nonatomic, copy) NSString *pageLayoutKey;
 @property (nonatomic, copy) NSString *pageURI;
 @property (nonatomic) BOOL bulkSelected;
+@property (nonatomic, copy) dispatch_block_t librarySelected;
 @property (nonatomic) BOOL direct;
 @property (nonatomic) BOOL libraryCreate;
 // Spotify's ⋯ (direct), whose action brings its sheet up, and the controller Spotify presented that sheet from.
@@ -1087,9 +1089,13 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
         return [self focusSongMenuWithRows:rows];
     if (self.pageLayoutKey && self.pageURI && !_modItems) {
         __weak SGRMenuSession *weak = self;
-        _modItems = @[[UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
+        UIAction *bulk = [UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"character.book.closed"] : nil
-            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { if (!weak.ended) weak.bulkSelected = YES; }]];
+            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { if (!weak.ended) weak.bulkSelected = YES; }];
+        UIAction *library = SGLibraryPageAction(self.pageURI, ^(dispatch_block_t afterDismissal) {
+            if (!weak.ended) weak.librarySelected = afterDismissal;
+        });
+        _modItems = library ? @[bulk, library] : @[bulk];
     }
     if (self.pageLayoutKey && defaultLayout) return [UIMenu menuWithChildren:_modItems.count ?
         [rows arrayByAddingObject:inlineGroup(_modItems)] : rows];
@@ -1952,6 +1958,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
             [presenter dismissViewControllerAnimated:NO completion:^{
                 [self restorePresenterDimmers];
                 if (self.bulkSelected) SGRPresentBulkTranslation(presenter, self.pageURI);
+                else if (self.librarySelected) self.librarySelected();
                 else SGRDropdownReturnFocus(trigger);
             }];
             // Never a hidden sheet left behind: should UIKit have turned the dismissal down, it is asked again.

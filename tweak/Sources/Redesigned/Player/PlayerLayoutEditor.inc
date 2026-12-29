@@ -66,6 +66,7 @@ static SGModRow *layoutRow(SGRLayoutItem item, SGRPlayerPage *(^host)(void)) {
     }, ^(NSInteger index) {
         layoutSet(host(), item, (SGRLayoutPosition)index);
     });
+    SGWithNew(row, [@"160.layout." stringByAppendingString:layoutKey(item)]);
     return SGSearchIdentified(row, layoutKey(item));
 }
 

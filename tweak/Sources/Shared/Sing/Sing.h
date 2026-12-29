@@ -92,6 +92,8 @@ BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
+// A temporary vocal level for practice. Negative restores the saved mix.
+void SGSetSingPracticeLevel(float level);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
 // Reading them says a page shows them: with the vocals as sung and Spatial voice off, Sing separates only while

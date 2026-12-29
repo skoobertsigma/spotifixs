@@ -2,6 +2,29 @@
 
 Open **Audio & playback → Listening tools**. In the redesigned player, you can also open **Listening tools** from a song’s menu. Use playback on this iPhone for queue changes, practice and timestamp jumps.
 
+The blue **New** pill clears when you open a page or use its control. Searching settings leaves the pill in place. **How to use menu shortcuts** explains commands you’ll find inside a song, album or lyrics menu.
+
+## Plan a queue
+
+- **Queue Undo** restores the last supported edit while the current song is still playing. Another queue change clears it.
+- **Play Next, Then Resume** takes a song or album link and plays it before returning to your place. Keep Spotifix open for the return seek. The temporary queue and original songs must fit within 101 tracks.
+- **Finish By** keeps the current song and selects upcoming tracks in their original order to fit the time available. Check the preview before replacing the queue. An optional timer stops playback at the end.
+- **Queue Timeline** estimates the start time of each song and the finish time. Repeats, crossfades and pauses can change the result.
+- **Custom Song Trimming** remembers the start and end points you choose for a song on this iPhone. The audio file stays intact.
+
+## Explore your library
+
+- Use **Listen Later** for songs or albums you want to try before liking them. In the redesigned player, look under **⋯ → Library** for the current song.
+- Enter two links in **Playlist Comparison** to see which songs they share. You can send the combined list to Spotify’s playlist picker with each song included once.
+- In **Preferred Song Versions**, select a song and the recording you want to hear instead. Swipe left to remove a preference.
+- Add **Personal Tags** to group songs and play them by tag. Open **Producer Explorer** to find other songs through available credits.
+
+## Revisit a listening session
+
+**On This Day** looks back one, two and five years. Tap a day in **Listening Heatmap** to see how much you played. **Replay a Session** groups plays separated by less than 30 minutes. Review the songs before you start playback.
+
+**Overplayed Detector** looks for an increase in early skips. You can give a song a rest by snoozing it. **Music Evolution** shows how listening time and top artists change over time. These views depend on history recorded or imported on this device.
+
 ## Try a mix
 
 1. Play a playlist, then open **Linked Songs**. Tap two or more upcoming songs in the order you want and save. The list shows existing AutoMix transitions. Shuffle groups the songs when they’re available together in the playlist queue. It won’t add missing songs.
@@ -25,6 +48,10 @@ In Echo settings, start a **Journey** and choose a mood direction and duration. 
 
 Open **Preview Echo picks** when recommendations are ready. Tap any of the five suggestions to swap it, then choose **Use these picks**. Songs you add by hand play first.
 
+**Bridge two songs** lets you pick both ends of a mix and preview the songs in between. Choose one to five connecting tracks or aim for 15, 20, 30 or 45 minutes including the endpoints. Confirm to add it to the queue.
+
+Use **Why this song?** to see what influenced a pick. Choose a personality for Echo’s announcements and set **Artist rotation** to space out lead artists. **Live mood steering** adjusts energy, intensity and familiarity for upcoming picks. Familiarity moves the Discovery slider in the opposite direction.
+
 ## Organise local music
 
 - When importing a folder or files, review the artwork, track numbers and names. Select just the songs you want to copy.
@@ -34,12 +61,16 @@ Open **Preview Echo picks** when recommendations are ready. Tap any of the five 
 
 ## Work with lyrics
 
+- **Karaoke training** repeats selected timed lines. Each pass increases speed from 75% toward normal and reduces the vocal level. It requires a working Karaoke model.
+- **Bilingual lyrics** in the redesigned player can show original text, pronunciation and translation together when available.
+- **Music journal** keeps notes about a song, album or timestamp on this device for the current account.
+- **Blind listening** hides the artist, title and artwork inside its player until you rate or reveal each song. The Lock Screen and other apps can still display the title.
 - Choose **Practice lyrics** in the lyrics menu. Tap one timed line to repeat it or tap a second line to loop the range. Choose **Stop practice** to finish.
 - Hold a line to save it. Open **Favourite lyrics** to find it again, copy it or jump to a timed line.
 - Open **Search saved lyrics** and enter words you remember. Search runs on this device. Some older saves lack song information. Their text is searchable, but playback needs an identified song.
 
 ## Personalise the redesigned player
 
-- Open **Look & navigation → Scheduled modes** to set local day and night start times. Use **Album themes** to pick a mode for an album. An album theme takes priority, followed by the schedule and then your usual mode.
+- Open **Look & navigation → Scheduled modes** to set local day and night start times. Use **Album themes** for a specific album or **Adaptive visual modes** to follow the energy of each song. Album themes take priority, then adaptive modes, the schedule and your usual mode.
 - In player settings, tap or drag elements in the preview to position controls. You can hide Shuffle or Repeat, change title alignment and reset the layout.
 - Choose **Immersive mode** from the song’s player menu to show artwork and synced lyrics. Tap to return to the controls.

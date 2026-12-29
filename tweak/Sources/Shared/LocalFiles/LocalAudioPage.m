@@ -252,7 +252,8 @@ void SGLocalAudioPresentPicker(UIViewController *top) {
 
 UIViewController *SGLocalFilesSettingsPage(void) {
     SGModRow *import = SGWithSymbol(SGActionRow(SGL(@"settings.localfiles.import.title", @"Import audio files"),
-        SGL(@"settings.localfiles.import.subtitle", @"Copied from Files, never moved"), ^{ SGLocalAudioPresentPicker(SGTopController()); }), @"square.and.arrow.down");
+        SGL(@"settings.localfiles.import.subtitle", @"Preview songs and artwork from files or folders, then choose what to copy."), ^{ SGLocalAudioPresentPicker(SGTopController()); }), @"square.and.arrow.down");
+    SGWithNew(import, @"160.listening.importReview");
     SGModRow *imported = SGWithSymbol(SGPageRow(SGL(@"settings.localfiles.imported.title", @"Imported files"), ^UIViewController *{ return [SGImportedAudioPage new]; }), @"music.note.list");
     __block __weak SGLocalAudioSettingsPage *weakPage;
     imported.value = ^NSString *{ return weakPage.importCount; };
@@ -265,10 +266,10 @@ UIViewController *SGLocalFilesSettingsPage(void) {
         ]),
         SGNotedSection(nil, @[imported, import], SGL(@"settings.localfiles.import.footer", @"Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.")),
         SGSection(nil, @[
-            SGWithSymbol(SGPageRow(SGL(@"localorganiser.title", @"Organise albums"),
-                ^UIViewController *{ return SGLocalOrganiserPage(); }), @"rectangle.stack"),
-            SGWithSymbol(SGPageRow(SGL(@"localduplicates.title", @"Duplicate Finder"),
-                ^UIViewController *{ return SGLocalDuplicatesPage(); }), @"square.on.square"),
+            SGWithNew(SGWithSymbol(SGPageRow(SGL(@"localorganiser.title", @"Organise albums"),
+                ^UIViewController *{ return SGLocalOrganiserPage(); }), @"rectangle.stack"), @"160.listening.organise"),
+            SGWithNew(SGWithSymbol(SGPageRow(SGL(@"localduplicates.title", @"Duplicate Finder"),
+                ^UIViewController *{ return SGLocalDuplicatesPage(); }), @"square.on.square"), @"160.listening.duplicates"),
         ]),
     ] footer:nil];
     weakPage = page;

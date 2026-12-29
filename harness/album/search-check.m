@@ -49,6 +49,7 @@ static BOOL available, confirmed;
 static NSString *liked, *playlist;
 static NSArray *queued;
 static NSString *compared;
+UIAction *SGListenLaterAction(NSString *uri) { return nil; }
 UIAction *SGMixCompatibilityAction(NSString *uri) {
     return [UIAction actionWithTitle:@"Mix compatibility" image:nil identifier:nil
         handler:^(UIAction *action) { compared = uri; }];

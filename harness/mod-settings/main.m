@@ -427,6 +427,10 @@ static NSUInteger searchPlacesChecks(void) {
     checkLayoutSettings(layout);
     check(visual.choice && visual.visible, @"the visual mode picker is searchable");
     check(listening.page && listening.page(), @"Audio & playback opens Listening tools");
+    check([listening.markedNewAs isEqual:@"160.listening.tools"] &&
+          [schedule.markedNewAs isEqual:@"160.listening.schedule"] &&
+          [albumThemes.markedNewAs isEqual:@"160.listening.albumThemes"],
+          @"new listening and appearance pages have independent New pills");
     check(schedule.page && albumThemes.page && schedule.visible && albumThemes.visible &&
           schedule.visible() == visual.visible() && albumThemes.visible() == visual.visible(),
           @"automatic mode settings follow the same layout gate as the visual picker");

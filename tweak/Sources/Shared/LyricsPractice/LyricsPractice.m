@@ -3,6 +3,12 @@
 #import "Core/SGGlass.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGPage.h"
+#import "Settings/SGModPage.h"
+#import "Core/SGPrefs.h"
+#import "Shared/PlayerExtras/PlayerExtras.h"
+#import "Shared/PlayerExtras/TrainingRules.h"
+#import "Shared/Player/SpeedPitch.h"
+#import "Shared/Sing/Sing.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
@@ -25,6 +31,7 @@ static NSArray<NSString *> *outputIDs(void) {
 @property (nonatomic, weak) id<SPTPlayer> player;
 @property (nonatomic) uint64_t epoch;
 @property (nonatomic) NSInteger first, last;
+@property (nonatomic) unsigned passes;
 - (BOOL)current;
 - (BOOL)start;
 - (void)stop;
@@ -38,6 +45,9 @@ static SGLyricPracticeLoop *active;
     BOOL _seeking;
     bool _awaiting;
     NSTimeInterval _sentAt;
+    double _savedSpeed, _speed;
+    unsigned _pass;
+    BOOL _training;
 }
 
 - (instancetype)init {
@@ -66,6 +76,11 @@ static SGLyricPracticeLoop *active;
     if (_routeObserver) [NSNotificationCenter.defaultCenter removeObserver:_routeObserver];
     _routeObserver = nil;
     if (self == active) active = nil;
+    if (_training) {
+        _training = NO;
+        SGSetSingPracticeLevel(-1);
+        if (fabs(SGPlayerSpeed() - _speed) < .001) SGTrySetPlayerSpeed(_savedSpeed);
+    }
 }
 
 - (SGPracticeRange)bounds {
@@ -91,6 +106,19 @@ static SGLyricPracticeLoop *active;
     _awaiting = true;
     _sentAt = NSProcessInfo.processInfo.systemUptime;
     _seeking = YES;
+    if (_passes) {
+        if (!_training) _savedSpeed = SGPlayerSpeed();
+        else if (!SGSingOn() || fabs(SGPlayerSpeed() - _speed) > .001 ||
+                 fabsf(SGSingLevel() - SGTrainingVoice(_pass, _passes)) > .001) {
+            [self stop];
+            return;
+        } else if (_pass < _passes - 1) _pass++;
+        double next = SGTrainingSpeed(_pass, _passes);
+        if ((!_training || _speed != next) && !SGTrySetPlayerSpeed(next)) { [self stop]; return; }
+        _speed = next;
+        _training = YES;
+        SGSetSingPracticeLevel(SGTrainingVoice(_pass, _passes));
+    }
     SGKaraokeSeek((NSInteger)bounds.start);
     _seeking = NO;
     [self wakeAfter:.06];
@@ -122,6 +150,7 @@ static SGLyricPracticeLoop *active;
 
 - (BOOL)start {
     SGPracticeRange bounds = self.bounds;
+    if (_passes && (!SGSingOn() || SGSingMissing() || !SGPlayerSpeedAllowed())) return NO;
     if (![self current] || ![_outputs isEqual:outputIDs()] || ![_player respondsToSelector:@selector(seekTo:)] ||
         bounds.end <= bounds.start) return NO;
     [active stop];
@@ -156,7 +185,7 @@ static SGLyricPracticeLoop *active;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = practiceTitle();
+    self.title = _loop.passes ? SGTrainingTitle() : practiceTitle();
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel
         target:self action:@selector(close)];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
@@ -223,6 +252,54 @@ static SGLyricPracticeLoop *active;
 }
 @end
 
+static void chooseLines(NSArray<SGKaraokeLine *> *lines, unsigned passes) {
+    NSMutableArray *timed = [NSMutableArray array];
+    for (SGKaraokeLine *line in lines) {
+        if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start >= SGKaraokeMaxTimeMs) continue;
+        if ([SGKaraokeLineText(line) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length)
+            [timed addObject:line];
+    }
+    if (!timed.count) {
+        SGPresentInformation(SGTopController(), practiceTitle(),
+            SGL(@"practice.unavailable", @"Play this song on this iPhone and select a timed line to begin."));
+        return;
+    }
+    SGPracticePage *page = [[SGPracticePage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    page.lines = SGKaraokeInTimeOrder(timed);
+    page.loop = [SGLyricPracticeLoop new];
+    page.loop.passes = passes;
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
+    SGPresentDark(navigation);
+    [SGTopController() presentViewController:navigation animated:YES completion:nil];
+}
+
+NSString *SGTrainingTitle(void) { return SGL(@"extras.training.title", @"Karaoke training"); }
+
+UIViewController *SGTrainingPage(void) {
+    NSString *key = @"spotifyglass.training.passes";
+    SGModRow *count = SGChoiceRow(SGL(@"extras.training.passes", @"Loops to full speed"), nil, key, @[@"3", @"5", @"8"], 1);
+    SGModRow *karaoke = SGPageRow(SGL(@"settings.karaoke.title", @"Karaoke"), ^UIViewController *{ return SGSingSettingsPage(); });
+    __weak SGModPage *weakPage;
+    SGModPage *page = [[SGModPage alloc] initWithTitle:SGTrainingTitle() intro:nil sections:@[] footer:nil];
+    weakPage = page;
+    SGModRow *select = SGActionRow(SGL(@"extras.training.start", @"Choose lines to practise"), nil, ^{
+        NSString *missing = SGSingMissing();
+        if (!SGSingOn() || missing.length || !SGPlayerSpeedAllowed()) {
+            SGPresentInformation(SGTopController(), SGTrainingTitle(), missing ?:
+                SGL(@"extras.training.mic", @"Turn on Karaoke and play a song with timed lyrics on this iPhone."));
+            return;
+        }
+        NSString *track = SGKaraokePlayingTrack();
+        NSInteger choice = SGInt(key, 1);
+        chooseLines(track ? SGKaraokeLinesForTrack(track) : nil, choice == 0 ? 3 : choice == 2 ? 8 : 5);
+    });
+    SGModRow *stop = SGActionRow(stopTitle(), nil, ^{ [active stop]; [weakPage refreshVisibility]; });
+    stop.visible = ^BOOL{ return active != nil; };
+    [page updateIntro:SGL(@"extras.training.intro", @"Loop a verse from 75% speed to full speed as the vocals fade. Stop practice to restore your usual speed and vocals.")
+        sections:@[SGSection(nil, @[karaoke, count]), SGSection(nil, @[select, stop])]];
+    return page;
+}
+
 UIMenuElement *SGLyricsPracticeMenu(NSString *track, NSArray<SGKaraokeLine *> *lines) {
     if (active && ![active current]) [active stop];
     if (active) {
@@ -234,18 +311,6 @@ UIMenuElement *SGLyricsPracticeMenu(NSString *track, NSArray<SGKaraokeLine *> *l
     return [UIAction actionWithTitle:practiceTitle() image:[UIImage systemImageNamed:@"repeat"] identifier:nil
         handler:^(UIAction *action) {
             if (![track isEqual:SGKaraokePlayingTrack()]) return;
-            NSMutableArray *timed = [NSMutableArray array];
-            for (SGKaraokeLine *line in lines) {
-                if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start >= SGKaraokeMaxTimeMs) continue;
-                if ([SGKaraokeLineText(line) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length)
-                    [timed addObject:line];
-            }
-            if (!timed.count) return;
-            SGPracticePage *page = [[SGPracticePage alloc] initWithStyle:UITableViewStyleInsetGrouped];
-            page.lines = SGKaraokeInTimeOrder(timed);
-            page.loop = [SGLyricPracticeLoop new];
-            UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
-            SGPresentDark(navigation);
-            [SGTopController() presentViewController:navigation animated:YES completion:nil];
+            chooseLines(lines, 0);
         }];
 }

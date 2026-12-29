@@ -14,3 +14,4 @@ SGModRow *SGEchoPreviewRow(void);
 SGEchoPreview *SGEchoPreviewSnapshot(void);
 BOOL SGEchoPreviewCommit(SGEchoPreview *draft);
 BOOL SGEchoPreviewAllowed(NSString *uri, NSDictionary *info);
+BOOL SGEchoPreviewFitsRotation(NSArray<NSString *> *choices, NSDictionary *info);

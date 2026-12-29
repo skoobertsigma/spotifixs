@@ -1,8 +1,25 @@
 // Private to MixDJ.x. The queue owns a pick once submitted. In that case
 // the editable window starts immediately after it, never on top of it.
+// A local mood adjustment can detach the suggestion from a set whose seed
+// was an earlier song. Only that exact new suggestion may reuse the pool.
+static __weak NSObject *sg_moodRankingIdentity;
 static SGMixDJGathered *previewRanking(void) {
     if (setForThisVibe() && [sg_set containsObject:sg_pick[@"uri"]]) return sg_setG;
+    if (sg_pickIdentity && sg_pickIdentity == sg_moodRankingIdentity) return sg_lastG;
     return [sg_lastG.current isEqual:sg_for] ? sg_lastG : nil;
+}
+
+BOOL SGEchoPreviewFitsRotation(NSArray<NSString *> *choices, NSDictionary *info) {
+    NSUInteger gap = SGEchoRotationGap();
+    if (!gap) return YES;
+    NSMutableArray *rotation = [rotationHistory() mutableCopy];
+    if (sg_stage == SGMixDJStageQueued)
+        advanceRotation(rotation, [sg_pick[@"artistIDs"] firstObject]);
+    for (NSString *uri in choices) {
+        if (!rotationAllows(rotation, info[uri], gap)) return NO;
+        advanceRotation(rotation, [info[uri][@"artistIDs"] firstObject]);
+    }
+    return YES;
 }
 
 SGEchoPreview *SGEchoPreviewSnapshot(void) {
@@ -34,15 +51,21 @@ SGEchoPreview *SGEchoPreviewSnapshot(void) {
         if (![skip containsObject:uri] && g.scores[uri] && SGEchoPreviewAllowed(uri, g.info[uri])) [pool addObject:uri];
         if (pool.count >= kForSet) break;
     }
-    if (!pool.count) return nil;
+    NSMutableArray *selection = [NSMutableArray array];
+    for (NSString *uri in pool) {
+        if (!SGEchoPreviewFitsRotation([selection arrayByAddingObject:uri], g.info)) continue;
+        [selection addObject:uri];
+        if (selection.count == SGEchoPreviewSize) break;
+    }
+    if (!selection.count) return nil;
     SGEchoPreview *draft = [SGEchoPreview new];
     draft.identity = @[account, g, @(sg_generation), @(sg_stage), sg_pickIdentity, @(sg_steersApplied),
                        @(SGPlayerPublishedSourceEpoch()), sg_for, entryOf(state.track) ?: @"",
                        SGURIString(state.contextURI) ?: @"", SGMixDJVibeURI() ?: @"", sg_set ?: @[],
-                       queued ? entryOf(nextOf(state)) ?: @"" : @""];
+                       queued ? entryOf(nextOf(state)) ?: @"" : @"", @(SGEchoRotationGap()), rotationHistory().copy ?: @[]];
     draft.queuedTitle = queued ? sg_pick[@"title"] : nil;
     draft.pool = pool;
-    draft.choices = [pool subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)SGEchoPreviewSize, pool.count))];
+    draft.choices = selection;
     draft.info = g.info;
     return draft;
 }
@@ -51,7 +74,8 @@ BOOL SGEchoPreviewCommit(SGEchoPreview *draft) {
     SGEchoPreview *now = SGEchoPreviewSnapshot();
     NSSet *chosen = [NSSet setWithArray:draft.choices ?: @[]];
     if (!now || ![draft.identity isEqual:now.identity] || !chosen.count || chosen.count > SGEchoPreviewSize ||
-        chosen.count != draft.choices.count || ![chosen isSubsetOfSet:[NSSet setWithArray:now.pool]]) return NO;
+        chosen.count != draft.choices.count || ![chosen isSubsetOfSet:[NSSet setWithArray:now.pool]] ||
+        !SGEchoPreviewFitsRotation(draft.choices, now.info)) return NO;
     BOOL queued = sg_stage == SGMixDJStageQueued;
     SGMixDJGathered *g = previewRanking();
     NSArray *set = queued ? [@[sg_pick[@"uri"]] arrayByAddingObjectsFromArray:draft.choices] : draft.choices.copy;

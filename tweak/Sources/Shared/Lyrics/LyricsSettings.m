@@ -63,10 +63,12 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
     };
     SGModRow *words = SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"), SGL(@"settings.lyrics.prefer_words.subtitle", @"In In order mode, keep looking past line-timed lyrics"), SGKeyLyricsPreferWordTiming);
     NSMutableArray *files = [NSMutableArray arrayWithObjects:imported, offline, SGDeleteSavedLyricsRow(nil), nil];
-    [files addObject:SGPageRow(SGL(@"settings.listening.favourite_lyrics", @"Favourite lyrics"),
-        ^UIViewController *{ return SGFavouriteLyricsPage(); })];
-    [files addObject:SGPageRow(SGL(@"settings.listening.search_lyrics", @"Search saved lyrics"),
-        ^UIViewController *{ return SGSavedLyricsSearchPage(); })];
+    SGModRow *favourites = SGWithNew(SGPageRow(SGL(@"settings.listening.favourite_lyrics", @"Favourite lyrics"),
+        ^UIViewController *{ return SGFavouriteLyricsPage(); }), @"160.listening.favouriteLyrics");
+    SGModRow *savedSearch = SGWithNew(SGPageRow(SGL(@"settings.listening.search_lyrics", @"Search saved lyrics"),
+        ^UIViewController *{ return SGSavedLyricsSearchPage(); }), @"160.listening.searchLyrics");
+    favourites.searchLeaf = savedSearch.searchLeaf = YES;
+    [files addObjectsFromArray:@[favourites, savedSearch]];
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words,
         SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch

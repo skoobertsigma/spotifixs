@@ -12,6 +12,8 @@
 #import "EchoJourney.h"
 #import "EchoPreview.h"
 #import "EchoDiscovery.h"
+#import "EchoBridge.h"
+#import "EchoTools.h"
 #import "MixDJVoice.h"
 #import "MixDJEleven.h"
 #import "MixDJBadge.h"
@@ -156,6 +158,18 @@ UIViewController *SGMixDJSettingsPage(void) {
                          @"New vibes and every song the DJ picks."];
     talk.chosen = ^(NSInteger index) { SGMixDJVoiceSettingsChanged(); reload(); };
     SGWithTile(talk, @"waveform", UIColor.systemTealColor);
+
+    SGModRow *host = SGChoiceRow(SGL(@"echo.host.title", @"Echo personality"),
+        SGL(@"echo.host.hint", @"Choose how Echo introduces songs. Talk controls how often you hear it."),
+        SGKeyEchoPersonality, @[SGL(@"echo.host.presenter", @"Radio presenter"), SGL(@"echo.host.curator", @"Underground curator"),
+            SGL(@"echo.host.energy", @"Energetic DJ"), SGL(@"echo.host.minimal", @"Minimalist")], 0);
+    host.choiceNotes = @[SGL(@"echo.host.presenter_note", @"Mixes song introductions with occasional commentary."),
+        SGL(@"echo.host.curator_note", @"Invites you to listen for a musical detail."),
+        SGL(@"echo.host.energy_note", @"Uses upbeat, punchy introductions."),
+        SGL(@"echo.host.minimal_note", @"Keeps each announcement as short as possible.")];
+    host.choiceFooter = host.subtitle;
+    host.chosen = ^(NSInteger index) { SGMixDJVoiceSettingsChanged(); reload(); };
+    SGWithNew(SGWithTile(host, @"person.wave.2", UIColor.systemIndigoColor), @"160.echo.host");
 
     SGModRow *level = SGSliderRow(SGL(@"settings.mixdj.level", @"DJ voice volume"), nil, 0, 100, 5,
         ^double { return lround(SGMixDJVoiceGain() * 100); }, ^(double value) {
@@ -317,9 +331,16 @@ UIViewController *SGMixDJSettingsPage(void) {
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"menu.dj", @"DJ") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, chat, suggestions, review, vibe, learned, SGMixDJTasteBackupRow(reload), bans, onPlayer, sayWhy, technical], how),
         SGSection(SGL(@"settings.player.queue.menu", @"Playing Next"), @[
-            SGEchoPreviewRow(), SGEchoJourneyRow(), SGEchoDiscoveryRow(), SGEchoCooldownRow()
+            SGWithNew(SGEchoBridgeRow(), @"160.echo.bridge"),
+            SGWithNew(SGEchoPreviewRow(), @"160.echo.preview"),
+            SGWithNew(SGEchoWhyRow(), @"160.echo.why"),
+            SGWithNew(SGEchoJourneyRow(), @"160.echo.journey"),
+            SGWithNew(SGEchoMoodRow(), @"160.echo.mood"),
+            SGWithNew(SGEchoDiscoveryRow(), @"160.echo.discovery"),
+            SGWithNew(SGEchoRotationRow(), @"160.echo.rotation"),
+            SGWithNew(SGEchoCooldownRow(), @"160.echo.cooldown")
         ]),
-        SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[SGEchoStageRow(), talk, level, announce, voice, eleven, credits, dailyLimit, saved], talkNote),
+        SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[SGEchoStageRow(), talk, host, level, announce, voice, eleven, credits, dailyLimit, saved], talkNote),
         SGNotedSection(SGL(@"settings.mixdj.brain", @"Brain"), @[brain, key, model, transitions, replan], brainFooter),
         SGNotedSection(nil, @[log], nil),
     ] footer:nil];

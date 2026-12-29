@@ -237,6 +237,42 @@
 
 "dj.unavailable" = "Prossimo set del DJ non disponibile";
 
+"echo.bridge.add_note" = "Aggiunge il mix dopo i brani in coda. Salta il primo se è già in riproduzione.";
+"echo.bridge.bad_link" = "Incolla un link o un URI di un brano Spotify.";
+"echo.bridge.build" = "Trova brani compatibili";
+"echo.bridge.count" = "Brani intermedi";
+"echo.bridge.end" = "Ultimo brano";
+"echo.bridge.failed" = "Nessun brano compatibile. Verifica la connessione o scegli altri brani.";
+"echo.bridge.hint" = "Scegli due brani dalla coda o incolla i link Spotify. Echo cerca brani che collegano gradualmente tempo, tonalità e intensità sonora. Controlla l’ordine prima di aggiungerli.";
+"echo.bridge.local" = "Riproduci un brano su questo iPhone prima di aggiungere il mix.";
+"echo.bridge.paste" = "Incolla il link del brano…";
+"echo.bridge.queue_error" = "Spotify non ha aggiunto il mix. Controlla la coda e riprova.";
+"echo.bridge.queued" = "Mix aggiunto alla coda.";
+"echo.bridge.sign_in" = "Accedi per creare un mix.";
+"echo.bridge.start" = "Primo brano";
+"echo.bridge.title" = "Collega due brani";
+"echo.bridge.working" = "Ricerca di brani compatibili…";
+
+"echo.host.curator" = "Curatore underground";
+"echo.host.curator_note" = "Ti invita a cogliere un dettaglio musicale.";
+"echo.host.energy" = "DJ energico";
+"echo.host.energy_note" = "Usa introduzioni brevi e vivaci.";
+"echo.host.hint" = "Scegli come Echo presenta i brani. Regola la frequenza in Interventi.";
+"echo.host.minimal" = "Minimalista";
+"echo.host.minimal_note" = "Riduce al minimo ogni annuncio.";
+"echo.host.presenter" = "Conduttore radiofonico";
+"echo.host.presenter_note" = "Presenta i brani e aggiunge ogni tanto un commento.";
+"echo.host.title" = "Personalità di Echo";
+
+"echo.mood.energy" = "Energia";
+"echo.mood.energy_hint" = "Scorri verso destra per ritmi più veloci.";
+"echo.mood.familiar" = "Familiarità";
+"echo.mood.familiar_hint" = "Scorri a destra per ascoltare musica più familiare. Scoperta si sposta nella direzione opposta.";
+"echo.mood.hint" = "Guida le prossime scelte di Echo mentre ascolti. Al 50% ogni cursore è neutro. I brani già in coda rimangono al loro posto.";
+"echo.mood.intensity" = "Intensità";
+"echo.mood.intensity_hint" = "Scorri verso destra per brani dal suono più forte. Il volume di riproduzione non cambia.";
+"echo.mood.title" = "Atmosfera in tempo reale";
+
 "echo.preview" = "Anteprima dei brani di Echo";
 
 "echo.preview.after" = "%@ è già in coda. Tocca un brano qui sotto per sostituirlo.";
@@ -249,6 +285,62 @@
 "echo.preview.stale" = "La coda o i suggerimenti sono cambiati. Aggiorna per vedere gli ultimi brani selezionati.";
 "echo.preview.tap" = "Tocca un brano per sostituirlo. Le modifiche si applicano alla conferma.";
 "echo.preview.wait" = "Attiva Echo e riproduci un brano. I suggerimenti appariranno quando Echo sarà pronto e non ci saranno brani aggiunti manualmente alla coda.";
+
+"echo.rotation.hint" = "Scegli quanti altri brani di Echo devono suonare prima di ripetere lo stesso artista principale. I brani che metti in coda restano al loro posto.";
+"echo.rotation.title" = "Rotazione artisti";
+
+"echo.why.artist" = "Hai già ascoltato questo artista.";
+"echo.why.beat" = "Il ritmo è molto simile a quello del brano precedente.";
+"echo.why.hint" = "Questi sono i segnali rilevati da Echo per classificare ogni brano. Attiva Mostra dettagli della scelta per vedere i valori.";
+"echo.why.key" = "I due brani hanno tonalità compatibili.";
+"echo.why.radio" = "È nella radio del brano usata da Echo per questa selezione.";
+"echo.why.steer" = "Le tue preferenze hanno aumentato il suo punteggio.";
+"echo.why.taste" = "Le tue reazioni passate hanno favorito questo brano.";
+"echo.why.title" = "Perché questo brano?";
+"echo.why.vibe" = "È nel mix che hai scelto.";
+"echo.why.wait" = "Quando Echo sceglie un brano, qui puoi vedere da dove proviene e come si collega ai tuoi ascolti.";
+
+"extras.adaptive.art" = "Colori della copertina";
+"extras.adaptive.energy" = "Energia";
+"extras.adaptive.high" = "Energico, veloce o caldo";
+"extras.adaptive.intro" = "Cambia tema a ogni brano. L’energia combina tempo e volume. I temi degli album hanno la precedenza. Se non c’è corrispondenza, si applica il programma o la modalità abituale.";
+"extras.adaptive.low" = "Calmo, lento o freddo";
+"extras.adaptive.mid" = "Equilibrato o neutro";
+"extras.adaptive.source" = "Scegli in base a";
+"extras.adaptive.tempo" = "Tempo";
+"extras.adaptive.title" = "Modalità visive adattive";
+
+"extras.bilingual.intro" = "Mostra insieme testo originale, pronuncia e traduzione quando disponibili. Personalizza ogni stile separatamente. Disattiva per tornare alle tue preferenze linguistiche.";
+"extras.bilingual.title" = "Testi bilingui";
+
+"extras.blind.hint" = "Vota il brano o scoprine il titolo. I voti vengono salvati nel diario musicale.";
+"extras.blind.intro" = "Nasconde copertina, titolo e artista in questo lettore finché non voti o mostri il brano. Ogni nuovo brano inizia nascosto. La schermata di blocco e le altre app mostrano ancora cosa ascolti.";
+"extras.blind.play" = "Prima riproduci un brano su questo iPhone.";
+"extras.blind.rate" = "Vota %d su 5";
+"extras.blind.reveal" = "Mostra brano";
+"extras.blind.save_error" = "Impossibile salvare il voto. Riprova o mostra il brano.";
+"extras.blind.start" = "Inizia l’ascolto al buio";
+"extras.blind.title" = "Ascolto al buio";
+
+"extras.journal.album" = "Nota su questo album";
+"extras.journal.edit" = "Modifica nota";
+"extras.journal.empty" = "Nessuna nota da mostrare.";
+"extras.journal.error" = "Impossibile accedere al diario. Riaprilo e riprova.";
+"extras.journal.intro" = "Salva note private sul brano attuale, un momento o il suo album. Restano su questo iPhone per questo account.";
+"extras.journal.length" = "Inserisci una nota da 1 a 4.000 caratteri.";
+"extras.journal.moment" = "Nota in questo punto";
+"extras.journal.open" = "Apri in Spotify";
+"extras.journal.play" = "Questa musica non è disponibile su questo iPhone.";
+"extras.journal.sign" = "Accedi per aprire il tuo diario musicale.";
+"extras.journal.song" = "Nota su questo brano";
+"extras.journal.title" = "Diario musicale";
+"extras.journal.unavailable" = "Prima riproduci un brano con i dettagli richiesti.";
+
+"extras.training.intro" = "Ripeti una strofa dal 75% fino alla velocità normale mentre la voce sfuma. Interrompi la pratica per ripristinare la velocità e la voce abituali.";
+"extras.training.mic" = "Attiva il karaoke e riproduci un brano con testo sincronizzato su questo iPhone.";
+"extras.training.passes" = "Ripetizioni fino alla velocità normale";
+"extras.training.start" = "Scegli i versi da provare";
+"extras.training.title" = "Allenamento karaoke";
 
 "favourites.account" = "Accedi a Spotify per salvare i tuoi versi preferiti.";
 
@@ -293,6 +385,50 @@
 
 "folderphoto.title" = "Foto della cartella";
 
+"history.day.absent" = "Questa data non esisteva in quell’anno.";
+"history.day.empty" = "Nessun ascolto registrato in questa data";
+"history.day.five" = "5 anni fa";
+"history.day.intro" = "Riscopri i brani ascoltati in questa data 1, 2 e 5 anni fa. Tocca l’icona di riproduzione per riascoltarli. Le date seguono la cronologia e il fuso orario del dispositivo.";
+"history.day.one" = "1 anno fa";
+"history.day.title" = "Accadde oggi";
+"history.day.two" = "2 anni fa";
+
+"history.evolution.intro" = "Scorri i mesi o gli anni con ascolti registrati. Tocca una barra per confrontare abitudini e artisti più ascoltati con il periodo attivo precedente. Le barre più alte indicano più ascolti.";
+"history.evolution.new" = "Entrato nella top 5";
+"history.evolution.peak" = "Ora di ascolto di punta";
+"history.evolution.title" = "Evoluzione musicale";
+
+"history.heat.intro" = "Ogni colonna è una settimana. Scorri l’anno e tocca un quadrato per vedere quanto hai ascoltato quel giorno. Il grigio indica che non sono stati registrati ascolti.";
+"history.heat.scale" = "Ascolti giornalieri dal verde chiaro al verde scuro · 1–4, 5–9, 10–19, 20+";
+"history.heat.title" = "Mappa di calore degli ascolti";
+
+"history.import" = "Registra gli ascolti o importa qui la tua cronologia Spotify.";
+
+"history.no_link" = "Nessun link al brano";
+
+"history.overplayed.empty" = "Nessun aumento dei salti";
+"history.overplayed.intro" = "Un brano appare se lo salti presto almeno 2 volte negli ultimi 3 ascolti e più spesso che nei 3 precedenti. Toccalo per sospenderlo. Contano solo i salti confermati su questo dispositivo.";
+"history.overplayed.learn" = "Attiva Registra ascolti per iniziare. La cronologia importata non contiene dati sui salti.";
+"history.overplayed.title" = "Rileva brani troppo ascoltati";
+"history.overplayed.trend" = "Salti iniziali · %u/3 → %u/3";
+
+"history.playback_error" = "Verifica di aver effettuato l’accesso, che il brano sia disponibile e che la riproduzione sia su questo dispositivo.";
+
+"history.reopen" = "L’account è cambiato. Riapri questa pagina.";
+
+"history.replay.title" = "Riascolta una sessione";
+
+"history.session.detail" = "Riascolta i brani di Spotify nell’ordine originale, comprese le ripetizioni. I file locali e i brani senza link restano visibili ma non vengono riprodotti.";
+"history.session.gone" = "Cronologia o account cambiati. Scegli di nuovo una sessione.";
+"history.session.intro" = "Scegli una sessione dalla cronologia del dispositivo per rivederla e riascoltarla. Una pausa di 30 minuti separa le sessioni. Le più lunghe sono divise in parti di massimo 101 ascolti.";
+"history.session.local" = "File locale";
+"history.session.newer" = "Sessioni più recenti";
+"history.session.none" = "Nessun brano Spotify con link in questa sessione";
+"history.session.older" = "Sessioni precedenti";
+"history.session.part" = "Parte %lu di %lu";
+"history.session.play" = "Riproduci in ordine";
+"history.session.warning" = "La riproduzione parte dall’inizio e sostituisce la coda, inclusi i brani aggiunti manualmente. Riproduzione casuale e ripetizione si disattivano. Spotify potrebbe saltare i brani non disponibili.";
+
 "home.welcome.afternoon" = "Buon pomeriggio";
 "home.welcome.back" = "Bentornato";
 "home.welcome.evening" = "Buonasera";
@@ -321,6 +457,75 @@
 "import.selection" = "%lu di %lu selezionati";
 
 "import.unreadable" = "Impossibile leggere questi file\n%@";
+
+"library.compare" = "Confronto playlist";
+
+"library.compare.a" = "Playlist A";
+"library.compare.b" = "Playlist B";
+"library.compare.batch" = "Seleziona la stessa playlist di destinazione in Spotify per ogni gruppo.";
+"library.compare.current" = "Usa playlist attuale";
+"library.compare.different" = "Scegli due playlist diverse.";
+"library.compare.empty" = "Nessun brano in questo gruppo.";
+"library.compare.intro" = "Inserisci i link o gli ID di due playlist. Scopri i brani in comune e invia ogni brano una sola volta al selettore di playlist di Spotify.";
+"library.compare.merge" = "Unisci senza duplicati";
+"library.compare.only_a" = "Solo in A";
+"library.compare.only_b" = "Solo in B";
+"library.compare.shared" = "In entrambe le playlist";
+
+"library.invalid" = "Controlla il link o l’ID Spotify e riprova.";
+
+"library.later" = "Ascolta più tardi";
+
+"library.later.album" = "Album attuale";
+"library.later.empty" = "La tua lista è vuota.";
+"library.later.intro" = "Salva brani e album qui senza mettere Mi piace. Tocca per riprodurre un brano o aprire un album. Scorri a sinistra per rimuoverlo.";
+"library.later.saved" = "Salvato per dopo";
+
+"library.link" = "Incolla un link o un ID Spotify";
+
+"library.next" = "Brani successivi";
+
+"library.play.error" = "Riproduzione non riuscita su questo iPhone";
+
+"library.previous" = "Brani precedenti";
+
+"library.producers" = "Esplora i produttori";
+
+"library.producers.artist" = "Artista";
+"library.producers.intro" = "Scegli un brano e tocca un produttore, autore o collaboratore. Controlla i riconoscimenti Spotify di altri 20 brani al massimo dall’album e dalla coda oppure cerca per nome.";
+"library.producers.more" = "Altri riconoscimenti";
+"library.producers.name" = "Corrispondenza per nome";
+"library.producers.none" = "Nessun altro riconoscimento corrispondente.";
+"library.producers.partial" = "Alcuni riconoscimenti non erano disponibili.";
+"library.producers.profile" = "Apri il profilo dell’artista";
+"library.producers.search" = "Cerca su Spotify";
+"library.producers.unavailable" = "Spotify non ha fornito tutti i riconoscimenti per questo brano.";
+
+"library.retry" = "Riprova";
+
+"library.signin" = "Accedi a Spotify per continuare.";
+
+"library.song" = "Brano attuale";
+
+"library.tags" = "Etichette personali";
+
+"library.tags.browse" = "Sfoglia le etichette";
+"library.tags.empty" = "Scegli un brano per creare la prima etichetta.";
+"library.tags.intro" = "Assegna a un brano una o più etichette private. Apri un’etichetta per ascoltare i suoi brani o scorri a sinistra su un brano per rimuovere l’etichetta.";
+"library.tags.invalid" = "Inserisci un’etichetta da 1 a 64 caratteri.";
+"library.tags.new" = "Nuova etichetta";
+"library.tags.play" = "Riproduci tutto";
+"library.tags.toggle" = "Tocca per aggiungere o rimuovere un’etichetta";
+
+"library.unavailable" = "Elemento non disponibile. Verifica la connessione a Spotify e riprova.";
+
+"library.versions" = "Versioni preferite dei brani";
+
+"library.versions.conflict" = "Scegli brani diversi. Non puoi sostituire una registrazione preferita.";
+"library.versions.intro" = "Scegli un brano, poi la versione da ascoltare quando parte su questo iPhone. Tocca una versione per riprodurla o scorri a sinistra per rimuoverla.";
+"library.versions.original" = "Brano da sostituire";
+"library.versions.reset" = "Scegli un altro brano";
+"library.versions.target" = "Registrazione preferita";
 
 "liked.all" = "Seleziona tutto";
 
@@ -702,6 +907,78 @@
 "player.video_switch.audio" = "Passa all’audio";
 
 "player.volume" = "Volume";
+
+"playtools.active" = "Intermezzo in riproduzione.";
+
+"playtools.apply" = "Riproduci questa coda";
+
+"playtools.clear" = "Rimuovi punti di taglio";
+
+"playtools.complete" = "Usa una coda con al massimo 100 brani Spotify successivi su questo iPhone. File locali ed episodi sono esclusi.";
+
+"playtools.cut" = "Salta %@ all’inizio e %@ alla fine";
+
+"playtools.detour" = "Riproduci e poi riprendi";
+
+"playtools.detour_help" = "Ascolta ora un brano o un album, poi torna a questo punto e ai brani successivi. Tieni Spotifix aperto per riprendere dalla posizione corretta.";
+
+"playtools.empty" = "Nessuna modifica recente alla coda";
+
+"playtools.end_at" = "Termina a";
+
+"playtools.ends" = "Fine prevista · %@";
+
+"playtools.failed" = "Controlla la coda e avvia la riproduzione su questo iPhone, poi riprova.";
+
+"playtools.finish" = "Termina entro";
+
+"playtools.finish_help" = "Mantieni il brano attuale e riempi il tempo fino all’ora scelta con i brani in coda, senza cambiarne l’ordine. Gli orari sono indicativi.";
+
+"playtools.limit" = "Scegli un intermezzo più breve. Le due code possono contenere fino a 101 brani in tutto.";
+
+"playtools.link" = "Usa un link Spotify";
+
+"playtools.link_hint" = "Incolla il link di un brano o album Spotify.";
+
+"playtools.no_fit" = "Dopo questo brano non c’è spazio per altri brani di durata nota. Posticipa l’orario o aggiungi brani più brevi.";
+
+"playtools.one_more" = "Riproduci una copia extra dalla coda";
+
+"playtools.pause" = "Interrompi dopo l’ultimo brano";
+
+"playtools.pause_hint" = "Il timer di spegnimento fermerà la riproduzione alla fine del mix e sostituirà eventuali timer attivi.";
+
+"playtools.preview" = "Anteprima coda";
+
+"playtools.range" = "Lascia almeno un secondo tra l’inizio e la fine.";
+
+"playtools.remaining" = "Tempo rimasto per il brano";
+
+"playtools.replaces" = "Vuoi sostituire la coda con questi brani e disattivare la riproduzione casuale e la ripetizione?";
+
+"playtools.restore" = "Ripristina la coda precedente";
+
+"playtools.return" = "%@\n\nPoi riprendi %@ dalla posizione attuale. La riproduzione casuale e la ripetizione verranno disattivate.";
+
+"playtools.review" = "Controlla";
+
+"playtools.start" = "Riproduci ora";
+
+"playtools.start_at" = "Inizia a";
+
+"playtools.timeline" = "Orari della coda";
+
+"playtools.timeline_help" = "Scopri quando inizierà ogni brano e quando finirà la coda disponibile. Le stime prevedono la riproduzione continua da adesso, senza ripetizioni né dissolvenze.";
+
+"playtools.trim" = "Taglio personalizzato brani";
+
+"playtools.trim_help" = "Scegli dove inizia e finisce il brano su questo dispositivo. I punti salvati valgono per gli ascolti futuri senza modificare il file audio.";
+
+"playtools.undo" = "Annulla modifica alla coda";
+
+"playtools.undo_help" = "Durante il brano puoi annullare l’ultimo riordino, la rimozione manuale o la sostituzione della coda. Una nuova modifica cancella questa possibilità.";
+
+"playtools.unknown" = "Una durata mancante impedisce di stimare gli orari successivi.";
 
 "podcast.back" = "Indietro di 15 secondi";
 
@@ -2246,10 +2523,15 @@
 "settings.linked.sign_in" = "Accedi per collegare i brani di questo account.";
 "settings.linked.unlink" = "Scollega brani";
 
+"settings.listening.artists_help" = "Apri la pagina di un artista per vedere le importazioni con artista e album corrispondenti. Usa Collega un artista locale per scegliere un altro abbinamento.";
 "settings.listening.bookmarks" = "Segnalibri dei brani";
+"settings.listening.compatibility_help" = "Apri il menu ⋯ di un brano o cercalo in un album. La compatibilità del mix confronta tempo e tonalità con l’ultimo brano in coda prima di aggiungerlo.";
 "settings.listening.favourite_lyrics" = "Versi preferiti";
+"settings.listening.how" = "Come usare le scorciatoie dei menu";
+"settings.listening.immersive_help" = "Scegli la modalità immersiva dal menu ⋯ del lettore per vedere copertina e testo sincronizzato senza i comandi. Tocca lo schermo per tornare.";
 "settings.listening.linked" = "Brani collegati";
 "settings.listening.order" = "Ordine intelligente della coda";
+"settings.listening.practice_help" = "Nel menu del testo scegli Esercitati con il testo. Tocca una riga sincronizzata per ripeterla o due per ripetere l’intero passaggio.";
 "settings.listening.presets" = "Code salvate";
 "settings.listening.protect_album" = "Mantieni le transizioni dell’album";
 "settings.listening.protect_album_note" = "Salta AutoMix tra brani consecutivi dello stesso disco, anche nelle playlist. Le transizioni salvate restano disponibili.";
@@ -2260,6 +2542,7 @@
 "settings.listening.smart" = "Playlist smart";
 "settings.listening.snooze" = "Nascondi temporaneamente questo brano";
 "settings.listening.snoozed" = "Brani nascosti temporaneamente";
+"settings.listening.templates_help" = "Apri una transizione nell’editor AutoMix e scegli Salva come modello. Applicala ad altri due brani per riutilizzare effetti e tempi, poi tieni premuto per salvare.";
 "settings.listening.title" = "Strumenti di ascolto";
 "settings.listening.unavailable" = "Impossibile riordinare la coda. Aggiungi almeno due brani dalla stessa fonte su questo iPhone e riprova.";
 
@@ -2344,7 +2627,7 @@
 "settings.localfiles.import.failed.message" = "Impossibile copiare questi file:\n%@";
 "settings.localfiles.import.failed.title" = "Importazione non riuscita";
 "settings.localfiles.import.footer" = "Da Album o Tutti i brani, riproduci i file importati con il lettore di Spotify. Attiva l’audio locale nelle impostazioni di Spotify per consentire all’app di trovare i nuovi file. Se il nome è già in uso, viene aggiunto un numero.";
-"settings.localfiles.import.subtitle" = "Copiati da File, mai spostati";
+"settings.localfiles.import.subtitle" = "Controlla brani e copertine di file o cartelle e scegli cosa copiare.";
 "settings.localfiles.import.title" = "Importa file audio";
 "settings.localfiles.imported.empty" = "Nessun file importato";
 "settings.localfiles.imported.footer" = "Vengono elencati solo i file importati qui. Scorri a sinistra su un file per eliminarlo.";

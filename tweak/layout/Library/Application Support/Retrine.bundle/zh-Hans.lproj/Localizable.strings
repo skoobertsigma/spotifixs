@@ -237,6 +237,42 @@
 
 "dj.unavailable" = "下一组 DJ 歌单不可用";
 
+"echo.bridge.add_note" = "将此混音添加到你排入队列的歌曲之后。若第一首正在播放，将跳过该曲。";
+"echo.bridge.bad_link" = "粘贴 Spotify 歌曲链接或曲目 URI。";
+"echo.bridge.build" = "查找合适的歌曲";
+"echo.bridge.count" = "中间的歌曲数";
+"echo.bridge.end" = "最后一首";
+"echo.bridge.failed" = "未找到合适的歌曲。请检查网络连接或选择其他歌曲。";
+"echo.bridge.hint" = "从队列中选择两首歌或粘贴 Spotify 链接。Echo 会寻找能在速度、调性和响度上逐步过渡的歌曲。添加前请检查顺序。";
+"echo.bridge.local" = "添加混音前，请先在此 iPhone 上播放歌曲。";
+"echo.bridge.paste" = "粘贴歌曲链接…";
+"echo.bridge.queue_error" = "Spotify 无法添加混音。请检查队列后重试。";
+"echo.bridge.queued" = "混音已添加到队列。";
+"echo.bridge.sign_in" = "登录以创建混音。";
+"echo.bridge.start" = "第一首";
+"echo.bridge.title" = "衔接两首歌";
+"echo.bridge.working" = "正在查找合适的歌曲…";
+
+"echo.host.curator" = "地下音乐策展人";
+"echo.host.curator_note" = "引导你留意音乐中的细节。";
+"echo.host.energy" = "活力 DJ";
+"echo.host.energy_note" = "使用简短、活泼的开场白。";
+"echo.host.hint" = "选择 Echo 介绍歌曲的方式。通过 Talk 控制播报频率。";
+"echo.host.minimal" = "极简";
+"echo.host.minimal_note" = "尽量简短地播报。";
+"echo.host.presenter" = "电台主持人";
+"echo.host.presenter_note" = "介绍歌曲，偶尔穿插点评。";
+"echo.host.title" = "Echo 主持风格";
+
+"echo.mood.energy" = "活力";
+"echo.mood.energy_hint" = "向右滑动以偏好节奏更快的歌曲。";
+"echo.mood.familiar" = "熟悉度";
+"echo.mood.familiar_hint" = "向右滑动以偏好熟悉的音乐。“探索”滑块会向相反方向移动。";
+"echo.mood.hint" = "收听时调整 Echo 的后续选曲。滑块位于 50% 时为中性。已排入队列的歌曲保持原位。";
+"echo.mood.intensity" = "强度";
+"echo.mood.intensity_hint" = "向右滑动以偏好响度更高的歌曲。播放音量保持不变。";
+"echo.mood.title" = "实时调节氛围";
+
 "echo.preview" = "预览 Echo 推荐";
 
 "echo.preview.after" = "%@ 已在队列中。轻点下方任一推荐即可替换。";
@@ -249,6 +285,62 @@
 "echo.preview.stale" = "队列或推荐已更改。请刷新以查看最新推荐。";
 "echo.preview.tap" = "轻点推荐即可替换。确认后更改才会生效。";
 "echo.preview.wait" = "开启 Echo 并播放歌曲。Echo 准备就绪且队列中没有手动添加的歌曲时，将显示推荐。";
+
+"echo.rotation.hint" = "选择同一主艺人再次出现前，Echo 必须播放多少首其他歌曲。你手动排入队列的歌曲保持原位。";
+"echo.rotation.title" = "艺人轮换";
+
+"echo.why.artist" = "你以前听过这位艺人的歌。";
+"echo.why.beat" = "节拍与上一首歌很接近。";
+"echo.why.hint" = "以下是 Echo 为歌曲排名时参考的因素。打开“显示选曲详情”即可查看数据。";
+"echo.why.key" = "这两首歌的调性相配。";
+"echo.why.radio" = "这首歌来自 Echo 为本组歌曲选用的单曲电台。";
+"echo.why.steer" = "你的选曲偏好提高了它的分数。";
+"echo.why.taste" = "你之前的反馈提高了这首歌的排名。";
+"echo.why.title" = "为什么选这首歌？";
+"echo.why.vibe" = "它在你选择的混音中。";
+"echo.why.wait" = "Echo 选曲后，这里会显示歌曲来源及它与你的收听偏好有何关联。";
+
+"extras.adaptive.art" = "封面颜色";
+"extras.adaptive.energy" = "活力";
+"extras.adaptive.high" = "活跃、快速或暖色调";
+"extras.adaptive.intro" = "随歌曲切换主题。活力取决于速度和响度。专辑主题优先。没有匹配项时使用定时模式或常用模式。";
+"extras.adaptive.low" = "轻柔、缓慢或冷色调";
+"extras.adaptive.mid" = "均衡或中性";
+"extras.adaptive.source" = "选择依据";
+"extras.adaptive.tempo" = "速度";
+"extras.adaptive.title" = "自适应视觉模式";
+
+"extras.bilingual.intro" = "同时显示可用的原文、发音和翻译。可分别设置样式。关闭后将恢复常用语言偏好。";
+"extras.bilingual.title" = "双语歌词";
+
+"extras.blind.hint" = "评分或揭晓歌曲。评分将保存到音乐日记中。";
+"extras.blind.intro" = "此播放器会隐藏封面、曲名和艺人，直到你评分或揭晓歌曲。每首新歌都会重新隐藏。锁定屏幕和其他应用仍会显示播放信息。";
+"extras.blind.play" = "请先在此 iPhone 上播放歌曲。";
+"extras.blind.rate" = "评分 %d 分，满分 5 分";
+"extras.blind.reveal" = "揭晓歌曲";
+"extras.blind.save_error" = "无法保存评分。请重试或揭晓歌曲。";
+"extras.blind.start" = "开始盲听";
+"extras.blind.title" = "盲听";
+
+"extras.journal.album" = "为此专辑写笔记";
+"extras.journal.edit" = "编辑笔记";
+"extras.journal.empty" = "没有可显示的笔记。";
+"extras.journal.error" = "无法访问日记。请重新打开后重试。";
+"extras.journal.intro" = "为当前歌曲、某个时刻或专辑写下私人笔记。笔记仅在此 iPhone 上为此账号保存。";
+"extras.journal.length" = "请输入 1 到 4,000 个字符的笔记。";
+"extras.journal.moment" = "记录此刻";
+"extras.journal.open" = "在 Spotify 中打开";
+"extras.journal.play" = "此音乐在本 iPhone 上不可用。";
+"extras.journal.sign" = "请登录以打开音乐日记。";
+"extras.journal.song" = "为此歌曲写笔记";
+"extras.journal.title" = "音乐日记";
+"extras.journal.unavailable" = "请先播放包含所需信息的歌曲。";
+
+"extras.training.intro" = "循环练习一段歌词，从 75% 速度逐步恢复到原速，同时淡出人声。停止练习即可恢复原来的速度和人声。";
+"extras.training.mic" = "请开启卡拉 OK，并在此 iPhone 上播放有同步歌词的歌曲。";
+"extras.training.passes" = "恢复原速所需的循环次数";
+"extras.training.start" = "选择练习歌词";
+"extras.training.title" = "卡拉 OK 练习";
 
 "favourites.account" = "登录 Spotify 即可收藏歌词。";
 
@@ -293,6 +385,50 @@
 
 "folderphoto.title" = "Folder photo";
 
+"history.day.absent" = "该年没有这一天。";
+"history.day.empty" = "当天没有播放记录";
+"history.day.five" = "5 年前";
+"history.day.intro" = "重温 1 年、2 年和 5 年前的今天听过的歌曲。轻点播放图标即可收听。日期以此设备上的收听记录和时区为准。";
+"history.day.one" = "1 年前";
+"history.day.title" = "那年今日";
+"history.day.two" = "2 年前";
+
+"history.evolution.intro" = "滑动浏览有播放记录的月份或年份。轻点柱形，与上一个有记录的时段比较收听习惯和热门艺人。柱形越高，播放次数越多。";
+"history.evolution.new" = "进入前 5 名";
+"history.evolution.peak" = "收听高峰时段";
+"history.evolution.title" = "音乐演变";
+
+"history.heat.intro" = "每列代表一周。左右滑动浏览全年，轻点方格查看当天的收听情况。灰色表示没有播放记录。";
+"history.heat.scale" = "每日播放次数，绿色由浅到深 · 1–4、5–9、10–19、20+";
+"history.heat.title" = "收听热力图";
+
+"history.import" = "在此记录播放或导入 Spotify 收听历史。";
+
+"history.no_link" = "无歌曲链接";
+
+"history.overplayed.empty" = "暂无跳过率上升的歌曲";
+"history.overplayed.intro" = "如果最近 3 次收听中至少有 2 次提前跳过，且比之前 3 次更频繁，歌曲就会显示在这里。轻点歌曲可暂时隐藏。只统计此设备上确认的跳过操作。";
+"history.overplayed.learn" = "开启“记录播放”后开始统计。导入的历史不含跳过数据。";
+"history.overplayed.title" = "过度播放检测";
+"history.overplayed.trend" = "提前跳过 · %u/3 → %u/3";
+
+"history.playback_error" = "请确认已登录、歌曲可用且正在此设备上播放。";
+
+"history.reopen" = "账号已更改，请重新打开此页。";
+
+"history.replay.title" = "重播收听时段";
+
+"history.session.detail" = "按原始顺序重播 Spotify 歌曲，保留重复播放。本地文件和缺少链接的歌曲将保留在列表中，但不会播放。";
+"history.session.gone" = "历史或账号已更改，请重新选择时段。";
+"history.session.intro" = "选择此设备历史中的一段收听记录进行查看和重播。间隔 30 分钟即开始新时段。较长的时段会拆分成每段最多 101 次播放。";
+"history.session.local" = "本地文件";
+"history.session.newer" = "更近的时段";
+"history.session.none" = "此时段没有带链接的 Spotify 歌曲";
+"history.session.older" = "更早的时段";
+"history.session.part" = "第 %lu 部分，共 %lu 部分";
+"history.session.play" = "按顺序播放";
+"history.session.warning" = "从头播放并替换整个队列，包括手动添加的歌曲。随机播放和重复播放将关闭。Spotify 可能会跳过不可用的歌曲。";
+
 "home.welcome.afternoon" = "Good afternoon";
 "home.welcome.back" = "Welcome back";
 "home.welcome.evening" = "Good evening";
@@ -321,6 +457,75 @@
 "import.selection" = "已选择 %lu 项，共 %lu 项";
 
 "import.unreadable" = "无法读取以下文件\n%@";
+
+"library.compare" = "歌单对比";
+
+"library.compare.a" = "歌单 A";
+"library.compare.b" = "歌单 B";
+"library.compare.batch" = "请在 Spotify 中为每批歌曲选择同一个目标歌单。";
+"library.compare.current" = "使用当前歌单";
+"library.compare.different" = "请选择两个不同的歌单。";
+"library.compare.empty" = "此分组中没有歌曲。";
+"library.compare.intro" = "输入两个歌单的链接或 ID，查看重复的歌曲，然后将每首歌各发送一次到 Spotify 的歌单选择器。";
+"library.compare.merge" = "合并并去重";
+"library.compare.only_a" = "仅在 A 中";
+"library.compare.only_b" = "仅在 B 中";
+"library.compare.shared" = "两个歌单都有";
+
+"library.invalid" = "请检查 Spotify 链接或 ID 后重试。";
+
+"library.later" = "稍后收听";
+
+"library.later.album" = "当前专辑";
+"library.later.empty" = "收听列表为空。";
+"library.later.intro" = "在这里保存歌曲和专辑，无需点喜欢。轻点即可播放歌曲或打开专辑，向左轻扫可移除。";
+"library.later.saved" = "已存入稍后收听";
+
+"library.link" = "粘贴 Spotify 链接或 ID";
+
+"library.next" = "下一组歌曲";
+
+"library.play.error" = "无法在这台 iPhone 上播放";
+
+"library.previous" = "上一组歌曲";
+
+"library.producers" = "制作人探索";
+
+"library.producers.artist" = "艺人";
+"library.producers.intro" = "选择一首歌，然后轻点制作人、词曲作者或其他合作者。在 Spotify 上查看专辑和队列中最多 20 首其他歌曲的制作名单，或按姓名搜索。";
+"library.producers.more" = "更多参与作品";
+"library.producers.name" = "姓名匹配";
+"library.producers.none" = "未找到其他匹配的作品。";
+"library.producers.partial" = "部分制作名单不可用。";
+"library.producers.profile" = "打开艺人主页";
+"library.producers.search" = "在 Spotify 中搜索";
+"library.producers.unavailable" = "Spotify 未提供这首歌的完整制作名单。";
+
+"library.retry" = "重试";
+
+"library.signin" = "请登录 Spotify 以继续。";
+
+"library.song" = "当前歌曲";
+
+"library.tags" = "个人标签";
+
+"library.tags.browse" = "浏览标签";
+"library.tags.empty" = "选择一首歌曲来创建第一个标签。";
+"library.tags.intro" = "给歌曲添加一个或多个私人标签。打开标签即可播放其中的歌曲，向左轻扫歌曲可移除该标签。";
+"library.tags.invalid" = "请输入 1 到 64 个字符的标签。";
+"library.tags.new" = "新建标签";
+"library.tags.play" = "全部播放";
+"library.tags.toggle" = "轻点即可添加或移除标签";
+
+"library.unavailable" = "此项目暂不可用。请检查 Spotify 连接后重试。";
+
+"library.versions" = "偏好的歌曲版本";
+
+"library.versions.conflict" = "请选择不同的歌曲。已设为偏好的录音版本不能再被替换。";
+"library.versions.intro" = "选择一首歌，然后选择在这台 iPhone 上播放该歌曲时想听的版本。轻点已保存的版本即可播放，向左轻扫可移除。";
+"library.versions.original" = "要替换的歌曲";
+"library.versions.reset" = "选择其他歌曲";
+"library.versions.target" = "偏好的录音版本";
 
 "liked.all" = "全选";
 
@@ -702,6 +907,78 @@
 "player.video_switch.audio" = "切换至音频";
 
 "player.volume" = "音量";
+
+"playtools.active" = "正在插播。";
+
+"playtools.apply" = "播放此队列";
+
+"playtools.clear" = "移除裁剪点";
+
+"playtools.complete" = "请在这台 iPhone 上使用最多有 100 首待播 Spotify 歌曲的队列，不支持本地文件和播客单集。";
+
+"playtools.cut" = "跳过开头 %@ 和结尾 %@";
+
+"playtools.detour" = "插播后继续";
+
+"playtools.detour_help" = "先播放一首歌或一张专辑，再回到当前位置继续播放。请保持 Spotifix 打开，以便回到原来的进度。";
+
+"playtools.empty" = "近期没有更改队列";
+
+"playtools.end_at" = "终点";
+
+"playtools.ends" = "预计结束 · %@";
+
+"playtools.failed" = "请检查队列并在这台 iPhone 上播放，然后重试。";
+
+"playtools.finish" = "结束时间";
+
+"playtools.finish_help" = "保留当前歌曲，按队列顺序尽量填满所选时间前的空档。时间为估计值。";
+
+"playtools.limit" = "请选择更短的插播内容。两个队列合计最多可含 101 首歌。";
+
+"playtools.link" = "使用 Spotify 链接";
+
+"playtools.link_hint" = "粘贴 Spotify 歌曲或专辑的链接。";
+
+"playtools.no_fit" = "这首歌结束后，剩余时间不足以播放时长已知的下一首歌。请选择更晚的时间或添加更短的歌曲。";
+
+"playtools.one_more" = "额外播放一次队列中的歌曲";
+
+"playtools.pause" = "最后一首歌结束后停止";
+
+"playtools.pause_hint" = "睡眠定时器将在此混音结束时停止播放，并替换现有定时器。";
+
+"playtools.preview" = "预览队列";
+
+"playtools.range" = "起点和终点之间至少要相隔一秒。";
+
+"playtools.remaining" = "这首歌的剩余时间";
+
+"playtools.replaces" = "用这些歌曲替换队列并关闭随机播放和循环播放吗？";
+
+"playtools.restore" = "恢复之前的队列";
+
+"playtools.return" = "%@\n\n然后从当前位置继续播放 %@。将关闭随机播放和循环播放。";
+
+"playtools.review" = "检查";
+
+"playtools.start" = "立即播放";
+
+"playtools.start_at" = "起点";
+
+"playtools.timeline" = "队列时间轴";
+
+"playtools.timeline_help" = "查看每首歌的预计开始时间及已知队列的结束时间。估算假设从现在开始连续播放，不循环或交叉淡化。";
+
+"playtools.trim" = "自定义歌曲裁剪";
+
+"playtools.trim_help" = "设置这首歌在此设备上的播放起点和终点。保存的时间点将用于以后的播放，不会更改音频文件。";
+
+"playtools.undo" = "撤销队列更改";
+
+"playtools.undo_help" = "当前歌曲仍在播放时，可撤销上一次重新排序、手动移除或替换队列的操作。再次更改队列后将无法撤销。";
+
+"playtools.unknown" = "因缺少时长信息，无法估算后续时间。";
 
 "podcast.back" = "后退 15 秒";
 
@@ -2246,10 +2523,15 @@
 "settings.linked.sign_in" = "请登录以便为此账号关联歌曲。";
 "settings.linked.unlink" = "取消歌曲关联";
 
+"settings.listening.artists_help" = "打开艺人页面可查看艺人名和专辑名均匹配的本地作品。使用关联本地艺人可手动更换匹配对象。";
 "settings.listening.bookmarks" = "歌曲书签";
+"settings.listening.compatibility_help" = "打开歌曲的 ⋯ 菜单或在专辑中搜索歌曲。添加到队列之前，混音兼容性会对比这首歌与队尾歌曲的速度和调性。";
 "settings.listening.favourite_lyrics" = "收藏的歌词";
+"settings.listening.how" = "菜单快捷操作指南";
+"settings.listening.immersive_help" = "在播放器的 ⋯ 菜单中选择沉浸模式，隐藏控件并显示封面和同步歌词。轻点屏幕即可返回。";
 "settings.listening.linked" = "关联歌曲";
 "settings.listening.order" = "智能排列队列";
+"settings.listening.practice_help" = "在歌词菜单中选择练习歌词。轻点一行同步歌词可重复该行，轻点两行可循环练习整个片段。";
 "settings.listening.presets" = "队列预设";
 "settings.listening.protect_album" = "保留专辑原有过渡";
 "settings.listening.protect_album_note" = "同一张唱片上相邻的曲目按顺序播放时跳过 AutoMix，即使在歌单中也是如此。已保存的过渡仍然可用。";
@@ -2260,6 +2542,7 @@
 "settings.listening.smart" = "智能歌单";
 "settings.listening.snooze" = "暂时隐藏这首歌";
 "settings.listening.snoozed" = "暂时隐藏的歌曲";
+"settings.listening.templates_help" = "在 AutoMix 编辑器中打开过渡并选择存为模板。将模板应用到另一对歌曲即可复用效果和时间设置，然后长按保存。";
 "settings.listening.title" = "聆听工具";
 "settings.listening.unavailable" = "无法重新排列队列。请在此 iPhone 上将同一来源的至少两首歌曲加入待播队列，然后重试。";
 
@@ -2344,7 +2627,7 @@
 "settings.localfiles.import.failed.message" = "无法复制这些文件：\n%@";
 "settings.localfiles.import.failed.title" = "无法导入";
 "settings.localfiles.import.footer" = "在“专辑”或“所有歌曲”中，使用 Spotify 播放器播放已导入的文件。请在 Spotify 设置中开启本地音频，以便 Spotify 找到新文件。重名文件会自动在名称后加上编号。";
-"settings.localfiles.import.subtitle" = "从“文件”App 复制，不会移动";
+"settings.localfiles.import.subtitle" = "预览文件或文件夹中的歌曲和封面，然后选择要复制的内容。";
 "settings.localfiles.import.title" = "导入音频文件";
 "settings.localfiles.imported.empty" = "没有导入的文件";
 "settings.localfiles.imported.footer" = "仅列出在此导入的文件。在文件上向左轻扫即可删除。";

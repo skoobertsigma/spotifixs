@@ -399,6 +399,8 @@ void SGMarkVisitedPageSeen(UIViewController *page) {
     markSeen(objc_getAssociatedObject(page, &kPageNewIdentifier));
 }
 
+void SGMarkFeatureSeen(NSString *identifier) { markSeen(identifier); }
+
 // White bold caption2 on a system blue capsule, drawn into an image with 3pt of clear room before it, which the
 // no-break space ahead of it in the title widens to the gap between the two and keeps it on the title's last word.
 static UIImage *newBadge(void) {
@@ -408,12 +410,22 @@ static UIImage *newBadge(void) {
     CGSize size = [text sizeWithAttributes:attributes];
     CGFloat lead = 3, height = ceil(size.height + 3), width = MAX(height, ceil(size.width + 12));
     UIColor *fill = [UIColor.systemBlueColor resolvedColorWithTraitCollection:[UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark]];
+    // Share one capsule across the rows until the language or text style changes.
+    static NSDictionary *lastAttributes;
+    static NSString *lastText;
+    static UIColor *lastFill;
+    static UIImage *image;
+    if (image && [lastAttributes isEqual:attributes] && [lastText isEqual:text] && [lastFill isEqual:fill]) return image;
     UIImage *badge = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(lead + width, height)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [fill setFill];
         [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(lead, 0, width, height) cornerRadius:height / 2] fill];
         [text drawAtPoint:CGPointMake(lead + (width - size.width) / 2, (height - size.height) / 2) withAttributes:attributes];
     }];
-    return [badge imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    lastFill = fill;
+    lastText = [text copy];
+    lastAttributes = attributes;
+    image = [badge imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    return image;
 }
 
 // The title as VoiceOver reads it.
@@ -604,7 +616,8 @@ static double snapped(SGModRow *row, double value) {
     SGModRow *_row;
     UILabel *_title, *_subtitle, *_value;
     SGModSlider *_slider;
-    UIImageView *_tile;
+    UIImageView *_tile, *_newMark;
+    CGFloat _markWidth;
     double _shown;
     BOOL _detents;   // few enough steps that the thumb jumps between them as it is dragged
 }
@@ -614,7 +627,8 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
 // Only the description shares its width with the tile. The finger can travel across the whole card.
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width tiled:(BOOL)tiled {
     CGFloat leading = tiled ? SGTileRowInset : 16;
-    CGFloat height = SGSliderTextHeightWithFonts(row.title, row.subtitle, MAX(1, width - leading - 16), SGStatusFont(), SGTitleFont());
+    CGFloat mark = isNew(row.markedNewAs) ? newBadge().size.width + 5 : 0;
+    CGFloat height = SGSliderTextHeightWithFonts(row.title, row.subtitle, MAX(1, width - leading - 16 - mark), SGStatusFont(), SGTitleFont());
     return kSliderTop + MAX(height, tiled ? SGTileSide : 0) + kSliderGap + kSliderHeight + kSliderBottom;
 }
 
@@ -632,6 +646,9 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     _tile.isAccessibilityElement = NO;
     [self.contentView addSubview:_tile];
     _slider = [SGModSlider new];
+    _newMark = [UIImageView new];
+    _newMark.isAccessibilityElement = NO;
+    [self.contentView addSubview:_newMark];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     for (UIView *view in @[_title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
@@ -661,7 +678,9 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     _slider.spokenStep = (float)(count > 0 && count <= 40 ? row.step : snapped(row, row.minimum + (row.maximum - row.minimum) / 20) - row.minimum);
     _shown = snapped(row, row.number());
     _slider.value = (float)_shown;
-    _slider.accessibilityLabel = row.title;
+    _newMark.image = isNew(row.markedNewAs) ? newBadge() : nil;
+    _markWidth = _newMark.image ? _newMark.image.size.width + 5 : 0;
+    _slider.accessibilityLabel = spokenTitle(row);
     _slider.accessibilityHint = row.subtitle;
     [self showValue];
 }
@@ -677,7 +696,12 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     CGFloat width = self.contentView.bounds.size.width, side = 16;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat leading = _tile.image ? SGTileRowInset : side;
-    CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, rtl ? side : leading, kSliderTop, MAX(1, width - leading - side));
+    CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, rtl ? side + _markWidth : leading, kSliderTop, MAX(1, width - leading - side - _markWidth));
+    if (_newMark.image) {
+        CGSize size = _newMark.image.size;
+        _newMark.frame = CGRectMake(rtl ? side : width - side - size.width,
+            kSliderTop + round((_title.font.lineHeight - size.height) / 2), size.width, size.height);
+    }
     if (_tile.image) {
         _tile.frame = CGRectMake(rtl ? width - side - SGTileSide : side, kSliderTop, SGTileSide, SGTileSide);
         y = MAX(y, kSliderTop + SGTileSide);
@@ -690,6 +714,11 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     if (_detents) _slider.value = (float)value;
     if (value == _shown) return;
     _shown = value;
+    // Keep the thumb and readout still during this gesture. Reclaim the width on reload.
+    if (markSeen(_row.markedNewAs)) {
+        _newMark.image = nil;
+        _slider.accessibilityLabel = _row.title;
+    }
     if (_row.setNumber) _row.setNumber(value);
     [self showValue];
 }
@@ -1360,7 +1389,7 @@ static BOOL sameText(NSString *a, NSString *b) {
         return;
     }
     // A switch is seen when it is flipped and a menu when it is picked from, not when their row is touched.
-    if (!row.key && !row.readSwitch && !row.menu && markSeen(row.markedNewAs)) dropNew([table cellForRowAtIndexPath:path], row);
+    if (!row.key && !row.readSwitch && !row.menu && !row.number && markSeen(row.markedNewAs)) dropNew([table cellForRowAtIndexPath:path], row);
     if (row.page) SGShowPage(self,row.page());
     if (!row.action) return;
     row.action();

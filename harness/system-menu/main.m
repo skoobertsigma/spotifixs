@@ -317,6 +317,8 @@ UIMenu *SGRLyricsStyleMenu(NSString *title) {
 }
 static __weak UIViewController *sg_modPanel;
 void SGShowListeningTools(void) {}
+UIMenu *SGLibrarySongMenu(NSString *uri) { return nil; }
+UIAction *SGLibraryPageAction(NSString *uri, void (^selected)(dispatch_block_t)) { return nil; }
 void SGBookmarkNow(void) {}
 UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
 UIAction *SGRImmersiveAction(UIView *source) { return nil; }
@@ -2565,14 +2567,14 @@ static BOOL noIcons(UIMenuElement *item) {
     if (is(@"normalize")) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSArray *all = @[@"save", @"hide", @"chapters", @"lyricsLine", @"spotify", @"sound", @"audioEffects", @"songCard", @"songSnooze", @"blockSong",
-                         @"lyricsPiP", @"queue", @"listeningTools", @"bookmarkNow", @"immersive", @"autoMixTransition", @"dj", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"];
+                         @"lyricsPiP", @"queue", @"listeningTools", @"libraryActions", @"bookmarkNow", @"immersive", @"autoMixTransition", @"dj", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
             check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
         check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"lyricsLine", @"spotify", @"audioEffects", @"songCard", @"songSnooze", @"blockSong",
-             @"lyricsPiP", @"listeningTools", @"bookmarkNow", @"immersive", @"autoMixTransition", @"dj", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
+             @"lyricsPiP", @"listeningTools", @"libraryActions", @"bookmarkNow", @"immersive", @"autoMixTransition", @"dj", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }
     if (is(@"lyrics-hold")) {

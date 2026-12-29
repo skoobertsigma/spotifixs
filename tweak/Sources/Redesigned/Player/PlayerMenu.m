@@ -44,6 +44,7 @@
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "PlayerQueue.h"
 #import "Shared/ListeningTools/ListeningTools.h"
+#import "Shared/ListeningTools/LibraryActions.h"
 #import "Shared/SongBookmarks/SongBookmarks.h"
 #import "PlayerImmersive.h"
 #import "Shared/SongSnooze/SongSnooze.h"
@@ -334,6 +335,8 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
             }]];
         UIAction *immersive = SGRImmersiveAction(button);
         if (immersive) [items addObject:immersive];
+        UIMenu *library = SGLibrarySongMenu(uri);
+        if (library) [items addObject:library];
     }
     // Not for a podcast: LRCLIB has songs.
     NSString *lyrics = [SGKaraokePlayingTrack() copy];

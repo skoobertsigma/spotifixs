@@ -368,7 +368,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
                 // first pass, with the same icons, search depth and saved places as before.
                 [self read:@[row.categoryContents] trail:[trail arrayByAddingObject:row.title]
                      names:names opener:row.page top:nil depth:depth];
-            } else if (descend && row.page && !row.choice && depth < kDepth) {
+            } else if (descend && row.page && !row.choice && !row.searchLeaf && depth < kDepth) {
                 SGSettingsPending *pending = [SGSettingsPending new];
                 pending.factory = row.page;
                 pending.trail = [trail arrayByAddingObject:row.title];

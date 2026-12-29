@@ -118,11 +118,12 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
 
 // What a line shows besides its words: what the song has, of what the lyrics menu has switched on.
 - (SGRKaraokeStyle *)styleNow {
-    BOOL romanised = SGFlag(SGKeyLyricsRomanised, NO);
+    BOOL bilingual = !_sample && SGFlag(SGRKeyBilingualLyrics, NO);
+    BOOL romanised = bilingual || SGFlag(SGKeyLyricsRomanised, NO);
     // A preview shows whatever its sample lines have, the menu's switches being for songs.
     SGRKaraokeStyle *style = [[SGRKaraokeStyle alloc] initWithSize:_fontSize order:SGRLyricsTextOrder()
                                                      pronunciation:_hasSpoken && (_sample || SGFlag(SGRKeyLyricsPronunciation, NO))
-                                                       translation:_hasTranslation && (_sample || SGFlag(SGRKeyLyricsTranslation, NO))
+                                                       translation:_hasTranslation && (_sample || bilingual || SGFlag(SGRKeyLyricsTranslation, NO))
                                                          romanised:romanised];
     style.drawingStyle = SGRLyricsDrawingStyleForID(_sampleStyleIdentifier ?: SGRLyricsStyleNow());
     style.playerPalette = playerLyricsPalette(self);

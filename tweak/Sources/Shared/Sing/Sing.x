@@ -793,18 +793,31 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
     return YES;
 }
 
+static _Atomic(float) sg_practiceLevel = -1;
 float SGSingLevel(void) {
+    float practice = atomic_load(&sg_practiceLevel);
+    if (practice >= 0) return practice;
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLevel];
     return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
 }
 
-void SGSetSingLevel(float level) {
-    level = fmaxf(0, fminf(level, 2));
-    [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
+static void applySingLevel(float level) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, sg_stemMixer && (!SGSingOn() || SGSingMissing()) ? 1 : level);
     updateRest();
     reconcileWatch();
+}
+
+void SGSetSingPracticeLevel(float level) {
+    atomic_store(&sg_practiceLevel, level < 0 ? -1 : fminf(level, 1));
+    applySingLevel(SGSingLevel());
+}
+
+void SGSetSingLevel(float level) {
+    atomic_store(&sg_practiceLevel, -1);
+    level = fmaxf(0, fminf(level, 2));
+    [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
+    applySingLevel(level);
 }
 
 void SGSingComputeUnitsChanged(void) {

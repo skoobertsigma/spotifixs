@@ -53,7 +53,8 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     if (!_status) return;
     NSString *language = SGLyricsGeminiLanguage();
     SGRAutoTranslationProgress *progress = nil;
-    if (!_sample && self.window && _lines.count && _track.length && language.length && SGFlag(SGRKeyLyricsTranslation, NO))
+    if (!_sample && self.window && _lines.count && _track.length && language.length &&
+        (SGFlag(SGRKeyBilingualLyrics, NO) || SGFlag(SGRKeyLyricsTranslation, NO)))
         progress = SGRAutoTranslationProgressFor(_track, language);
     if (progress.phase == SGRAutoTranslationPhaseComplete) progress = nil;
     if (progress && progress.phase != SGRAutoTranslationPhaseRunning) {
@@ -105,7 +106,8 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
 }
 
 - (BOOL)automaticTranslationVisible {
-    return _languageReady && !_sample && _lines.count && SGFlag(SGRKeyLyricsTranslation, NO) &&
+    return _languageReady && !_sample && _lines.count &&
+        (SGFlag(SGRKeyBilingualLyrics, NO) || SGFlag(SGRKeyLyricsTranslation, NO)) &&
         [self visibleForTranslationOf:_track] && SGRLyricsTranslationAllowed(_track, _detectedLanguage);
 }
 - (void)automaticTranslationIfNeeded {
@@ -155,7 +157,8 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
     ^(NSArray *sent, NSString *song, NSString *to, SGRTranslated progress, SGRTranslated done) {
         translator(again ? withoutMade(sent) : sent, song, to, progress, done);
     }, ^{
-        if (!automaticRevision && !SGFlag(SGRKeyLyricsTranslation, NO)) SGRSetLyricsTextShown(SGRLyricsTextTranslation, YES);
+        if (!automaticRevision && !SGFlag(SGRKeyBilingualLyrics, NO) && !SGFlag(SGRKeyLyricsTranslation, NO))
+            SGRSetLyricsTextShown(SGRLyricsTextTranslation, YES);
     }, ^(NSArray<NSString *> *translations, NSString *error) {
         SGRKaraokeView *view = origin;
         if (error && !automaticRevision && view && view->_translationPage == page && [view->_track isEqual:track]) {
@@ -355,7 +358,8 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleCancel handler:nil]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
-    if (!notes && !SGFlag(SGRKeyLyricsPronunciation, NO)) SGRSetLyricsTextShown(SGRLyricsTextPronunciation, YES);
+    if (!notes && !SGFlag(SGRKeyBilingualLyrics, NO) && !SGFlag(SGRKeyLyricsPronunciation, NO))
+        SGRSetLyricsTextShown(SGRLyricsTextPronunciation, YES);
     if (notes) SGLyricsAINotes(service, track, lines, language, answered);
     else SGLyricsAIPronounce(service, track, lines, answered);
 }

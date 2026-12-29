@@ -11,6 +11,7 @@
 #import <Foundation/Foundation.h>
 
 #define SGKeyMixDJVoiceLevel @"spotifyglass.mixdj.voiceLevel"
+#define SGKeyEchoPersonality @"spotifyglass.mixdj.personality"
 #define SGKeyMixDJAnnounceBefore @"spotifyglass.mixdj.announceBefore"
 #define SGKeyMixDJTalk @"spotifyglass.mixdj.talk"         // an index into SGMixDJTalkChoices; unset is "Every few songs"
 #define SGKeyMixDJVoice @"spotifyglass.mixdj.voice"       // an AVSpeechSynthesisVoice identifier; unset picks by the DJ

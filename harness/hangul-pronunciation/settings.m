@@ -23,6 +23,8 @@ UIViewController *SGSavedLyricsSearchPage(void) { return nil; }
     return self;
 }
 - (void)refreshVisibility {}
+- (void)updateIntro:(NSString *)intro sections:(NSArray *)sections { _sections = [sections copy]; }
+- (void)tick {}
 - (void)revealRowTitled:(NSString *)title {}
 @end
 
@@ -43,6 +45,7 @@ SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key) {
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.page = page; return row;
 }
+SGModRow *SGWithNew(SGModRow *row, NSString *identifier) { row.markedNewAs = identifier; return row; }
 SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^value)(void), void (^chosen)(NSInteger)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.menu = choices; row.value = value; row.chosen = chosen; return row;
 }

@@ -45,7 +45,7 @@ static NSString *stale(void) {
     SGAddPlayerStateObserver(self);
     for (NSString *name in @[SGMixDJChangedNotification, SGAccountDidChange,
                               SGBlockedSongsDidChangeNotification, SGBlockedArtistsDidChangeNotification]) {
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(validateDraft) name:name object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(validateDraftForChange:) name:name object:nil];
     }
 }
 
@@ -63,6 +63,7 @@ static NSString *stale(void) {
 
 - (void)playerStateDidChange:(SPTPlayerState *)state { [self validateDraft]; }
 - (void)playerUpNextDidChange:(SPTPlayerState *)state { [self validateDraft]; }
+- (void)validateDraftForChange:(NSNotification *)note { [self validateDraft]; }
 
 - (void)validateDraft {
     if (!_visible || _applying) return;
@@ -91,12 +92,23 @@ static NSString *stale(void) {
     size_t indices[SGEchoPreviewSize];
     for (NSUInteger i = 0; i < _draft.choices.count; ++i) indices[i] = [now.pool indexOfObject:_draft.choices[i]];
     NSUInteger index = SGEchoPreviewNext(now.pool.count, indices, _draft.choices.count, slot);
+    NSMutableArray *choices = [_draft.choices mutableCopy];
+    if (index != now.pool.count) {
+        NSUInteger start = index;
+        index = now.pool.count;
+        for (NSUInteger offset = 0; offset < now.pool.count; offset++) {
+            NSUInteger candidate = (start + offset) % now.pool.count;
+            if ([_draft.choices containsObject:now.pool[candidate]]) continue;
+            choices[slot] = now.pool[candidate];
+            if (!SGEchoPreviewFitsRotation(choices, now.info)) continue;
+            index = candidate;
+            break;
+        }
+    }
     if (index == now.pool.count) {
         SGPresentInformation(self, previewTitle(), SGL(@"echo.preview.no_more", @"No other picks are available for this song."));
         return;
     }
-    NSMutableArray *choices = [_draft.choices mutableCopy];
-    choices[slot] = now.pool[index];
     _draft.choices = choices;
     [self render:nil];
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, _draft.info[now.pool[index]][@"title"]);
@@ -153,5 +165,6 @@ SGModRow *SGEchoPreviewRow(void) {
         return page;
     });
     row.subtitle = SGL(@"echo.preview.hint", @"Review and replace up to five upcoming picks.");
+    row.searchLeaf = YES;
     return SGWithTile(SGSearchIdentified(row, @"echo.preview"), @"list.number", UIColor.systemIndigoColor);
 }

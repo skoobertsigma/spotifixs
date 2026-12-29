@@ -106,9 +106,9 @@ UIViewController *SGRPlaylistSettingsPage(void) {
         SGNotedSection(SGL(@"settings.playlist.more_menu.header", @"More menu"), @[
             SGSwitchRow(sortMixName, SGL(@"settings.playlist.sort_mix.subtitle", @"At the top of a playlist's ⋯ menu"),
                         SGRKeyPlaylistMenuSortMix),
-            SGOptionRow(SGL(@"timemachine.title", @"Playlist Time Machine"),
+            SGWithNew(SGOptionRow(SGL(@"timemachine.title", @"Playlist Time Machine"),
                         SGL(@"timemachine.subtitle", @"Keep recent versions on this device for each account. Compare songs and recover removals from the ⋯ menu."),
-                        SGRKeyPlaylistHistory),
+                        SGRKeyPlaylistHistory), @"160.listening.timeMachine"),
         ], SGL(@"settings.playlist.sort_mix.note", @"The two curation pills the ⋯ menu does not already offer, so they stay a tap away with the pills hidden.")),
     ]);
 }

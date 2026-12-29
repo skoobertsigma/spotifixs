@@ -82,7 +82,17 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
             handler:^(UIAction *action) { SGLyricsPiPToggle(weakSelf); }]];
     }
     // With readings enabled the style already shows the provider's pronunciation in that slot.
-    if (_hasSpoken && !SGFlag(SGKeyLyricsRomanised, NO)) {
+    BOOL bilingual = SGFlag(SGRKeyBilingualLyrics, NO);
+    if (bilingual) {
+        UIAction *shown = [UIAction actionWithTitle:SGL(@"extras.bilingual.title", @"Bilingual lyrics")
+            image:[UIImage systemImageNamed:@"character.book.closed"] identifier:nil handler:^(UIAction *action) {
+                SGSetEnabled(SGRKeyBilingualLyrics, NO);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsTextDidChangeNotification object:nil];
+            }];
+        shown.state = UIMenuElementStateOn;
+        [items addObject:shown];
+    }
+    if (!bilingual && _hasSpoken && !SGFlag(SGKeyLyricsRomanised, NO)) {
         BOOL on = SGFlag(SGRKeyLyricsPronunciation, NO);
         [items addObject:[UIAction actionWithTitle:on ? SGL(@"settings.lyricstools.menu.pronunciation.hide", @"Hide Pronunciation")
                                                       : SGL(@"settings.lyricstools.menu.pronunciation.show", @"Show Pronunciation")
@@ -90,7 +100,7 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
                                            handler:^(UIAction *action) { SGRSetLyricsTextShown(SGRLyricsTextPronunciation, !on); }]];
     }
     // A switch of what shows, for every song; Remove Translation below is what takes this song's away.
-    if (_hasTranslation || (SGRAutoTranslationEnabled() && SGRLyricsShouldTranslate(_foreign))) {
+    if (!bilingual && (_hasTranslation || (SGRAutoTranslationEnabled() && SGRLyricsShouldTranslate(_foreign)))) {
         BOOL on = SGFlag(SGRKeyLyricsTranslation, NO);
         UIAction *shown = [UIAction actionWithTitle:on ? SGL(@"settings.lyricstools.menu.translation.hide", @"Hide Translation")
                                                        : SGL(@"settings.lyricstools.menu.translation.show", @"Show Translation")
