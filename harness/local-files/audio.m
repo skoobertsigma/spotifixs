@@ -31,6 +31,8 @@ static atomic_uint scans;
 static BOOL holdNext;
 static dispatch_block_t held;
 static dispatch_group_t pickerWorkers;
+static atomic_uint importBatches;
+static NSArray<NSURL *> *expectedBatch;
 
 static NSURL *workerFolder(void) {
     HARNESS_CHECK(!NSThread.isMainThread);
@@ -47,6 +49,10 @@ static BOOL deleteName(NSString *name, NSURL *folder, NSUserDefaults *store) {
 }
 static NSArray *importFiles(NSArray *urls, NSURL *folder, NSUserDefaults *store, NSArray **failed) {
     HARNESS_CHECK(!NSThread.isMainThread);
+    if (expectedBatch) {
+        HARNESS_CHECK([urls isEqualToArray:expectedBatch]);
+        importBatches++;
+    }
     return SGLocalAudioImport(urls, folder, pageStore, failed);
 }
 static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
@@ -64,6 +70,7 @@ static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
 // Record the requested mode without presenting Files or changing UIKit at runtime.
 static NSArray<UTType *> *requestedTypes;
 static BOOL requestedCopy;
+static UIModalPresentationStyle originalPickerStyle;
 @interface UIDocumentPickerViewController (AudioHarness)
 - (instancetype)initForAudioHarness:(NSArray<UTType *> *)types asCopy:(BOOL)copy;
 @end
@@ -71,7 +78,9 @@ static BOOL requestedCopy;
 - (instancetype)initForAudioHarness:(NSArray<UTType *> *)types asCopy:(BOOL)copy {
     requestedTypes = [types copy];
     requestedCopy = copy;
-    return [self initForOpeningContentTypes:types asCopy:copy];
+    self = [self initForOpeningContentTypes:types asCopy:copy];
+    originalPickerStyle = self.modalPresentationStyle;
+    return self;
 }
 @end
 
@@ -281,7 +290,8 @@ static void directImportChecks(NSURL *root) {
     host.modal = other;
     UIDocumentPickerViewController *picker = audioPicker(host, SGLocalAudioImportFiles);
     EXPECT_EQ(requestedTypes, @[UTTypeAudio]);
-    HARNESS_CHECK(!requestedCopy && picker.allowsMultipleSelection && picker.delegate);
+    HARNESS_CHECK(requestedCopy && picker.allowsMultipleSelection && picker.delegate);
+    HARNESS_CHECK(picker.modalPresentationStyle == originalPickerStyle);
     __block NSUInteger changes = 0;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     id observer = [center addObserverForName:SGLocalMusicFilesDidChangeNotification object:nil queue:nil
@@ -290,6 +300,7 @@ static void directImportChecks(NSURL *root) {
             changes++;
         }];
     pickerWorkers = dispatch_group_create();
+    expectedBatch = @[mp3, m4a];
     [picker.delegate documentPicker:picker didPickDocumentsAtURLs:@[mp3, missing, m4a]];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -299,9 +310,10 @@ static void directImportChecks(NSURL *root) {
     __block BOOL drained = NO;
     dispatch_group_notify(pickerWorkers, dispatch_get_main_queue(), ^{ drained = YES; });
     HARNESS_AWAIT(drained && changes);
+    expectedBatch = nil;
     pickerWorkers = nil;
     [center removeObserver:observer];
-    HARNESS_CHECK(changes == 1 && !host.review && host.modal == other);
+    HARNESS_CHECK(importBatches == 1 && changes == 1 && !host.review && host.modal == other);
     EXPECT_EQ(SGLocalAudioImportedNames(pageFolder, pageStore), (@[@"Drill Remix 2.mp3", @"Track.m4a"]));
     EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:@"Drill Remix 2.mp3"]), @"MP3");
     EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:m4a.lastPathComponent]), @"M4A");
@@ -505,11 +517,18 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     NSArray<SGModRow *> *actions = settings.sections[2].rows;
     SGLocalAudioImportMode modes[] = {SGLocalAudioImportFiles, SGLocalAudioReviewFiles, SGLocalAudioReviewFolder};
     HARNESS_CHECK(actions.count == 4 && actions.lastObject.action);
+    SGAudioPicker *direct = nil;
     for (NSUInteger i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
         HARNESS_CHECK(actions[i].action);
         actions[i].action();
+        BOOL folder = modes[i] == SGLocalAudioReviewFolder;
+        EXPECT_EQ(requestedTypes, @[folder ? UTTypeFolder : UTTypeAudio]);
+        HARNESS_CHECK(requestedCopy == !folder && settingsPicker.allowsMultipleSelection == !folder);
         SGAudioPicker *delegate = (id)settingsPicker.delegate;
-        HARNESS_CHECK(delegate.presenter == settings && delegate.mode == modes[i]);
+        HARNESS_CHECK([delegate isKindOfClass:SGAudioPicker.class] && delegate.presenter == settings && delegate.mode == modes[i]);
+        if (!folder) HARNESS_CHECK(settingsPicker.modalPresentationStyle == originalPickerStyle);
+        if (modes[i] == SGLocalAudioImportFiles) direct = delegate;
+        else HARNESS_CHECK(delegate != direct);
         settingsPicker = nil;
     }
     NSURL *offline = [root URLByAppendingPathComponent:@"page-offline"];

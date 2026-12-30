@@ -170,26 +170,6 @@ static void report(UIViewController *presenter, NSUInteger imported, NSArray<NSS
     SGPresentInformation(presenter, title, message);
 }
 
-// Files can return a security-scoped provider URL or an already local file.
-// Keep each grant just for its coordinated read, even when the copy fails.
-static BOOL importPickedTrack(NSURL *url, NSURL *folder) {
-    if (!url.isFileURL) return NO;
-    __block BOOL copied = NO;
-    void (^read)(NSURL *) = ^(NSURL *file) {
-        if (!SGLocalMusicFileIdentity(file)) return;
-        NSArray *failed = nil;
-        copied = SGLocalAudioImport(@[file], folder, NSUserDefaults.standardUserDefaults, &failed).count == 1;
-    };
-    if ([url startAccessingSecurityScopedResource]) {
-        NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
-        [coordinator coordinateReadingItemAtURL:url options:0 error:nil byAccessor:read];
-        [url stopAccessingSecurityScopedResource];
-    } else {
-        read(url);
-    }
-    return copied;
-}
-
 @interface SGAudioPicker : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic, weak) UIViewController *presenter;   // the page that opened Files
 @property (nonatomic) SGLocalAudioImportMode mode;
@@ -251,17 +231,16 @@ static BOOL importPickedTrack(NSURL *url, NSURL *folder) {
     if (self.mode == SGLocalAudioImportFiles) {
         // Start copying while Files closes. Only the result alert depends on the presenter.
         NSArray<NSURL *> *selection = [urls copy];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (picker.presentingViewController && !picker.isBeingDismissed && !picker.presentedViewController)
-                [picker dismissViewControllerAnimated:YES completion:nil];
-        });
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            NSURL *folder = SGLocalAudioFolder();
-            NSMutableArray *failed = [NSMutableArray array];
+            NSMutableArray<NSURL *> *files = [NSMutableArray array];
+            NSMutableArray<NSString *> *failed = [NSMutableArray array];
             for (NSURL *url in selection) @autoreleasepool {
-                if (!importPickedTrack(url, folder)) [failed addObject:url.lastPathComponent ?: @""];
+                if (url.isFileURL && SGLocalMusicFileIdentity(url)) [files addObject:url];
+                else [failed addObject:url.lastPathComponent ?: @""];
             }
-            NSUInteger count = selection.count - failed.count;
+            NSArray<NSString *> *refused = nil;
+            NSUInteger count = SGLocalAudioImport(files, SGLocalAudioFolder(), NSUserDefaults.standardUserDefaults, &refused).count;
+            [failed addObjectsFromArray:refused];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicFilesDidChangeNotification object:nil];
                 [self afterPicker:picker present:^(UIViewController *page) { report(page, count, failed); }];
@@ -290,10 +269,9 @@ static UIDocumentPickerViewController *audioPicker(UIViewController *top, SGLoca
     delegate.presenter = top;
     delegate.mode = mode;
     BOOL folder = mode == SGLocalAudioReviewFolder;
-    // Direct import reads in place so Files doesn't have to finish exporting a copy before calling us.
-    // The optional review keeps a picker copy while the listener decides which tracks to import.
+    // Both audio actions use the same Files sheet. Only folders need in-place access.
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[folder ? UTTypeFolder : UTTypeAudio] asCopy:(mode == SGLocalAudioReviewFiles)];
+        initForOpeningContentTypes:@[folder ? UTTypeFolder : UTTypeAudio] asCopy:!folder];
     picker.allowsMultipleSelection = !folder;
     picker.delegate = delegate;
     objc_setAssociatedObject(picker, &owner, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -302,7 +280,6 @@ static UIDocumentPickerViewController *audioPicker(UIViewController *top, SGLoca
 
 void SGLocalAudioPresentPicker(UIViewController *top, SGLocalAudioImportMode mode) {
     UIDocumentPickerViewController *picker = audioPicker(top, mode);
-    if (mode == SGLocalAudioImportFiles) picker.modalPresentationStyle = UIModalPresentationFullScreen;
     SGPresentDark(picker);
     [top presentViewController:picker animated:YES completion:nil];
 }
