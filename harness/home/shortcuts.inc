@@ -367,26 +367,46 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                 [[list.indexPathsForVisibleItems valueForKey:@"section"] componentsJoinedByString:@","]);
         }
         [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
+        // A prefetched heading can offer Reset before the scroll commits. Check
+        // that both shelves used by the next actions are in the live viewport.
+        __block BOOL scrollReturned = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ scrollReturned = YES; });
         waitFor(@"offscreen first shelf", ^BOOL{
             [list layoutIfNeeded];
-            return ![list.indexPathsForVisibleItems containsObject:slot(1)] && choice(headingButton(list, 13), reset) != nil;
+            if (!scrollReturned || !SGRHomeArtworkSlots(list, NULL, NULL, NULL)) return NO;
+            NSArray *visible = list.indexPathsForVisibleItems;
+            return ![visible containsObject:slot(1)] && ![visible containsObject:slot(2)] &&
+                [visible containsObject:slot(13)] && [visible containsObject:slot(14)] &&
+                choice(headingButton(list, 13), reset) != nil;
         });
         void (^expectOffscreen)(NSInteger, BOOL, NSString *) = ^(NSInteger first, BOOL hidden, NSString *event) {
-            waitFor(event, ^BOOL{
+            if (waitUntil(^BOOL{
                 [list layoutIfNeeded];
                 CGRect grid = [layout layoutAttributesForItemAtIndexPath:slot(0)].frame;
                 CGRect topFrame = [layout layoutAttributesForItemAtIndexPath:slot(first)].frame;
                 CGRect unrelated = [layout layoutAttributesForItemAtIndexPath:slot(14)].frame;
                 if (topFrame.size.height <= 0 || CGRectGetMaxY(topFrame) > CGRectGetMinY(grid) ||
                     (unrelated.size.height == 0) != hidden) return NO;
-                if (![list.indexPathsForVisibleItems containsObject:slot(13)] || [list.indexPathsForVisibleItems containsObject:slot(first)]) return NO;
-                for (NSIndexPath *path in list.indexPathsForVisibleItems) {
+                NSArray *paths = list.indexPathsForVisibleItems;
+                if (![paths containsObject:slot(13)] || [paths containsObject:slot(first)]) return NO;
+                for (NSIndexPath *path in paths) {
                     UIView *visible = headingButton(list, path.section);
                     if (!visible || SGRHomeInTopPicks(visible) || visible.superview.alpha != 1 ||
                         [layout layoutAttributesForItemAtIndexPath:path].size.height != 84) return NO;
                 }
                 return YES;
-            });
+            })) return;
+            NSMutableString *details = [NSMutableString stringWithFormat:@"offset %.1f, grid %@, top %@, shelf 14 %@",
+                list.contentOffset.y, NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(0)].frame),
+                NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(first)].frame),
+                NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(14)].frame)];
+            for (NSIndexPath *path in list.indexPathsForVisibleItems) {
+                UIView *heading = headingButton(list, path.section);
+                [details appendFormat:@", %ld: h %.1f heading %d top %d alpha %.1f", (long)path.section,
+                    [layout layoutAttributesForItemAtIndexPath:path].size.height, heading != nil,
+                    SGRHomeInTopPicks(heading), heading.superview.alpha];
+            }
+            HARNESS_FAIL(@"%@: %@", event, details);
         };
         perform(headingButton(list, 13), reset);
         expectOffscreen(1, NO, @"reset from deep in the feed");

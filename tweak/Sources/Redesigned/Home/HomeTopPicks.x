@@ -1339,8 +1339,17 @@ SGModRow *SGRHomeTopPicksRow(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_pinRevision++;
         UICollectionView *list = SGRHomeShelfList(sg_largeShelf) ?: sg_feedOwner;
-        if (list) resetSelection(list, positionsFor(list));
-        else sg_blocksKnown = NO;
+        if (list) {
+            SGRHomeShelfPositions *positions = positionsFor(list);
+            resetSelection(list, positions);
+            // A reset can leave every visible cell at its original size. UIKit
+            // need not ask for another fit before it requests the grid's frame.
+            if (positions.receipt && positions.receipt == SGRHomeArtworkSlots(list, NULL, NULL, NULL) &&
+                !SGRHomeTopPicksFrom()) {
+                positions.restoreFirst = YES;
+                topFromFeed(list, NO);
+            }
+        } else sg_blocksKnown = NO;
     }];
     sg_showHeading = SGFlag(SGRKeyHomeTopPicksHeading, SGRFocus());
     %init;
