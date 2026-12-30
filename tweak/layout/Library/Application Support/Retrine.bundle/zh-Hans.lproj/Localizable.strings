@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "无法复制这些文件：\n%@";
 "settings.localfiles.import.failed.title" = "无法导入";
 "settings.localfiles.import.footer" = "在“专辑”或“所有歌曲”中，使用 Spotify 播放器播放已导入的文件。请在 Spotify 设置中开启本地音频，以便 Spotify 找到新文件。重名文件会自动在名称后加上编号。";
-"settings.localfiles.import.subtitle" = "预览文件或文件夹中的歌曲和封面，然后选择要复制的内容。";
+"settings.localfiles.import.subtitle" = "轻点“打开”会立即复制所选歌曲。如需先预览，请选择“检查导入内容”。";
 "settings.localfiles.import.title" = "导入音频文件";
 "settings.localfiles.imported.empty" = "没有导入的文件";
 "settings.localfiles.imported.footer" = "仅列出在此导入的文件。在文件上向左轻扫即可删除。";
 "settings.localfiles.imported.title" = "导入的文件";
 "settings.localfiles.imported.value.none" = "无";
+"settings.localfiles.paste.help" = "如果轻点“打开”后没有反应，请在“文件”App 中复制歌曲，然后在这里轻点“粘贴音频文件”。";
+"settings.localfiles.paste.title" = "粘贴音频文件";
 "settings.localfiles.title" = "本地文件";
 
 "settings.locallyrics.clipboard.empty" = "剪贴板中没有文本。";

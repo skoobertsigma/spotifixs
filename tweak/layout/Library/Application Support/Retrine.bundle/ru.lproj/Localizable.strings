@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "Не удалось скопировать эти файлы:\n%@";
 "settings.localfiles.import.failed.title" = "Не удалось импортировать";
 "settings.localfiles.import.footer" = "В разделах «Альбомы» и «Все песни» можно слушать импортированные файлы в плеере Spotify. Чтобы Spotify находил новые файлы, включите показ аудиофайлов с устройства в настройках Spotify. К повторяющимся именам добавляется номер.";
-"settings.localfiles.import.subtitle" = "Посмотрите треки и обложки из файлов или папок и выберите, что копировать.";
+"settings.localfiles.import.subtitle" = "При нажатии «Открыть» выбранные треки сразу копируются. Чтобы сначала просмотреть их, выберите «Проверка импорта».";
 "settings.localfiles.import.title" = "Импортировать аудиофайлы";
 "settings.localfiles.imported.empty" = "Нет импортированных файлов";
 "settings.localfiles.imported.footer" = "Здесь показаны только файлы, импортированные сюда. Смахните влево, чтобы удалить файл.";
 "settings.localfiles.imported.title" = "Импортированные файлы";
 "settings.localfiles.imported.value.none" = "Нет";
+"settings.localfiles.paste.help" = "Если кнопка «Открыть» не реагирует, скопируйте треки в приложении «Файлы», затем нажмите здесь «Вставить аудиофайлы».";
+"settings.localfiles.paste.title" = "Вставить аудиофайлы";
 "settings.localfiles.title" = "Локальные файлы";
 
 "settings.locallyrics.clipboard.empty" = "В буфере обмена нет текста.";

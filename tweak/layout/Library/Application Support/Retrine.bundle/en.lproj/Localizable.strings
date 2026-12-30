@@ -2622,12 +2622,14 @@
 "settings.localfiles.import.failed.message" = "These files could not be copied:\n%@";
 "settings.localfiles.import.failed.title" = "Could not import";
 "settings.localfiles.import.footer" = "Play imports in Spotify’s player from Albums or All Songs. Turn on local audio in Spotify’s settings so it can find new files. Duplicate names get a number.";
-"settings.localfiles.import.subtitle" = "Preview songs and artwork from files or folders, then choose what to copy.";
+"settings.localfiles.import.subtitle" = "Open copies the selected songs immediately. Choose Review import to preview them first.";
 "settings.localfiles.import.title" = "Import audio files";
 "settings.localfiles.imported.empty" = "No imported files";
 "settings.localfiles.imported.footer" = "Only files imported here are listed. Swipe left on a file to delete it.";
 "settings.localfiles.imported.title" = "Imported files";
 "settings.localfiles.imported.value.none" = "None";
+"settings.localfiles.paste.help" = "If Open doesn’t respond, copy songs in the Files app, then tap Paste audio files here.";
+"settings.localfiles.paste.title" = "Paste audio files";
 "settings.localfiles.title" = "Local files";
 
 "settings.locallyrics.clipboard.empty" = "The clipboard has no text.";

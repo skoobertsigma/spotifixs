@@ -41,7 +41,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Fixes
 
-* Selecting audio in Files now opens Review import after the picker closes. Use Import a folder for a whole album.
+* Tap + in Local Files to import songs directly. Hold + to review them first or paste songs copied from Files. You can also drag audio onto the list.
 * Song titles and artist names stay readable when you switch tracks or reopen the player.
 * Lyric timing follows speed changes, seeks and per-song delays, even when you pause or switch tracks.
 * Changing accounts or replacing a cover no longer lets an older artwork request overwrite the new selection.

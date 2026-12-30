@@ -30,6 +30,7 @@ static NSUserDefaults *pageStore;
 static atomic_uint scans;
 static BOOL holdNext;
 static dispatch_block_t held;
+static dispatch_group_t pickerWorkers;
 
 static NSURL *workerFolder(void) {
     HARNESS_CHECK(!NSThread.isMainThread);
@@ -49,7 +50,11 @@ static NSArray *importFiles(NSArray *urls, NSURL *folder, NSUserDefaults *store,
     return SGLocalAudioImport(urls, folder, pageStore, failed);
 }
 static void schedule(dispatch_queue_t queue, dispatch_block_t block) {
-    if (queue != dispatch_get_main_queue()) { dispatch_async(queue, block); return; }
+    if (queue != dispatch_get_main_queue()) {
+        if (pickerWorkers) dispatch_group_async(pickerWorkers, queue, block);
+        else dispatch_async(queue, block);
+        return;
+    }
     dispatch_async(queue, ^{
         if (holdNext) { held = block; holdNext = NO; }
         else block();
@@ -88,10 +93,17 @@ UIViewController *SGLocalOrganiserPage(void) { return [UIViewController new]; }
 UIViewController *SGLocalDuplicatesPage(void) { return [UIViewController new]; }
 
 static NSString *rendered, *failureMessage;
+static UIDocumentPickerViewController *settingsPicker;
 static NSUInteger ticks;
 NSNotificationName const SGLocalMusicFilesDidChangeNotification = @"imports-changed";
 @implementation SGPage
 - (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(void (^)(void))completion {
+    if ([controller isKindOfClass:UIDocumentPickerViewController.class]) {
+        HARNESS_CHECK(!settingsPicker && [self isKindOfClass:SGLocalAudioSettingsPage.class]);
+        settingsPicker = (id)controller;
+        if (completion) completion();
+        return;
+    }
     HARNESS_CHECK([controller isKindOfClass:UIAlertController.class]);
 }
 @end
@@ -107,7 +119,9 @@ NSNotificationName const SGLocalMusicFilesDidChangeNotification = @"imports-chan
 - (void)refreshVisibility {}
 - (void)revealRowTitled:(NSString *)title {}
 @end
-SGModRow *SGActionRow(NSString *title, NSString *subtitle, dispatch_block_t action) { return [SGModRow new]; }
+SGModRow *SGActionRow(NSString *title, NSString *subtitle, dispatch_block_t action) {
+    SGModRow *row = [SGModRow new]; row.action = action; return row;
+}
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     SGModRow *row = [SGModRow new]; row.page = page; return row;
 }
@@ -203,6 +217,7 @@ static dispatch_block_t swipe(SGImportedAudioPage *page, NSIndexPath *path, BOOL
 
 static void pickAndConfirm(NSArray<NSURL *> *urls) {
     SGReviewTestPicker *picker = [SGReviewTestPicker new];
+    picker.mode = SGLocalAudioReviewFiles;
     [picker documentPicker:(id)[NSObject new] didPickDocumentsAtURLs:urls];
     HARNESS_AWAIT(picker.review.songs != nil);
     HARNESS_CHECK(picker.review.songs.count == urls.count && picker.review.selection.count == urls.count);
@@ -246,14 +261,125 @@ static void pickAndConfirm(NSArray<NSURL *> *urls) {
 }
 @end
 
+static void directImportChecks(NSURL *root) {
+    NSString *suite = @"retrine.local-audio-batch-check";
+    pageStore = [[NSUserDefaults alloc] initWithSuiteName:suite];
+    [pageStore removePersistentDomainForName:suite];
+    pageFolder = makeDirectory(root, @"batch");
+    NSURL *source = makeDirectory(root, @"audio");
+    NSURL *mp3 = [source URLByAppendingPathComponent:@"Drill Remix.mp3"];
+    NSURL *m4a = [source URLByAppendingPathComponent:@"Track.m4a"];
+    NSURL *missing = [source URLByAppendingPathComponent:@"missing.mp3"];
+    put(mp3, @"MP3");
+    put(m4a, @"M4A");
+    put([pageFolder URLByAppendingPathComponent:mp3.lastPathComponent], @"Already here");
+
+    // Open must import the batch even when a review or result alert cannot appear.
+    SGPickerHost *host = [SGPickerHost new];
+    host.surface = [SGPickerHostView new];
+    UIViewController *other = [UIViewController new];
+    host.modal = other;
+    UIDocumentPickerViewController *picker = audioPicker(host, SGLocalAudioImportFiles);
+    EXPECT_EQ(requestedTypes, @[UTTypeAudio]);
+    HARNESS_CHECK(!requestedCopy && picker.allowsMultipleSelection && picker.delegate);
+    __block NSUInteger changes = 0;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id observer = [center addObserverForName:SGLocalMusicFilesDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            HARNESS_CHECK(NSThread.isMainThread);
+            changes++;
+        }];
+    pickerWorkers = dispatch_group_create();
+    [picker.delegate documentPicker:picker didPickDocumentsAtURLs:@[mp3, missing, m4a]];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    [picker.delegate documentPicker:picker didPickDocumentAtURL:mp3];
+#pragma clang diagnostic pop
+    // Wait for both callbacks' workers and their main-queue completions before counting.
+    __block BOOL drained = NO;
+    dispatch_group_notify(pickerWorkers, dispatch_get_main_queue(), ^{ drained = YES; });
+    HARNESS_AWAIT(drained && changes);
+    pickerWorkers = nil;
+    [center removeObserver:observer];
+    HARNESS_CHECK(changes == 1 && !host.review && host.modal == other);
+    EXPECT_EQ(SGLocalAudioImportedNames(pageFolder, pageStore), (@[@"Drill Remix 2.mp3", @"Track.m4a"]));
+    EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:@"Drill Remix 2.mp3"]), @"MP3");
+    EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:m4a.lastPathComponent]), @"M4A");
+    EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:mp3.lastPathComponent]), @"Already here");
+    EXPECT_EQ(text(mp3), @"MP3");
+    EXPECT_EQ(text(m4a), @"M4A");
+    [pageStore removePersistentDomainForName:suite];
+    puts("audio picker: direct batch, missing file, name collision and single notification passed");
+}
+
+@interface SGAudioTestProvider : NSItemProvider
+@property (nonatomic, strong) UTType *audioType;
+@property (nonatomic, copy) NSString *suggestion;
+@property (nonatomic, strong) NSURL *temporaryFile;
+@property (atomic) BOOL finished;
+@end
+@implementation SGAudioTestProvider
+- (NSArray<NSString *> *)registeredTypeIdentifiers { return @[self.audioType.identifier]; }
+- (NSString *)suggestedName { return self.suggestion; }
+- (NSProgress *)loadFileRepresentationForTypeIdentifier:(NSString *)type completionHandler:(void (^)(NSURL *, NSError *))done {
+    HARNESS_CHECK([self.audioType conformsToType:UTTypeAudio] && [type isEqual:self.audioType.identifier]);
+    NSProgress *progress = [NSProgress progressWithTotalUnitCount:1];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *file = self.temporaryFile;
+        done(file, file ? nil : [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadNoSuchFileError userInfo:nil]);
+        // Files discards this representation as soon as the callback returns.
+        if (file) HARNESS_CHECK([files removeItemAtURL:file error:nil]);
+        progress.completedUnitCount = 1;
+        self.finished = YES;
+    });
+    return progress;
+}
+@end
+
+static SGAudioTestProvider *audioProvider(UTType *type, NSString *name, NSURL *file) {
+    SGAudioTestProvider *provider = [SGAudioTestProvider new];
+    provider.audioType = type;
+    provider.suggestion = name;
+    provider.temporaryFile = file;
+    if (file) put(file, name);
+    return provider;
+}
+
+static void providerChecks(NSURL *root) {
+    NSString *suite = @"retrine.local-audio-provider-check";
+    pageStore = [[NSUserDefaults alloc] initWithSuiteName:suite];
+    [pageStore removePersistentDomainForName:suite];
+    pageFolder = makeDirectory(root, @"provider-imports");
+    SGAudioTestProvider *mp3 = audioProvider(UTTypeMP3, @"Provider.mp3", [root URLByAppendingPathComponent:@"temp1.mp3"]);
+    SGAudioTestProvider *m4a = audioProvider(UTTypeMPEG4Audio, @"B.m4a", [root URLByAppendingPathComponent:@"temp2.m4a"]);
+    SGAudioTestProvider *missing = audioProvider(UTTypeMP3, @"missing.mp3", nil);
+    SGAudioTestProvider *other = audioProvider(UTTypePlainText, @"notes.txt", nil);
+    __block NSUInteger changes = 0;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id observer = [center addObserverForName:SGLocalMusicFilesDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            HARNESS_CHECK(NSThread.isMainThread);
+            changes++;
+        }];
+    importAudioProviders(nil, @[mp3, other, missing, m4a]);
+    HARNESS_AWAIT(changes && mp3.finished && m4a.finished && missing.finished);
+    [center removeObserver:observer];
+    HARNESS_CHECK(changes == 1 && !other.finished);
+    NSArray *names = SGLocalAudioImportedNames(pageFolder, pageStore);
+    HARNESS_CHECK(names.count == 2 && [names containsObject:@"Provider.mp3"] && [names containsObject:@"B.m4a"]);
+    for (NSString *name in names) EXPECT_EQ(text([pageFolder URLByAppendingPathComponent:name]), name);
+    [pageStore removePersistentDomainForName:suite];
+    puts("audio providers: temporary files, suggested names, missing file and non-audio filtering passed");
+}
+
 static void pickerChecks(NSURL *song) {
     SGPickerHost *host = [SGPickerHost new];
     SGPickerHostView *view = [SGPickerHostView new];
     host.surface = view;
-    UIDocumentPickerViewController *audio = audioPicker(host, NO);
+    UIDocumentPickerViewController *audio = audioPicker(host, SGLocalAudioReviewFiles);
     EXPECT_EQ(requestedTypes, @[UTTypeAudio]);
     HARNESS_CHECK(requestedCopy && audio.allowsMultipleSelection && audio.delegate);
-    UIDocumentPickerViewController *folder = audioPicker(host, YES);
+    UIDocumentPickerViewController *folder = audioPicker(host, SGLocalAudioReviewFolder);
     EXPECT_EQ(requestedTypes, @[UTTypeFolder]);
     HARNESS_CHECK(!requestedCopy && !folder.allowsMultipleSelection && folder.delegate);
 
@@ -289,6 +415,7 @@ static void pickerChecks(NSURL *song) {
 
     // A compatibility delegate can deliver the same pick through both selectors.
     SGReviewTestPicker *legacy = [SGReviewTestPicker new];
+    legacy.mode = SGLocalAudioReviewFiles;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [legacy documentPicker:audio didPickDocumentAtURL:song];
@@ -375,6 +502,16 @@ static void pageChecks(NSURL *root, NSURL *picked, NSUserDefaults *store) {
     HARNESS_CHECK(libraryVisits == 2);
     SGModRow *row = settings.sections[1].rows.firstObject;
     [settings loadViewIfNeeded];
+    NSArray<SGModRow *> *actions = settings.sections[2].rows;
+    SGLocalAudioImportMode modes[] = {SGLocalAudioImportFiles, SGLocalAudioReviewFiles, SGLocalAudioReviewFolder};
+    HARNESS_CHECK(actions.count == 4 && actions.lastObject.action);
+    for (NSUInteger i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        HARNESS_CHECK(actions[i].action);
+        actions[i].action();
+        SGAudioPicker *delegate = (id)settingsPicker.delegate;
+        HARNESS_CHECK(delegate.presenter == settings && delegate.mode == modes[i]);
+        settingsPicker = nil;
+    }
     NSURL *offline = [root URLByAppendingPathComponent:@"page-offline"];
     HARNESS_CHECK([files moveItemAtURL:pageFolder toURL:offline error:nil]);
     holdNext = YES;
@@ -596,6 +733,8 @@ int main(int argc, char **argv) {
         HARNESS_CHECK(![files fileExistsAtPath:[documents URLByAppendingPathComponent:imported.firstObject].path]);
 
         reviewChecks(root);
+        directImportChecks(root);
+        providerChecks(root);
         pickerChecks([picked URLByAppendingPathComponent:@"song.mp3"]);
         pageChecks(root, picked, store);
         [store removePersistentDomainForName:suite];

@@ -54,7 +54,8 @@ Use **Why this song?** to see what influenced a pick. Choose a personality for E
 
 ## Organise local music
 
-- Tap **+** in Local Files to select audio files, or hold **+** and choose **Import a folder**. Both options are also in Local Files settings. Review the artwork, track numbers and names, then select the songs to copy.
+- Tap **+** in Local Files, select songs and tap **Open** to copy them immediately. The originals stay in Files. Hold **+** and choose **Review import** to preview tracks first, or **Import a folder** to review a folder.
+- If **Open** doesn’t respond, switch to the Files app, select the songs and tap **Copy**. Back in Local Files, hold **+** and choose **Paste audio files**. You can also drag audio files onto the list. The import actions are available in Local Files settings too.
 - In Local Files settings, open **Organise albums**. Review possible split albums and missing names. Corrections apply in Spotifix and leave embedded tags untouched.
 - In **Duplicate Finder**, identical files and possible alternate editions appear separately. Choose a keeper and confirm each deletion. Deleting an imported copy from this iPhone is permanent.
 - The redesigned artist page includes local releases when both artist and album names match. Use **Link a local artist** to choose a different match.

@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "No se pudieron copiar estos archivos:\n%@";
 "settings.localfiles.import.failed.title" = "No se pudo importar";
 "settings.localfiles.import.footer" = "Reproduce tus archivos importados con el reproductor de Spotify desde Álbumes o Todas las canciones. Activa el audio local en los ajustes de Spotify para que pueda encontrar archivos nuevos. Si el nombre ya existe, se le añade un número.";
-"settings.localfiles.import.subtitle" = "Revisa las canciones y portadas de archivos o carpetas y elige qué copiar.";
+"settings.localfiles.import.subtitle" = "Al tocar «Abrir», las canciones seleccionadas se copian de inmediato. Elige «Revisar importación» para verlas antes de copiarlas.";
 "settings.localfiles.import.title" = "Importar archivos de audio";
 "settings.localfiles.imported.empty" = "No hay archivos importados";
 "settings.localfiles.imported.footer" = "Solo se muestran los archivos importados aquí. Desliza a la izquierda para eliminar uno.";
 "settings.localfiles.imported.title" = "Archivos importados";
 "settings.localfiles.imported.value.none" = "Ninguno";
+"settings.localfiles.paste.help" = "Si «Abrir» no responde, copia las canciones en la app Archivos y toca «Pegar archivos de audio» aquí.";
+"settings.localfiles.paste.title" = "Pegar archivos de audio";
 "settings.localfiles.title" = "Archivos locales";
 
 "settings.locallyrics.clipboard.empty" = "El portapapeles no tiene texto.";

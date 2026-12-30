@@ -2,8 +2,14 @@
 #import "LocalMusicIndex.h"
 
 UIViewController *SGLocalMusicLibraryPage(BOOL allSongs);
-// Audio copies and in-place folders use separate Files picker modes.
-void SGLocalAudioPresentPicker(UIViewController *presenter, BOOL folder);
+typedef NS_ENUM(NSUInteger, SGLocalAudioImportMode) {
+    SGLocalAudioImportFiles,
+    SGLocalAudioReviewFiles,
+    SGLocalAudioReviewFolder,
+};
+void SGLocalAudioPresentPicker(UIViewController *presenter, SGLocalAudioImportMode mode);
+void SGLocalAudioPaste(UIViewController *presenter);
+void SGLocalAudioEnableDrop(UITableViewController *page);
 
 // A supplied snapshot is useful for previews; live pages use the shared store instead.
 @interface SGLocalMusicPage : SGPage

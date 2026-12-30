@@ -127,6 +127,7 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     self.tableView.estimatedRowHeight = 64;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    SGLocalAudioEnableDrop(self);
     [self.tableView registerClass:SGLocalMusicRowCell.class forCellReuseIdentifier:@"row"];
     [self.tableView registerClass:SGLocalMusicShelf.class forCellReuseIdentifier:@"shelf"];
     [self.tableView registerClass:SGLocalMusicAlbumRow.class forCellReuseIdentifier:@"grid"];
@@ -137,8 +138,12 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     self.navigationItem.rightBarButtonItem.menu = [UIMenu menuWithChildren:@[
         [UIAction actionWithTitle:SGL(@"settings.localfiles.import.title", @"Import audio files") image:[UIImage systemImageNamed:@"music.note"]
             identifier:nil handler:^(UIAction *action) { [weakSelf addFiles]; }],
+        [UIAction actionWithTitle:SGL(@"import.review", @"Review import") image:[UIImage systemImageNamed:@"list.bullet"]
+            identifier:nil handler:^(UIAction *action) { SGLocalAudioPresentPicker(weakSelf, SGLocalAudioReviewFiles); }],
         [UIAction actionWithTitle:SGL(@"settings.stats.action.import_folder", @"Import a folder") image:[UIImage systemImageNamed:@"folder.badge.plus"]
-            identifier:nil handler:^(UIAction *action) { SGLocalAudioPresentPicker(weakSelf, YES); }],
+            identifier:nil handler:^(UIAction *action) { SGLocalAudioPresentPicker(weakSelf, SGLocalAudioReviewFolder); }],
+        [UIAction actionWithTitle:SGL(@"settings.localfiles.paste.title", @"Paste audio files") image:[UIImage systemImageNamed:@"doc.on.clipboard"]
+            identifier:nil handler:^(UIAction *action) { SGLocalAudioPaste(weakSelf); }],
     ]];
     if (self.openSpotifyList) {
         UIBarButtonItem *list = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"list.bullet.rectangle"]
@@ -179,7 +184,7 @@ static SGLoadingView *loadingWave(CGFloat side, UIColor *tint) {
     [_coverRequest cancel];
     [_filter cancelAllOperations];
 }
-- (void)addFiles { SGLocalAudioPresentPicker(self, NO); }
+- (void)addFiles { SGLocalAudioPresentPicker(self, SGLocalAudioImportFiles); }
 - (void)showSpotifyList { if (_openSpotifyList) _openSpotifyList(); }
 - (void)indexChanged {
     _index = SGLocalMusicStore.sharedStore.index;

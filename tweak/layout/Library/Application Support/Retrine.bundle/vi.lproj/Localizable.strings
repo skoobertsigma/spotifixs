@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "Không thể sao chép các tệp sau:\n%@";
 "settings.localfiles.import.failed.title" = "Không thể nhập";
 "settings.localfiles.import.footer" = "Mở mục Album hoặc Tất cả bài hát để nghe các tệp đã nhập bằng trình phát của Spotify. Bật âm thanh cục bộ trong phần cài đặt của Spotify để ứng dụng tìm thấy tệp mới. Tệp trùng tên sẽ được thêm số ở cuối.";
-"settings.localfiles.import.subtitle" = "Xem trước bài hát và ảnh bìa trong tệp hoặc thư mục, rồi chọn mục để sao chép.";
+"settings.localfiles.import.subtitle" = "Khi bạn chạm vào “Mở”, các bài hát đã chọn sẽ được sao chép ngay. Chọn “Xem lại trước khi nhập” để xem trước các bài hát.";
 "settings.localfiles.import.title" = "Nhập tệp âm thanh";
 "settings.localfiles.imported.empty" = "Chưa có tệp nào được nhập";
 "settings.localfiles.imported.footer" = "Chỉ liệt kê các tệp được nhập tại đây. Vuốt sang trái trên một tệp để xóa.";
 "settings.localfiles.imported.title" = "Tệp đã nhập";
 "settings.localfiles.imported.value.none" = "Không";
+"settings.localfiles.paste.help" = "Nếu “Mở” không phản hồi, hãy sao chép các bài hát trong ứng dụng Tệp rồi chạm vào “Dán tệp âm thanh” tại đây.";
+"settings.localfiles.paste.title" = "Dán tệp âm thanh";
 "settings.localfiles.title" = "Tệp cục bộ";
 
 "settings.locallyrics.clipboard.empty" = "Bảng nhớ tạm không có văn bản.";

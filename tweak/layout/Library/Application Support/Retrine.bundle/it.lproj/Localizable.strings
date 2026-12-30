@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "Impossibile copiare questi file:\n%@";
 "settings.localfiles.import.failed.title" = "Importazione non riuscita";
 "settings.localfiles.import.footer" = "Da Album o Tutti i brani, riproduci i file importati con il lettore di Spotify. Attiva l’audio locale nelle impostazioni di Spotify per consentire all’app di trovare i nuovi file. Se il nome è già in uso, viene aggiunto un numero.";
-"settings.localfiles.import.subtitle" = "Controlla brani e copertine di file o cartelle e scegli cosa copiare.";
+"settings.localfiles.import.subtitle" = "Tocca «Apri» per copiare subito i brani selezionati. Scegli «Controlla importazione» per vederli prima in anteprima.";
 "settings.localfiles.import.title" = "Importa file audio";
 "settings.localfiles.imported.empty" = "Nessun file importato";
 "settings.localfiles.imported.footer" = "Vengono elencati solo i file importati qui. Scorri a sinistra su un file per eliminarlo.";
 "settings.localfiles.imported.title" = "File importati";
 "settings.localfiles.imported.value.none" = "Nessuno";
+"settings.localfiles.paste.help" = "Se «Apri» non risponde, copia i brani nell’app File, poi tocca «Incolla file audio» qui.";
+"settings.localfiles.paste.title" = "Incolla file audio";
 "settings.localfiles.title" = "File locali";
 
 "settings.locallyrics.clipboard.empty" = "Gli appunti non contengono testo.";

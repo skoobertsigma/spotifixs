@@ -2627,12 +2627,14 @@
 "settings.localfiles.import.failed.message" = "Ces fichiers n'ont pas pu être copiés :\n%@";
 "settings.localfiles.import.failed.title" = "Impossible d'importer";
 "settings.localfiles.import.footer" = "Depuis Albums ou Tous les titres, écoutez les fichiers importés avec le lecteur Spotify. Activez l’audio local dans les paramètres de Spotify pour que l’application détecte les nouveaux fichiers. Si un nom existe déjà, un numéro y est ajouté.";
-"settings.localfiles.import.subtitle" = "Vérifiez les titres et pochettes des fichiers ou dossiers, puis choisissez quoi copier.";
+"settings.localfiles.import.subtitle" = "« Ouvrir » copie immédiatement les titres sélectionnés. Choisissez « Vérifier l’importation » pour les prévisualiser avant la copie.";
 "settings.localfiles.import.title" = "Importer des fichiers audio";
 "settings.localfiles.imported.empty" = "Aucun fichier importé";
 "settings.localfiles.imported.footer" = "Seuls les fichiers importés ici sont listés. Glissez sur un fichier pour le supprimer.";
 "settings.localfiles.imported.title" = "Fichiers importés";
 "settings.localfiles.imported.value.none" = "Aucun";
+"settings.localfiles.paste.help" = "Si « Ouvrir » ne répond pas, copiez les titres dans l’app Fichiers, puis touchez « Coller des fichiers audio » ici.";
+"settings.localfiles.paste.title" = "Coller des fichiers audio";
 "settings.localfiles.title" = "Fichiers locaux";
 
 "settings.locallyrics.clipboard.empty" = "Le presse-papiers n'a pas de texte.";
