@@ -835,27 +835,69 @@ static void checkLiveRows(UINavigationController *nav) {
     HARNESS_AWAIT(host.view.window && !nav.transitionCoordinator && !table.window);
 }
 
-// Exercise the real overlay in a live window with a working navigation stack.
-@interface SGLaunchWave : UIView
-- (void)playInWindow:(UIWindow *)window motion:(SGRMotionMode)motion;
+// Hold the host's own splash past the last frame, as on a slow cold launch.
+@interface SearchLaunchFixture : UIViewController
+@end
+@implementation SearchLaunchFixture
 @end
 
-static SGLaunchWave *checkLaunchWave(UIWindow *window, BOOL quick) {
-    SGLaunchWave *wave = [[SGLaunchWave alloc] initWithFrame:window.bounds];
-    [wave playInWindow:window motion:SGRMotionReduced];
-    HARNESS_CHECK(!wave.superview);
-    [wave playInWindow:window motion:quick ? SGRMotionSnappy : SGRMotionStandard];
-    HARNESS_CHECK(wave.window == window && !wave.userInteractionEnabled && wave.accessibilityElementsHidden);
-    HARNESS_CHECK(![wave hitTest:wave.center withEvent:nil] && wave.layer.opacity == 0);
-    CAAnimation *fade = [wave.layer animationForKey:@"opacity"];
-    HARNESS_CHECK(fade && fabs(fade.duration - (quick ? 0.51 : 0.68)) < 0.001);
-    NSArray<CALayer *> *layers = wave.subviews.firstObject.layer.sublayers;
-    HARNESS_CHECK(layers.count == 8);
-    for (NSUInteger i = 1; i < layers.count; ++i) {
-        CAKeyframeAnimation *bar = (id)[layers[i] animationForKey:@"bounds.size.height"];
-        HARNESS_CHECK(bar.values.count == 4 && bar.duration == fade.duration && !bar.repeatCount);
+@interface SGElisionLaunch : UIView
++ (void)coverLaunchController:(Class)controllerClass;
+- (void)playInWindow:(UIWindow *)window motion:(SGRMotionMode)motion;
+- (BOOL)contentReady;
+- (void)dismiss:(NSNotification *)note;
+@end
+
+static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
+    [SGElisionLaunch coverLaunchController:SearchLaunchFixture.class];
+    SearchLaunchFixture *fixture = [SearchLaunchFixture new];
+    fixture.view.frame = window.bounds;
+    UIView *image = [[UIView alloc] initWithFrame:fixture.view.bounds];
+    [fixture.view addSubview:image];
+    [window.rootViewController.view addSubview:fixture.view];
+    [fixture.view setNeedsLayout];
+    [fixture.view layoutIfNeeded];
+    [fixture viewDidLayoutSubviews];
+    UIView *cover = fixture.view.subviews.lastObject;
+    HARNESS_CHECK(cover != image && CGRectEqualToRect(cover.frame, fixture.view.bounds));
+    HARNESS_CHECK(!cover.userInteractionEnabled && cover.layer.zPosition > image.layer.zPosition);
+    HARNESS_CHECK(CGColorGetAlpha(cover.backgroundColor.CGColor) == 1);
+    [fixture.view setNeedsLayout];
+    [fixture.view layoutIfNeeded];
+    [fixture viewDidLayoutSubviews];
+    HARNESS_CHECK(fixture.view.subviews.lastObject == cover);
+
+    SGElisionLaunch *still = [[SGElisionLaunch alloc] initWithFrame:window.bounds];
+    [still playInWindow:window motion:SGRMotionReduced];
+    HARNESS_CHECK(still.window && still.alpha == 1 && ![still contentReady]);
+    HARNESS_CHECK(still.subviews.firstObject.layer.sublayers.count == 3);
+    for (CALayer *part in still.subviews.firstObject.layer.sublayers) {
+        for (CALayer *face in part.sublayers) HARNESS_CHECK(!face.mask.animationKeys.count);
     }
-    return wave;
+    [still dismiss:nil];
+    HARNESS_CHECK(!still.superview);
+
+    SGElisionLaunch *launch = [[SGElisionLaunch alloc] initWithFrame:window.bounds];
+    [launch playInWindow:window motion:quick ? SGRMotionSnappy : SGRMotionStandard];
+    HARNESS_CHECK(launch.window == window && !launch.userInteractionEnabled && launch.accessibilityElementsHidden);
+    HARNESS_CHECK(![launch hitTest:launch.center withEvent:nil] && launch.layer.opacity == 1);
+    HARNESS_CHECK(![launch.layer animationForKey:@"opacity"] && ![launch contentReady]);
+    NSArray<CALayer *> *layers = launch.subviews.firstObject.layer.sublayers;
+    HARNESS_CHECK(layers.count == 4 && layers.lastObject.opacity == 0);
+    for (NSUInteger i = 1; i <= 2; ++i) {
+        HARNESS_CHECK(layers[i].sublayers.count == 3);
+        for (CALayer *face in layers[i].sublayers) {
+            CAKeyframeAnimation *fold = (id)[face.mask animationForKey:@"path"];
+            HARNESS_CHECK(fold.values.count == 6 && !fold.repeatCount);
+            HARNESS_CHECK(fabs(fold.duration - (quick ? 0.60 : 0.78)) < 0.001);
+            HARNESS_CHECK(CGPathEqualToPath(((CAShapeLayer *)face.mask).path, (__bridge CGPathRef)fold.values.lastObject));
+        }
+    }
+    [NSTimer scheduledTimerWithTimeInterval:0.89 repeats:NO block:^(NSTimer *timer) {
+        HARNESS_CHECK(launch.window && launch.alpha == 1 && ![launch contentReady]);
+        [fixture.view removeFromSuperview];
+    }];
+    return launch;
 }
 
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
@@ -888,13 +930,13 @@ static SGLaunchWave *checkLaunchWave(UIWindow *window, BOOL quick) {
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:cached];
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
-    SGLaunchWave *wave = checkLaunchWave(self.window, redesign);
+    SGElisionLaunch *launch = checkElisionLaunch(self.window, redesign);
     checkNoteLayout();
     HarnessWhen(@"inactive search preference", ^BOOL {
-        return !wave.superview && cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
+        return !launch.superview && cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
                styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
     }, ^{
-        puts("PASS launch wave duration, accessibility, touch delivery and cleanup");
+        puts("PASS Elision launch covers the host splash through the fold, reduced motion and cleanup");
         checkRapidTyping();
         checkLiveRows(nav);
         SGModPage *page = searchPage();
