@@ -3,6 +3,9 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "../harness-fail.h"
 
+// PlayerCoverCD consults the shared motion preference before starting playback.
+BOOL SGRReduceMotion(void) { return UIAccessibilityIsReduceMotionEnabled(); }
+
 @interface SGRMorphAttachment : UIView
 @property(nonatomic,copy) dispatch_block_t retired;
 @end

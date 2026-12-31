@@ -219,8 +219,8 @@ void SGRequireClasses(NSArray *names) {
 - (void)checkPop:(NSUInteger)stage {
     NSLog(@"[harness] page zoom pop %lu", (unsigned long)stage);
     if (stage == 5) {
-        fprintf(stderr, "PASS page zoom on: uncapped readiness, destination chrome reveal/restoration/cancel, artwork push, content/cap reveal, interactive fallback, delegate forwarding, rounded cover pop, page restoration/cancel, removal and reuse\n");
-        fflush(stderr);
+        puts("PASS page zoom on: artwork push, early and late content, gestures, cancellation, removal and reuse");
+        fflush(stdout);
         exit(0);
     }
     BOOL landscape = stage == 1 || stage == 2;
@@ -338,8 +338,8 @@ void SGRequireClasses(NSArray *names) {
         if (!enabled) {
             HARNESS_CHECK(source.destination.preferredTransition == existing);
             HARNESS_CHECK(source.testedNavigation.delegate == (id)source.testedNavigation);
-            fprintf(stderr, "PASS page zoom off: existing transition and delegate untouched\n");
-            fflush(stderr);
+            puts("PASS page zoom off: existing transition and delegate untouched");
+            fflush(stdout);
             exit(0);
         }
         id delegate = source.testedNavigation.delegate;

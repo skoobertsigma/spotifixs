@@ -47,7 +47,7 @@ PLIST
 if [ "$BIN" != "$DIR" ]; then
     codesign -f -s - "$APP" >/dev/null 2>&1
     RUN="$(dirname "$0")/../launch-catalyst.sh"
-    sh "$RUN" "$APP" 'PASS page zoom on:' --args -harness.playlist YES
-    sh "$RUN" "$APP" 'PASS page zoom on:' --args -spotifyglass.redesign.pageZoom YES
-    sh "$RUN" "$APP" 'PASS page zoom off:' --args -spotifyglass.redesign.pageZoom NO
+    sh "$RUN" "$APP" 'PASS page zoom on: .*' --args -harness.playlist YES
+    sh "$RUN" "$APP" 'PASS page zoom on: .*' --args -spotifyglass.redesign.pageZoom YES
+    sh "$RUN" "$APP" 'PASS page zoom off: .*' --args -spotifyglass.redesign.pageZoom NO
 fi
