@@ -63,7 +63,7 @@
 %ctor {
     if (!SGRedesignedUI()) return;
     if (@available(iOS 26.0, *)) {
-        if (!SGFlag(SGRKeyPageZoom, NO)) return;
+        if (!SGEnabled(SGRKeyPageZoom)) return;
         %init;
         SGRequireClasses(@[@"SPNavigationController"]);
     }

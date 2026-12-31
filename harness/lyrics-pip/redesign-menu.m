@@ -92,7 +92,32 @@ static void tap(UIAction *action) {
     [button addAction:action forControlEvents:UIControlEventTouchUpInside];
     [button sendActionsForControlEvents:UIControlEventTouchUpInside];
 }
+
+// Album themes can switch a live menu button repeatedly without recreating its row.
+static void checkMoreSurfaces(void) {
+    UIButton *more = [UIButton buttonWithType:UIButtonTypeCustom];
+    more.frame = CGRectMake(0, 0, 48, 48);
+    [more setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
+    placeMoreSurface(more, -2, NO, YES);
+    UIView *flat = more.subviews.firstObject;
+    SGTestAssert(CGRectEqualToRect(flat.frame, CGRectMake(5, 7, 34, 34)) && !flat.userInteractionEnabled,
+                 @"the normal fill follows the offset dots");
+    placeMoreSurface(more, 0, YES, YES);
+    UIView *mode = more.subviews.firstObject;
+    SGTestAssert(!flat.superview && CGRectEqualToRect(mode.frame, CGRectMake(6, 6, 36, 36)) && !mode.userInteractionEnabled,
+                 @"centered playback glass replaces the smaller fill");
+    placeMoreSurface(more, 2, NO, YES);
+    SGTestAssert(!mode.superview && more.subviews.firstObject == flat && flat.center.x == 26,
+                 @"returning to normal in RTL leaves one mirrored fill");
+    placeMoreSurface(more, 0, YES, YES);
+    SGTestAssert(!flat.superview && more.subviews.firstObject == mode, @"mode reuses its original glass");
+    placeMoreSurface(more, 0, YES, NO);
+    SGTestAssert(!mode.superview && !flat.superview && more.currentImage && more.bounds.size.width == 48,
+                 @"glass off leaves the glyph and the full tap target");
+}
+
 void SGTestRedesignMenu(void) {
+    checkMoreSurfaces();
     SGTestSetTrack(@"spotify:track:menu", nil);
     // The inert window stand-in cannot host the optional header glass.
     SGSetEnabled(SGRKeyPlayerHeaderGlass, NO);

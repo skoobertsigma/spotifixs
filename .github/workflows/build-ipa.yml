@@ -214,6 +214,16 @@ jobs:
       # Validate the input before tool setup. Run UI checks before downloading and converting the models.
       - uses: ./.github/actions/setup-theos
 
+      - name: Check artwork navigation and player expansion
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: |
+          failed=0
+          sh harness/page-zoom/build.sh catalyst || failed=1
+          HARNESS_DEVICE_PHASE=catalyst sh harness/player/lyrics-layout-check.sh || failed=1
+          exit "$failed"
+
       - name: Check Local Files, Your Library and Home loading on Mac Catalyst
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
         env:

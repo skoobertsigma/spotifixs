@@ -1,4 +1,5 @@
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Player/PlayerTrackMotion.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import <objc/runtime.h>
 #import "../harness-fail.h"
@@ -40,6 +41,40 @@ static void motion(void) {
     __block BOOL settled = NO;
     SGRAnimateLayout(nil, ^{}, ^(BOOL finished) { settled = finished; });
     HARNESS_CHECK(settled);
+}
+
+static void trackExchange(void) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CALayer *art = [CALayer layer], *title = [CALayer layer];
+    CGRect original = CGRectMake(0, -24, 354, 354);
+    for (NSInteger i = 0; i < 4; ++i) {
+        BOOL back = i & 1, rtl = (i & 2) != 0;
+        CGFloat sign = back != rtl ? -1 : 1;
+        CALayer *old = [CALayer layer];
+        old.frame = original;
+        SGRSlideTrack(art, title, old, back, rtl, i ? SGRMotionSnappy : SGRMotionStandard);
+        CAAnimationGroup *entry = (id)[art animationForKey:@"retrine.track"];
+        CAAnimationGroup *labels = (id)[title animationForKey:@"retrine.track"];
+        CABasicAnimation *shift = (id)entry.animations.firstObject;
+        CABasicAnimation *follow = (id)labels.animations.firstObject;
+        HARNESS_CHECK([shift.keyPath isEqual:@"transform.translation.x"] && shift.additive);
+        HARNESS_CHECK([shift.fromValue doubleValue] == sign * (354 + 2 * SGRGrid));
+        HARNESS_CHECK([follow.fromValue doubleValue] == sign * SGRGrid && labels.duration < entry.duration);
+        HARNESS_CHECK(entry.duration == (i ? SGRCrossfade * .75 : SGRCrossfade));
+        HARNESS_CHECK(art.sublayers.count == 1 && old.superlayer == art);
+        HARNESS_CHECK(CGRectEqualToRect(CGRectOffset(old.frame, [shift.fromValue doubleValue], 0), original));
+        HARNESS_CHECK(CATransform3DIsIdentity(art.transform) && CATransform3DIsIdentity(title.transform));
+    }
+    // Interrupt before the first transaction commits. No old art or model transform may survive.
+    SGRSlideTrack(art, title, nil, NO, NO, SGRMotionStandard);
+    CAAnimationGroup *fallback = (id)[art animationForKey:@"retrine.track"];
+    HARNESS_CHECK(!art.sublayers.count && fallback.duration == SGRMotionToken(SGRMotionRespond, SGRMotionStandard).duration);
+    SGRSlideTrack(nil, title, nil, NO, NO, SGRMotionStandard);
+    HARNESS_CHECK(!art.animationKeys.count && [title animationForKey:@"retrine.track"]);
+    SGRSlideTrack(art, title, [CALayer layer], NO, NO, SGRMotionReduced);
+    HARNESS_CHECK(!art.sublayers.count && !art.animationKeys.count && !title.animationKeys.count);
+    [CATransaction commit];
 }
 
 static NSMutableArray *taps;
@@ -87,6 +122,7 @@ int main(void) {
     @autoreleasepool {
         prefs = [NSMutableDictionary dictionary];
         motion();
+        trackExchange();
         haptics();
         puts("PASS motion tiers, reduced completions, feedback tiers, tab and Controls gates, native isolation");
     }

@@ -22,6 +22,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRPageTitle.h"
+#import "Redesigned/Navigation/PageZoom.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -1215,6 +1216,7 @@ static BOOL styleLargeCard(UIView *card) {
         parts.second = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
         // Keep the entire source square, including mix numbers and titles printed near the edge.
         parts.cover = [UIImageView new];
+        parts.cover.accessibilityIdentifier = SGRPageZoomArtworkID;
         parts.cover.contentMode = UIViewContentModeScaleAspectFit;
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
         parts.cover.layer.cornerRadius = SGRGallery() ? 0 : SGRFocus() ? 8 : SGRRadiusCard - kMat;

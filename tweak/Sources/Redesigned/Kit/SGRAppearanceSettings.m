@@ -201,7 +201,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.scrolled_title.title", @"Page title when scrolled"),
             SGL(@"settings.appearance.scrolled_title.subtitle", @"Show the small title between Back and More on playlists, albums, artists and profiles"),
             SGRKeyPageTitleWhenScrolled), @"textformat"),
-        SGWithSymbol(SGOptionRow(SGL(@"settings.appearance.page_zoom.title", @"Open pages from their artwork"),
+        SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.page_zoom.title", @"Open pages from their artwork"),
             SGL(@"settings.appearance.page_zoom.subtitle", @"Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply"),
             SGRKeyPageZoom), @"arrow.up.left.and.arrow.down.right"),
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),

@@ -622,30 +622,28 @@ static const CGFloat kMoreTowardTitle = 2;
 
 // Reuse the same glass as the header. The control still owns the whole
 // target, including taps outside the smaller visible circle.
-static void placeModeSurface(UIControl *button) {
+static void placeModeSurface(UIControl *button, BOOL visible) {
     if (!button) return;
     static char glassKey;
-    if (SGEnabled(SGRKeyPlayerHeaderGlass)) SGRPlaybackGlassInside(button, &glassKey, CGSizeMake(36, 36));
-    else [objc_getAssociatedObject(button, &glassKey) setHidden:YES];
+    if (visible) SGRPlaybackGlassInside(button, &glassKey, CGSizeMake(36, 36));
+    else [objc_getAssociatedObject(button, &glassKey) removeFromSuperview];
 }
 
-// Match the round header actions with a quieter 34 pt surface. Its button keeps the larger slot, and the
-// surface never handles touches or draws over the glyph. The plain header preference keeps just the dots.
-static void placeMoreSurface(UIButton *button, CGFloat offset) {
+// A track or schedule can change the mode while the same button stays mounted.
+// Detach the offset 34 pt fill before showing centered glass, and vice versa.
+static void placeMoreSurface(UIButton *button, CGFloat offset, BOOL mode, BOOL glass) {
     UIView *surface = objc_getAssociatedObject(button, &kMoreSurfaceKey);
-    if (!SGEnabled(SGRKeyPlayerHeaderGlass)) {
-        if (surface) surface.hidden = YES;
-        return;
-    }
+    if (mode || !glass) [surface removeFromSuperview];
+    placeModeSurface(button, mode && glass);
+    if (mode || !glass) return;
     if (!surface) {
         surface = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 34, 34)];
         surface.layer.cornerRadius = 17;
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        [button insertSubview:surface atIndex:0];
         objc_setAssociatedObject(button, &kMoreSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    surface.hidden = NO;
+    if (button.subviews.firstObject != surface) [button insertSubview:surface atIndex:0];
     surface.center = CGPointMake(CGRectGetMidX(button.bounds) + offset, CGRectGetMidY(button.bounds));
     BOOL solid = UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled();
     surface.backgroundColor = solid ? [UIColor colorWithWhite:0.2 alpha:1] : [UIColor colorWithWhite:1 alpha:0.13];
@@ -738,15 +736,14 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     CGFloat offset = mode ? 0 : rtl ? kMoreTowardTitle : -kMoreTowardTitle;
     more.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
     BOOL moved = setActionSlot(more, frame);
-    if (mode) {
-        placeModeSurface(more);
-        if (!heartStyle && SGRStarAddOn()) placeModeSurface(add);
-    } else placeMoreSurface(more, offset);
+    BOOL glass = SGEnabled(SGRKeyPlayerHeaderGlass);
+    placeMoreSurface(more, offset, mode, glass);
+    placeModeSurface(add, mode && glass && !heartStyle && SGRStarAddOn());
     if (uri) {
         CGRect heartFrame = CGRectOffset(frame, rtl ? kMoreSlot : -kMoreSlot, 0);
         moved |= setActionSlot(heart, heartFrame);
     }
-    if (mode && uri) placeModeSurface(heart);
+    placeModeSurface(heart, mode && glass && uri != nil);
     if (created || moved || visibilityChanged) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:row];
     }

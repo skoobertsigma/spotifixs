@@ -55,6 +55,7 @@ CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
 }
 static __weak UIView *sg_header;
 static NSUInteger sg_coverReads;
+UIView *SGRPlayerTrackMetadata(void) { return nil; }
 UIView *SGRPlayerOpeningHeaderIn(UIView *host) {
     return [sg_header isDescendantOfView:host] ? sg_header : nil;
 }

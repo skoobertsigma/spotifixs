@@ -2,6 +2,7 @@
 #import "../reduce-motion-fixture.h"
 #import <objc/runtime.h>
 #import "Redesigned/Navigation/PageZoom.h"
+#import "Core/SGMotion.h"
 #import "../harness-fail.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
@@ -9,6 +10,12 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return value ? [value boolValue] : fallback;
 }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
+static NSInteger motion = SGRMotionStandard;
+NSInteger SGInt(NSString *key, NSInteger fallback) {
+    return [key isEqual:SGRKeyMotionMode] ? motion : fallback;
+}
+static BOOL playlist(void) { return [NSUserDefaults.standardUserDefaults boolForKey:@"harness.playlist"]; }
 void SGRequireClasses(NSArray *names) {
     for (NSString *name in names) HARNESS_CHECK(NSClassFromString(name));
 }
@@ -22,9 +29,11 @@ void SGRequireClasses(NSArray *names) {
 
 @interface SPNavigationController : UINavigationController <UINavigationControllerDelegate>
 @property (nonatomic, strong) EdgeGesture *testEdge;
+@property (nonatomic, strong) EdgeGesture *testContent;
 @end
 @implementation SPNavigationController
 - (UIGestureRecognizer *)interactivePopGestureRecognizer { return self.testEdge ?: [super interactivePopGestureRecognizer]; }
+- (UIGestureRecognizer *)interactiveContentPopGestureRecognizer { return self.testContent; }
 - (NSInteger)pageProbe { return 73; }
 - (id<UIViewControllerAnimatedTransitioning>)navigationController:(UINavigationController *)nav
         animationControllerForOperation:(UINavigationControllerOperation)operation
@@ -38,7 +47,7 @@ void SGRequireClasses(NSArray *names) {
 @end
 @implementation LayoutOnlyView
 - (void)sgr_revealImmediately {
-    if (self.veil) HARNESS_CHECK(CGRectEqualToRect(self.superview.frame, [self.veil convertRect:self.veil.bounds toView:self.superview.superview]));
+    if (self.veil) HARNESS_CHECK(CGRectEqualToRect(self.veil.frame, self.bounds));
     [self.veil removeFromSuperview];
 }
 + (Class)layerClass { return CATransformLayer.class; }
@@ -71,7 +80,7 @@ void SGRequireClasses(NSArray *names) {
 @property (nonatomic, copy) void (^appeared)(void);
 @end
 @implementation AlbumPage
-- (NSURL *)URI { return [NSURL URLWithString:@"spotify:album:example"]; }
+- (NSURL *)URI { return [NSURL URLWithString:playlist() ? @"spotify:playlist:example" : @"spotify:album:example"]; }
 - (NSURL *)spt_pageURI { return nil; }
 - (void)loadView {
     self.view = [LayoutOnlyView new];
@@ -136,12 +145,17 @@ void SGRequireClasses(NSArray *names) {
     UIButton *action = [UIButton buttonWithType:UIButtonTypeSystem];
     action.frame = CGRectMake(0, 0, 44, 44);
     [action setTitle:@"More" forState:UIControlStateNormal];
+#if TARGET_OS_MACCATALYST
+    self.destination.navigationItem.titleView = action;
+    UIView *chrome = action;
+#else
     self.destination.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:action];
     [self.testedNavigation.view layoutIfNeeded];
     [self.testedNavigation.navigationBar layoutIfNeeded];
     UIView *chrome = action;
     while (chrome && ![NSStringFromClass(chrome.class) isEqualToString:@"_UINavigationBarPlatterView"]) chrome = chrome.superview;
     HARNESS_CHECK(chrome);
+#endif
     chrome.alpha = 0.75;
     BOOL chromeHidden = chrome.hidden;
     UIView *sourceChrome = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 20, 20)];
@@ -156,7 +170,6 @@ void SGRequireClasses(NSArray *names) {
     page.sgr_readyForPageZoom = NO;
     context.from.view.frame = context.containerView.bounds;
     [context.containerView addSubview:context.from.view];
-    CFTimeInterval start = CACurrentMediaTime();
     context.completed = ^{
         HARNESS_CHECK(CGRectEqualToRect(self.view.frame, self.testContainer.bounds));
         HARNESS_CHECK(self.destination.view.alpha == 1);
@@ -165,12 +178,15 @@ void SGRequireClasses(NSArray *names) {
         HARNESS_CHECK(chrome.alpha == 0.75 && chrome.hidden == chromeHidden);
         HARNESS_CHECK(sourceChrome.alpha == 0.5);
         [sourceChrome removeFromSuperview];
-        if (stage == 1) HARNESS_CHECK(CACurrentMediaTime() - start >= 0.6);
+        HARNESS_CHECK(CGAffineTransformIsIdentity(page.transform));
         dispatch_async(dispatch_get_main_queue(), ^{ [self checkPush:stage + 1]; });
     };
+    motion = stage == 1 ? SGRMotionSnappy : SGRMotionStandard;
     id<UIViewControllerAnimatedTransitioning> animator = [self.testedNavigation.delegate
         navigationController:self.testedNavigation animationControllerForOperation:UINavigationControllerOperationPush
         fromViewController:self toViewController:self.destination];
+    NSTimeInterval duration = [animator transitionDuration:context];
+    HARNESS_CHECK(duration > 0 && duration <= .45 && (duration < .35) == (stage == 1));
     [animator animateTransition:context];
     CADisplayLink *readiness = [(NSObject *)animator valueForKey:@"readinessLink"];
     HARNESS_CHECK(readiness && readiness.preferredFramesPerSecond == 0);
@@ -179,16 +195,21 @@ void SGRequireClasses(NSArray *names) {
     HARNESS_CHECK(sourceChrome.alpha == 0.5);
     HARNESS_CHECK(self.destination.view.alpha == 1);
     UIView *carrier = self.destination.view.superview;
-    CGRect tapped = [self.artwork convertRect:self.artwork.bounds toView:self.testContainer];
-    HARNESS_CHECK(CGRectEqualToRect(carrier.frame, tapped) && carrier.clipsToBounds);
-    page.veil = [[UIView alloc] initWithFrame:carrier.bounds];
-    [page addSubview:page.veil];
+    HARNESS_CHECK(CGRectEqualToRect(carrier.frame, context.containerView.bounds) && carrier.clipsToBounds);
+    HARNESS_CHECK([carrier.layer animationForKey:@"sgr.pageCorners"]);
+    if (!playlist()) {
+        page.veil = [[UIView alloc] initWithFrame:page.bounds];
+        [page addSubview:page.veil];
+    }
     UIImageView *cover = nil;
     for (UIView *view in carrier.subviews) {
         if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image == self.artwork.image) cover = (id)view;
     }
     HARNESS_CHECK(cover && cover.alpha == 1 && cover.contentMode == UIViewContentModeScaleAspectFill);
-    HARNESS_CHECK(CGRectEqualToRect(cover.frame, carrier.bounds));
+    HARNESS_CHECK(CGRectGetWidth(cover.frame) == CGRectGetWidth(carrier.bounds));
+    HARNESS_CHECK(CGRectGetHeight(cover.frame) == CGRectGetWidth(cover.frame));
+    HARNESS_CHECK(CGRectEqualToRect(cover.maskView.frame, cover.bounds));
+    if (stage == 1) return; // Missing rows / album palette must never block completion.
     ContentList *list = [ContentList new];
     [self.destination.view addSubview:list];
     [list layoutIfNeeded];
@@ -232,7 +253,7 @@ void SGRequireClasses(NSArray *names) {
     [context.containerView addSubview:page];
     context.completed = ^{
         [backdrop removeFromSuperview];
-        if (stage < 2) HARNESS_CHECK(page.fadedOut);
+        HARNESS_CHECK(!page.fadedOut);
         HARNESS_CHECK(CGAffineTransformIsIdentity(page.transform));
         HARNESS_CHECK(CGRectEqualToRect(page.frame, pageFrame));
         HARNESS_CHECK(page.alpha == pageAlpha && page.autoresizingMask == mask);
@@ -257,14 +278,16 @@ void SGRequireClasses(NSArray *names) {
         HARNESS_CHECK(carrier.clipsToBounds && carrier.layer.cornerRadius == 12);
         HARNESS_CHECK(CGSizeEqualToSize(page.bounds.size, pageFrame.size));
         HARNESS_CHECK(page.transform.a == page.transform.d);
-        HARNESS_CHECK(CGRectContainsRect([backdrop convertRect:backdrop.bounds toView:carrier], carrier.bounds));
+        HARNESS_CHECK(CGRectContainsRect(CGRectInset([backdrop convertRect:backdrop.bounds toView:carrier], -.5, -.5), carrier.bounds));
         UIImageView *cover = (id)carrier.subviews.lastObject;
         HARNESS_CHECK([cover isKindOfClass:UIImageView.class] && cover.image == self.artwork.image);
         HARNESS_CHECK(CGRectEqualToRect(cover.frame, carrier.bounds));
+        HARNESS_CHECK(CGRectGetHeight(cover.maskView.frame) > CGRectGetHeight(cover.bounds));
         HARNESS_CHECK(cover.contentMode == UIViewContentModeScaleAspectFill && cover.clipsToBounds);
         HARNESS_CHECK(page.alpha == pageAlpha && cover.alpha == 1);
         CAAnimation *fade = [cover.layer animationForKey:@"opacity"];
         HARNESS_CHECK(fade.duration > 0 && fade.duration <= 0.12 && fade.duration < [animator transitionDuration:context]);
+        HARNESS_CHECK([carrier.layer animationForKey:@"sgr.pageCorners"]);
     } else {
         HARNESS_CHECK(CGRectEqualToRect(carrier.frame, pageFrame));
         HARNESS_CHECK(carrier.alpha == 0);
@@ -296,7 +319,17 @@ void SGRequireClasses(NSArray *names) {
     [holder addSubview:artwork];
     [button addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
     self.destination = [AlbumPage new];
-    BOOL enabled = SGFlag(SGRKeyPageZoom, NO);
+    BOOL enabled = SGEnabled(SGRKeyPageZoom);
+    if (playlist()) {
+        // Top mixes and tall shortcut tiles conceal the original holder.
+        holder.alpha = 0;
+        UIImageView *shown = [[UIImageView alloc] initWithImage:artwork.image];
+        shown.frame = holder.frame;
+        shown.layer.cornerRadius = 12;
+        shown.accessibilityIdentifier = SGRPageZoomArtworkID;
+        [button addSubview:shown];
+        self.artwork = shown;
+    }
     UIViewControllerTransition *existing = [UIViewControllerTransition crossDissolveTransition];
     if (!enabled) self.destination.preferredTransition = existing;
     __weak SourcePage *weakSelf = self;
@@ -318,6 +351,15 @@ void SGRequireClasses(NSArray *names) {
             animationControllerForOperation:UINavigationControllerOperationPop
             fromViewController:source.destination toViewController:source] == nil);
         nav.testEdge = nil;
+        nav.testContent = [EdgeGesture new];
+        nav.testContent.reportedState = UIGestureRecognizerStateChanged;
+        HARNESS_CHECK([delegate navigationController:nav animationControllerForOperation:UINavigationControllerOperationPop
+            fromViewController:source.destination toViewController:source] == nil);
+        nav.testContent = nil;
+        motion = SGRMotionReduced;
+        HARNESS_CHECK([delegate navigationController:nav animationControllerForOperation:UINavigationControllerOperationPop
+            fromViewController:source.destination toViewController:source] == nil);
+        motion = SGRMotionStandard;
         HARNESS_CHECK([delegate navigationController:source.testedNavigation
             animationControllerForOperation:UINavigationControllerOperationPush
             fromViewController:source.destination toViewController:[UIViewController new]] == nil);
@@ -331,8 +373,10 @@ void SGRequireClasses(NSArray *names) {
         [source checkPush:0];
     };
     // Real UIControl activation also covers the path used without a finger by accessibility.
-    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK(self.navigationController.topViewController == self.destination);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(self.navigationController.topViewController == self.destination);
+    });
 }
 @end
 

@@ -18,6 +18,7 @@
 #import "PlayerCoverCD.h"
 
 static const CGFloat kScreenRadiusFallback = 55;
+static const CGFloat kListShade = .25;
 // Exported here so the settings row and the transition use the same preference.
 NSString *const SGRKeyPlayerMusicClose = @"spotifyglass.redesign.player.musicClose";
 static BOOL sMusicCloseEnabled;
@@ -125,8 +126,8 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     UIImageView *_cover;
     SGRPlayerCoverCDView *_disc;
     CALayer *_mask, *_previousMask;
-    __weak UIView *_header;
-    CAGradientLayer *_headerReveal;
+    __weak UIView *_header, *_controls;
+    CAGradientLayer *_headerReveal, *_controlsReveal;
     CATransform3D _previousContents, _placedContents;
     BOOL _placed;
     BOOL _openingAnimated, _coverAnimated, _lockedOpeningTarget;
@@ -298,12 +299,13 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     }
     if (carryPlayer) [container insertSubview:_sheet aboveSubview:overlay];
     else [container insertSubview:_sheet belowSubview:overlay];
-    if (route.closing) {
+    if (route.closing || (route.opening && !_scene)) {
         _dim = [[UIView alloc] initWithFrame:container.bounds];
         _dim.backgroundColor = UIColor.blackColor;
         _dim.userInteractionEnabled = NO;
+        _dim.alpha = 0;
         [container insertSubview:_dim belowSubview:_sheet];
-        if (_miniGlass) [container insertSubview:_miniGlass belowSubview:_sheet];
+        if (route.closing && _miniGlass) [container insertSubview:_miniGlass belowSubview:_sheet];
     }
 
     // A flying sleeve lives outside the player's masked carousel. Keep the
@@ -536,6 +538,49 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
     _headerReveal.position = headerPosition(bounds, t);
 }
 
+// Feather the leading edge of the controls as the card unfolds. Keep the field
+// opaque all the way to the sheet rim and leave Spotify's button alphas alone.
+- (CGPoint)controlsPosition:(CGFloat)t {
+    CGPoint p = _controls.bounds.origin;
+    p.y -= (1 - t) * (_overlay.bounds.size.height - _card.size.height);
+    return p;
+}
+
+- (void)releaseControls {
+    if (_controlsReveal && _controls.layer.mask == _controlsReveal) _controls.layer.mask = nil;
+    _controlsReveal = nil;
+    _controls = nil;
+}
+
+- (void)revealControlsAt:(CGFloat)t {
+    // Scene backgrounds already have a moving lower edge.
+    if (_scene) return;
+    UIView *stack = _controls;
+    if (_controlsReveal && (![stack isDescendantOfView:_overlay] || stack.layer.mask != _controlsReveal)) {
+        [self releaseControls];
+        stack = nil;
+    }
+    if (!stack && t < 1) {
+        stack = SGRPlayerTrackMetadata();
+        while (stack && stack != _overlay && ![stack.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"])
+            stack = stack.superview;
+        if (!stack || stack == _overlay || stack.layer.mask || CGRectIsEmpty(stack.bounds) ||
+            ![stack isDescendantOfView:_overlay]) return;
+        _controls = stack;
+        _controlsReveal = [CAGradientLayer layer];
+        _controlsReveal.anchorPoint = CGPointZero;
+        _controlsReveal.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+        _controlsReveal.endPoint = CGPointMake(.5, 1);
+        stack.layer.mask = _controlsReveal;
+    }
+    if (!_controlsReveal) return;
+    CGSize size = stack.bounds.size;
+    CGFloat feather = MIN(64, size.height * .28);
+    _controlsReveal.bounds = CGRectMake(0, 0, size.width, size.height + feather);
+    _controlsReveal.startPoint = CGPointMake(.5, size.height / MAX(1, size.height + feather));
+    _controlsReveal.position = [self controlsPosition:t];
+}
+
 - (void)apply:(CGFloat)t presentation:(CALayer *)drawn {
     UIView *container = _container, *overlay = _overlay;
     if (!container || !overlay) return;
@@ -610,8 +655,8 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
                 self->_mask.cornerRadius = radius;
             }
         }
+        self->_dim.alpha = self->_scene.superlayer ? 0 : kListShade * t;
         if (self->_route.closing) {
-            self->_dim.alpha = self->_scene.superlayer ? 0 : .25 * t;
             self->_sheet.alpha = ramp(0,.025,t);
             if (!self->_landing) self->_barMask.opacity = 1 - (self->_fill ? ramp(0,.16,t) : self->_sheet.alpha);
         } else {
@@ -671,7 +716,10 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
         }
         BOOL showing = flying && !self->_cover.hidden;
         self->_landingArt.hidden = showing;
-        if (self->_route.opening) [self revealHeaderAt:t flying:showing];
+        if (self->_route.opening) {
+            [self revealHeaderAt:t flying:showing];
+            [self revealControlsAt:t];
+        }
     }];
     [CATransaction commit];
 }
@@ -719,6 +767,12 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
     }
     if (_landing) {
         [_landing.layer addAnimation:openingMatch(opacity, @"opacity", @(1), @(0)) forKey:@"sgr.morph.opacity"];
+    }
+    if (_dim) [_dim.layer addAnimation:openingMatch(position, @"opacity", @0, @(kListShade)) forKey:@"sgr.morph.opacity"];
+    if (_controlsReveal) {
+        [_controlsReveal addAnimation:openingMatch(position, @"position",
+            [NSValue valueWithCGPoint:[self controlsPosition:0]], [NSValue valueWithCGPoint:[self controlsPosition:1]])
+                               forKey:@"sgr.morph.position"];
     }
     if (_cover && !_cover.hidden && _cover.alpha > 0 && !CGRectIsNull(_openingTarget) && !CGRectIsEmpty(_openingTarget)) {
         CGRect from = CGRectMake(0, 0, _barArtwork.size.width, _barArtwork.size.height);
@@ -799,6 +853,8 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
     [_mask removeAnimationForKey:@"sgr.morph.position"];
     [_mask removeAnimationForKey:@"sgr.morph.cornerRadius"];
     [_landing.layer removeAnimationForKey:@"sgr.morph.opacity"];
+    [_dim.layer removeAnimationForKey:@"sgr.morph.opacity"];
+    [_controlsReveal removeAnimationForKey:@"sgr.morph.position"];
     [_scene removeAllAnimations];
     [_scene.mask removeAllAnimations];
     [_lowerEdge removeAnimationForKey:@"sgr.morph.edge"];
@@ -821,6 +877,7 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
     _lockedOpeningTarget = NO;
     [self clearOpeningAnimations];
     [self releaseHeader];
+    [self releaseControls];
     [_scene removeFromSuperlayer];
     _scene = nil;
     [_dim removeFromSuperview];

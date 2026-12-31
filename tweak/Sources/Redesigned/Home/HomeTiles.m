@@ -10,6 +10,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "HomeArtwork.h"
+#import "Redesigned/Navigation/PageZoom.h"
 #import "HomeCinema.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -380,6 +381,7 @@ static void poster(UIView *tile, SGRTileParts parts, UIView *surface, UIImage *a
     SGRShortcutPoster *image = objc_getAssociatedObject(tile, &kPosterKey);
     if (!image) {
         image = [SGRShortcutPoster new];
+        image.accessibilityIdentifier = SGRPageZoomArtworkID;
         image.userInteractionEnabled = NO;
         image.accessibilityElementsHidden = YES;
         image.contentMode = UIViewContentModeScaleAspectFit;

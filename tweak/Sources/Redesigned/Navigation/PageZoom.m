@@ -1,9 +1,15 @@
 #import "PageZoom.h"
 #import "Core/SGCore.h"
+#import "Core/SGMotion.h"
 #import "Redesigned/Kit/SGRField.h"
 
 @interface UIViewController (SGRPageZoomPage)
 - (NSURL *)URI;
+@end
+
+// Also compile with SDKs predating the full-width back gesture.
+@interface UINavigationController (SGRPageZoomGestures)
+- (UIGestureRecognizer *)interactiveContentPopGestureRecognizer;
 @end
 
 @interface SGRPageZoomSource : NSObject
@@ -14,6 +20,7 @@
 @property (nonatomic, weak) UINavigationController *navigation;
 @property (nonatomic, weak) UIViewController *page;
 @property (nonatomic) BOOL album;
+@property (nonatomic) CFTimeInterval capturedAt;
 - (UIView *)visibleArtwork;
 @end
 
@@ -24,13 +31,8 @@ static char activeAnimatorKey;
 static char chromeKey;
 static NSMapTable<UIView *, UIBarButtonItem *> *barItems;
 static SGRPageZoomSource *pending;
-static const NSTimeInterval pageZoomDurationSeconds = 0.4;
-static const CGFloat pageZoomBackgroundDimmingAlpha = 0.12;
-static const CGFloat pageZoomSpringDampingRatio = 0.88;
-static const NSTimeInterval pageZoomContentWaitSeconds = 0.6;
-static const NSTimeInterval pageZoomContentFadeSeconds = 0.2;
-static const NSTimeInterval pageZoomPopCoverFadeSeconds = 0.1;
-static const NSTimeInterval pageZoomReadinessIntervalSeconds = 0.05;
+static const CGFloat pageZoomBackgroundDimmingAlpha = 0.17;
+static const NSTimeInterval pageZoomReadinessIntervalSeconds = 1.0 / 30.0;
 
 @interface SGRPageZoomChrome : NSObject
 @property (nonatomic, strong) UIView *view;
@@ -38,6 +40,14 @@ static const NSTimeInterval pageZoomReadinessIntervalSeconds = 0.05;
 @property (nonatomic) BOOL revealing;
 @end
 @implementation SGRPageZoomChrome
+@end
+
+// A moving fade at the bottom of the jacket lets the native title emerge
+// as the card gets taller. At thumbnail size the fade sits outside the crop.
+@interface SGRPageZoomEdge : UIView
+@end
+@implementation SGRPageZoomEdge
++ (Class)layerClass { return CAGradientLayer.class; }
 @end
 
 void SGRPageZoomRecordBarButton(UIView *button, UIBarButtonItem *item) {
@@ -86,10 +96,10 @@ static CGFloat artworkCornerRadius(UIView *artwork) {
     UIImageView *artwork = self.artwork;
     UIWindow *window = artwork.window;
     if (!window || !self.image || artwork.image != self.image) return nil;
-    if (self.cell && objc_getAssociatedObject(self.cell, &reuseKey) != self.generation) return nil;
+    if (self.generation && (!self.cell || objc_getAssociatedObject(self.cell, &reuseKey) != self.generation)) return nil;
     CGRect visible = [artwork convertRect:artwork.bounds toView:window];
     for (UIView *view = artwork; view; view = view.superview) {
-        if (view.hidden) return nil;
+        if (view.hidden || view.alpha < 0.01) return nil;
         if (view.clipsToBounds) visible = CGRectIntersection(visible, [view convertRect:view.bounds toView:window]);
     }
     return CGRectIsEmpty(CGRectIntersection(visible, window.bounds)) ? nil : artwork;
@@ -108,9 +118,8 @@ static CGFloat artworkCornerRadius(UIView *artwork) {
 @property (nonatomic, strong) NSMutableArray<SGRPageZoomChrome *> *chrome;
 @property (nonatomic) BOOL revealing;
 @property (nonatomic, strong) UIImageView *snapshot;
-@property (nonatomic, copy) dispatch_block_t albumZoom;
+@property (nonatomic) NSTimeInterval duration;
 @property (nonatomic, strong) UIView *page;
-@property (nonatomic) CGFloat pageAlpha;
 @property (nonatomic) BOOL springFinished;
 @property (nonatomic) BOOL revealFinished;
 @property (nonatomic, copy) void (^completion)(void);
@@ -170,20 +179,11 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     }
     self.chrome = nil;
 }
-- (void)layoutArtworkInCarrier:(UIView *)carrier {
-    if (!self.pushing) {
-        self.snapshot.frame = carrier.bounds;
-        return;
-    }
-    CGFloat widthPoints = CGRectGetWidth(carrier.bounds);
-    self.snapshot.frame = CGRectMake(0, 0, widthPoints, widthPoints);
-}
 - (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context {
-    if (!self.pushing) return pageZoomDurationSeconds;
-    return pageZoomContentWaitSeconds + (self.source.album ? pageZoomDurationSeconds : pageZoomContentFadeSeconds);
+    return self.duration;
 }
 - (void)finishIfReady {
-    if (!self.springFinished || !self.revealFinished) return;
+    if (!self.springFinished || !self.revealFinished || !self.completion) return;
     [self.readinessLink invalidate];
     self.readinessLink = nil;
     [self restoreChrome];
@@ -195,23 +195,23 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
 }
 - (void)checkContent:(CADisplayLink *)link {
     CFTimeInterval now = CACurrentMediaTime();
-    BOOL waiting = now - self.startedAtSeconds < pageZoomContentWaitSeconds;
-    if (waiting && now - self.lastInspectionAtSeconds < pageZoomReadinessIntervalSeconds) return;
+    NSTimeInterval elapsed = now - self.startedAtSeconds;
+    // The page is already growing. Keep the tapped image through the initial lift,
+    // then let the live artwork take over before the corners finish unrolling.
+    BOOL waiting = elapsed < self.duration * 0.55;
+    if (waiting && (elapsed < self.duration * 0.18 ||
+                    now - self.lastInspectionAtSeconds < pageZoomReadinessIntervalSeconds)) return;
     self.lastInspectionAtSeconds = now;
     SGRArtworkField *field = self.source.album ? albumField(self.page) : nil;
-    if (self.source.album) [self captureChromeIn:self.navigation.navigationBar];
+    [self captureChromeIn:self.navigation.navigationBar];
     if (waiting && !(self.source.album ? field.sgr_readyForPageZoom : pageContentLaidOut(self.page))) return;
     [self.readinessLink invalidate];
     self.readinessLink = nil;
     [field sgr_revealImmediately];
     self.revealing = YES;
     for (SGRPageZoomChrome *state in self.chrome) state.revealing = YES;
-    if (self.albumZoom) {
-        self.albumZoom();
-        self.albumZoom = nil;
-    }
-    [UIView animateWithDuration:pageZoomContentFadeSeconds animations:^{
-        self.page.alpha = self.pageAlpha;
+    NSTimeInterval fade = MAX(0, MIN(self.duration * 0.38, self.duration - elapsed));
+    [UIView animateWithDuration:fade delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         self.snapshot.alpha = 0;
         for (SGRPageZoomChrome *state in self.chrome) state.view.alpha = state.alpha;
     } completion:^(BOOL finished) {
@@ -220,7 +220,6 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     }];
 }
 - (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
-    self.startedAtSeconds = CACurrentMediaTime();
     UIView *container = context.containerView;
     UIViewController *to = [context viewControllerForKey:UITransitionContextToViewControllerKey];
     UIView *fromView = [context viewForKey:UITransitionContextFromViewKey];
@@ -233,20 +232,22 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     UIView *page = self.pushing ? toView : fromView;
     CGRect pageFrame = page.frame;
     UIView *artwork = self.source.visibleArtwork;
-    CGRect sourceFrame = [artwork convertRect:artwork.bounds toView:container];
-    BOOL zoom = artwork && !CGRectIsEmpty(sourceFrame) && !UIAccessibilityIsReduceMotionEnabled();
-    BOOL zoomingBack = !self.pushing && zoom;
-    BOOL zoomingAlbum = self.pushing && self.source.album && zoom;
-    // Encore's CATransformLayer root cannot be masked/flattened by UIKit's zoom portal.
-    // Move the actual page into a CALayer-backed carrier; never replace its controller or root.
+    CGRect sourceFrame = artwork ? [artwork convertRect:artwork.bounds toView:container] : CGRectZero;
+    BOOL zoom = !CGRectIsEmpty(sourceFrame) && !CGRectIsEmpty(pageFrame) &&
+                CGAffineTransformIsIdentity(page.transform) && SGEffectiveMotion() != SGRMotionReduced;
+    self.startedAtSeconds = CACurrentMediaTime();
+    // A clipping carrier handles Encore's CATransformLayer root. Keep the page at its
+    // final layout size throughout so rows never reflow or change their scroll position.
     UIView *carrier = [[UIView alloc] initWithFrame:pageFrame];
     carrier.clipsToBounds = YES;
     carrier.layer.cornerCurve = kCACornerCurveContinuous;
     [container addSubview:carrier];
-    [carrier addSubview:page];
-    page.frame = carrier.bounds;
     UIViewAutoresizing pageAutoresizing = page.autoresizingMask;
-    if (self.pushing || zoom) page.autoresizingMask = UIViewAutoresizingNone;
+    CGAffineTransform originalTransform = page.transform;
+    page.autoresizingMask = UIViewAutoresizingNone;
+    [carrier addSubview:page];
+    page.center = CGPointMake(CGRectGetMidX(carrier.bounds), CGRectGetMidY(carrier.bounds));
+
     UIView *shade = [[UIView alloc] initWithFrame:container.bounds];
     shade.backgroundColor = UIColor.blackColor;
     shade.userInteractionEnabled = NO;
@@ -254,108 +255,113 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
     [container insertSubview:shade belowSubview:carrier];
     shade.alpha = self.pushing ? 0 : pageZoomBackgroundDimmingAlpha;
 
-    if ((self.pushing && artwork) || zoomingBack) {
-        self.pageAlpha = page.alpha;
-        self.snapshot = [[UIImageView alloc] initWithImage:self.source.artwork.image];
-        self.snapshot.contentMode = UIViewContentModeScaleAspectFill;
-        self.snapshot.clipsToBounds = YES;
-        self.snapshot.layer.cornerCurve = carrier.layer.cornerCurve;
-        self.snapshot.accessibilityElementsHidden = YES;
-        [carrier addSubview:self.snapshot];
-    }
     self.revealFinished = YES;
-    if (self.pushing) {
-        carrier.alpha = zoom ? 1 : 0;
-        if (artwork) {
-            carrier.backgroundColor = UIColor.blackColor;
-            self.page = page;
-            if (!self.source.album) page.alpha = 0;
-            self.navigation = to.navigationController;
-            self.destinationItem = to.navigationItem;
-            self.backItem = [context viewControllerForKey:UITransitionContextFromViewControllerKey].navigationItem.backBarButtonItem;
-            self.chrome = [NSMutableArray array];
-            objc_setAssociatedObject(self.navigation, &activeAnimatorKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [self captureChromeIn:self.navigation.navigationBar];
-            self.revealFinished = NO;
-        }
-        if (zoom) {
-            // Animate bounds so the full-resolution image keeps its square aspect while growing.
-            carrier.frame = sourceFrame;
-            carrier.layer.cornerRadius = artworkCornerRadius(artwork);
-        }
-        self.snapshot.layer.cornerRadius = carrier.layer.cornerRadius;
-    } else if (zoom) {
-        self.snapshot.alpha = 0;
-    }
-    if (zoomingAlbum) self.snapshot.frame = carrier.bounds;
-    else [self layoutArtworkInCarrier:carrier];
-    UIImageView *snapshot = self.snapshot;
-    CGFloat pageAlpha = self.pageAlpha;
     self.completion = ^{
         BOOL completed = !context.transitionWasCancelled;
-        if (zoomingBack) page.transform = CGAffineTransformIdentity;
-        if (snapshot) page.alpha = pageAlpha;
-        page.frame = pageFrame;
-        page.autoresizingMask = pageAutoresizing;
+        page.transform = originalTransform;
         [container insertSubview:page aboveSubview:carrier];
+        page.center = CGPointMake(CGRectGetMidX(pageFrame), CGRectGetMidY(pageFrame));
+        page.autoresizingMask = pageAutoresizing;
         [carrier removeFromSuperview];
         [shade removeFromSuperview];
         if (!completed) [toView removeFromSuperview];
         [context completeTransition:completed];
     };
-    if (zoomingBack) {
-        [UIView animateWithDuration:pageZoomPopCoverFadeSeconds animations:^{
-            snapshot.alpha = 1;
+
+    if (!zoom) {
+        // The source may have scrolled away, been reused or disappeared during the visit.
+        carrier.alpha = self.pushing ? 0 : 1;
+        [UIView animateWithDuration:0.16 animations:^{
+            carrier.alpha = self.pushing ? 1 : 0;
+            shade.alpha = 0;
         } completion:^(BOOL finished) {
-            if (finished && self.completion && !context.transitionWasCancelled) page.alpha = 0;
+            self.springFinished = YES;
+            [self finishIfReady];
         }];
+        return;
     }
-    void (^fitToSource)(void) = ^{
-        CGFloat scale = MAX(CGRectGetWidth(sourceFrame) / CGRectGetWidth(pageFrame),
-                            CGRectGetHeight(sourceFrame) / CGRectGetHeight(pageFrame));
-        page.transform = CGAffineTransformMakeScale(scale, scale);
-        page.center = CGPointMake(CGRectGetMidX(carrier.bounds), CGRectGetHeight(pageFrame) * scale / 2);
+
+    self.snapshot = [[UIImageView alloc] initWithImage:self.source.artwork.image];
+    self.snapshot.contentMode = UIViewContentModeScaleAspectFill;
+    self.snapshot.clipsToBounds = YES;
+    self.snapshot.accessibilityElementsHidden = YES;
+    self.snapshot.userInteractionEnabled = NO;
+    SGRPageZoomEdge *edge = [SGRPageZoomEdge new];
+    CAGradientLayer *gradient = (CAGradientLayer *)edge.layer;
+    gradient.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+    gradient.startPoint = CGPointMake(0.5, 0.68);
+    gradient.endPoint = CGPointMake(0.5, 1);
+    self.snapshot.maskView = edge;
+    [carrier addSubview:self.snapshot];
+
+    // The live page scales uniformly from the top of the cover in both directions.
+    // Only the clipping window changes aspect ratio. Never crop a square into a tall
+    // full-screen poster on the way back.
+    CGFloat width = CGRectGetWidth(pageFrame);
+    CGFloat scale = MAX(CGRectGetWidth(sourceFrame) / width,
+                        CGRectGetHeight(sourceFrame) / CGRectGetHeight(pageFrame));
+    CGFloat radius = artworkCornerRadius(artwork);
+    void (^setCompact)(BOOL) = ^(BOOL compact) {
+        carrier.frame = compact ? sourceFrame : pageFrame;
+        page.transform = compact ? CGAffineTransformMakeScale(scale, scale) : CGAffineTransformIdentity;
+        page.center = CGPointMake(CGRectGetMidX(carrier.bounds), CGRectGetHeight(pageFrame) * (compact ? scale : 1) / 2);
+        self.snapshot.frame = compact ? carrier.bounds : CGRectMake(0, 0, width, width);
+        CGRect mask = self.snapshot.bounds;
+        if (compact) mask.size.height /= gradient.startPoint.y;
+        edge.frame = mask;
     };
-    dispatch_block_t spring = ^{
-        if (zoomingAlbum) fitToSource();
-        [UIView animateWithDuration:pageZoomDurationSeconds delay:0
-            usingSpringWithDamping:pageZoomSpringDampingRatio initialSpringVelocity:0
-            options:UIViewAnimationOptionCurveEaseInOut animations:^{
-                if (self.pushing) {
-                    carrier.frame = pageFrame;
-                    carrier.layer.cornerRadius = 0;
-                    self.snapshot.layer.cornerRadius = 0;
-                    if (zoomingAlbum) {
-                        page.transform = CGAffineTransformIdentity;
-                        page.frame = carrier.bounds;
-                    }
-                } else if (zoom) {
-                    carrier.frame = sourceFrame;
-                    carrier.layer.cornerRadius = artworkCornerRadius(artwork);
-                    fitToSource();
-                }
-                [self layoutArtworkInCarrier:carrier];
-                carrier.alpha = self.pushing || zoom ? 1 : 0;
-                shade.alpha = self.pushing ? pageZoomBackgroundDimmingAlpha : 0;
-            } completion:^(BOOL finished) {
-                self.springFinished = YES;
-                [self finishIfReady];
-            }];
-    };
-    // Keep the live decoder in the tapped footprint until the album can grow with its artwork.
-    if (zoomingAlbum) self.albumZoom = spring;
-    else spring();
-    if (!self.revealFinished) {
+    setCompact(self.pushing);
+    if (self.pushing) {
+        self.page = page;
+        self.navigation = to.navigationController;
+        self.destinationItem = to.navigationItem;
+        self.backItem = [context viewControllerForKey:UITransitionContextFromViewControllerKey].navigationItem.backBarButtonItem;
+        self.chrome = [NSMutableArray array];
+        objc_setAssociatedObject(self.navigation, &activeAnimatorKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [self captureChrome:self.destinationItem.titleView];
+        [self captureChromeIn:self.navigation.navigationBar];
+        self.revealFinished = NO;
         self.readinessLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(checkContent:)];
         [self.readinessLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        [self checkContent:nil];
+    } else {
+        // Keep the live list visible until the closing crop reaches the jacket.
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @0;
+        fade.toValue = @1;
+        fade.beginTime = [self.snapshot.layer convertTime:self.startedAtSeconds fromLayer:nil] + self.duration * 0.32;
+        fade.duration = self.duration * 0.33;
+        fade.fillMode = kCAFillModeBackwards;
+        fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [self.snapshot.layer addAnimation:fade forKey:@"opacity"];
     }
+
+    // Let the expanding surface keep rounded shoulders until it meets the screen.
+    NSNumber *small = @(radius), *lifted = @(MIN(32, width * 0.075));
+    CAKeyframeAnimation *corners = [CAKeyframeAnimation animationWithKeyPath:@"cornerRadius"];
+    corners.values = self.pushing ? @[small, lifted, @0] : @[@0, lifted, small];
+    corners.keyTimes = @[@0, @0.23, @1];
+    corners.calculationMode = kCAAnimationCubic;
+    corners.duration = self.duration;
+    carrier.layer.cornerRadius = self.pushing ? 0 : radius;
+    [carrier.layer addAnimation:corners forKey:@"sgr.pageCorners"];
+    [UIView animateWithDuration:self.duration delay:0 usingSpringWithDamping:0.97 initialSpringVelocity:0
+        options:UIViewAnimationOptionCurveEaseInOut animations:^{
+            setCompact(!self.pushing);
+            shade.alpha = self.pushing ? pageZoomBackgroundDimmingAlpha : 0;
+        } completion:^(BOOL finished) {
+            self.springFinished = YES;
+            [self finishIfReady];
+        }];
 }
 @end
 
 @interface SGRPageZoomDelegateProxy : NSProxy <UINavigationControllerDelegate>
 @property (nonatomic, weak) id<UINavigationControllerDelegate> original;
 @end
+
+static BOOL draggingBack(UIGestureRecognizer *gesture) {
+    return gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged;
+}
 
 @implementation SGRPageZoomDelegateProxy
 - (BOOL)respondsToSelector:(SEL)selector {
@@ -372,14 +378,21 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
         animationControllerForOperation:(UINavigationControllerOperation)operation
         fromViewController:(UIViewController *)from toViewController:(UIViewController *)to {
     SGRPageZoomSource *source = objc_getAssociatedObject(operation == UINavigationControllerOperationPush ? to : from, &sourceKey);
-    if (source && (operation == UINavigationControllerOperationPush || operation == UINavigationControllerOperationPop)) {
-        UIGestureRecognizerState state = navigation.interactivePopGestureRecognizer.state;
-        if (operation == UINavigationControllerOperationPop &&
-            (state == UIGestureRecognizerStateBegan || state == UIGestureRecognizerStateChanged ||
-             navigation.transitionCoordinator.isInteractive)) return nil;
+    BOOL pushing = operation == UINavigationControllerOperationPush;
+    BOOL returning = operation == UINavigationControllerOperationPop && source.page == to;
+    if (source && source.navigation == navigation && (pushing || returning) && SGEnabled(SGRKeyPageZoom)) {
+        SGRMotionMode motion = SGEffectiveMotion();
+        if (motion == SGRMotionReduced || !UIView.areAnimationsEnabled) return nil;
+        if (returning) {
+            if (draggingBack(navigation.interactivePopGestureRecognizer) || navigation.transitionCoordinator.isInteractive) return nil;
+            if (@available(iOS 26.0, *)) {
+                if (draggingBack([navigation interactiveContentPopGestureRecognizer])) return nil;
+            }
+        }
         SGRPageZoomAnimator *animator = [SGRPageZoomAnimator new];
         animator.source = source;
-        animator.pushing = operation == UINavigationControllerOperationPush;
+        animator.pushing = pushing;
+        animator.duration = (pushing ? 0.425 : 0.335) * (motion == SGRMotionSnappy ? 0.76 : 1);
         return animator;
     }
     if ([self.original respondsToSelector:_cmd])
@@ -397,15 +410,21 @@ id<UINavigationControllerDelegate> SGRPageZoomDelegate(UINavigationController *n
 
 static BOOL artworkHolder(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
-    return [identifier isEqualToString:@"Encore.ImageView"] ||
+    return [identifier isEqualToString:SGRPageZoomArtworkID] ||
+           [identifier isEqualToString:@"Encore.ImageView"] ||
            [identifier isEqualToString:@"Artwork.Row.Library"] ||
            [identifier isEqualToString:@"Components.UI.CardLibrary.Artwork"];
 }
 
-// Only Spotify's artwork holders, never a Play glyph, badge or a row's More button.
+// Use the rendered cover on Home, skipping Spotify's concealed loading view and action glyphs.
 static UIImageView *artworkIn(UIView *view, BOOL insideHolder) {
+    if (view.hidden || view.alpha < 0.01) return nil;
     insideHolder |= artworkHolder(view);
-    if (insideHolder && [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image) return (UIImageView *)view;
+    if (insideHolder && [view isKindOfClass:UIImageView.class]) {
+        UIImageView *image = (UIImageView *)view;
+        if (image.image && !image.image.isSymbolImage && MIN(CGRectGetWidth(view.bounds), CGRectGetHeight(view.bounds)) >= 20)
+            return image;
+    }
     for (UIView *child in view.subviews) {
         UIImageView *image = artworkIn(child, insideHolder);
         if (image) return image;
@@ -415,21 +434,23 @@ static UIImageView *artworkIn(UIView *view, BOOL insideHolder) {
 
 void SGRPageZoomCapture(UIView *sender) {
     pending = nil;
-    if (!SGFlag(SGRKeyPageZoom, NO) || !sender.window) return;
+    if (!sender.window || !SGEnabled(SGRKeyPageZoom)) return;
     UIView *container = sender;
     while (container && ![container isKindOfClass:UIControl.class] &&
            ![container isKindOfClass:UICollectionViewCell.class] &&
            ![container isKindOfClass:UITableViewCell.class]) container = container.superview;
     if (!container) return;
     UIImageView *image = artworkIn(container, NO);
-    if (!image) return;
+    if (!image || SGEffectiveMotion() == SGRMotionReduced) return;
     SGRPageZoomSource *source = [SGRPageZoomSource new];
+    source.capturedAt = CACurrentMediaTime();
     source.artwork = image;
     source.image = image.image;
     for (UIView *view = image; view; view = view.superview) {
         if ([view isKindOfClass:UICollectionViewCell.class] || [view isKindOfClass:UITableViewCell.class]) {
             source.cell = view;
-            source.generation = objc_getAssociatedObject(view, &reuseKey);
+            source.generation = [NSObject new];
+            objc_setAssociatedObject(view, &reuseKey, source.generation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             break;
         }
     }
@@ -445,13 +466,14 @@ void SGRPageZoomCapture(UIView *sender) {
 }
 
 void SGRPageZoomReuse(UIView *cell) {
-    objc_setAssociatedObject(cell, &reuseKey, [NSObject new], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(cell, &reuseKey)) objc_setAssociatedObject(cell, &reuseKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 void SGRPageZoomPrepare(UINavigationController *navigation, UIViewController *page, BOOL animated) {
     SGRPageZoomSource *source = pending;
     pending = nil;
-    if (!SGFlag(SGRKeyPageZoom, NO) || !animated || !source ||
+    if (!animated || !source || CACurrentMediaTime() - source.capturedAt > 0.85 || !SGEnabled(SGRKeyPageZoom) ||
+        SGEffectiveMotion() == SGRMotionReduced || !UIView.areAnimationsEnabled ||
         source.navigation != navigation || source.page != navigation.topViewController ||
         !source.visibleArtwork || ![page respondsToSelector:@selector(URI)]) return;
     // IdentifiedPageHostingViewController has its URI before the push; spt_pageURI is still nil then.

@@ -28,6 +28,8 @@ static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sle
 static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
 static UIView *header;
 static UIView *SGRPlayerOpeningHeaderIn(UIView *host) { return header; }
+static UIView *metadata;
+static UIView *SGRPlayerTrackMetadata(void) { return metadata; }
 static CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     *radius = 25;
     return CGRectMake(12, 720, 369, 58);
@@ -210,6 +212,13 @@ int main(void) { @autoreleasepool { @try {
     header = [[UIView alloc] initWithFrame:CGRectMake(0, 56, 393, 44)];
     header.alpha = .75;
     [overlay addSubview:header];
+    UIView *controls = [[UIView alloc] initWithFrame:CGRectMake(0, 550, 393, 240)];
+    controls.accessibilityIdentifier = @"npv.bottomStackView";
+    controls.alpha = .85;
+    [overlay addSubview:controls];
+    [controls addSubview:title];
+    title.frame = CGRectMake(24, 0, 260, 24);
+    metadata = title;
     UIImage *placeholder = sleeve.image;
     UIImage *replacement = currentArtwork;
     NSArray *resting = container.subviews;
@@ -220,6 +229,21 @@ int main(void) { @autoreleasepool { @try {
         opening.opening = YES;
         SGRPlayerMorph *flight = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:opening];
         [flight apply:.25 presentation:nil];
+        CAGradientLayer *edge = (id)controls.layer.mask;
+        HARNESS_CHECK([edge isKindOfClass:CAGradientLayer.class] && CGRectGetMaxY(edge.frame) <= 0);
+        HARNESS_CHECK(fabs(controls.alpha - .85) < .001);
+        UIView *shade = container.subviews[[container.subviews indexOfObject:barCard] + 1];
+        HARNESS_CHECK(!shade.userInteractionEnabled && fabs(shade.alpha - .25 * kListShade) < .001);
+        if (!deliver) {
+            CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
+            move.duration = .4;
+            [overlay.layer addAnimation:move forKey:@"harness.position"];
+            [flight primeOpeningAnimations:nil];
+            HARNESS_CHECK([edge animationForKey:@"sgr.morph.position"] && [shade.layer animationForKey:@"sgr.morph.opacity"]);
+            [flight clearOpeningAnimations];
+            [overlay.layer removeAnimationForKey:@"harness.position"];
+            HARNESS_CHECK(!edge.animationKeys.count && !shade.layer.animationKeys.count);
+        }
         UIImageView *art = (id)container.subviews.lastObject;
         UIView *thumbnail = nil;
         for (UIView *view in container.subviews)
@@ -233,10 +257,14 @@ int main(void) { @autoreleasepool { @try {
             HARNESS_CHECK([flight fliesSleeve] && sleeve.hidden && thumbnail.hidden);
             HARNESS_CHECK(art.image == replacement && !art.hidden && art.alpha == 1 && art.bounds.size.width > 42);
             CGRect early = header.layer.mask.frame;
+            CGRect partial = edge.frame;
+            HARNESS_CHECK(CGRectGetMaxY(partial) > 0 && CGRectGetMaxY(partial) < controls.bounds.size.height);
             HARNESS_CHECK(header.layer.mask && CGRectGetMaxY(early) <= .001 && header.alpha == .75);
             [flight apply:.85 presentation:nil];
+            HARNESS_CHECK(CGRectGetMaxY(edge.frame) > CGRectGetMaxY(partial));
             HARNESS_CHECK(CGRectContainsRect(header.layer.mask.frame, header.bounds));
             [flight apply:.75 presentation:nil];
+            HARNESS_CHECK(CGRectEqualToRect(partial, edge.frame) && fabs(shade.alpha - .75 * kListShade) < .001);
             HARNESS_CHECK(CGRectEqualToRect(early, header.layer.mask.frame));
             if (cancel) {
                 currentArtwork = nil;
@@ -247,11 +275,13 @@ int main(void) { @autoreleasepool { @try {
             }
         }
         [flight apply:1 presentation:nil];
+        HARNESS_CHECK(CGRectContainsRect(edge.frame, controls.bounds) && fabs(controls.alpha - .85) < .001);
         [flight landOpeningCoverAtProgress:1 cancelled:cancel];
         NSUInteger before = retirements;
         [flight finish];
         HARNESS_CHECK(retiredMorph == flight && retirements == before + 1);
         HARNESS_CHECK(!header.layer.mask && header.alpha == .75);
+        HARNESS_CHECK(!controls.layer.mask && !shade.superview);
         HARNESS_CHECK(!sleeve.hidden && !overlay.layer.mask && [container.subviews isEqual:resting]);
         if (cancel) HARNESS_CHECK([overlay.subviews isEqual:native]);
         else {
@@ -277,6 +307,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK(!city.superlayer);
     [overlay insertSubview:cityField atIndex:0];
     [reveal apply:.5 presentation:nil];
+    HARNESS_CHECK(!controls.layer.mask);
     HARNESS_CHECK(city.superlayer == cityField.layer && fabs(city.mask.bounds.size.height - (720 + 852 * .32) * .5) < .001);
     HARNESS_CHECK(city.transform.m11 == 1 && city.position.x == 0);
     [reveal apply:.25 presentation:nil];
@@ -291,6 +322,7 @@ int main(void) { @autoreleasepool { @try {
     [cityField removeFromSuperview];
     cityField = nil;
     puts("PASS Night City reveal follows reversal, late layout and cancellation");
+    puts("PASS player expansion: controls reveal and list shade follow a tap, reversal and cleanup");
     puts("PASS opening without art: delayed sleeve lands once, cancellation and withdrawal restore native art");
     return 0;
 } @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }

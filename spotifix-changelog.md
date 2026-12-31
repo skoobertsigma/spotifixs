@@ -9,6 +9,8 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Albums and playlists open from the cover you tap and fold back into place. Turn this off in Appearance under Open pages from their artwork.
+* The mini player opens with a softer reveal. Skip a track to slide between covers while the playback controls stay in place.
 * On a fresh launch, two ribbons flow together as a beat disappears. Playback buttons, track highlights and Settings icons respond to taps. Choose Standard, Snappy or Reduced under Motion to adjust the feel.
 * Look for the New pill beside tools you haven’t tried. Open Listening tools to find them by category and learn where to use menu shortcuts.
 * Undo a queue edit, take a break to play another song or album, or use Finish By to fit music into the time you have. Queue Timeline estimates when each song starts. Custom Song Trimming remembers where to start and stop a song.
@@ -42,6 +44,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Fixes
 
+* The More button beside the song title keeps a single glass background when you change visual modes.
 * Playlists and mixes slide in without waiting for the cover. Late artwork fades in on its own, and Home keeps its color while the top mixes refresh.
 * Tap + in Local Files to import songs directly through the same Files picker as Review import. Hold + to preview or paste songs, or drag audio onto the list.
 * Song titles and artist names stay readable when you switch tracks or reopen the player.
