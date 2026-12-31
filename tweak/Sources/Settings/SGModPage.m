@@ -2,6 +2,7 @@
 #import "SGPageStyle.h"
 #import "SGGlowSwitch.h"
 #import "SGSettingsSearch.h"
+#import "Core/SGActionMotion.h"
 #import "Core/SGCore.h"
 
 #ifndef __IPHONE_17_0
@@ -792,6 +793,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
     BOOL _appeared;                   // the page has shown once: the field is hidden at most then (searchStartsHidden)
     UIView *_head;                    // the table's header while the page has a banner: _headTop, then the banner
     UIView *_headTop;                 // the search field's own header, nil without one
+    __weak UIView *_selectedIcon;
 }
 
 - (NSArray<SGModSection *> *)sections {
@@ -1376,6 +1378,27 @@ static BOOL sameText(NSString *a, NSString *b) {
     return cell;
 }
 
+// Only the configured image moves. Leave the title, New badge and accessories in place.
+- (void)pulseIconInCell:(UITableViewCell *)cell {
+    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    if (!cell.window || ![content isKindOfClass:UIListContentConfiguration.class] || !content.image) return;
+    UIView *icon = SGFirstView(cell.contentView, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIImageView.class] && !view.hidden && view.alpha > 0.01 &&
+               [((UIImageView *)view).image isEqual:content.image];
+    });
+    if (!icon) return;
+    if (_selectedIcon != icon) [_selectedIcon.layer removeAnimationForKey:SGActionPulseKey];
+    _selectedIcon = icon;
+    SGActionPulse(icon.layer, SGActionSelect);
+}
+
+- (void)tableView:(UITableView *)table didEndDisplayingCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    if ([_selectedIcon isDescendantOfView:cell]) {
+        [_selectedIcon.layer removeAnimationForKey:SGActionPulseKey];
+        _selectedIcon = nil;
+    }
+}
+
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
     if ([self isWaiting:row]) {
@@ -1389,7 +1412,11 @@ static BOOL sameText(NSString *a, NSString *b) {
         return;
     }
     // A switch is seen when it is flipped and a menu when it is picked from, not when their row is touched.
-    if (!row.key && !row.readSwitch && !row.menu && !row.number && markSeen(row.markedNewAs)) dropNew([table cellForRowAtIndexPath:path], row);
+    if (!row.key && !row.readSwitch && !row.menu && !row.number) {
+        UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+        if (markSeen(row.markedNewAs)) dropNew(cell, row);
+        if (row.symbol && (row.page || row.action)) [self pulseIconInCell:cell];
+    }
     if (row.page) SGShowPage(self,row.page());
     if (!row.action) return;
     row.action();

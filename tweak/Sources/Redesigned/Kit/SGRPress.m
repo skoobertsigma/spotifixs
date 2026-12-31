@@ -1,5 +1,6 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import "Core/SGCore.h"
+#import "Core/SGActionMotion.h"
 #import "SGRPress.h"
 #import "SGRHeroVeil.h"
 #import "SGRTokens.h"
@@ -14,9 +15,8 @@ static const CGFloat kReach = 70;
 // A control up to this wide inside a card or a row is a button of its own (play, ⋯, a heart); the row's own
 // control spans the row.
 static const CGFloat kSmallControl = 100;
-// The glyph sinks this far, the platter grows from this into its size, and a skip's tap nudges this far.
-static const CGFloat kGlyphScale = 0.85, kPlatterFrom = 0.8, kNudge = 6;
-static const NSTimeInterval kNudgeOut = 0.12;
+// The glyph sinks slightly while the light behind it expands on release.
+static const CGFloat kGlyphScale = 0.9, kPlatterFrom = 0.88, kPlatterRelease = 1.12;
 // The row's wash, inset from the cell's edges so its corners show.
 static const CGFloat kRowInsetX = 8, kRowInsetY = 2, kRowRadius = 10;
 
@@ -215,7 +215,6 @@ void SGRPressAnimateLayer(CALayer *layer, NSString *keyPath, id value, BOOL anim
 @property (nonatomic, readonly) UIView *platter;
 @property (nonatomic) CGFloat diameter;
 @property (nonatomic) SGRPressOptions options;
-@property (nonatomic) BOOL down;
 @end
 
 @implementation SGRGlyphPress
@@ -253,51 +252,49 @@ void SGRPressAnimateLayer(CALayer *layer, NSString *keyPath, id value, BOOL anim
 }
 
 - (void)pressed:(BOOL)pressed tapped:(BOOL)tapped {
-    self.down = pressed;
     UIView *glyph = self.glyph, *platter = self.platter;
-    BOOL still = SGRReduceMotion();
+    SGRMotionMode motion = SGEffectiveMotion();
     if (pressed) [self place];
-    SGRAnimate(pressed ? SGRMotionRespond : SGRMotionFade, ^{ platter.alpha = pressed ? 1 : 0; }, nil);
-    if (still) {
+    if (motion == SGRMotionReduced) {
         platter.transform = CGAffineTransformIdentity;
+        if (self.options & SGRPressScale) {
+            [glyph.layer removeAnimationForKey:SGActionPulseKey];
+            glyph.transform = CGAffineTransformIdentity;
+        }
+        SGRAnimate(pressed ? SGRMotionRespond : SGRMotionFade, ^{ platter.alpha = pressed ? 1 : 0; }, nil);
         return;
     }
-    SGRAnimate(SGRMotionPress, ^{
-        platter.transform = pressed ? CGAffineTransformIdentity : CGAffineTransformMakeScale(kPlatterFrom, kPlatterFrom);
-    }, nil);
-
-    SGRPressOptions options = self.options;
-    if (!glyph) return;
-    SGRPressOptions nudge = options & (SGRPressNudgeBack | SGRPressNudgeForward);
-    if (!pressed && tapped && nudge) {
-        CGFloat dx = (nudge & SGRPressNudgeForward) ? kNudge : -kNudge;
-        __weak SGRGlyphPress *weakSelf = self;
-        [UIView animateWithDuration:kNudgeOut delay:0
-            options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
-            animations:^{ glyph.transform = CGAffineTransformMakeTranslation(dx, 0); }
-            completion:^(BOOL finished) {
-                // A new press under way keeps its own sink.
-                if (weakSelf.down) return;
-                SGRAnimate(SGRMotionPress, ^{ glyph.transform = CGAffineTransformIdentity; }, nil);
-            }];
-        return;
+    // A completed tap lets the light spread just past the glyph as it fades.
+    // Dragging off the control draws it back in without a confirmation.
+    if (pressed && !platter.layer.presentationLayer.opacity) {
+        platter.transform = CGAffineTransformMakeScale(kPlatterFrom, kPlatterFrom);
     }
-    if (!(options & SGRPressScale)) return;
-    SGRAnimate(SGRMotionPress, ^{
+    CGFloat scale = pressed ? 1 : (tapped ? kPlatterRelease : kPlatterFrom);
+    NSTimeInterval duration = pressed ? 0.09 : (tapped ? 0.26 : 0.14);
+    [UIView animateWithDuration:motion == SGRMotionSnappy ? duration * 0.75 : duration delay:0
+        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
+        animations:^{
+            platter.alpha = pressed ? 1 : 0;
+            platter.transform = CGAffineTransformMakeScale(scale, scale);
+        } completion:nil];
+    if (!glyph || !(self.options & SGRPressScale)) return;
+    if (pressed) [glyph.layer removeAnimationForKey:SGActionPulseKey];
+    SGRAnimate(pressed ? SGRMotionRespond : SGRMotionPress, ^{
         glyph.transform = pressed ? CGAffineTransformMakeScale(kGlyphScale, kGlyphScale) : CGAffineTransformIdentity;
     }, nil);
+    if (tapped && (self.options & (SGRPressNudgeBack | SGRPressNudgeForward))) {
+        SGActionPulse(glyph.layer, (self.options & SGRPressNudgeForward) ? SGActionForward : SGActionBack);
+    }
 }
 
 @end
 
-static char kGlyphPressKey;
-
 void SGRPressGlyph(UIView *control, UIView *glyph, UIView *platterHost, CGFloat diameter, SGRPressOptions options) {
     if (!control || !glyph || !platterHost) return;
-    SGRGlyphPress *press = objc_getAssociatedObject(control, &kGlyphPressKey);
+    SGRGlyphPress *press = objc_getAssociatedObject(control, SGPressFeedbackKey());
     if (!press) {
         press = [SGRGlyphPress new];
-        objc_setAssociatedObject(control, &kGlyphPressKey, press, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(control, SGPressFeedbackKey(), press, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIView *weakControl = control;
         __weak SGRGlyphPress *weakPress = press;
         SGRPressWatch(control, SGRPressKindButton, ^BOOL(UITouch *touch) {
@@ -313,6 +310,7 @@ void SGRPressGlyph(UIView *control, UIView *glyph, UIView *platterHost, CGFloat 
     }
     // A glyph swapped for another goes back to rest first.
     UIView *old = press.glyph;
+    if (old != glyph) [old.layer removeAnimationForKey:SGActionPulseKey];
     if (old && old != glyph && !CGAffineTransformIsIdentity(old.transform)) old.transform = CGAffineTransformIdentity;
     press.glyph = glyph;
     press.host = platterHost;
@@ -325,12 +323,14 @@ void SGRPressGlyph(UIView *control, UIView *glyph, UIView *platterHost, CGFloat 
 
 static char kRowWashKey, kRowOnKey;
 
-static void washRow(UIView *cell, BOOL pressed) {
+static void washRow(UIView *cell, BOOL pressed, BOOL tapped) {
     CALayer *wash = objc_getAssociatedObject(cell, &kRowWashKey);
     if (!wash) return;
     CALayer *drawn = wash.presentationLayer ?: wash;
-    float from = drawn.opacity, to = pressed ? 1 : 0;
+    // A fast tap can start and finish before Core Animation draws a frame.
+    float from = tapped ? 1 : drawn.opacity, to = pressed ? 1 : 0;
     [wash removeAnimationForKey:@"opacity"];
+    [wash removeAnimationForKey:@"sg.row.release"];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (pressed) wash.backgroundColor = rowWashColor().CGColor;
@@ -341,9 +341,19 @@ static void washRow(UIView *cell, BOOL pressed) {
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.fromValue = @(from);
     fade.toValue = @(to);
-    fade.duration = SGRMotionToken(SGRMotionFade, SGRCurrentMotion()).duration;
+    SGRMotionMode motion = SGEffectiveMotion();
+    fade.duration = motion == SGRMotionSnappy ? 0.16 : 0.24;
     fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     [wash addAnimation:fade forKey:@"opacity"];
+    // Only the highlight moves. The track and its swipe actions stay in place.
+    if (tapped && motion != SGRMotionReduced && UIView.areAnimationsEnabled) {
+        CABasicAnimation *release = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+        release.fromValue = @0.975;
+        release.toValue = @1;
+        release.duration = fade.duration;
+        release.timingFunction = fade.timingFunction;
+        [wash addAnimation:release forKey:@"sg.row.release"];
+    }
 }
 
 void SGRPressRow(UIView *cell, BOOL isRow) {
@@ -352,7 +362,7 @@ void SGRPressRow(UIView *cell, BOOL isRow) {
     if (!isRow) {
         if (!wash) return;
         objc_setAssociatedObject(cell, &kRowOnKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        washRow(cell, NO);
+        washRow(cell, NO, NO);
         return;
     }
     if (!wash) {
@@ -366,7 +376,8 @@ void SGRPressRow(UIView *cell, BOOL isRow) {
             UIView *row = weakCell;
             return row && objc_getAssociatedObject(row, &kRowOnKey) && !SGRPressOnSmallControl(touch, row);
         }, ^(BOOL pressed, BOOL tapped) {
-            washRow(weakCell, pressed);
+            UIView *row = weakCell;
+            if (row && objc_getAssociatedObject(row, &kRowOnKey)) washRow(row, pressed, tapped);
         });
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign kit: track rows highlight under the finger (%@)", NSStringFromClass(cell.class)); });

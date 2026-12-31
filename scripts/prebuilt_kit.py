@@ -21,6 +21,7 @@ import unicodedata
 import zipfile
 from contextlib import ExitStack
 
+from launch_screen import compile_storyboard
 from macho_inspect import MachO
 
 
@@ -30,6 +31,7 @@ INPUTS = (
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
     "vendor/audio/", "vendor/clover-wgsl/", "icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
+    "scripts/launch_screen.py", "plist/SpotifixLaunch.storyboard",
     "version.txt", "spotifix-version.txt", "spotifix-changelog.md",
 )
 GENERATED = {
@@ -348,6 +350,7 @@ def build(out, driver=False):
         (stage / "appgroups").mkdir()
         run("scripts/build-appgroups.sh", stage / "appgroups/SpotifyGlassAppGroups.dylib")
         run("scripts/add-icons.sh", "--render", stage / "icons")
+        compile_storyboard(stage)
 
         for profile in PROFILES:
             for point in profile.export_points:

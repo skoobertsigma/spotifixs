@@ -9,6 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* A violet waveform welcomes you on a fresh launch. Playback buttons, track highlights and Settings icons respond to taps. Choose Standard, Snappy or Reduced under Motion to adjust the feel.
 * Look for the New pill beside tools you haven’t tried. Open Listening tools to find them by category and learn where to use menu shortcuts.
 * Undo a queue edit, take a break to play another song or album, or use Finish By to fit music into the time you have. Queue Timeline estimates when each song starts. Custom Song Trimming remembers where to start and stop a song.
 * Bridge two songs with Echo. See why a pick fits, choose a host personality, space out artists and steer the mood while listening.

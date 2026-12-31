@@ -7,6 +7,13 @@ import sys
 
 def verify_package(archive, app):
     names = archive.namelist()
+    root, = (name[:-len("Info.plist")] for name in names
+             if name.startswith("Payload/") and name.endswith(".app/Info.plist") and name.count("/") == 2)
+    launch = root + "SpotifixLaunch.storyboardc/"
+    if (app.get("UILaunchStoryboardName") != "SpotifixLaunch" or launch + "Info.plist" not in names or
+            not any(name.startswith(launch) and name.endswith(".nib") for name in names)):
+        raise ValueError("Missing Spotifix launch screen")
+    print("Verified Spotifix launch screen")
     tunnel_files = ("/libsgwg.dylib", "/WireGuard-THIRD_PARTY_LICENSES.txt")
     if "RetrineWireGuardTarget" in app or any(name.endswith(tunnel_files) for name in names):
         raise ValueError("Spotifix package includes the app-local tunnel")
@@ -33,7 +40,7 @@ def verify_code(code):
                  "labs", "all_flags", "dj", "automix"):
         if f"settings.main.{name}.title".encode() not in code:
             raise ValueError(f"Missing settings entry {name}")
-    for marker in (b"SGFlagsPage", b"settings.labs.title", b"SGAutoMixEditor", b"menu.automix_transition",
+    for marker in (b"SGLaunchWave", b"sg.action.pulse", b"SGFlagsPage", b"settings.labs.title", b"SGAutoMixEditor", b"menu.automix_transition",
                    b"settings.automix.pairs", b"settings.automix.duration", b"settings.automix.tempo",
                    b"settings.automix.your_transitions", b"settings.mod.keychain.alert.personal",
                    b"settings.mixdj.transitions", b"settings.mixdj.show"):

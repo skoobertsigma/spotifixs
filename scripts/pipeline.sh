@@ -277,6 +277,8 @@ fi
 # Localized InfoPlist.strings wins over the overlay's English permission text.
 echo "==> Korean permission prompts (ko InfoPlist.strings)"
 python3 -B "$ROOT/scripts/patch-infoplist-ko.py" "$APP" "$APP_DIR" "$IN"
+echo "==> installing Spotifix launch screen"
+python3 -B "$ROOT/scripts/launch_screen.py" "$APP" ${KIT_ARG[@]+"${KIT_ARG[@]}"}
 
 if [ -n "$PREBUILT" ]; then
   "$ROOT/scripts/add-icons.sh" "$APP" "$PREBUILT/icons"

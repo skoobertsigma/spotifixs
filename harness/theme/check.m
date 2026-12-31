@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGActionMotion.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Navbar/TabBarLens.h"
 #import "Redesigned/Navbar/BarVisualState.h"
@@ -1144,6 +1145,7 @@ static void checkPressInk(UIView *home) {
     [home addSubview:host];
     SGRPressRow(cell, YES);
     SGRPressGlyph(host, glyph, host, 44, 0);
+    HARNESS_CHECK(SGHasPressFeedback(host) && !SGHasPressFeedback(glyph));
     CALayer *wash = cell.layer.sublayers.firstObject;
     UIView *platter = host.subviews.firstObject;
     SGRPressWatcher *row = (id)cell.gestureRecognizers.firstObject, *button = (id)host.gestureRecognizers.firstObject;
@@ -1185,8 +1187,13 @@ static void checkPressInk(UIView *home) {
     HARNESS_CHECK(SGRThemeDelete(key) && SGRThemeSelect(@"dark"));
     check(0xFFFFFF, 0xFFFFFF, .09, .14);
     [row press:YES tapped:NO];
+    [row press:NO tapped:YES];
+    HARNESS_CHECK(wash.opacity == 0 && CGAffineTransformIsIdentity(cell.transform));
+    HARNESS_CHECK(([wash animationForKey:@"sg.row.release"] != nil) ==
+                  (SGEffectiveMotion() != SGRMotionReduced && UIView.areAnimationsEnabled));
+    [row press:YES tapped:NO];
     SGRPressRow(cell, NO);
-    HARNESS_CHECK(!row.begins(nil) && wash.opacity == 0);
+    HARNESS_CHECK(!row.begins(nil) && wash.opacity == 0 && ![wash animationForKey:@"sg.row.release"]);
     SGRPressRow(cell, YES);
     HARNESS_CHECK(row.begins(nil) && cell.gestureRecognizers.count == 1 && cell.layer.sublayers.firstObject == wash);
     [cell removeFromSuperview];

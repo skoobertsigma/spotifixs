@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGPrefs.h"
+#import "Core/SGMotion.h"
 #import "Core/SGUIMode.h"
 #import "Settings/SGPageTheme.h"
 #import "Settings/SGPageStyle.h"
@@ -834,6 +835,29 @@ static void checkLiveRows(UINavigationController *nav) {
     HARNESS_AWAIT(host.view.window && !nav.transitionCoordinator && !table.window);
 }
 
+// Exercise the real overlay in a live window with a working navigation stack.
+@interface SGLaunchWave : UIView
+- (void)playInWindow:(UIWindow *)window motion:(SGRMotionMode)motion;
+@end
+
+static SGLaunchWave *checkLaunchWave(UIWindow *window, BOOL quick) {
+    SGLaunchWave *wave = [[SGLaunchWave alloc] initWithFrame:window.bounds];
+    [wave playInWindow:window motion:SGRMotionReduced];
+    HARNESS_CHECK(!wave.superview);
+    [wave playInWindow:window motion:quick ? SGRMotionSnappy : SGRMotionStandard];
+    HARNESS_CHECK(wave.window == window && !wave.userInteractionEnabled && wave.accessibilityElementsHidden);
+    HARNESS_CHECK(![wave hitTest:wave.center withEvent:nil] && wave.layer.opacity == 0);
+    CAAnimation *fade = [wave.layer animationForKey:@"opacity"];
+    HARNESS_CHECK(fade && fabs(fade.duration - (quick ? 0.51 : 0.68)) < 0.001);
+    NSArray<CALayer *> *layers = wave.subviews.firstObject.layer.sublayers;
+    HARNESS_CHECK(layers.count == 8);
+    for (NSUInteger i = 1; i < layers.count; ++i) {
+        CAKeyframeAnimation *bar = (id)[layers[i] animationForKey:@"bounds.size.height"];
+        HARNESS_CHECK(bar.values.count == 4 && bar.duration == fade.duration && !bar.repeatCount);
+    }
+    return wave;
+}
+
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -864,11 +888,13 @@ static void checkLiveRows(UINavigationController *nav) {
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:cached];
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
+    SGLaunchWave *wave = checkLaunchWave(self.window, redesign);
     checkNoteLayout();
     HarnessWhen(@"inactive search preference", ^BOOL {
-        return cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
+        return !wave.superview && cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
                styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
     }, ^{
+        puts("PASS launch wave duration, accessibility, touch delivery and cleanup");
         checkRapidTyping();
         checkLiveRows(nav);
         SGModPage *page = searchPage();

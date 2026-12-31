@@ -12,8 +12,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 import zipfile
 
+import launch_screen
 import prebuilt_kit
 
 sys.path.insert(0, str(prebuilt_kit.ROOT / "NativeDownloads/tools"))
@@ -136,6 +138,44 @@ class ArchiveTests(unittest.TestCase):
         prebuilt_kit.verify_extract(self.kit, self.out)
         self.assertFalse(list(self.out.rglob("CloverShaders")))
         self.assertEqual(len(list(self.out.glob("tweak/*/Retrine.bundle/flags.plist"))), 4)
+
+    def test_launch_screen_matches_first_frame(self):
+        doc = ET.parse(launch_screen.SOURCE).getroot()
+        self.assertEqual(doc.get("launchScreen"), "YES")
+        view = doc.find(".//viewController[@id='%s']/view" % doc.get("initialViewController"))
+        self.assertIsNone(view.find("subviews"))
+        color = view.find("color[@key='backgroundColor']")
+        self.assertEqual(color.get("customColorSpace"), "sRGB")
+        self.assertEqual([round(float(color.get(c)) * 255) for c in ("red", "green", "blue", "alpha")],
+                         [11, 9, 17, 255])
+
+    def test_launch_screen_from_kit_replaces_only_launch_keys(self):
+        stage = self.root / "stage"
+        board = stage / launch_screen.COMPILED
+        board.mkdir(parents=True)
+        (board / "Info.plist").write_bytes(plistlib.dumps({}))
+        (board / "View.nib").write_bytes(b"view")
+        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64, "clover_shaders_sha256": "1" * 64})
+        prebuilt_kit.verify_extract(self.kit, self.out)
+        app = self.root / "Test.app"
+        app.mkdir()
+        kept = {"CFBundleIdentifier": "test.app", "UISupportedInterfaceOrientations~ipad": ["portrait"]}
+        info = dict(kept, UILaunchScreen={}, UILaunchStoryboards={}, UILaunchStoryboardName="Old")
+        info["UILaunchStoryboardName~ipad"] = "Tablet"
+        info["UILaunchImages-iphoneos~iphone"] = []
+        path = app / "Info.plist"
+        path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+        launch_screen.install(app, self.out)
+        self.assertEqual(plistlib.loads(path.read_bytes()), dict(kept, UILaunchStoryboardName="SpotifixLaunch"))
+        self.assertEqual((app / "SpotifixLaunch.storyboardc/View.nib").read_bytes(), b"view")
+
+    def test_missing_compiler_output_does_not_switch_launch_storyboard(self):
+        path = self.root / "Info.plist"
+        original = plistlib.dumps({"UILaunchStoryboardName": "Original"})
+        path.write_bytes(original)
+        with patch("launch_screen.subprocess.run"), self.assertRaisesRegex(ValueError, "incomplete launch storyboard"):
+            launch_screen.install(self.root)
+        self.assertEqual(path.read_bytes(), original)
 
     def test_incremental_bundle_keeps_unchanged_shaders_until_disabled(self):
         bundle = self.root / "Retrine.bundle"

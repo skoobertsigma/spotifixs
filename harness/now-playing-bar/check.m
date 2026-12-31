@@ -74,6 +74,7 @@ static SGHarnessPlayer *sg_player;
 id SGPlayer(void) { return sg_player; }
 
 #import "Core/SGCore.h"
+#import "Core/SGActionMotion.h"
 #import "Core/SGVisualMode.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -719,6 +720,64 @@ static SGRBarNextButton *nextIn(UIStackView *stack) {
         found = (SGRBarNextButton *)item;
     }
     return found;
+}
+
+static void checkPlaybackActions(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id controls = [defaults objectForKey:SGKeyControlHaptics];
+    __typeof__(harnessMotion) original = harnessMotion;
+    harnessMotion = allowMotion;
+    SGSetEnabled(SGKeyControlHaptics, NO);
+    feedback = [NSMutableArray array];
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
+    [[(id)UIApplication.sharedApplication.delegate window].rootViewController.view addSubview:host];
+    __block NSUInteger actions = 0;
+    UIAction *tap = [UIAction actionWithHandler:^(UIAction *sender) { actions++; }];
+    BOOL moves = SGEffectiveMotion() != SGRMotionReduced && UIView.areAnimationsEnabled;
+
+    // The mini player wraps its acting button. A full player with the same identifier already
+    // has a glyph press on that wrapper. Neither tap should turn vibrations back on.
+    host.accessibilityIdentifier = kPlayId;
+    for (NSUInteger i = 0; i < 2; i++) {
+        UIControl *play = [[UIControl alloc] initWithFrame:host.bounds];
+        [host addSubview:play];
+        if (i) objc_setAssociatedObject(host, SGPressFeedbackKey(), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [play sendAction:tap];
+        HARNESS_CHECK(([play.layer animationForKey:SGActionPulseKey] != nil) == (moves && !i));
+        HARNESS_CHECK(CGAffineTransformIsIdentity(play.transform));
+        [play removeFromSuperview];
+    }
+    HARNESS_CHECK(actions == 2 && !feedback.count);
+    objc_setAssociatedObject(host, SGPressFeedbackKey(), nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    host.accessibilityIdentifier = nil;
+
+    SGSetEnabled(SGKeyControlHaptics, YES);
+    NSArray *buttons = @[@"SPTNowPlayingPreviousTrackButton", kNextId, kShuffleId, @"Nowplaying-RepeatButton",
+                         @"spotifix.player.heart", @"Components.UI.AddToButton", @"unrelated"];
+    for (NSString *identifier in buttons) {
+        UIControl *button = [[UIControl alloc] initWithFrame:host.bounds];
+        button.accessibilityIdentifier = identifier;
+        [host addSubview:button];
+        harnessMotion = [identifier isEqual:@"Components.UI.AddToButton"] ? reduceMotion : allowMotion;
+        [button sendAction:tap];
+        CAKeyframeAnimation *pulse = (id)[button.layer animationForKey:SGActionPulseKey];
+        if (moves && harnessMotion == allowMotion && ![identifier isEqual:@"unrelated"]) {
+            HARNESS_CHECK(pulse.additive && pulse.values.count >= 3);
+            CGFloat shift = [pulse.values[1] CATransform3DValue].m41;
+            if ([identifier isEqual:kNextId]) HARNESS_CHECK(shift > 0);
+            else if ([identifier isEqual:@"SPTNowPlayingPreviousTrackButton"]) HARNESS_CHECK(shift < 0);
+            else HARNESS_CHECK(shift == 0);
+        } else HARNESS_CHECK(!pulse);
+        [button removeFromSuperview];
+    }
+    HARNESS_CHECK(actions == buttons.count + 2);
+    HARNESS_CHECK(([feedback isEqual:@[@(SGFeedbackSkip), @(SGFeedbackToggle), @(SGFeedbackAdd)]]));
+    [host removeFromSuperview];
+    feedback = nil;
+    harnessMotion = original;
+    [defaults setObject:controls forKey:SGKeyControlHaptics];
+    SGPrefsChanged();
+    puts("PASS playback taps preserve actions, directional motion, full player ownership and independent vibration settings");
 }
 
 // On until switched off: one button after Spotify's buttons, last in the row and as large as play's item, Spotify's
@@ -1630,6 +1689,7 @@ static void runDisabled(void) {
     checkPagedMarquee(YES);
     checkBarTransitions();
     checkSwipes();
+    checkPlaybackActions();
     checkNextButton();
     checkConnectButton();
     checkBarWash();

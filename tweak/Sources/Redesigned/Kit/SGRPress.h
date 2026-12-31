@@ -33,7 +33,7 @@ void SGRPressWatch(UIView *view, SGRPressKind kind, BOOL (^begins)(UITouch *touc
 BOOL SGRPressOnSmallControl(UITouch *touch, UIView *container);
 
 typedef NS_OPTIONS(NSUInteger, SGRPressOptions) {
-    SGRPressScale = 1 << 0,         // the glyph sinks to 0.85 while pressed
+    SGRPressScale = 1 << 0,         // the glyph sinks to 0.9 while pressed
     SGRPressNudgeBack = 1 << 1,     // a tap nudges it back, toward the leading arrow (previous)
     SGRPressNudgeForward = 1 << 2,  // or forward (next)
 };

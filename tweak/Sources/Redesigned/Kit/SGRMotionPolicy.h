@@ -1,20 +1,5 @@
-#import <UIKit/UIKit.h>
+#import "Core/SGMotion.h"
 #import "Shared/Haptics/FeedbackPolicy.h"
-
-#define SGRKeyMotionMode @"spotifyglass.redesign.motionMode"
-
-typedef NS_ENUM(NSInteger, SGRMotionMode) {
-    SGRMotionStandard, SGRMotionSnappy, SGRMotionReduced,
-};
-
-static inline SGRMotionMode SGRMotionPreference(void) {
-    NSInteger value = SGInt(SGRKeyMotionMode, SGRMotionStandard);
-    return value >= SGRMotionStandard && value <= SGRMotionReduced ? (SGRMotionMode)value : SGRMotionStandard;
-}
-
-static inline SGRMotionMode SGRResolveMotion(SGRMotionMode preference, BOOL accessibility, BOOL held) {
-    return accessibility || held ? SGRMotionReduced : preference;
-}
 
 typedef struct {
     NSTimeInterval duration;

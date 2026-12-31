@@ -11,18 +11,33 @@ class SpotifixSettingsTests(unittest.TestCase):
         fields = ("lock_screen", "live_activity", "pip", "airpods_gestures", "vibrations", "backup", "about",
                   "labs", "all_flags", "dj", "automix")
         self.code = b" ".join(f"settings.main.{key}.title".encode() for key in fields) + (
-            b" SGFlagsPage settings.labs.title SGAutoMixEditor menu.automix_transition settings.automix.pairs"
+            b" SGLaunchWave sg.action.pulse SGFlagsPage settings.labs.title SGAutoMixEditor menu.automix_transition settings.automix.pairs"
             b" settings.automix.duration settings.automix.tempo settings.mixdj.transitions settings.mixdj.show"
             b" settings.automix.your_transitions settings.mod.keychain.alert.personal")
         self.catalog = {"flags": [{"key": "ios-experiment.other"}]}
 
-    def verify(self, code=None, tunnel=False, app=None):
+    def verify(self, code=None, tunnel=False, app=None, compiled=True):
+        root = "Payload/Host.app/"
+        info = {"UILaunchStoryboardName": "SpotifixLaunch", **(app or {})}
         with zipfile.ZipFile(io.BytesIO(), "w") as archive:
-            archive.writestr("Host.app/Frameworks/spotifyglass.dylib", self.code if code is None else code)
+            archive.writestr(root + "Info.plist", plistlib.dumps(info))
+            archive.writestr(root + "SpotifixLaunch.storyboardc/Info.plist", plistlib.dumps({}))
+            if compiled:
+                archive.writestr(root + "SpotifixLaunch.storyboardc/View.nib", b"view")
+            archive.writestr(root + "Frameworks/spotifyglass.dylib", self.code if code is None else code)
             if tunnel:
-                archive.writestr("Host.app/Frameworks/libsgwg.dylib", b"")
-            archive.writestr("Host.app/Retrine.bundle/flags.plist", plistlib.dumps(self.catalog))
-            spotifix_settings.verify_package(archive, app or {})
+                archive.writestr(root + "Frameworks/libsgwg.dylib", b"")
+            archive.writestr(root + "Retrine.bundle/flags.plist", plistlib.dumps(self.catalog))
+            spotifix_settings.verify_package(archive, info)
+
+    def test_launch_screen_and_motion_are_packaged_together(self):
+        with self.assertRaisesRegex(ValueError, "launch screen"):
+            self.verify(compiled=False)
+        with self.assertRaisesRegex(ValueError, "launch screen"):
+            self.verify(app={"UILaunchStoryboardName": "LaunchScreen"})
+        for marker in (b"SGLaunchWave", b"sg.action.pulse"):
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "Missing Spotifix"):
+                self.verify(self.code.replace(marker, b"gone"))
 
     def test_keep_editor_dj_device_controls_and_experiments(self):
         self.verify(self.code + b" SGTransitionGlowPlace SGTransitionGlowRemove SGTransitionGlowSetScrubbing")
