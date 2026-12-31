@@ -1,6 +1,11 @@
 #import "tests.h"
 #import "../player/mode-glass.h"
+#import "Core/SGVisualMode.h"
+// Only the included player menu changes mode. The shared PiP engine stays in its default UI.
+static SGVisualMode titleMode;
+#define SGCurrentVisualMode() titleMode
 #import "../../tweak/Sources/Redesigned/Player/PlayerMenu.m"
+#undef SGCurrentVisualMode
 
 // ContextMenu.x's button beside the title, kept with the items it was handed; the title row's buttons are not under test.
 // The button stands in the player's window, as Spotify's ⋯ (the test source) does. It is not put in the row: UIKit
@@ -116,6 +121,42 @@ static void checkMoreSurfaces(void) {
                  @"glass off leaves the glyph and the full tap target");
 }
 
+static void checkTitleModeChanges(UIView *title) {
+    SGRPlayerHeart *heart = [[SGRPlayerHeart alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+    UIControl *save = [UIControl new];
+    save.selected = YES;
+    heart.nativeAdd = save;
+    [heart refreshSaved:nil];
+    UIImage *large = [heart imageForState:UIControlStateSelected];
+    UIImage *dots = [button imageForState:UIControlStateNormal];
+    SGTestAssert(large && [heart.imageView.tintColor isEqual:SGRAccent()], @"normal saved heart uses the accent");
+    titleMode = SGModeAurora;
+    SGRPlayerMenuInTitleRow(title);
+    [heart refreshSaved:nil];
+    UIImage *compact = [heart imageForState:UIControlStateSelected];
+    SGTestAssert(compact && compact != large && [heart.imageView.tintColor isEqual:SGRModeAccent()] &&
+                 [button.tintColor isEqual:SGRModeTint()], @"the same title row takes the mode symbols and colors");
+    titleMode = SGModePixelCity;
+    [heart refreshSaved:nil];
+    SGTestAssert([heart imageForState:UIControlStateSelected] == compact, @"switching colors keeps the compact symbol");
+    titleMode = SGModeNormal;
+    SGRPlayerMenuInTitleRow(title);
+    [heart refreshSaved:nil];
+    SGTestAssert([heart imageForState:UIControlStateSelected] != compact && [heart.imageView.tintColor isEqual:SGRAccent()] &&
+                 [button.tintColor isEqual:SGRPrimary()] && [button imageForState:UIControlStateNormal] == dots,
+                 @"return to normal resets the saved accent and keeps the ellipsis");
+    SGSetEnabled(SGRKeyPlayerFollowsCover, YES);
+    heart.imageView.tintColor = UIColor.orangeColor;
+    titleMode = SGModeAurora;
+    [heart refreshSaved:nil];
+    SGTestAssert([heart.imageView.tintColor isEqual:UIColor.orangeColor], @"mode changes respect Follow the cover");
+    save.selected = NO;
+    [heart refreshSaved:nil];
+    SGTestAssert([heart.imageView.tintColor isEqual:SGRModeTint()], @"the outline releases the cover tint");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerFollowsCover];
+    titleMode = SGModeNormal;
+}
+
 void SGTestRedesignMenu(void) {
     checkMoreSurfaces();
     SGTestSetTrack(@"spotify:track:menu", nil);
@@ -129,6 +170,7 @@ void SGTestRedesignMenu(void) {
     UIView *title = [UIView new];
     [row addSubview:title];
     SGRPlayerMenuInTitleRow(title);
+    checkTitleModeChanges(title);
     SGTestAssert(menuItems != nil, @"redesign ⋯ is put in the title row with the player's items");
     SGTestPiPState(NO, NO, NO);
     NSArray *items = menuItems(button);

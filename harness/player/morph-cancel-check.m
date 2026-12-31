@@ -240,6 +240,8 @@ int main(void) { @autoreleasepool { @try {
         if (!deliver) {
             CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
             move.duration = .4;
+            move.fromValue = [NSValue valueWithCGPoint:CGPointMake(196.5, 1146)];
+            move.toValue = [NSValue valueWithCGPoint:overlay.layer.position];
             [overlay.layer addAnimation:move forKey:@"harness.position"];
             [flight primeOpeningAnimations:nil];
             HARNESS_CHECK([edge animationForKey:@"sgr.morph.position"] && [shade.layer animationForKey:@"sgr.morph.opacity"]);
@@ -298,6 +300,28 @@ int main(void) { @autoreleasepool { @try {
     open(NO, YES);
     open(YES, YES);
     open(YES, NO);
+    // A delayed control stack cannot join an already-running Core Animation
+    // flight. A paused tap can safely pick it up on the interactive clock.
+    metadata = nil;
+    SGRMorphRoute *delayed = [SGRMorphRoute new];
+    delayed.opening = YES;
+    SGRPlayerMorph *tap = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:delayed];
+    [tap apply:0 presentation:nil];
+    CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
+    move.duration = .4;
+    move.fromValue = [NSValue valueWithCGPoint:CGPointMake(196.5, 1146)];
+    move.toValue = [NSValue valueWithCGPoint:overlay.layer.position];
+    [overlay.layer addAnimation:move forKey:@"harness.position"];
+    [tap primeOpeningAnimations:nil];
+    metadata = title;
+    [tap apply:.75 presentation:nil];
+    HARNESS_CHECK([overlay.layer animationForKey:@"sgr.morph.sublayerTransform"] && !controls.layer.mask);
+    [tap clearOpeningAnimations];
+    [overlay.layer removeAnimationForKey:@"harness.position"];
+    [tap apply:.75 presentation:nil];
+    HARNESS_CHECK(controls.layer.mask && CGRectGetMaxY(controls.layer.mask.frame) > 0);
+    [tap finish];
+    HARNESS_CHECK(!controls.layer.mask && !header.layer.mask && [container.subviews isEqual:resting]);
     CALayer *nativeMask = [CALayer layer];
     header.layer.mask = nativeMask;
 

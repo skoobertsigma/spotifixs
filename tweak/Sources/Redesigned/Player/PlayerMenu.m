@@ -57,6 +57,7 @@
 #import "PlayerBackgroundSheet.h"
 
 static __weak UIView *sg_moreButton;
+static __weak UIView *sg_menuTitle;
 static __weak UIView *sg_spotifyMore;  // Spotify's own ⋯ in the header, whose action brings its sheet up
 static UIControl *(^sg_chaptersLive)(void);
 static BOOL (^sg_chaptersFire)(void);
@@ -445,7 +446,11 @@ static NSString *heartTrack(void) {
     return uri;
 }
 
-@implementation SGRPlayerHeart
+@implementation SGRPlayerHeart {
+    CGFloat _symbolSize;
+    BOOL _star;
+    UIColor *_savedInk;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -454,9 +459,6 @@ static NSString *heartTrack(void) {
     self.accessibilityCustomActions = @[[[UIAccessibilityCustomAction alloc]
         initWithName:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
         target:self selector:@selector(choosePlaylist:)]];
-    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:SGCurrentVisualMode() ? 17 : 22 weight:UIImageSymbolWeightMedium];
-    [self setImage:[UIImage systemImageNamed:modeStar() ? @"star" : @"heart" withConfiguration:size] forState:UIControlStateNormal];
-    [self setImage:[UIImage systemImageNamed:modeStar() ? @"star.fill" : @"heart.fill" withConfiguration:size] forState:UIControlStateSelected];
     [self addTarget:self action:@selector(pressed) forControlEvents:UIControlEventTouchDown];
     [self addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside];
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
@@ -481,16 +483,25 @@ static NSString *heartTrack(void) {
 - (void)refreshSaved:(NSNotification *)note {
     if (note && note.object != self.nativeAdd) return;
     BOOL saved = self.nativeAdd.isSelected;
+    BOOL mode = SGCurrentVisualMode() != SGModeNormal;
+    BOOL star = modeStar();
+    CGFloat points = mode ? 17 : 22;
+    if (_symbolSize != points || _star != star) {
+        _symbolSize = points;
+        _star = star;
+        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:points weight:UIImageSymbolWeightMedium];
+        [self setImage:[UIImage systemImageNamed:star ? @"star" : @"heart" withConfiguration:size] forState:UIControlStateNormal];
+        [self setImage:[UIImage systemImageNamed:star ? @"star.fill" : @"heart.fill" withConfiguration:size] forState:UIControlStateSelected];
+    }
     if (self.selected != saved) self.selected = saved;
     UIImageView *glyph = self.imageView;
     BOOL painted = [glyph.accessibilityIdentifier isEqualToString:SGRPlainCheckIdentifier];
-    if (SGCurrentVisualMode()) {
-        UIColor *ink = saved ? SGRModeAccent() : SGRModeTint();
-        if (![glyph.tintColor isEqual:ink]) glyph.tintColor = ink;
-    } else {
-        if (saved && !painted) glyph.tintColor = SGRAccent();
-        if (!saved && ![glyph.tintColor isEqual:SGRPrimary()]) glyph.tintColor = SGRPrimary();
-    }
+    // Follow the cover can repaint the saved mark between passes. Only replace
+    // our own previous accent when the visual mode changes underneath it.
+    if (saved && painted && _savedInk && ![glyph.tintColor isEqual:_savedInk] && SGHidden(SGRKeyPlayerFollowsCover)) return;
+    UIColor *ink = saved ? (mode ? SGRModeAccent() : SGRAccent()) : (mode ? SGRModeTint() : SGRPrimary());
+    if (![glyph.tintColor isEqual:ink]) glyph.tintColor = ink;
+    _savedInk = saved ? ink : nil;
     if (painted != saved) glyph.accessibilityIdentifier = saved ? SGRPlainCheckIdentifier : nil;
 }
 
@@ -684,15 +695,24 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     if (!more) return;
     BOOL mode = SGCurrentVisualMode() != SGModeNormal;
     BOOL created = (sg_moreButton != more);
+    sg_menuTitle = title;
     if (created) {
         sg_moreButton = more;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            [NSNotificationCenter.defaultCenter addObserverForName:SGVisualModeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+                UIView *live = sg_menuTitle;
+                if (live.window && live.superview == sg_moreButton.superview) SGRPlayerMenuInTitleRow(live);
+            }];
+        });
         UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:kMoreGlyphSize weight:UIImageSymbolWeightSemibold];
         [more setImage:[UIImage systemImageNamed:@"ellipsis" withConfiguration:size] forState:UIControlStateNormal];
-        more.tintColor = mode ? SGRModeTint() : SGRPrimary();
         SGLog(@"redesign player: the ⋯ beside the title, %@%@", !add ? @"in place of no add button"
               : SGRStarAddOn() ? @"in the row's end after the add button" : @"in place of the add button",
               ban ? @" and Spotify's X" : @"");
     }
+    UIColor *tint = mode ? SGRModeTint() : SGRPrimary();
+    if (![more.tintColor isEqual:tint]) more.tintColor = tint;
     SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
     BOOL heartStyle = style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart;
     SGRPlayerHeart *heart = nil;

@@ -363,6 +363,12 @@ static BOOL draggingBack(UIGestureRecognizer *gesture) {
     return gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged;
 }
 
+static BOOL interactiveBack(UINavigationController *navigation) {
+    if (draggingBack(navigation.interactivePopGestureRecognizer) || navigation.transitionCoordinator.isInteractive) return YES;
+    if (@available(iOS 26.0, *)) return draggingBack([navigation interactiveContentPopGestureRecognizer]);
+    return NO;
+}
+
 @implementation SGRPageZoomDelegateProxy
 - (BOOL)respondsToSelector:(SEL)selector {
     return selector == @selector(navigationController:animationControllerForOperation:fromViewController:toViewController:) ||
@@ -378,17 +384,12 @@ static BOOL draggingBack(UIGestureRecognizer *gesture) {
         animationControllerForOperation:(UINavigationControllerOperation)operation
         fromViewController:(UIViewController *)from toViewController:(UIViewController *)to {
     SGRPageZoomSource *source = objc_getAssociatedObject(operation == UINavigationControllerOperationPush ? to : from, &sourceKey);
-    BOOL pushing = operation == UINavigationControllerOperationPush;
+    BOOL pushing = operation == UINavigationControllerOperationPush && source.page == from;
     BOOL returning = operation == UINavigationControllerOperationPop && source.page == to;
-    if (source && source.navigation == navigation && (pushing || returning) && SGEnabled(SGRKeyPageZoom)) {
-        SGRMotionMode motion = SGEffectiveMotion();
-        if (motion == SGRMotionReduced || !UIView.areAnimationsEnabled) return nil;
-        if (returning) {
-            if (draggingBack(navigation.interactivePopGestureRecognizer) || navigation.transitionCoordinator.isInteractive) return nil;
-            if (@available(iOS 26.0, *)) {
-                if (draggingBack([navigation interactiveContentPopGestureRecognizer])) return nil;
-            }
-        }
+    BOOL eligible = source && source.navigation == navigation && (pushing || returning) &&
+                    SGEnabled(SGRKeyPageZoom) && UIView.areAnimationsEnabled && !(returning && interactiveBack(navigation));
+    SGRMotionMode motion = eligible ? SGEffectiveMotion() : SGRMotionReduced;
+    if (motion != SGRMotionReduced) {
         SGRPageZoomAnimator *animator = [SGRPageZoomAnimator new];
         animator.source = source;
         animator.pushing = pushing;
@@ -449,8 +450,13 @@ void SGRPageZoomCapture(UIView *sender) {
     for (UIView *view = image; view; view = view.superview) {
         if ([view isKindOfClass:UICollectionViewCell.class] || [view isKindOfClass:UITableViewCell.class]) {
             source.cell = view;
-            source.generation = [NSObject new];
-            objc_setAssociatedObject(view, &reuseKey, source.generation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            // Multiple targets can report the same activation. Only reuse should
+            // invalidate a previously recorded destination's way back to this cell.
+            source.generation = objc_getAssociatedObject(view, &reuseKey);
+            if (!source.generation) {
+                source.generation = [NSObject new];
+                objc_setAssociatedObject(view, &reuseKey, source.generation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
             break;
         }
     }
@@ -472,6 +478,9 @@ void SGRPageZoomReuse(UIView *cell) {
 void SGRPageZoomPrepare(UINavigationController *navigation, UIViewController *page, BOOL animated) {
     SGRPageZoomSource *source = pending;
     pending = nil;
+    // A retained page can next open via a link with no associated artwork.
+    if (objc_getAssociatedObject(page, &sourceKey))
+        objc_setAssociatedObject(page, &sourceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!animated || !source || CACurrentMediaTime() - source.capturedAt > 0.85 || !SGEnabled(SGRKeyPageZoom) ||
         SGEffectiveMotion() == SGRMotionReduced || !UIView.areAnimationsEnabled ||
         source.navigation != navigation || source.page != navigation.topViewController ||

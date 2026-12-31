@@ -560,7 +560,9 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
         [self releaseControls];
         stack = nil;
     }
-    if (!stack && t < 1) {
+    // A stack arriving after a tap was primed has no matching render-server
+    // animation. Let the sheet clip it until a gesture takes over the clock.
+    if (!stack && !_openingAnimated && t < 1) {
         stack = SGRPlayerTrackMetadata();
         while (stack && stack != _overlay && ![stack.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"])
             stack = stack.superview;
@@ -1132,6 +1134,11 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
         retireWithOverlay(morph,overlay,follower,follower.animator);
         __weak typeof(follower) weak = follower;
         [follower.animator addCompletion:^(UIViewAnimatingPosition position) { [weak finish]; }];
+    } else if (route.opening && animator) {
+        // A stopped interactive open can leave its overlay on screen indefinitely.
+        // Observe explicit stops and detachment, while allowing a normally completed
+        // tap to land delayed artwork on the follower's final presentation frame.
+        retireWithOverlay(morph, overlay, follower, animator);
     }
     [NSNotificationCenter.defaultCenter addObserver:follower selector:@selector(finish)
                                                name:UIApplicationWillResignActiveNotification object:nil];

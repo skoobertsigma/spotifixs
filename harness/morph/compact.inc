@@ -744,8 +744,22 @@ static void afterFrames(void (^block)(void)) {
             HARNESS_CHECK(sg_cover.alpha == (variant == 4 ? 0 : 1) && self.context.containerView.layer.speed == 1);
             if (!running) [self stopped:variant running:YES];
             else if (variant < 6) [self stopped:variant+1 running:NO];
-            else { self.variant = 0; [self backgroundClose]; }
+            else { self.variant = 0; [self stoppedOpening]; }
         });
+    });
+}
+- (void)stoppedOpening {
+    [self fixtureInteractive:YES opening:YES];
+    [self drag:.56 velocity:1];
+    afterFrames(^{
+        UIView *overlay = self.context.to.view;
+        HARNESS_CHECK(overlay.window && overlay.layer.mask && self.flyer && sg_coverHeld && transitionLinks.count);
+        [self.transition->animator stopAnimation:YES];
+        HARNESS_CHECK(overlay.window && !self.context.completions && !activeMorphs.count && !transitionLinks.count);
+        HARNESS_CHECK(!overlay.layer.mask && !sg_header.layer.mask && !self.transition->npbSnapshotView.layer.mask);
+        HARNESS_CHECK(!self.flyer && !self.flyingDisc && !sg_coverHeld && !sg_claims.count);
+        HARNESS_CHECK(CATransform3DIsIdentity(overlay.layer.sublayerTransform));
+        [self backgroundClose];
     });
 }
 - (void)backgroundClose {

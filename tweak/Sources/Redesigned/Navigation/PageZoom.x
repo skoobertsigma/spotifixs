@@ -21,8 +21,9 @@
     %orig;
 }
 - (BOOL)sendAction:(SEL)action to:(id)target from:(id)sender forEvent:(UIEvent *)event {
-    // VoiceOver and keyboard activation have no touch; the sender is still Spotify's actual control.
-    if ([sender isKindOfClass:UIView.class]) SGRPageZoomCapture(sender);
+    // Touches were captured once above. A control can also fire release or cancellation
+    // actions after it navigates. Only use the sender for activation without a touch.
+    if ((!event || event.type != UIEventTypeTouches) && [sender isKindOfClass:UIView.class]) SGRPageZoomCapture(sender);
     return %orig;
 }
 %end

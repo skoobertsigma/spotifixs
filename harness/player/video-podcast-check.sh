@@ -195,6 +195,7 @@ static inline SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key) {
 @property(nonatomic) BOOL isPaused;
 @end
 @implementation SPTPlayerState @end
+static inline void observeTrackMotion(SPTPlayerState *state) {}
 static SPTPlayerState *vp_state;
 static SPTPlayerState *SGPlayerState(void) { return vp_state; }
 extern BOOL vp_reduceMotion;

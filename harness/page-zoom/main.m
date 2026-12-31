@@ -30,6 +30,7 @@ void SGRequireClasses(NSArray *names) {
 @interface SPNavigationController : UINavigationController <UINavigationControllerDelegate>
 @property (nonatomic, strong) EdgeGesture *testEdge;
 @property (nonatomic, strong) EdgeGesture *testContent;
+@property (nonatomic) NSUInteger forwarded;
 @end
 @implementation SPNavigationController
 - (UIGestureRecognizer *)interactivePopGestureRecognizer { return self.testEdge ?: [super interactivePopGestureRecognizer]; }
@@ -37,7 +38,10 @@ void SGRequireClasses(NSArray *names) {
 - (NSInteger)pageProbe { return 73; }
 - (id<UIViewControllerAnimatedTransitioning>)navigationController:(UINavigationController *)nav
         animationControllerForOperation:(UINavigationControllerOperation)operation
-        fromViewController:(UIViewController *)from toViewController:(UIViewController *)to { return nil; }
+        fromViewController:(UIViewController *)from toViewController:(UIViewController *)to {
+    self.forwarded++;
+    return nil;
+}
 @end
 
 @interface LayoutOnlyView : UIView
@@ -170,6 +174,9 @@ void SGRequireClasses(NSArray *names) {
     page.sgr_readyForPageZoom = NO;
     context.from.view.frame = context.containerView.bounds;
     [context.containerView addSubview:context.from.view];
+    // An extra target on the activated card must not sever the original return link.
+    SGRPageZoomCapture(self.artwork);
+    SGRPageZoomCapture(nil);
     context.completed = ^{
         HARNESS_CHECK(CGRectEqualToRect(self.view.frame, self.testContainer.bounds));
         HARNESS_CHECK(self.destination.view.alpha == 1);
@@ -219,6 +226,9 @@ void SGRequireClasses(NSArray *names) {
 - (void)checkPop:(NSUInteger)stage {
     NSLog(@"[harness] page zoom pop %lu", (unsigned long)stage);
     if (stage == 5) {
+        SGRPageZoomPrepare(self.testedNavigation, self.destination, YES);
+        HARNESS_CHECK(![self.testedNavigation.delegate navigationController:self.testedNavigation
+            animationControllerForOperation:UINavigationControllerOperationPush fromViewController:self toViewController:self.destination]);
         puts("PASS page zoom on: artwork push, early and late content, gestures, cancellation, removal and reuse");
         fflush(stdout);
         exit(0);
@@ -345,6 +355,7 @@ void SGRequireClasses(NSArray *names) {
         id delegate = source.testedNavigation.delegate;
         HARNESS_CHECK([delegate pageProbe] == 73);
         SPNavigationController *nav = (id)source.testedNavigation;
+        NSUInteger forwarded = nav.forwarded;
         nav.testEdge = [EdgeGesture new];
         nav.testEdge.reportedState = UIGestureRecognizerStateBegan;
         HARNESS_CHECK([delegate navigationController:nav
@@ -360,6 +371,9 @@ void SGRequireClasses(NSArray *names) {
         HARNESS_CHECK([delegate navigationController:nav animationControllerForOperation:UINavigationControllerOperationPop
             fromViewController:source.destination toViewController:source] == nil);
         motion = SGRMotionStandard;
+        HARNESS_CHECK(nav.forwarded == forwarded + 3);
+        HARNESS_CHECK(![delegate navigationController:nav animationControllerForOperation:UINavigationControllerOperationPush
+            fromViewController:[UIViewController new] toViewController:source.destination]);
         HARNESS_CHECK([delegate navigationController:source.testedNavigation
             animationControllerForOperation:UINavigationControllerOperationPush
             fromViewController:source.destination toViewController:[UIViewController new]] == nil);

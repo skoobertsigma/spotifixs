@@ -1,5 +1,11 @@
 #import "Redesigned/Kit/SGRTokens.h"
 
+// A repeat in a queue can have the same URI as the previous song. Preserve
+// positions when both sources identify them, falling back for URI-only tracks.
+static inline BOOL SGRTrackOccurrenceMatches(NSString *uri, NSString *uid, NSString *otherURI, NSString *otherUID) {
+    return uri.length && [uri isEqual:otherURI] && (!uid.length || !otherUID.length || [uid isEqual:otherUID]);
+}
+
 // The mini player owns its own motion, independent of the full-screen cover pager.
 static inline void SGRTrackMotion(UIView *cover, UIView *metadata, BOOL fadeCover) {
     static __weak CALayer *lastCover, *lastMetadata;

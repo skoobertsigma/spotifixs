@@ -44,6 +44,12 @@ static void motion(void) {
 }
 
 static void trackExchange(void) {
+    // A → B → A is a forward skip unless the second A is the same occurrence.
+    HARNESS_CHECK(!SGRTrackOccurrenceMatches(@"A", @"old", @"A", @"new"));
+    HARNESS_CHECK(SGRTrackOccurrenceMatches(@"A", @"old", @"A", @"old"));
+    HARNESS_CHECK(SGRTrackOccurrenceMatches(@"A", @"old", @"A", nil));
+    HARNESS_CHECK(!SGRTrackOccurrenceMatches(@"A", nil, @"B", nil));
+    HARNESS_CHECK(!SGRTrackOccurrenceMatches(nil, nil, nil, nil));
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     CALayer *art = [CALayer layer], *title = [CALayer layer];
