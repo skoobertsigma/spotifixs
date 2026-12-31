@@ -1491,6 +1491,77 @@ static void checkCardReuse(void) {
     HARNESS_CHECK(harnessTinted(card) == source.image && copy.image != source.image);
 }
 
+@interface HarnessShelfTransition : NSObject
+@property (nonatomic, weak) UIViewController *from;
+@property (nonatomic, copy) void (^finish)(id);
+@property (nonatomic, getter=isCancelled) BOOL cancelled;
+@end
+@implementation HarnessShelfTransition
+- (BOOL)isAnimated { return YES; }
+- (UIViewController *)viewControllerForKey:(UITransitionContextViewControllerKey)key {
+    return [key isEqual:UITransitionContextFromViewControllerKey] ? self.from : nil;
+}
+- (BOOL)animateAlongsideTransition:(id)animation completion:(void (^)(id))completion {
+    HARNESS_CHECK(!self.finish);
+    self.finish = completion;
+    return YES;
+}
+@end
+
+@interface HarnessShelfNavigation : UINavigationController
+@property (nonatomic, strong) HarnessShelfTransition *driver;
+@end
+@implementation HarnessShelfNavigation
+- (id<UIViewControllerTransitionCoordinator>)transitionCoordinator {
+    return (id)self.driver ?: [super transitionCoordinator];
+}
+@end
+
+static void checkDepartingCover(void) {
+    UIViewController *page = [UIViewController new];
+    HarnessShelfNavigation *nav = [[HarnessShelfNavigation alloc] initWithRootViewController:page];
+    [host() addChildViewController:nav];
+    [host().view addSubview:nav.view];
+    [nav didMoveToParentViewController:host()];
+    [nav.view layoutIfNeeded];
+    UIView *shelf = harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
+    [page.view addSubview:shelf];
+    UIImage *original = picture(UIColor.redColor);
+    UIImageView *source = [[UIImageView alloc] initWithImage:original];
+    UIButton *card = addCard(shelf, @"Components.UI.HomeCard", @"Mix", (CGRect){CGPointZero, classicCardSize(kClassicMinimum)}, source);
+    HARNESS_CHECK(card.window && SGRHomeStyleLargeCard(card));
+    UIImageView *copy = harnessTopPicksCopy(card);
+    HarnessShelfTransition *transition = [HarnessShelfTransition new];
+    nav.driver = transition;
+    transition.from = page;
+    source.image = nil;
+    HARNESS_CHECK(copy.image == original && transition.finish);
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card) && copy.image == original);
+    transition.cancelled = YES;
+    transition.finish(transition);
+    HARNESS_CHECK(!copy.image);
+
+    transition.finish = nil;
+    transition.cancelled = NO;
+    source.image = original;
+    source.image = nil;
+    HARNESS_CHECK(copy.image == original && transition.finish);
+    card.accessibilityLabel = @"Different mix";
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card) && !copy.image);
+    source.image = picture(UIColor.blueColor);
+    transition.finish(transition);
+    HARNESS_CHECK(copy.image && copy.image == source.image);
+
+    transition.finish = nil;
+    transition.from = host();
+    source.image = nil;
+    HARNESS_CHECK(!copy.image && !transition.finish);
+    nav.driver = nil;
+    [nav willMoveToParentViewController:nil];
+    [nav.view removeFromSuperview];
+    [nav removeFromParentViewController];
+}
+
 static void checkFieldSwitch(void) {
     HarnessHomePage *page = openPage(kPortrait, NO);
     UICollectionView *shelf = (id)harnessTopPicksShelf(CGRectMake(0, 0, 320, 300));
@@ -1524,6 +1595,8 @@ static void checkFieldSwitch(void) {
     NSArray<dispatch_block_t> *oldSamples = harnessHeldTints;
     harnessHeldTints = nil;
     HARNESS_CHECK(oldSamples.count == 1);
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card) && [all.color isEqual:UIColor.blueColor]);
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blueColor.CGColor));
     music.selected = YES;
     [page viewDidLayoutSubviews];
     SGRHomePageTint *musicTint = SGRHomeTintForList(page.feedList);
@@ -1531,7 +1604,7 @@ static void checkFieldSwitch(void) {
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
     oldSamples.firstObject();
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
-    HARNESS_CHECK(!musicTint.color && !all.color);
+    HARNESS_CHECK(!musicTint.color && [all.color isEqual:UIColor.blueColor]);
     expectOpaqueRGB(card.subviews.firstObject.backgroundColor, 1, 0, 0, @"the late red sample on the original card");
     HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)field.colors.firstObject, UIColor.blackColor.CGColor));
     art.image = picture(UIColor.greenColor);
@@ -2080,6 +2153,7 @@ static void run(void) {
     }
     puts("PASS shelf headings Title3, AX1–AX5, stacked/inline, info, Show all, RTL and reuse");
     checkCardReuse();
+    checkDepartingCover();
     withPage(^{ checkCompactTitleEdge(); });
     withPage(^{ checkFeedIndicator(); });
     withPage(^{ checkFieldSwitch(); });

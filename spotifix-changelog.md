@@ -42,6 +42,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Fixes
 
+* Playlists and mixes slide in without waiting for the cover. Late artwork fades in on its own, and Home keeps its color while the top mixes refresh.
 * Tap + in Local Files to import songs directly through the same Files picker as Review import. Hold + to preview or paste songs, or drag audio onto the list.
 * Song titles and artist names stay readable when you switch tracks or reopen the player.
 * Lyric timing follows speed changes, seeks and per-song delays, even when you pause or switch tracks.

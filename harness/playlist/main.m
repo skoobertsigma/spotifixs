@@ -39,7 +39,7 @@ static void checkCornerPair(UIView *page) {
     HARNESS_CHECK(CGRectGetMaxX(download.frame) == CGRectGetMinX(more.frame) && download.frame.origin.y == more.frame.origin.y);
 }
 
-// The page's first frames, while the field holds it under its veil (SGRFieldHoldLimit) and a beat past: on every
+// Exercise a synthetic Kit hold (SGRFieldHoldLimit) and a beat past it. On every
 // frame drawn the pinned ⋯ is never its glyph alone. Either its own glass shows, or download's capsule is under it
 // and covers it, download right under ⋯ in the page so that nothing -- the veil -- is between the two. Read after
 // each Core Animation commit. `freeze` stops the main thread for 4 s on the first frame under the veil, so that a
@@ -59,7 +59,8 @@ static void watchPinnedHold(UIView *page, BOOL freeze) {
         if (!start) start = CACurrentMediaTime();
         UIView *veil = nil;
         for (UIView *v in page.subviews) if ([NSStringFromClass(v.class) isEqualToString:@"SGRFieldVeil"]) veil = v;
-        if (!veil && !veiled && !heldField) {
+        if (!veiled && !heldField) {
+            HARNESS_CHECK(!veil); // A playlist should never install a hold of its own.
             heldField = [SGRArtworkField new];
             [heldField holdPage:page];
             veil = veilFind(page, @"SGRFieldVeil");
@@ -1129,8 +1130,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
               alpha(headingPaint), alpha(badge), alpha(card), alpha(refreshPaint), alpha(plainHeadingPaint));
     });
 
-    // The page comes in whole (Kit/SGRField.h): a veil over it until the cover has been read, or, with no cover,
-    // until it has its title. Just after launch it is there or already fading; by 3 s, past the field's limit, it is gone.
+    // The synthetic veil in watchPinnedHold should have cleared by the second sample.
     for (NSNumber *when in @[@0.01, @3]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(when.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             UIView *veil = nil;

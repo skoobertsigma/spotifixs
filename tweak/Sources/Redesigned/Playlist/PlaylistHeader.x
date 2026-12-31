@@ -552,7 +552,19 @@ static Class mixHeaderClass(void) {
     if (_picture.image == image || width < _coverWidth) return;
     _coverWidth = width;
 
+    // A cached cover is already moving with the page. Only soften the first still
+    // that turns up in an empty, visible hero. Keep the scroll mask and clip independent.
+    BOOL fadeIn = late && !_picture.image && !_clip && !_picture.hidden && !self.hidden &&
+                  self.window && !SGRReduceMotion();
     _picture.image = image;
+    if (fadeIn) {
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @0;
+        fade.toValue = @(_picture.layer.opacity);
+        fade.duration = SGRMotionToken(SGRMotionRespond, SGRCurrentMotion()).duration;
+        fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [_picture.layer addAnimation:fade forKey:@"sgr.playlist.firstCover"];
+    }
     _needsField = YES;
     [self sgr_publishCoverIfNeeded];
     static BOOL logged;
@@ -1523,7 +1535,6 @@ static void applyHeader(UIView *layout) {
     }
     info.likedBadge = SGRPlaceLikedArtwork(layout, layout, badge, SGRRadiusThumb);
     applyHero(layout, cover, plane, block, reach, stretch, beside, info);
-    if (!cover && info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 
     // The header sits over the page's list, which is what scrolls; it moves and collapses as the list does.
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);

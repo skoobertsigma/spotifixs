@@ -38,22 +38,18 @@ UIColor *SGRPlaylistResolvedColor(UIView *view) {
 
 BOOL SGRPlaylistSetArtwork(UIView *view, UIImage *image) {
     SGRArtworkField *field = SGRPageFieldOn(view, &kFieldKey);
-    if (image) [field setArtwork:image identity:nil animated:YES];
+    if (image) [field setArtwork:image identity:nil animated:!SGRReduceMotion()];
     else [field clearArtwork];
     return field != nil;
-}
-
-void SGRPlaylistShowPage(UIView *view) {
-    [SGRPageFieldOn(view, &kFieldKey) showPage];
 }
 
 // The field goes under the page as its bottom-most view and the repaint hook keeps what Spotify paints over it
 // clear. The same for the playlist page and for the page of the songs the user liked by one artist, which is
 // Liked Songs' header kit with no cover: its field stays the neutral one.
-static SGRArtworkField *putFieldUnder(UIView *page) {
+static void putFieldUnder(UIView *page) {
     SGRDisableLargeTitle(SGRNavigationPage(page).navigationItem);
     sgr_playlistRoot = page;
-    return SGRPageFieldIn(page, &kFieldKey, @"playlist");
+    SGRPageFieldIn(page, &kFieldKey, @"playlist");
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
@@ -61,8 +57,9 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     %orig;
     UIView *page = ((UIViewController *)self).viewIfLoaded;
     if (!page || page.bounds.size.height < 200) return;
-    // The page comes in whole once its cover has been read (Kit/SGRField.h).
-    [putFieldUnder(page) holdPage:page];
+    // Let the header and rows travel with the native push. A neutral field underneath
+    // can take its color later without hiding a usable page behind the corner buttons.
+    putFieldUnder(page);
 }
 
 // The page the repaint hook keeps clear is the one on screen; another playlist pushed over this one sets
@@ -83,7 +80,6 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
 %end
 
 // The songs liked by one artist (CollectionArtistView: the list, then the 207pt header over it, as here).
-// No cover to wait for, so the page is not held.
 %hook _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController
 - (void)viewDidLayoutSubviews {
     %orig;

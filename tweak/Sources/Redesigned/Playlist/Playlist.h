@@ -75,7 +75,5 @@ UIColor *SGRPlaylistFieldColor(UIView *view);
 UIColor *SGRPlaylistResolvedColor(UIView *view);
 // NO until the field is attached. The same image again is a no-op; nil withdraws the current artwork.
 BOOL SGRPlaylistSetArtwork(UIView *view, UIImage *image);
-// The page `view` is on has no cover to wait for (Liked Songs): shown now rather than after the field's limit.
-void SGRPlaylistShowPage(UIView *view);
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 void SGRPlaylistBindFind(UIScrollView *list, UIView *field);

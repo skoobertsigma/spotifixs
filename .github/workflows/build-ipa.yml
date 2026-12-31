@@ -236,7 +236,7 @@ jobs:
             "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
             "Player title notification" "Player title style" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
-            "Mode preview" "Redesigned themes" "Playlist chip row" "Moving artwork" \
+            "Mode preview" "Redesigned themes" "Playlist header and rows" "Playlist chip row" "Moving artwork" \
             "Search result rows" "Artist profiles" "Artist logo choices" "Browsing backgrounds" "Motion and haptics" \
             "Now playing bar text" "Update offline" "Release notes layout" "Now playing" \
             "Home header" "Home shortcut tiles" \

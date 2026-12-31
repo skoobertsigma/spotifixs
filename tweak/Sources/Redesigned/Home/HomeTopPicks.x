@@ -21,6 +21,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Kit/SGRPageTitle.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -896,6 +897,8 @@ static char kPartsKey, kCoverKey;
 @property (nonatomic, strong) UIView *surface;
 @property (nonatomic, strong) UIImageView *cover;
 @property (nonatomic, weak) UIImageView *source;
+@property (nonatomic, copy) NSString *coverLabel;
+@property (nonatomic, strong) NSObject *coverHold;
 @property (nonatomic, strong) CAGradientLayer *shade;
 @property (nonatomic, strong) CALayer *stackMask;
 @property (nonatomic, strong) UILabel *lead, *second, *eyebrow;
@@ -999,14 +1002,15 @@ static void tintCard(UIView *card, UIImageView *cover) {
     if (sample.image == image) {
         // A cell can be styled before it has an index path. Once bound, the sample never follows a filter change.
         if (!sample.page) sample.page = page;
-        if (page == sample.page) page.color = sample.color;
+        if (sample.color && page == sample.page) page.color = sample.color;
         return;
     }
     sample = [SGRHomeCardSample new];
     sample.image = image;
     sample.page = page;
     parts.sample = sample;
-    page.color = nil;
+    // Returning to the same feed can replace the bitmap before its color is ready.
+    // Crossfade straight from that feed's last tint. A new filter owns a fresh binding.
     setColor(parts, nil, NO);
     __weak UIView *weakCard = card;
     // Top picks is the Home look's, whose cards take the strong tint.
@@ -1133,8 +1137,37 @@ static void focusStack(SGRLargeCardParts *parts, CGFloat side) {
     [CATransaction commit];
 }
 
-static void updateCardCover(SGRLargeCardParts *parts, UIImageView *source) {
+// Encore can briefly clear the whole shelf as Home slides away. Keep the existing copy and
+// its tint only while the same card is leaving. A replacement image always wins immediately.
+static BOOL holdDepartingCover(UIView *card, SGRLargeCardParts *parts) {
+    if (!card.window || !parts.coverLabel.length || ![parts.coverLabel isEqualToString:card.accessibilityLabel]) return NO;
+    UIViewController *page = SGRNavigationPage(card);
+    id<UIViewControllerTransitionCoordinator> transition = page.navigationController.transitionCoordinator;
+    if (!transition.isAnimated || [transition viewControllerForKey:UITransitionContextFromViewControllerKey] != page) return NO;
+    if (parts.coverHold) return YES;
+
+    NSObject *hold = [NSObject new];
+    parts.coverHold = hold;
+    __weak UIView *weakCard = card;
+    return [transition animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        UIView *live = weakCard;
+        SGRLargeCardParts *now = objc_getAssociatedObject(live, &kPartsKey);
+        if (now.coverHold != hold) return;
+        now.coverHold = nil;
+        // On completion or cancellation, an empty source is an ordinary placeholder again.
+        if (now.source.image) return;
+        now.cover.image = nil;
+        now.coverLabel = nil;
+        tintCard(live, now.cover);
+    }];
+}
+
+static void updateCardCover(UIView *card, SGRLargeCardParts *parts, UIImageView *source) {
     UIImage *art = parts.record || SGRHomeCinema() ? SGRHomeSquareCover(source) : source.image;
+    if (!art && parts.cover.image && parts.source == source && holdDepartingCover(card, parts)) return;
+    parts.coverHold = nil;
+    if (parts.source != source || parts.cover.image != art) parts.coverLabel = art ? card.accessibilityLabel : nil;
+    parts.source = source;
     if (parts.cover.image != art) parts.cover.image = art;
 }
 
@@ -1196,13 +1229,12 @@ static BOOL styleLargeCard(UIView *card) {
     // On every pass: the block is replaced, so a cover taken into another card tells the card it is in now, and a
     // card given a new image view is followed from this pass on.
     __weak UIView *weakCard = card;
-    parts.source = cover;
     SGRObserveImage(cover, ^(UIImageView *view) {
         UIView *strongCard = weakCard;
         if (!strongCard || ![view isDescendantOfView:strongCard]) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
         if (now.source != view) return;
-        updateCardCover(now, view);
+        updateCardCover(strongCard, now, view);
         tintCard(strongCard, now.cover);
     });
     CALayer *layer = card.layer;
@@ -1212,7 +1244,7 @@ static BOOL styleLargeCard(UIView *card) {
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // Spotify still handles input and loading through its own view.
     if (holder.alpha != 0) holder.alpha = 0;
-    updateCardCover(parts, cover);
+    updateCardCover(card, parts, cover);
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];
     if (!CGRectEqualToRect(parts.surface.frame, card.bounds)) parts.surface.frame = card.bounds;

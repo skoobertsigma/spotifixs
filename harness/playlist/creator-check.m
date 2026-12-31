@@ -51,6 +51,28 @@ static UIImage *coverCopy(CGSize size) {
     }];
 }
 
+static void checkPlaylistEntry(void) {
+    UIViewController *page = [_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController new];
+    page.view = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    SGRPlaylistHero *hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectMake(0, 0, 390, 362)];
+    [page.view addSubview:hero];
+    UIImageView *source = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 238, 238)];
+    [hero followCover:source];
+    // Even if the first several layouts have no cover, the field stays below the live
+    // header and no opaque placeholder can be inserted over it.
+    for (int pass = 0; pass < 2; ++pass) {
+        [page viewDidLayoutSubviews];
+        HARNESS_CHECK([page.view.subviews.firstObject isKindOfClass:SGRArtworkField.class]);
+        HARNESS_CHECK(page.view.subviews.lastObject == hero && !hero.hidden && hero.alpha == 1);
+        HARNESS_CHECK(!SGRPlaylistResolvedColor(hero));
+    }
+    source.image = coverCopy(source.bounds.size);
+    HARNESS_CHECK(hero.picture.image == source.image);
+    HARNESS_CHECK(![hero.picture.layer animationForKey:@"sgr.playlist.firstCover"]); // Still offscreen.
+    [page viewDidLayoutSubviews];
+    HARNESS_CHECK(page.view.subviews.lastObject == hero);
+}
+
 static void checkCollapsingCover(void) {
     SGRPlaylistHero *hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectMake(0, 0, 390, 362)];
     CGRect rest = CGRectMake(0, 0, 238, 238);
@@ -711,6 +733,7 @@ static void checkPlaylistCard(void) {
 }
 
 void checkPlaylistDetails(void) {
+    checkPlaylistEntry();
     checkFindPills();
     checkPlaylistActions();
     checkLikedHeader();
@@ -745,6 +768,7 @@ void checkPlaylistDetails(void) {
 #else
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        checkPlaylistEntry();
         checkCollapsingCover();
         expect(@"name with facepile initial", creatorWith(@"D", @"Darkk"), @"Darkk");
         expect(@"one letter name", creatorWith(@"X", @"X"), @"X");
