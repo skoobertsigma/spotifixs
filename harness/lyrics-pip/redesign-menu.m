@@ -7,30 +7,19 @@ static SGVisualMode titleMode;
 #import "../../tweak/Sources/Redesigned/Player/PlayerMenu.m"
 #undef SGCurrentVisualMode
 
-// ContextMenu.x's button beside the title, kept with the items it was handed; the title row's buttons are not under test.
-// The button stands in the player's window, as Spotify's ⋯ (the test source) does. It is not put in the row: UIKit
-// would take the source's stand-in window for a real one as it adds it.
+// The PiP presenter only needs window identity. Keep its stand-in out of UIKit's
+// layout and inherited tint lookups, which require a real window or nil.
 @interface TestMenuButton : UIButton
-@property (nonatomic, weak) UIView *spotify;
+@property (nonatomic, strong) UIView *presenterSource;
 @end
-@implementation TestMenuButton {
-    NSInteger _hidingWindow;
-}
-- (UIWindow *)window { return _hidingWindow > 0 ? nil : self.spotify.window; }
-// Lazily attaching UIButton's internal imageView calls _willMoveToWindow: with self.window;
-// hide the NSObject stand-in window so UIKit does not send -[UIWindow screen] to it.
-- (UIImageView *)imageView {
-    _hidingWindow++;
-    @try { return [super imageView]; }
-    @finally { _hidingWindow--; }
-}
+@implementation TestMenuButton
+- (UIWindow *)window { return self.presenterSource.window ?: [super window]; }
 @end
 static SGRMenuItems menuItems, leadingItems;
 static TestMenuButton *button;
 static SGRMenuKind menuKind;
 UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead, SGRMenuItems items, SGRMenuKind kind) {
     if (!button) button = [TestMenuButton buttonWithType:UIButtonTypeSystem];
-    button.spotify = spotify;
     leadingItems = [lead copy]; menuItems = [items copy]; menuKind = [kind copy];
     return button;
 }
@@ -96,6 +85,12 @@ static void tap(UIAction *action) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     [button addAction:action forControlEvents:UIControlEventTouchUpInside];
     [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+static void tapPiP(UIAction *action, UIView *source) {
+    button.presenterSource = source;
+    @try { tap(action); }
+    @finally { button.presenterSource = nil; }
 }
 
 // Album themes can switch a live menu button repeatedly without recreating its row.
@@ -208,14 +203,14 @@ void SGTestRedesignMenu(void) {
     SGTestAssert([pip.title isEqual:@"Open lyrics Picture in Picture"] && !(pip.attributes & UIMenuElementAttributesDisabled),
         @"redesign exposes enabled action even when launch flag is off");
     NSUInteger alerts = SGTestDisabledAlerts();
-    tap(pip);
+    tapPiP(pip, source);
     SGTestAssert(SGTestDisabledAlerts() == alerts + 1, @"redesign disabled entry explains activation");
     SGTestPiPState(YES, NO, NO);
-    tap((UIAction *)menuItems(button)[4]);
+    tapPiP((UIAction *)menuItems(button)[4], source);
     SGTestAssert(SGLyricsPiPStarting(), @"redesign open invokes user-started shared engine");
     pip = (UIAction *)menuItems(button)[4];
     SGTestAssert([pip.title isEqual:@"Close lyrics Picture in Picture"], @"redesign rebuild labels pending start as close");
-    tap(pip);
+    tapPiP(pip, source);
     SGTestAssert(!SGLyricsPiPStarting(), @"redesign close cancels starting session");
     SGTestPiPState(YES, YES, NO);
     SGTestAssert([((UIAction *)menuItems(button)[4]).title isEqual:@"Close lyrics Picture in Picture"], @"redesign active entry is close");

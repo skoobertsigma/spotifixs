@@ -767,6 +767,9 @@ void SGTestLifecycle(void) {
 
     // B1: transient lookup failure leaves PiP with no boundary timer and unchanged reports stay quiet,
     // while SGKaraokeLookupReadyNotification for the current track re-requests lyrics and recovers.
+    // The fake player stays at 1500 ms. Keep its PiP clock there too so a slow
+    // render cannot turn the unchanged report into an apparent seek.
+    controlledPiPClock = YES;
     paused = NO; loading = NO; position = 1500;
     SGTestSetTrack(@"spotify:track:pip-b1", nil);
     testLines = nil;
@@ -775,14 +778,14 @@ void SGTestLifecycle(void) {
     SGTestAssert(SGTestPump(^BOOL { return [engine.shown[0] isEqual:@"Couldn't load lyrics · Retry"]; }),
         @"B1: transient failure displays retry state without lyrics");
     NSUInteger reqBefore = lyricsRequests, tbBefore = timebaseTimeSets;
-    [engine playerStateDidReport:SGPlayerState()];
-    SGTestAssert(SGTestPump(^BOOL { return YES; }) && lyricsRequests == reqBefore && timebaseTimeSets == tbBefore,
+    reportAndDrain(engine);
+    SGTestAssert(lyricsRequests == reqBefore && timebaseTimeSets == tbBefore,
         @"B1: unchanged report after lookup failure does not re-request or reset timebase");
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLookupReadyNotification object:@"other-track"];
     {
         __block BOOL drained = NO;
         dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
-        SGTestAssert(SGTestPump(^BOOL { return drained; }) && lyricsRequests == reqBefore,
+        SGTestAssert(SGTestPump(^BOOL { return drained && !engine.refreshPending; }) && lyricsRequests == reqBefore,
             @"B1: lookup-ready notification for another track does not re-request current track");
     }
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLookupReadyNotification object:@"pip-b1"];
@@ -796,6 +799,7 @@ void SGTestLifecycle(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"pip-b1"];
     SGTestAssert(SGTestPump(^BOOL { return [engine.shown[0] isEqual:@"Recovered PiP line"]; }),
         @"B1: PiP renders recovered lyrics after lookup-ready retry completes");
+    controlledPiPClock = NO;
     testLines = nil;
     SGTestSetTrack(@"spotify:track:A", nil);
     [engine refresh];
