@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "Indisponible";
 "player.speed_pitch.unavailable_here" = "Indisponible ici";
 
+"player.styles.bedside" = "Chevet";
+"player.styles.cinema" = "Cinéma";
+"player.styles.edit" = "Modifier";
+"player.styles.flagship" = "Vedette";
+"player.styles.highlight" = "Surligner les mots chantés";
+"player.styles.menu" = "Styles du lecteur";
+"player.styles.set" = "Appliquer";
+"player.styles.timeline" = "Chronologie";
+"player.styles.title" = "Styles";
+"player.styles.turntable" = "Platine";
+"player.styles.wheel" = "Molette";
+
 "player.video.add" = "Add Video";
 "player.video.confirm" = "Remove this music video?";
 "player.video.error" = "Couldn’t open the video. Choose a playable MP4, MOV, or M4V file.";

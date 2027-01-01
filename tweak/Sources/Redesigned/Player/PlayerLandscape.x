@@ -34,6 +34,7 @@
 #import "Player.h"
 #import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerCoverCD.h"
+#import "PlayerStyles.h"
 
 static const CGFloat kSide = 32, kCoverGap = 16, kControlSide = 44, kColumnShare = 0.38;
 // The title and the controls beside the cover of a track without lines.
@@ -43,7 +44,21 @@ static const NSTimeInterval kLandscapeRest = 4;
 static UIWindow *sg_window;
 static __weak UIWindow *sg_opaqueWindow;
 
+// Both full-screen players must stop the same portrait renderers. Styles
+// sits in the original window and can itself be covered by a landscape turn.
+static __weak UIWindow *sg_styleWindow;
+
+void SGRPlayerSetStyleCover(UIWindow *window) {
+    if (sg_styleWindow == window) return;
+    sg_styleWindow = window;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+}
+
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) {
+    return (window && window == sg_styleWindow) || SGRLandscapeAboveWindow(window);
+}
+
+BOOL SGRLandscapeAboveWindow(UIWindow *window) {
     return sg_opaqueWindow && window && sg_opaqueWindow.windowScene == window.windowScene && window.windowLevel < sg_opaqueWindow.windowLevel;
 }
 

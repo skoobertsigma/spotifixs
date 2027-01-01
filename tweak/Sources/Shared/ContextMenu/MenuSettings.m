@@ -46,6 +46,7 @@
         @"queue": SGL(@"settings.player.queue.menu", @"Playing Next"),
         @"listeningTools": SGL(@"settings.listening.title", @"Listening tools"),
         @"bookmarkNow": SGL(@"bookmarks.add", @"Bookmark this moment"),
+        @"playerStyles": SGL(@"player.styles.menu", @"Player styles"),
         @"immersive": SGL(@"settings.player.immersive", @"Immersive mode"),
         @"songSnooze": SGL(@"settings.listening.snooze", @"Snooze this song"),
         @"autoMixTransition": SGL(@"menu.automix_transition", @"AutoMix transition"),

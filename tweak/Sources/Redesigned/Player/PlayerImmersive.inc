@@ -3,11 +3,34 @@
 #import "PlayerImmersiveLayout.h"
 #import "Core/SGGlass.h"
 
-@interface SGRImmersiveController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate>
-@property (nonatomic, weak) UIView *source;
-@property (nonatomic, copy) NSString *openingURI;
-@property (nonatomic, strong) UIImage *openingCover;
-- (void)closeAnimated:(BOOL)animated;
+@implementation SGRPlayerSession
+
+- (void)stopRendering {}
+
+- (void)restorePlayer {
+    if (sg_immersive != self) return;
+    sg_immersive = nil;
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
+    [overlay updateRendering];
+    restartRest();
+    if (_source.window) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _source);
+}
+
+- (void)closeAnimated:(BOOL)animated {
+    if (_closing) return;
+    _closing = YES;
+    [self stopRendering];
+    [self dismissViewControllerAnimated:animated completion:^{ [self restorePlayer]; }];
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    [self stopRendering];
+    if (_closing || self.isBeingDismissed || !self.presentingViewController) [self restorePlayer];
+}
+@end
+
+@interface SGRImmersiveController : SGRPlayerSession <SGPlayerStateObserver, UIGestureRecognizerDelegate>
 @end
 
 @implementation SGRImmersiveController {
@@ -18,7 +41,7 @@
     UILabel *_status;
     UIButton *_exit;
     NSString *_track;
-    BOOL _timed, _closing, _presented, _hintExpired;
+    BOOL _timed, _presented, _hintExpired;
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
@@ -123,7 +146,7 @@
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         SGRImmersiveController *screen = weakSelf;
-        if (!screen || screen->_closing) return;
+        if (!screen || screen.closing) return;
         screen->_hintExpired = YES;
         [screen updateExit];
     });
@@ -140,7 +163,7 @@
 - (void)playerStateDidChange:(SPTPlayerState *)state { [self refresh]; }
 
 - (void)refresh {
-    if (_closing || sg_immersive != self || !self.isViewLoaded) return;
+    if (self.closing || sg_immersive != self || !self.isViewLoaded) return;
     if (_presented && SGRPlayerLandscapeCovers(self.view.window)) { [self closeAnimated:NO]; return; }
     BOOL visible = _presented && SGViewForegroundActive(self.view);
     _field.offscreen = !visible;
@@ -163,8 +186,8 @@
     SPTPlayerTrack *playing = SGPlayerState().track;
     // A local or offline song can have a visible cover before the artwork
     // bridge publishes it. Never carry that snapshot over to a new song.
-    if (art || ![_openingURI isEqual:SGURIString(playing.URI)]) _openingCover = nil;
-    if (!art) art = _openingCover;
+    if (art || ![self.openingURI isEqual:SGURIString(playing.URI)]) self.openingCover = nil;
+    if (!art) art = self.openingCover;
     _cover.contentMode = art ? UIViewContentModeScaleAspectFill : UIViewContentModeCenter;
     _cover.image = art ?: [UIImage systemImageNamed:@"music.note" withConfiguration:
         [UIImageSymbolConfiguration configurationWithPointSize:44 weight:UIImageSymbolWeightRegular]];
@@ -181,43 +204,26 @@
 - (BOOL)accessibilityPerformEscape { [self leave]; return YES; }
 - (void)leave { [self closeAnimated:!SGRReduceMotion()]; }
 
-- (void)restorePlayer {
-    if (sg_immersive != self) return;
-    sg_immersive = nil;
-    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
-    [overlay updateRendering];
-    restartRest();
-    if (_source.window) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _source);
-}
-
-- (void)closeAnimated:(BOOL)animated {
-    if (_closing) return;
-    _closing = YES;
-    _lines.renderingSuspended = YES;
-    [self dismissViewControllerAnimated:animated completion:^{ [self restorePlayer]; }];
-}
-
-- (void)viewDidDisappear:(BOOL)animated {
-    [super viewDidDisappear:animated];
+- (void)stopRendering {
     _presented = NO;
     _lines.renderingSuspended = YES;
     _field.offscreen = YES;
-    if (_closing || self.isBeingDismissed || !self.presentingViewController) [self restorePlayer];
 }
 @end
 
-UIAction *SGRImmersiveAction(UIView *source) {
+static UIAction *playerSessionAction(UIView *source, BOOL styles) {
     __weak UIView *anchor = source;
     NSString *uri = [SGURIString(SGPlayerState().track.URI) copy];
-    return [UIAction actionWithTitle:SGL(@"settings.player.immersive", @"Immersive mode")
-        image:[UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right"] identifier:@"immersive" handler:^(UIAction *action) {
+    return [UIAction actionWithTitle:styles ? SGL(@"player.styles.menu", @"Player styles") : SGL(@"settings.player.immersive", @"Immersive mode")
+        image:[UIImage systemImageNamed:styles ? @"rectangle.stack" : @"arrow.up.left.and.arrow.down.right"]
+        identifier:styles ? @"playerStyles" : @"immersive" handler:^(UIAction *action) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIViewController *player = sg_player;
                 UIView *host = player.viewIfLoaded;
                 if (sg_immersive || !host.window || host != sg_host || host.window != anchor.window ||
                     !SGViewForegroundActive(host) || player.presentedViewController || player.isBeingDismissed ||
                     ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return;
-                SGRImmersiveController *screen = [SGRImmersiveController new];
+                SGRPlayerSession *screen = styles ? [SGRStyleController new] : [SGRImmersiveController new];
                 screen.source = anchor;
                 screen.openingURI = uri;
                 screen.openingCover = thumbPicture(!sg_open && !sg_wide);
@@ -235,3 +241,6 @@ UIAction *SGRImmersiveAction(UIView *source) {
             });
         }];
 }
+
+UIAction *SGRImmersiveAction(UIView *source) { return playerSessionAction(source, NO); }
+UIAction *SGRPlayerStylesAction(UIView *source) { return playerSessionAction(source, YES); }

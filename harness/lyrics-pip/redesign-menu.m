@@ -55,6 +55,7 @@ UIMenu *SGLibrarySongMenu(NSString *uri) { return nil; }
 void SGBookmarkNow(void) {}
 UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
 UIAction *SGRImmersiveAction(UIView *source) { return nil; }
+UIAction *SGRPlayerStylesAction(UIView *source) { return nil; }
 // Audio effects owns its settings sheet; this lane exercises the lyrics menu.
 void SGDSPShowSettingsSheet(UIView *from) {}
 NSString *SGDSPSummary(void) { return @"Off"; }

@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "Không khả dụng";
 "player.speed_pitch.unavailable_here" = "Không khả dụng tại đây";
 
+"player.styles.bedside" = "Đầu giường";
+"player.styles.cinema" = "Điện ảnh";
+"player.styles.edit" = "Sửa";
+"player.styles.flagship" = "Nổi bật";
+"player.styles.highlight" = "Tô sáng từ đang hát";
+"player.styles.menu" = "Kiểu trình phát";
+"player.styles.set" = "Áp dụng";
+"player.styles.timeline" = "Dòng thời gian";
+"player.styles.title" = "Kiểu";
+"player.styles.turntable" = "Mâm đĩa than";
+"player.styles.wheel" = "Vòng điều khiển";
+
 "player.video.add" = "Thêm video";
 "player.video.confirm" = "Xóa video nhạc này?";
 "player.video.error" = "Không thể mở video. Hãy chọn tệp MP4, MOV hoặc M4V có thể phát được.";

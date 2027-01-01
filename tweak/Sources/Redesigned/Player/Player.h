@@ -468,6 +468,7 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyLandscapeTapOnly SGRKeyPlayerLandscape @".tapOnly"
 // Goes up only over the player on screen, in its scene.
 void SGRPlayerShowLandscape(BOOL show);
+// The portrait renderer is covered by the landscape window or the full-screen Styles player.
 BOOL SGRPlayerLandscapeCovers(UIWindow *window);
 void SGRPlayerPreparePortraitLyricsForReveal(void);
 BOOL SGRPlayerInteractiveMorph(void);

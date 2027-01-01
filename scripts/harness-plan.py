@@ -261,6 +261,8 @@ HARNESSES = [
      "run": "sh harness/player/volume-check.sh"},
     {"name": "Player volume layout", "dir": "player",
      "run": "sh harness/player/volume-layout-check.sh"},
+    {"name": "Player styles", "dir": "player",
+     "run": "sh harness/immersive/check.sh && sh harness/player/styles-check.sh"},
     {"name": "Player progress timers", "dir": "player", "theos": True,
      "run": "sh harness/player/progress-check.sh"},
     {"name": "Player progress tail", "dir": "player", "theos": True, "weight": 9, "simulator": True,

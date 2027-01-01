@@ -612,6 +612,8 @@ __weak UIView *SGRHarnessWatchedMore;
 void SGRPlayerMenuWatch(UIView *button) { SGRHarnessWatchedMore = button; }
 UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph) { return nil; }
 void SGRPlayerMenuInTitleRow(UIView *title) {}
+BOOL SGRStyleSongSaved(void) { return NO; }
+BOOL SGLikePlayingTrack(void) { return NO; }
 BOOL SGRPlayerMenuAvailableIn(UIWindow *window) { return NO; }
 void SGRPlayerMenuSetChaptersProvider(UIControl *(^live)(void), BOOL (^fire)(void)) {}
 

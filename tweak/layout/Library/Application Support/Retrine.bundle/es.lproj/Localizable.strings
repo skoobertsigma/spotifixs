@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "No disponible";
 "player.speed_pitch.unavailable_here" = "No disponible aquí";
 
+"player.styles.bedside" = "Mesita de noche";
+"player.styles.cinema" = "Cine";
+"player.styles.edit" = "Editar";
+"player.styles.flagship" = "Principal";
+"player.styles.highlight" = "Resaltar las palabras cantadas";
+"player.styles.menu" = "Estilos del reproductor";
+"player.styles.set" = "Aplicar";
+"player.styles.timeline" = "Línea de tiempo";
+"player.styles.title" = "Estilos";
+"player.styles.turntable" = "Tocadiscos";
+"player.styles.wheel" = "Rueda de control";
+
 "player.video.add" = "Añadir vídeo";
 "player.video.confirm" = "¿Eliminar este vídeo musical?";
 "player.video.error" = "No se pudo abrir el vídeo. Elige un archivo MP4, MOV o M4V que se pueda reproducir.";

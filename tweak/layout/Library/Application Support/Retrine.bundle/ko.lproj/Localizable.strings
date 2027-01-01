@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "사용할 수 없음";
 "player.speed_pitch.unavailable_here" = "여기서는 사용할 수 없음";
 
+"player.styles.bedside" = "침대 옆";
+"player.styles.cinema" = "시네마";
+"player.styles.edit" = "편집";
+"player.styles.flagship" = "플래그십";
+"player.styles.highlight" = "부르는 단어 강조";
+"player.styles.menu" = "플레이어 스타일";
+"player.styles.set" = "적용";
+"player.styles.timeline" = "타임라인";
+"player.styles.title" = "스타일";
+"player.styles.turntable" = "턴테이블";
+"player.styles.wheel" = "클릭 휠";
+
 "player.video.add" = "동영상 추가";
 "player.video.confirm" = "이 뮤직비디오를 삭제할까요?";
 "player.video.error" = "동영상을 열 수 없습니다. 재생 가능한 MP4, MOV 또는 M4V 파일을 선택하세요.";

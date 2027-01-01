@@ -47,6 +47,7 @@
 #import "Shared/ListeningTools/LibraryActions.h"
 #import "Shared/SongBookmarks/SongBookmarks.h"
 #import "PlayerImmersive.h"
+#import "PlayerStyles.h"
 #import "Shared/SongSnooze/SongSnooze.h"
 #import "ShareCards.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
@@ -334,6 +335,8 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
             image:symbol(@"bookmark") identifier:@"bookmarkNow" handler:^(UIAction *action) {
                 if ([identity isEqual:SGRPlayerMenuIdentity()]) SGBookmarkNow();
             }]];
+        UIAction *styles = SGRPlayerStylesAction(button);
+        if (styles) [items addObject:styles];
         UIAction *immersive = SGRImmersiveAction(button);
         if (immersive) [items addObject:immersive];
         UIMenu *library = SGLibrarySongMenu(uri);
@@ -683,6 +686,11 @@ static BOOL setActionSlot(UIView *button, CGRect frame) {
     if (resized) button.bounds = (CGRect){button.bounds.origin, frame.size};
     button.center = center;
     return YES;
+}
+
+BOOL SGRStyleSongSaved(void) {
+    UIView *row = sg_menuTitle.superview;
+    return row.window && rowControl(row, @"Components.UI.AddToButton", &kAddKey).isSelected;
 }
 
 void SGRPlayerMenuInTitleRow(UIView *title) {

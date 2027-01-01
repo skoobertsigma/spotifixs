@@ -9,6 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Open Player styles from a song’s menu to try seven layouts. Drag the arc in Poster to seek, tap the lyrics to expand them or use the stacked cards to change styles.
 * Albums and playlists open from the cover you tap and fold back into place. Turn this off in Appearance under Open pages from their artwork.
 * The mini player opens with a softer reveal. Skip a track to slide between covers while the playback controls stay in place.
 * On a fresh launch, two ribbons flow together as a beat disappears. Playback buttons, track highlights and Settings icons respond to taps. Choose Standard, Snappy or Reduced under Motion to adjust the feel.

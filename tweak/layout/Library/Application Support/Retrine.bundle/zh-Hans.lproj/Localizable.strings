@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "不可用";
 "player.speed_pitch.unavailable_here" = "此处不可用";
 
+"player.styles.bedside" = "床头";
+"player.styles.cinema" = "影院";
+"player.styles.edit" = "编辑";
+"player.styles.flagship" = "旗舰";
+"player.styles.highlight" = "高亮正在演唱的字词";
+"player.styles.menu" = "播放器样式";
+"player.styles.set" = "应用";
+"player.styles.timeline" = "时间轴";
+"player.styles.title" = "样式";
+"player.styles.turntable" = "黑胶唱机";
+"player.styles.wheel" = "点按式转盘";
+
 "player.video.add" = "添加视频";
 "player.video.confirm" = "移除此音乐视频？";
 "player.video.error" = "无法打开视频。请选择可播放的 MP4、MOV 或 M4V 文件。";

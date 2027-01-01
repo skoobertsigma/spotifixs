@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "Недоступно";
 "player.speed_pitch.unavailable_here" = "Здесь недоступно";
 
+"player.styles.bedside" = "У кровати";
+"player.styles.cinema" = "Кино";
+"player.styles.edit" = "Изменить";
+"player.styles.flagship" = "Флагман";
+"player.styles.highlight" = "Выделять слова по мере исполнения";
+"player.styles.menu" = "Стили плеера";
+"player.styles.set" = "Применить";
+"player.styles.timeline" = "Шкала времени";
+"player.styles.title" = "Стили";
+"player.styles.turntable" = "Проигрыватель винила";
+"player.styles.wheel" = "Колесо управления";
+
 "player.video.add" = "Добавить видео";
 "player.video.confirm" = "Удалить этот клип?";
 "player.video.error" = "Не удалось открыть видео. Выберите воспроизводимый файл MP4, MOV или M4V.";

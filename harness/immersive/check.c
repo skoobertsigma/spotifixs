@@ -1,4 +1,5 @@
 #include "../../tweak/Sources/Redesigned/Player/PlayerImmersiveLayout.h"
+#include "../../tweak/Sources/Redesigned/Player/PlayerStylesPosterLayout.h"
 #include <stdio.h>
 
 static bool valid(double w, double h, bool timed, bool rtl) {
@@ -11,10 +12,33 @@ static bool valid(double w, double h, bool timed, bool rtl) {
     return rtl ? l.linesX + l.linesWidth < l.x : l.x + l.side < l.linesX;
 }
 
+static bool validPoster(double w, double h) {
+    bool wide = w > h * .93;
+    SGRPosterArc a = SGRPosterArcIn(wide ? w * .50 : w, h, wide);
+    double right = a.width - a.x;
+    if (a.y + sqrt(a.coverRadius * a.coverRadius - right * right) <= 0 ||
+        a.y + a.radius + 66 * a.scale > h || !(a.end > a.start)) return false;
+    for (int part = 0; part <= 10; ++part) {
+        double f = part / 10., t = a.start + f * (a.end - a.start);
+        for (int offset = -22; offset <= 22; offset += 22) {
+            double x = a.x + (a.radius + offset) * sin(t);
+            double y = a.y + (a.radius + offset) * cos(t);
+            double value = SGRPosterArcFraction(a, x, y);
+            if (!isfinite(value) || fabs(value - f) > 1e-8) return false;
+        }
+    }
+    return isnan(SGRPosterArcFraction(a, a.x, a.y)) && isnan(SGRPosterArcFraction(a, NAN, 1));
+}
+
 int main(void) {
+    if (!isnan(SGRPosterArcFraction(SGRPosterArcIn(0, 0, false), 0, 0))) return 1;
     int count = 0;
     for (int w = 240; w <= 1600; w += 8)
-        for (int h = 200; h <= 1500; h += 8)
+        for (int h = 200; h <= 1500; h += 8) {
+            if (!validPoster(w, h)) {
+                fprintf(stderr, "FAIL poster layout %dx%d\n", w, h);
+                return 1;
+            }
             for (int flags = 0; flags < 4; ++flags) {
                 if (!valid(w, h, flags & 1, flags & 2)) {
                     fprintf(stderr, "FAIL immersive layout %dx%d flags %d\n", w, h, flags);
@@ -22,6 +46,7 @@ int main(void) {
                 }
                 ++count;
             }
+        }
     printf("Passed %d immersive layouts\n", count);
     return 0;
 }

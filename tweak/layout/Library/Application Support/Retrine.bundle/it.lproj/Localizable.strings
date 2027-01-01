@@ -893,6 +893,18 @@
 "player.speed_pitch.unavailable" = "Non disponibile";
 "player.speed_pitch.unavailable_here" = "Non disponibile qui";
 
+"player.styles.bedside" = "Comodino";
+"player.styles.cinema" = "Cinema";
+"player.styles.edit" = "Modifica";
+"player.styles.flagship" = "In primo piano";
+"player.styles.highlight" = "Evidenzia le parole cantate";
+"player.styles.menu" = "Stili del lettore";
+"player.styles.set" = "Applica";
+"player.styles.timeline" = "Sequenza temporale";
+"player.styles.title" = "Stili";
+"player.styles.turntable" = "Giradischi";
+"player.styles.wheel" = "Ghiera";
+
 "player.video.add" = "Aggiungi video";
 "player.video.confirm" = "Rimuovere questo video musicale?";
 "player.video.error" = "Impossibile aprire il video. Scegli un file MP4, MOV o M4V riproducibile.";

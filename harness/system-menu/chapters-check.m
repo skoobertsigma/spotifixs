@@ -226,6 +226,7 @@ UIAction *SGLibraryPageAction(NSString *uri, void (^selected)(dispatch_block_t))
 void SGBookmarkNow(void) {}
 UIMenuElement *SGSongSnoozeMenu(void) { return nil; }
 UIAction *SGRImmersiveAction(UIView *source) { return nil; }
+UIAction *SGRPlayerStylesAction(UIView *source) { return nil; }
 void SGAlbumQueueInstall(UIViewController *menu) {}
 void SGArtistProfileInstall(UIViewController *menu) {}
 void SGFolderMenuInstall(UIViewController *menu) {}
