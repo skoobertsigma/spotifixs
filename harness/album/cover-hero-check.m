@@ -1425,7 +1425,8 @@ static void checkRebuiltUndersized(void) {
 }
 
 #if !SGR_COVER_BASELINE
-static NSURL *writeBandedMovie(NSURL *url, size_t width, size_t height, CGAffineTransform transform, BOOL sideways) {
+static NSURL *writeBandedMovie(NSURL *url, size_t width, size_t height, CGAffineTransform transform, BOOL sideways,
+                               int frameCount) {
     [NSFileManager.defaultManager removeItemAtURL:url error:nil];
     NSError *error = nil;
     AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeMPEG4 error:&error];
@@ -1445,7 +1446,7 @@ static NSURL *writeBandedMovie(NSURL *url, size_t width, size_t height, CGAffine
     [writer addInput:input];
     HARNESS_CHECK([writer startWriting]);
     [writer startSessionAtSourceTime:kCMTimeZero];
-    for (int f = 0; f < 6; f++) {
+    for (int f = 0; f < frameCount; f++) {
         CVPixelBufferRef buf = NULL;
         HARNESS_CHECK(CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, NULL, &buf) == kCVReturnSuccess);
         HARNESS_CHECK(CVPixelBufferLockBaseAddress(buf, 0) == kCVReturnSuccess);
@@ -1481,8 +1482,8 @@ static NSURL *writeBandedMovie(NSURL *url, size_t width, size_t height, CGAffine
 static void checkMotionAlign(void) {
     NSURL *dir = [SGDataRoot(NSCachesDirectory) URLByAppendingPathComponent:@"align-movies" isDirectory:YES];
     HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]);
-    NSURL *tall = writeBandedMovie([dir URLByAppendingPathComponent:@"tall.mp4"], 96, 128, CGAffineTransformIdentity, NO);
-    NSURL *rotated = writeBandedMovie([dir URLByAppendingPathComponent:@"rotated.mp4"], 128, 96, CGAffineTransformMakeRotation(M_PI_2), YES);
+    NSURL *tall = writeBandedMovie([dir URLByAppendingPathComponent:@"tall.mp4"], 96, 128, CGAffineTransformIdentity, NO, 6);
+    NSURL *rotated = writeBandedMovie([dir URLByAppendingPathComponent:@"rotated.mp4"], 128, 96, CGAffineTransformMakeRotation(M_PI_2), YES, 6);
 
     // 1. SGRAlbumHero enables top-alignment for 3:4 tall animated covers instead of center-cropping their top off.
     Page p = makePage(solidDarkCover());

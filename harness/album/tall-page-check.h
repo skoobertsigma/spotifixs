@@ -412,7 +412,7 @@ static void checkLiveCoverLayout(AlbumPageFixture f, SGRStretchHero *hero, BOOL 
     }
 }
 
-// The six-frame fixtures loop at 12 fps. Wait away from the loop boundary and
+// The fixtures play at 12 fps. Wait away from the loop boundary and
 // re-read the output on each poll because the looper replaces the current item.
 static BOOL pageFrameReady(PageClip *clip) {
     AVPlayer *player = [clip valueForKey:@"player"];
@@ -421,8 +421,8 @@ static BOOL pageFrameReady(PageClip *clip) {
     if (!item || !output || ![item.outputs containsObject:output]) return NO;
     CMTime time = item.currentTime;
     if (!CMTIME_IS_NUMERIC(time)) return NO;
-    if (player.rate && (CMTimeCompare(time, CMTimeMake(1, 12)) < 0 ||
-                        CMTimeCompare(time, CMTimeMake(4, 12)) >= 0)) return NO;
+    if (player.rate && (!CMTIME_IS_NUMERIC(item.duration) || CMTimeCompare(time, CMTimeMake(1, 12)) < 0 ||
+                        CMTimeCompare(CMTimeSubtract(item.duration, time), CMTimeMake(2, 12)) <= 0)) return NO;
     return [output hasNewPixelBufferForItemTime:time];
 }
 
@@ -747,9 +747,11 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     }
 
     HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]);
-    writeBandedMovie(tall, 96, 128, CGAffineTransformIdentity, NO);
-    NSURL *square = writeBandedMovie([dir URLByAppendingPathComponent:@"square.mp4"], 96, 96, CGAffineTransformIdentity, NO);
-    NSURL *portrait = writeBandedMovie([dir URLByAppendingPathComponent:@"portrait.mp4"], 90, 160, CGAffineTransformIdentity, NO);
+    // The live Card -> Full Screen -> Card check can spend more than half a second
+    // in adaptive artwork reads and layout. Keep it inside one real playback item.
+    writeBandedMovie(tall, 96, 128, CGAffineTransformIdentity, NO, 12 * 10);
+    NSURL *square = writeBandedMovie([dir URLByAppendingPathComponent:@"square.mp4"], 96, 96, CGAffineTransformIdentity, NO, 6);
+    NSURL *portrait = writeBandedMovie([dir URLByAppendingPathComponent:@"portrait.mp4"], 90, 160, CGAffineTransformIdentity, NO, 6);
     NSURL *landscape = writeLandscapeEdgeMovie([dir URLByAppendingPathComponent:@"landscape.mp4"], 160, 90);
 
     // Podcast show pages never reserve album full-bleed artwork space, even with album fullCover enabled.
@@ -895,6 +897,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         checkBase();
         PageClip *clip = [pHero valueForKey:@"clip"];
         [clip playInFixture];
+        AVPlayer *player = [clip valueForKey:@"player"];
+        HARNESS_AWAIT(player.rate > 0 && pageFrameReady(clip));
         checkTallMotion();
         if (replacement == NSNull.null) checkLiveCoverLayout(p, pHero, fullCover, adaptive, YES);
         CGRect rest = pHero.frame;
@@ -905,9 +909,13 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             Page pg = {.page = p.page, .hero = pHero};
             HARNESS_AWAIT(fieldIsRed(pg));
         }
-        // Layer readiness can precede the first decoded frame on the video output.
-        AVPlayer *player = [clip valueForKey:@"player"];
-        HARNESS_AWAIT(player.rate > 0 && pageFrameReady(clip));
+        HARNESS_CHECK(clip == [pHero valueForKey:@"clip"] && player == [clip valueForKey:@"player"]);
+        if (!HarnessRunUntil(^BOOL { return player.rate > 0 && pageFrameReady(clip); })) {
+            HARNESS_FAIL(@"tall cover after layout: rate %.1f, status %ld, item %ld, time %.3f / %.3f, outputs %lu",
+                         player.rate, (long)player.timeControlStatus, (long)player.currentItem.status,
+                         CMTimeGetSeconds(player.currentTime), CMTimeGetSeconds(player.currentItem.duration),
+                         (unsigned long)player.currentItem.outputs.count);
+        }
         [clip pauseInFixture];
         checkTallMotion();
         HARNESS_CHECK(player.rate == 0);
