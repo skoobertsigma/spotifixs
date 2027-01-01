@@ -53,7 +53,6 @@ static SGRStyleSurface *SGRMakeStyle(NSInteger index, CGSize size, BOOL preview)
     }
     surface.preview = preview;
     surface.userInteractionEnabled = !preview;
-    if (preview) surface.margins = UIEdgeInsetsMake(44, 0, 30, 0);
     return surface;
 }
 
@@ -64,6 +63,8 @@ static void placeStyle(SGRStyleSurface *face, CGSize size, UIEdgeInsets margins)
     face.transform = rotate ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
     face.margins = rotate ? UIEdgeInsetsMake(margins.right, margins.top, margins.left, margins.bottom) : margins;
 }
+
+#import "PlayerStylesTransitions.inc"
 
 #if !defined(SGR_STYLE_SURFACES_ONLY)
 #import "PlayerMix.h"

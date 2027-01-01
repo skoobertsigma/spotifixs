@@ -1,15 +1,17 @@
 #import "PlayerStylesPosterLayout.h"
 
 @interface SGRStylePoster : SGRStyleSurface
+@property (nonatomic, readonly) CAShapeLayer *edge;
+- (CGFloat)lyricSize;
 @end
 
 @implementation SGRStylePoster {
     SGRPosterArc _arc;
     CAGradientLayer *_paper;
     CAShapeLayer *_edge, *_track, *_played;
-    CALayer *_ticks[17];
-    NSString *_line;
-    CFTimeInterval _lastPulse;
+    CALayer *_ticks[17], *_pills[4];
+    CFTimeInterval _waveStart, _waveOffset;
+    CGFloat _waveScale;
     CGSize _layoutSize;
     UIEdgeInsets _layoutInsets;
 }
@@ -43,15 +45,32 @@
     self.elapsed.textAlignment = NSTextAlignmentRight;
     self.total.textAlignment = NSTextAlignmentLeft;
     self.album.hidden = YES;
-    self.title.textColor = [UIColor colorWithWhite:1 alpha:.9];
-    self.nextLyric.textColor = [UIColor colorWithWhite:1 alpha:.56];
+    self.title.textColor = [UIColor colorWithWhite:1 alpha:.67];
+    self.artist.textColor = [UIColor colorWithWhite:1 alpha:.62];
+    self.nextLyric.textColor = [UIColor colorWithWhite:1 alpha:.44];
+    self.close.tintColor = [UIColor colorWithWhite:1 alpha:.76];
+    self.close.backgroundColor = [UIColor colorWithWhite:.14 alpha:.66];
+    NSUInteger i = 0;
     for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
-        button.backgroundColor = [UIColor colorWithWhite:1 alpha:.085];
-        button.layer.cornerRadius = 22;
-        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIFontWeightBold]
+        CALayer *pill = _pills[i++] = [CALayer layer];
+        pill.backgroundColor = [UIColor colorWithWhite:1 alpha:.06].CGColor;
+        [button.layer insertSublayer:pill atIndex:0];
+        button.tintColor = [UIColor colorWithWhite:1 alpha:.76];
+        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18
+            weight:button == self.heart ? UIImageSymbolWeightRegular : UIImageSymbolWeightBold]
                                      forImageInState:UIControlStateNormal];
     }
     return self;
+}
+
+- (CAShapeLayer *)edge { return _edge; }
+
+- (CGFloat)lyricSize {
+    CGFloat width = self.bounds.size.width - self.margins.left - self.margins.right;
+    CGFloat bottom = self.bounds.size.height - self.margins.bottom - 8;
+    BOOL wide = width > bottom * .93;
+    CGFloat scale = SGRPosterArcIn(wide ? width * .5 : width, bottom, wide).scale;
+    return MAX(21, MIN(29, 24 * scale));
 }
 
 - (void)layoutArc {
@@ -78,7 +97,7 @@
     _track.path = _played.path = path.CGPath;
     CGFloat r = a.radius + 21 * s;
     CGFloat first = asin((w * .023 - a.x) / r), last = asin((w * .977 - a.x) / r);
-    static const CGFloat lengths[] = {32, 30, 25, 28, 25, 18, 26, 24, 31, 26, 34, 30, 25, 28, 20, 27, 19};
+    static const CGFloat lengths[] = {35, 36, 33, 32, 36, 34, 39, 36, 41, 39, 44, 41, 39, 41, 37, 31, 24};
     for (NSUInteger i = 0; i < 17; ++i) {
         CGFloat t = first + (last - first) * i / 16;
         CALayer *tick = _ticks[i];
@@ -105,9 +124,12 @@
 - (void)layoutPosterLines {
     CGRect box = self.lyricsButton.frame;
     CGSize limit = CGSizeMake(box.size.width, CGFLOAT_MAX);
-    CGFloat line = MIN(box.size.height, ceil([self.lyric sizeThatFits:limit].height));
+    // Reserve the emphasized word's ascent so a short line stays still as
+    // the emphasis moves from word to word.
+    CGFloat row = MIN(50, MAX(36, ceil(42 * _arc.scale)));
+    CGFloat line = MIN(box.size.height, MAX(row, ceil([self.lyric sizeThatFits:limit].height)));
     self.lyric.frame = CGRectMake(box.origin.x, box.origin.y, box.size.width, line);
-    CGFloat gap = 4 * _arc.scale;
+    CGFloat gap = 2 * _arc.scale;
     CGFloat room = box.size.height - line - gap;
     CGFloat second = room < self.nextLyric.font.lineHeight ? 0 : MIN(room, ceil([self.nextLyric sizeThatFits:limit].height));
     self.nextLyric.frame = CGRectMake(box.origin.x, box.origin.y + line + gap, box.size.width, second);
@@ -130,71 +152,112 @@
     [CATransaction setDisableActions:YES];
     [self layoutArc];
     CGFloat pad = MIN(30, round(_arc.width * .055)), left = CGRectGetMinX(safe), right = CGRectGetMaxX(safe);
-    self.styles.frame = CGRectMake(left + pad, top, 44, 44);
-    self.close.frame = CGRectMake(right - pad - 44, top, 44, 44);
-    CGFloat keyX = right - pad - 56;
+    self.styles.frame = styleHandleFrame(self);
+    self.close.frame = CGRectMake(right - pad - 42, top + 5, 44, 44);
+    CGFloat keyWidth = MIN(64, MAX(52, round(56 * _arc.scale)));
+    CGFloat keyX = right - pad - keyWidth;
     CGFloat step = MIN(62, MAX(44, round(51 * _arc.scale)));
     step = MIN(step, (bottom - top - 48) / 4);
     CGFloat height = MIN(44, step);
-    CGFloat y = bottom - height - 3 * step;
+    CGFloat y = bottom - height + 2 - 3 * step;
+    NSUInteger i = 0;
     for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
-        button.frame = CGRectMake(keyX, y, 56, height);
-        button.layer.cornerRadius = height / 2;
+        button.frame = CGRectMake(keyX, y, keyWidth, height);
+        // 40pt capsules inside the original 44pt touch targets.
+        CALayer *pill = _pills[i++];
+        pill.frame = CGRectInset(button.bounds, 0, MIN(2, height * .05));
+        pill.cornerRadius = pill.bounds.size.height / 2;
         y += step;
     }
-    CGFloat x = left + (wide ? _arc.width : 0) + pad * 1.25;
+    CGFloat x = left + (wide ? _arc.width : 0) + round(pad * 1.28);
     CGFloat width = MAX(0, keyX - x - 12);
     self.title.frame = CGRectMake(x, bottom - 28, width, 28);
     self.artist.frame = CGRectMake(x, bottom - 50, width, 22);
     CGFloat s = _arc.scale, rail = _arc.y + _arc.radius;
-    self.lyric.font = [UIFont systemFontOfSize:MAX(22, MIN(29, 26 * s)) weight:UIFontWeightBold];
+    self.title.font = [UIFont systemFontOfSize:MIN(23, MAX(18, 20 * s)) weight:UIFontWeightBold];
+    self.artist.font = [UIFont systemFontOfSize:MIN(16, MAX(13, 14 * s)) weight:UIFontWeightMedium];
+    if (!self.lyric.attributedText.length || ![self.lyric.attributedText attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL])
+        self.lyric.font = [UIFont systemFontOfSize:self.lyricSize weight:UIFontWeightBold];
     self.nextLyric.font = [UIFont systemFontOfSize:MAX(18, MIN(25, 23 * s)) weight:UIFontWeightBold];
-    CGFloat lyricY = wide ? top + 58 : rail + MAX(74 * s, MIN(96 * s, bottom - 60 - rail - 130));
+    CGFloat lyricY = wide ? top + 58 : rail + 84 * s;
     CGFloat space = MAX(0, bottom - 60 - lyricY);
     self.lyricsButton.frame = CGRectMake(x, lyricY, width, space);
     [self layoutPosterLines];
     [CATransaction commit];
+    [self updateMotion];
 }
 
 - (CGFloat)fractionAtPoint:(CGPoint)point {
     return SGRPosterArcFraction(_arc, point.x - self.margins.left, point.y);
 }
 
+- (CGFloat)dragFractionAtPoint:(CGPoint)point {
+    return SGRStyleArcDrag(point.x - self.margins.left - _arc.x, point.y - _arc.y, _arc.radius,
+                           _arc.start, _arc.end, MAX(24, 26 * _arc.scale), true);
+}
+
 - (void)updateProgress {
     [super updateProgress];
-    if (_played.strokeEnd == self.fraction) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _played.strokeEnd = self.fraction;
+    _played.strokeEnd = [self progressForLayer:_played key:@"strokeEnd" start:0 end:1];
     [CATransaction commit];
 }
 
-// A new line sends one short ripple across the bars. No repeating animation,
-// display link or audio analyser. Word highlights do not restart the ripple.
-- (void)updateContent {
-    [super updateContent];
-    NSString *text = self.lyric.text;
-    if (_line == text || [_line isEqualToString:text]) return;
-    _line = [text copy];
-    if (!self.window || self.preview || self.paused || !self.moving || !text.length) return;
-    CFTimeInterval now = CACurrentMediaTime();
-    if (now - _lastPulse < .7) return;
-    _lastPulse = now;
-    CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
-    pulse.autoreverses = YES;
-    pulse.duration = .18;
-    pulse.fromValue = @1;
-    pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    for (NSUInteger i = 0; i < 17; ++i) {
-        pulse.beginTime = now + .016 * i;
-        pulse.toValue = i % 3 == 0 ? @.65 : @1.22;
-        [_ticks[i] addAnimation:pulse forKey:@"line"];
-    }
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self updateMotion];
 }
 
+// Three overlapping contours keep adjacent bars related. Core Animation
+// interpolates their lengths at the fixed upper anchors, including between
+// lyrics and on instrumentals. There is no per-frame work on the player clock.
 - (void)updateMotion {
     [super updateMotion];
-    if (self.moving && !self.paused) return;
-    for (NSUInteger i = 0; i < 17; ++i) [_ticks[i] removeAnimationForKey:@"line"];
+    BOOL play = self.window && self.moving && !self.paused && _arc.scale > 0;
+    CGFloat scale = play ? _arc.scale : 0;
+    if (_waveScale == scale) return;
+    const CFTimeInterval duration = 4.8;
+    CFTimeInterval now = [self.seek.layer convertTime:CACurrentMediaTime() fromLayer:nil];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (_waveScale) {
+        _waveOffset = fmod(MAX(0, now - _waveStart), duration);
+        for (NSUInteger i = 0; i < 17; ++i) {
+            CALayer *bar = _ticks[i];
+            if (!play && bar.presentationLayer) bar.bounds = bar.presentationLayer.bounds;
+            [bar removeAnimationForKey:@"wave"];
+        }
+    }
+    _waveScale = scale;
+    if (play) {
+        static const CGFloat levels[3][24] = {
+            {35, 24, 31, 18, 37, 32, 21, 13, 36, 31, 38, 23, 11, 32, 24, 36, 30, 18, 33, 16, 29, 38, 19, 32},
+            {39, 42, 19, 37, 30, 24, 13, 41, 34, 43, 25, 35, 14, 22, 36, 31, 40, 29, 18, 40, 34, 20, 14, 31},
+            {32, 17, 27, 22, 38, 19, 30, 35, 16, 26, 37, 15, 21, 14, 30, 40, 28, 36, 21, 16, 32, 26, 35, 24}
+        };
+        _waveStart = now - _waveOffset;
+        CAKeyframeAnimation *wave = [CAKeyframeAnimation animationWithKeyPath:@"bounds.size.height"];
+        wave.calculationMode = kCAAnimationCubic;
+        wave.duration = duration;
+        wave.repeatCount = HUGE_VALF;
+        wave.preferredFrameRateRange = CAFrameRateRangeMake(15, 30, 30);
+        wave.beginTime = _waveStart;
+        for (NSUInteger i = 0; i < 17; ++i) {
+            NSUInteger band = i < 8 ? 0 : 1;
+            CGFloat mix = (i - band * 8) / 8.;
+            NSMutableArray *heights = [NSMutableArray arrayWithCapacity:25];
+            for (NSUInteger j = 0; j < 24; ++j) {
+                CGFloat value = levels[band][j] * (1 - mix) + levels[band + 1][j] * mix;
+                CGFloat detail = (NSInteger)((i * 5 + j * 3) % 7) - 3;
+                [heights addObject:@((value + detail) * scale)];
+            }
+            [heights addObject:heights.firstObject];
+            wave.values = heights;
+            wave.timeOffset = .014 * i;
+            [_ticks[i] addAnimation:wave forKey:@"wave"];
+        }
+    }
+    [CATransaction commit];
 }
 @end

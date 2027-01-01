@@ -10,20 +10,59 @@
 @property (nonatomic, readonly) UILabel *title, *artist, *album, *elapsed, *total, *lyric, *nextLyric;
 @property (nonatomic, readonly) UIButton *previous, *play, *next, *heart, *close, *styles;
 @property (nonatomic, readonly) UIControl *lyricsButton, *seek;
-@property (nonatomic) BOOL preview, moving, paused, showsRemaining;
+@property (nonatomic) BOOL preview, focusedPreview, moving, paused, showsRemaining, interactionMotion;
 @property (nonatomic) UIEdgeInsets margins;
 @property (nonatomic, readonly) CGFloat fraction;
 @property (nonatomic, readonly) double duration;
 @property (nonatomic, copy) void (^commitSeek)(double seconds);
 - (CGFloat)fractionAtPoint:(CGPoint)point;
+- (CGPoint)dragOffsetAtPoint:(CGPoint)point;
+- (CGFloat)dragFractionAtPoint:(CGPoint)point;
 - (void)displayPosition:(double)seconds duration:(double)duration;
+- (void)displayPosition:(double)seconds duration:(double)duration rate:(double)rate;
+- (void)stopProgress;
+- (CGFloat)progressForLayer:(CALayer *)layer key:(NSString *)key start:(CGFloat)start end:(CGFloat)end;
 - (void)updateProgress;
 - (void)updateMotion;
 - (void)updateContent;
 @end
 
+// The grabber is also the Styles button, with a larger touch target. In
+// portrait Cinema the face is turned clockwise, so its leading edge is up.
+static CGRect styleHandleFrame(SGRStyleSurface *face) {
+    BOOL vertical = fabs(face.transform.b) > .9;
+    CGFloat length = MIN(96, round(MIN(face.bounds.size.width, face.bounds.size.height) * .25));
+    CGRect frame;
+    if (vertical) {
+        CGFloat x = MAX(60, face.margins.left + 10);
+        frame = CGRectMake(x - 22, CGRectGetMidY(face.bounds) - 56, 44, 112);
+    } else {
+        CGFloat y = MAX(22, face.margins.top + 10);
+        frame = CGRectMake(CGRectGetMidX(face.bounds) - 56, y - 22, 112, 44);
+    }
+    UIButton *button = face.styles;
+    UIView *bar = [button viewWithTag:1701];
+    if (!bar) {
+        [button setImage:nil forState:UIControlStateNormal];
+        button.backgroundColor = UIColor.clearColor;
+        bar = [UIView new];
+        bar.tag = 1701;
+        bar.layer.cornerRadius = 2;
+        bar.userInteractionEnabled = NO;
+        bar.backgroundColor = [UIColor colorWithWhite:1 alpha:.52];
+        bar.layer.shadowOpacity = .20;
+        bar.layer.shadowOffset = CGSizeMake(0, 1);
+        bar.layer.shadowRadius = 2;
+        [button addSubview:bar];
+    }
+    bar.frame = vertical ? CGRectMake(20, (112 - length) / 2, 4, length)
+                         : CGRectMake((112 - length) / 2, 20, length, 4);
+    return frame;
+}
+
 @implementation SGRStyleSeek {
     CGFloat _last;
+    CGPoint _offset;
     BOOL _dragging;
 }
 
@@ -36,8 +75,11 @@
 }
 
 - (BOOL)followTouch:(UITouch *)touch {
-    CGFloat value = [self sample:[touch locationInView:self]];
+    CGPoint point = [self convertPoint:[touch locationInView:self] toView:_surface];
+    if (_dragging) { point.x += _offset.x; point.y += _offset.y; }
+    CGFloat value = _dragging ? [_surface dragFractionAtPoint:point] : [_surface fractionAtPoint:point];
     if (!isfinite(value)) return NO;
+    if (!_dragging) _offset = [_surface dragOffsetAtPoint:point];
     _last = MIN(1, MAX(0, value));
     [_surface displayPosition:_last * _surface.duration duration:_surface.duration];
     return YES;
@@ -54,9 +96,9 @@
 }
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     if (!_dragging) return;
-    _dragging = NO;
-    if (!touch || !self.enabled) { [self sendActionsForControlEvents:UIControlEventTouchCancel]; return; }
+    if (!touch || !self.enabled) { [self cancelTrackingWithEvent:event]; return; }
     [self followTouch:touch];
+    _dragging = NO;
     if (_surface.commitSeek) _surface.commitSeek(_last * _surface.duration);
 }
 - (void)cancelTrackingWithEvent:(UIEvent *)event {
@@ -82,7 +124,7 @@ static UILabel *styleText(CGFloat size, UIFontWeight weight, CGFloat alpha) {
 }
 
 static UIButton *styleKey(NSString *symbol, NSString *label) {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.tintColor = UIColor.whiteColor;
     button.accessibilityLabel = label;
     [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]
@@ -97,6 +139,8 @@ static NSString *styleTime(NSInteger seconds) {
 
 @implementation SGRStyleSurface {
     NSInteger _lastElapsed, _lastTotal;
+    CFTimeInterval _sweepBegan;
+    double _sweepPosition, _sweepRate;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -125,7 +169,9 @@ static NSString *styleTime(NSInteger seconds) {
     _next = styleKey(@"forward.fill", SGL(@"settings.keyboard.next", @"Next track"));
     _play = styleKey(@"pause.fill", SGL(@"settings.player.landscape.pause", @"Pause"));
     _heart = styleKey(@"heart", SGL(@"player.heart.like", @"Add to Liked Songs"));
-    [_heart setImage:[UIImage systemImageNamed:@"heart.fill"] forState:UIControlStateSelected];
+    UIImage *liked = [[UIImage systemImageNamed:@"heart.fill"] imageWithTintColor:UIColor.systemPinkColor
+                                                                   renderingMode:UIImageRenderingModeAlwaysOriginal];
+    [_heart setImage:liked forState:UIControlStateSelected];
     _close = styleKey(@"chevron.down", SGL(@"immersive.back", @"Back to player"));
     _styles = styleKey(@"rectangle.stack", SGL(@"player.styles.title", @"Styles"));
     for (UIButton *button in @[_close, _styles]) {
@@ -134,6 +180,8 @@ static NSString *styleTime(NSInteger seconds) {
         [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIFontWeightSemibold]
                                  forImageInState:UIControlStateNormal];
     }
+    for (UIButton *button in @[_previous, _play, _next, _heart, _close, _styles])
+        [button addTarget:self action:@selector(pressKey:) forControlEvents:UIControlEventTouchDown];
     _lyricsButton = [UIControl new];
     _lyricsButton.isAccessibilityElement = YES;
     _lyricsButton.accessibilityLabel = SGL(@"settings.lyrics.title", @"Lyrics");
@@ -149,6 +197,24 @@ static NSString *styleTime(NSInteger seconds) {
     return self;
 }
 
+// Animate the glyph, leaving its touch target and any artwork transition alone.
+- (void)pressKey:(UIButton *)button {
+    if (!_interactionMotion || _preview) return;
+    CALayer *glyph = button.currentImage ? button.imageView.layer : button.titleLabel.layer;
+    if (button == _styles && [button viewWithTag:1701]) glyph = [button viewWithTag:1701].layer;
+    CAKeyframeAnimation *press = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    press.values = @[@1, @.86, @1.035, @1];
+    press.keyTimes = @[@0, @.27, @.72, @1];
+    press.calculationMode = kCAAnimationCubic;
+    press.duration = .27;
+    [glyph addAnimation:press forKey:@"press"];
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) [self stopProgress];
+}
+
 - (void)setMargins:(UIEdgeInsets)margins {
     if (UIEdgeInsetsEqualToEdgeInsets(_margins, margins)) return;
     _margins = margins;
@@ -158,12 +224,14 @@ static NSString *styleTime(NSInteger seconds) {
 - (void)setMoving:(BOOL)moving {
     if (_moving == moving) return;
     _moving = moving;
+    if (!moving) [self stopProgress];
     [self updateMotion];
 }
 
 - (void)setPaused:(BOOL)paused {
     if (_paused == paused) return;
     _paused = paused;
+    if (paused) [self stopProgress];
     _play.accessibilityLabel = paused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
     [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(paused)] forState:UIControlStateNormal];
     [self updateMotion];
@@ -174,7 +242,15 @@ static NSString *styleTime(NSInteger seconds) {
     return width > 0 ? MIN(1, MAX(0, (point.x - CGRectGetMinX(_seek.frame)) / width)) : NAN;
 }
 
+- (CGPoint)dragOffsetAtPoint:(CGPoint)point { return CGPointZero; }
+- (CGFloat)dragFractionAtPoint:(CGPoint)point { return [self fractionAtPoint:point]; }
+
 - (void)displayPosition:(double)seconds duration:(double)duration {
+    [self displayPosition:seconds duration:duration rate:0];
+}
+
+- (void)displayPosition:(double)seconds duration:(double)duration rate:(double)rate {
+    double previous = _duration;
     _duration = isfinite(duration) && duration > 0 && duration <= 86400 ? duration : 0;
     _seek.enabled = _duration > 0;
     seconds = isfinite(seconds) ? MIN(_duration, MAX(0, seconds)) : 0;
@@ -188,7 +264,46 @@ static NSString *styleTime(NSInteger seconds) {
         _lastTotal = total;
         _seek.accessibilityValue = _elapsed.text;
     }
+    // A single, finite Core Animation sweep follows the playback epoch. Clock
+    // labels can still update each second without restarting it on every word.
+    BOOL play = _moving && !_paused && (!_preview || _focusedPreview) && self.window && !_seek.tracking &&
+        seconds < _duration && rate > 0 && isfinite(rate);
+    CFTimeInterval now = CACurrentMediaTime();
+    if (play && rate == _sweepRate && previous == _duration &&
+        fabs(seconds - (_sweepPosition + (now - _sweepBegan) * rate)) < .18) return;
+    _sweepBegan = now;
+    _sweepPosition = seconds;
+    _sweepRate = play ? rate : 0;
     [self updateProgress];
+}
+
+- (void)stopProgress {
+    if (!_sweepRate) return;
+    [self displayPosition:_sweepPosition + (CACurrentMediaTime() - _sweepBegan) * _sweepRate duration:_duration];
+}
+
+// Each face assigns the returned model value without implicit animations.
+// A relayout reuses the same time base, even if the extent of the rail changes.
+- (CGFloat)progressForLayer:(CALayer *)layer key:(NSString *)key start:(CGFloat)start end:(CGFloat)end {
+    if (!_sweepRate || start == end) {
+        [layer removeAnimationForKey:@"playhead"];
+        return start + (end - start) * _fraction;
+    }
+    CFTimeInterval began = [layer convertTime:_sweepBegan fromLayer:nil];
+    CGFloat from = start + (end - start) * (_sweepPosition / _duration);
+    CABasicAnimation *existing = (id)[layer animationForKey:@"playhead"];
+    CFTimeInterval duration = (_duration - _sweepPosition) / _sweepRate;
+    if (existing && existing.beginTime == began && existing.duration == duration &&
+        [existing.fromValue doubleValue] == from && [existing.toValue doubleValue] == end) return end;
+    CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:key];
+    sweep.beginTime = began;
+    sweep.duration = duration;
+    sweep.fromValue = @(from);
+    sweep.toValue = @(end);
+    sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+    sweep.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 15);
+    [layer addAnimation:sweep forKey:@"playhead"];
+    return end;
 }
 
 - (void)updateContent { [self setNeedsLayout]; }

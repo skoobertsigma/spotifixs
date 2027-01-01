@@ -18,6 +18,18 @@ static CALayer *SGRDeckPart(CALayer *parent, CGFloat white, CGFloat radius) {
     return part;
 }
 
+// Keep the full 44pt touch target around the smaller circular controls.
+static void styleSmallKey(UIButton *button, CGFloat size, CGFloat alpha) {
+    button.backgroundColor = UIColor.clearColor;
+    [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold]
+                                forImageInState:UIControlStateNormal];
+    CALayer *disc = [CALayer layer];
+    disc.backgroundColor = [UIColor colorWithWhite:1 alpha:alpha].CGColor;
+    disc.frame = CGRectMake(6, 6, 32, 32);
+    disc.cornerRadius = 16;
+    [button.layer insertSublayer:disc atIndex:0];
+}
+
 // The stylus and seek bar share a pivot. Positive angles run clockwise in UIKit,
 // so playing a record advances the needle from the outer edge towards the left.
 static const CGFloat SGRNeedleStart = 100 * M_PI / 180;
@@ -29,7 +41,7 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
 @implementation SGRStyleTurntable {
     CAGradientLayer *_deck, *_disc, *_shaft;
     CAShapeLayer *_grooves, *_rail, *_played;
-    CALayer *_arm, *_weight, *_head, *_foot, *_strip;
+    CALayer *_arm, *_weight, *_head, *_foot, *_strip, *_tip, *_labelWell;
     CGFloat _radius;
     CGPoint _pivot;
 }
@@ -48,10 +60,10 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _disc.type = kCAGradientLayerConic;
     _disc.startPoint = CGPointMake(.5, .5);
     _disc.endPoint = CGPointMake(.5, 0);
-    id ink = (id)SGRDeckGray(.04).CGColor, shine = (id)SGRDeckGray(.235).CGColor;
+    id ink = (id)SGRDeckGray(.052).CGColor, shine = (id)SGRDeckGray(.155).CGColor;
     _disc.colors = @[ink, ink, shine, ink, ink, shine, ink];
     _disc.locations = @[@0, @.09, @.23, @.35, @.59, @.73, @1];
-    _disc.borderColor = [UIColor colorWithWhite:1 alpha:.2].CGColor;
+    _disc.borderColor = [UIColor colorWithWhite:1 alpha:.105].CGColor;
     _disc.borderWidth = .5;
     _disc.shadowOpacity = .68;
     _disc.shadowOffset = CGSizeMake(2, 8);
@@ -59,14 +71,14 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     [_deck addSublayer:_disc];
     _grooves = [CAShapeLayer layer];
     _grooves.fillColor = nil;
-    _grooves.strokeColor = [UIColor colorWithWhite:0 alpha:.51].CGColor;
+    _grooves.strokeColor = [UIColor colorWithWhite:0 alpha:.33].CGColor;
     _grooves.lineWidth = .7;
     [_disc addSublayer:_grooves];
-    self.art.clipsToBounds = YES;
-    self.art.backgroundColor = SGRDeckGray(.06);
-    self.art.layer.cornerCurve = kCACornerCurveCircular;
-    self.art.layer.borderWidth = 3;
-    self.art.layer.borderColor = SGRDeckGray(.045).CGColor;
+    _labelWell = SGRDeckPart(_disc, .037, 0);
+    _labelWell.borderWidth = 1;
+    _labelWell.borderColor = [UIColor colorWithWhite:1 alpha:.036].CGColor;
+    self.art.backgroundColor = SGRDeckGray(.037);
+    self.art.layer.cornerRadius = 2;
 
     _rail = [CAShapeLayer layer];
     _played = [CAShapeLayer layer];
@@ -95,22 +107,26 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _head.cornerRadius = 3;
     _head.borderWidth = .5;
     _head.borderColor = SGRDeckGray(.32).CGColor;
+    _tip = SGRDeckPart(_head, .72, 1.5);
     _strip = SGRDeckPart(_deck, 1, 0);
-    _strip.opacity = .055;
+    _strip.opacity = .045;
     self.title.font = [UIFont systemFontOfSize:26 weight:UIFontWeightBold];
     self.artist.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
-    self.lyric.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    self.lyric.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
     self.lyric.numberOfLines = 2;
     self.lyric.textAlignment = NSTextAlignmentCenter;
     self.elapsed.font = self.total.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
-    self.elapsed.textAlignment = NSTextAlignmentLeft;
-    self.total.textAlignment = NSTextAlignmentRight;
-    self.total.shadowColor = UIColor.blackColor;
-    self.total.shadowOffset = CGSizeMake(0, 1);
-    for (UIButton *key in @[self.previous, self.next, self.play, self.heart, self.close, self.styles]) {
-        key.backgroundColor = [UIColor colorWithWhite:.24 alpha:.67];
+    self.elapsed.textAlignment = self.total.textAlignment = NSTextAlignmentCenter;
+    self.elapsed.textColor = UIColor.whiteColor;
+    self.elapsed.shadowColor = self.total.shadowColor = UIColor.blackColor;
+    self.elapsed.shadowOffset = self.total.shadowOffset = CGSizeMake(0, 1);
+    for (UIButton *key in @[self.previous, self.next, self.play, self.heart]) {
+        key.backgroundColor = [UIColor colorWithWhite:1 alpha:.085];
         key.layer.cornerRadius = 22;
+        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIFontWeightBold]
+                                  forImageInState:UIControlStateNormal];
     }
+    styleSmallKey(self.close, 14, .085);
     return self;
 }
 
@@ -142,12 +158,20 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         }
         _grooves.path = rings.CGPath;
     }
-    self.art.bounds = CGRectMake(0, 0, d * .51, d * .51);
+    _labelWell.frame = CGRectInset(_disc.bounds, .236 * d, .236 * d);
+    _labelWell.cornerRadius = .264 * d;
+    self.art.bounds = CGRectMake(0, 0, d * .33, d * .33);
     self.art.center = _disc.position;
-    self.art.layer.cornerRadius = self.art.bounds.size.width / 2;
+    self.styles.frame = styleHandleFrame(self);
 
-    CGPoint pivot = CGPointMake(left + unit * .72, dy + unit * .112);
-    CGFloat radius = unit * 1.04;
+    // Leave room for the counterweight below the status area. Both clocks
+    // sit on the dark grooves beneath the rail, clear of the rotating sleeve.
+    CGFloat radius = unit * 1.055;
+    CGFloat lowest = bottom - (wide ? 34 : 168) - radius * sin(SGRNeedleStart);
+    CGFloat pivotY = MAX(dy + unit * .112, top * .8);
+    CGFloat pivotX = left + unit * .74;
+    if (!wide) pivotX = MIN(right - .10 * radius, MAX(pivotX, CGRectGetMaxX(self.styles.frame) + .09 * radius + 4));
+    CGPoint pivot = CGPointMake(pivotX, MAX(dy + .08 * radius, MIN(lowest, pivotY)));
     if (_radius != radius || !CGPointEqualToPoint(_pivot, pivot)) {
         _pivot = pivot;
         _radius = radius;
@@ -155,54 +179,77 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
             endAngle:SGRNeedleStart + SGRNeedleSweep clockwise:YES];
         _rail.frame = _played.frame = self.bounds;
         _rail.path = _played.path = arc.CGPath;
-        self.seek.frame = CGRectInset(arc.bounds, -23, -23);
-        CGFloat width = MIN(66, unit * .20);
-        self.elapsed.frame = CGRectMake(CGRectGetMaxX(arc.bounds) + 9, CGRectGetMaxY(arc.bounds) - 9, width, 20);
-        self.total.frame = CGRectMake(CGRectGetMinX(arc.bounds) - width - 9, CGRectGetMinY(arc.bounds) - 15, width, 20);
+        CGRect hit = CGRectInset(arc.bounds, -24, -24);
+        hit.origin.y -= .20 * radius;
+        hit.size.height += .20 * radius;
+        hit.size.width += .05 * radius;
+        self.seek.frame = hit;
+        CGFloat width = MIN(66, unit * .23), clocks = CGRectGetMaxY(arc.bounds) + 10;
+        self.elapsed.frame = CGRectMake(CGRectGetMaxX(arc.bounds) - width / 2, clocks, width, 20);
+        self.total.frame = CGRectMake(CGRectGetMinX(arc.bounds) - width / 2, clocks, width, 20);
         _arm.position = pivot;
         _arm.bounds = CGRectMake(0, 0, radius * .14, radius);
         _foot.frame = CGRectMake(.052 * radius, -.075 * radius, .036 * radius, 1.014 * radius);
         _shaft.frame = CGRectMake(.056 * radius, .09 * radius, .028 * radius, .735 * radius);
         _weight.frame = CGRectMake(0, -.044 * radius, .14 * radius, .088 * radius);
         _head.bounds = CGRectMake(0, 0, .056 * radius, .136 * radius);
-        _head.position = CGPointMake(.047 * radius, .916 * radius);
-        _head.transform = CATransform3DMakeRotation(.34, 0, 0, 1);
+        _head.position = CGPointMake(.056 * radius, .916 * radius);
+        _head.transform = CATransform3DMakeRotation(-.22, 0, 0, 1);
+        _tip.frame = CGRectMake(.024 * radius, .128 * radius, .008 * radius, .019 * radius);
         _arm.shadowPath = [UIBezierPath bezierPathWithRect:_foot.frame].CGPath;
     }
     CGFloat x = left + pad + (wide ? w * .46 : 0);
     CGFloat railX = right - pad - 56;
-    self.close.frame = CGRectMake(left + pad, top + 4, 44, 44);
-    self.styles.frame = CGRectMake(right - pad - 44, top + 4, 44, 44);
+    self.close.frame = CGRectMake(left + pad - 6, top + 4, 44, 44);
     CGFloat step = MIN(55, MAX(44, floor((h - 119) / 4)));
-    CGFloat y = bottom - 62 - step * 4;
+    CGFloat y = bottom - 55 - step * 4;
     for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
         button.frame = CGRectMake(railX, y, 56, 44);
         y += step;
     }
-    self.title.frame = CGRectMake(x, bottom - 132, MAX(0, railX - x - 12), 35);
-    self.artist.frame = CGRectMake(x, bottom - 97, MAX(0, railX - x - 12), 24);
+    self.title.frame = CGRectMake(x, bottom - 108, MAX(0, railX - x - 12), 35);
+    self.artist.frame = CGRectMake(x, bottom - 73, MAX(0, railX - x - 12), 24);
     CGFloat start = wide ? x - pad : 0;
-    _strip.frame = CGRectMake(start, bottom - 60, self.bounds.size.width - start, 60 + self.margins.bottom);
-    self.lyric.frame = CGRectMake(x, bottom - 58, right - pad - x, 56);
+    _strip.frame = CGRectMake(start, bottom - 38, self.bounds.size.width - start, 38 + self.margins.bottom);
+    self.lyric.frame = CGRectMake(x, bottom - 44, right - pad - x, 44);
     self.lyricsButton.frame = self.lyric.frame;
     [CATransaction commit];
     [self updateProgress];
 }
 
 - (CGFloat)fractionAtPoint:(CGPoint)point {
-    CGFloat x = point.x - _pivot.x, y = point.y - _pivot.y;
-    if (_radius <= 0 || fabs(hypot(x, y) - _radius) > 23) return NAN;
-    CGFloat angle = atan2(y, x) - SGRNeedleStart;
-    if (angle < -23 / _radius || angle > SGRNeedleSweep + 23 / _radius) return NAN;
-    return MIN(1, MAX(0, angle / SGRNeedleSweep));
+    CGFloat x = _pivot.x - point.x, y = point.y - _pivot.y;
+    CGFloat start = SGRNeedleStart - M_PI_2;
+    CGFloat value = SGRStyleArcDrag(x, y, _radius, start, start + SGRNeedleSweep, 24, false);
+    if (isfinite(value)) return value;
+    // A finger can also grab the cartridge itself above the thin rail.
+    CGFloat r = hypot(x, y);
+    CGFloat angle = atan2(x, y) - start;
+    if (r >= .82 * _radius && r < _radius && fabs(angle - self.fraction * SGRNeedleSweep) < .065)
+        return self.fraction;
+    return NAN;
+}
+
+- (CGPoint)dragOffsetAtPoint:(CGPoint)point {
+    if (hypot(_pivot.x - point.x, point.y - _pivot.y) >= _radius - 24) return CGPointZero;
+    // Preserve the grab offset so a stationary finger never seeks on release.
+    CGFloat angle = SGRNeedleStart + self.fraction * SGRNeedleSweep;
+    return CGPointMake(_pivot.x + _radius * cos(angle) - point.x, _pivot.y + _radius * sin(angle) - point.y);
+}
+
+- (CGFloat)dragFractionAtPoint:(CGPoint)point {
+    CGFloat start = SGRNeedleStart - M_PI_2;
+    return SGRStyleArcDrag(_pivot.x - point.x, point.y - _pivot.y, _radius, start, start + SGRNeedleSweep, 24, true);
 }
 
 - (void)updateProgress {
     [super updateProgress];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _played.strokeEnd = self.fraction;
-    _arm.transform = CATransform3DMakeRotation(SGRNeedleStart - M_PI_2 + self.fraction * SGRNeedleSweep, 0, 0, 1);
+    _played.strokeEnd = [self progressForLayer:_played key:@"strokeEnd" start:0 end:1];
+    CGFloat start = SGRNeedleStart - M_PI_2;
+    CGFloat angle = [self progressForLayer:_arm key:@"transform.rotation.z" start:start end:start + SGRNeedleSweep];
+    _arm.transform = CATransform3DMakeRotation(angle, 0, 0, 1);
     [CATransaction commit];
 }
 
@@ -227,7 +274,7 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         label.transform = CATransform3DIdentity;
         return;
     }
-    BOOL rotate = self.window && !self.preview && self.moving && !self.paused;
+    BOOL rotate = self.window && (!self.preview || self.focusedPreview) && self.moving && !self.paused;
     if (rotate == ([label animationForKey:@"vinyl"] != nil)) return;
     if (!rotate) {
         [CATransaction begin];
@@ -241,9 +288,10 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
     spin.fromValue = @(start);
     spin.toValue = @(start + 2 * M_PI);
-    spin.duration = 16;
+    spin.duration = 6;
     spin.repeatCount = HUGE_VALF;
-    spin.preferredFrameRateRange = CAFrameRateRangeMake(15, 30, 24);
+    spin.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+    spin.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
     [label addAnimation:spin forKey:@"vinyl"];
 }
 @end
@@ -265,28 +313,29 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CALayer *_screen, *_track;
     SGRWheelSleeve *_sleeve;
     UILabel *_now;
-    UIImageView *_words;
+    UIImageView *_status;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.showsRemaining = YES;
     _shell = [CAGradientLayer layer];
-    _shell.colors = @[(id)SGRDeckGray(.925).CGColor, (id)SGRDeckGray(.837).CGColor];
+    _shell.colors = @[(id)SGRDeckGray(.89).CGColor, (id)SGRDeckGray(.825).CGColor];
     [self.layer insertSublayer:_shell atIndex:0];
     _screen = SGRDeckPart(_shell, .992, 15);
-    _screen.borderColor = SGRDeckGray(.54).CGColor;
+    _screen.borderColor = SGRDeckGray(.56).CGColor;
     _screen.borderWidth = 4;
     _screen.masksToBounds = YES;
     _header = SGRDeckGradient(_screen, .995, .68);
     _track = SGRDeckPart(_shell, .919, 1);
+    _track.masksToBounds = YES;
     _track.borderWidth = .75;
     _track.borderColor = SGRDeckGray(.62).CGColor;
     _fill = [CAGradientLayer layer];
     _fill.colors = @[(id)[UIColor colorWithRed:.26 green:.49 blue:.76 alpha:1].CGColor,
                      (id)[UIColor colorWithRed:.45 green:.72 blue:.96 alpha:1].CGColor];
     [_track addSublayer:_fill];
-    _rim = SGRDeckGradient(_shell, 1, .97);
+    _rim = SGRDeckGradient(_shell, 1, .99);
     _rim.borderWidth = .75;
     _rim.borderColor = SGRDeckGray(.68).CGColor;
     _now = [UILabel new];
@@ -295,6 +344,11 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _now.textColor = UIColor.blackColor;
     _now.isAccessibilityElement = NO;
     [self addSubview:_now];
+    _status = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"play.fill"]];
+    _status.contentMode = UIViewContentModeScaleAspectFit;
+    _status.tintColor = [UIColor colorWithRed:.18 green:.43 blue:.74 alpha:1];
+    _status.isAccessibilityElement = NO;
+    [self addSubview:_status];
     _sleeve = [SGRWheelSleeve new];
     _sleeve.userInteractionEnabled = NO;
     [self insertSubview:_sleeve belowSubview:self.art];
@@ -318,12 +372,21 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         label.minimumScaleFactor = .8;
     }
 
-    UIColor *ink = SGRDeckGray(.39);
+    UIColor *ink = SGRDeckGray(.66);
     for (UIButton *key in @[self.previous, self.play, self.next, self.heart, self.close, self.styles]) {
         key.backgroundColor = UIColor.clearColor;
         key.tintColor = ink;
     }
-    [self.heart setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14]
+    [self.close setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:25 weight:UIImageSymbolWeightRegular]
+        forImageInState:UIControlStateNormal];
+    self.close.tintColor = SGRDeckGray(.35);
+    for (UIButton *key in @[self.previous, self.next, self.play])
+        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]
+                              forImageInState:UIControlStateNormal];
+    [self.previous setImage:[UIImage systemImageNamed:@"backward.end.fill"] forState:UIControlStateNormal];
+    [self.next setImage:[UIImage systemImageNamed:@"forward.end.fill"] forState:UIControlStateNormal];
+    [self.play setImage:[UIImage systemImageNamed:@"playpause.fill"] forState:UIControlStateNormal];
+    [self.heart setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11]
         forImageInState:UIControlStateNormal];
     self.heart.tintColor = [UIColor colorWithRed:.14 green:.36 blue:.64 alpha:1];
     [self.styles setImage:nil forState:UIControlStateNormal];
@@ -332,13 +395,16 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     self.styles.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
     self.styles.titleLabel.adjustsFontSizeToFitWidth = YES;
     self.styles.titleLabel.minimumScaleFactor = .7;
-    self.lyricsButton.backgroundColor = SGRDeckGray(.885);
-    _words = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"text.quote"]];
-    _words.tintColor = ink;
-    _words.contentMode = UIViewContentModeCenter;
-    _words.isAccessibilityElement = NO;
-    [self.lyricsButton addSubview:_words];
+    self.lyricsButton.backgroundColor = SGRDeckGray(.88);
+    // The blank hub remains a real button for opening the lyrics.
     return self;
+}
+
+- (void)setPaused:(BOOL)paused {
+    if (self.paused == paused) return;
+    [super setPaused:paused];
+    [self.play setImage:[UIImage systemImageNamed:@"playpause.fill"] forState:UIControlStateNormal];
+    _status.image = [UIImage systemImageNamed:paused ? @"pause.fill" : @"play.fill"];
 }
 
 - (void)layoutSubviews {
@@ -348,19 +414,20 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     if (w < 160 || h < 220) return;
     BOOL wide = w > h && w >= 420;
     CGFloat top = CGRectGetMinY(safe), center = CGRectGetMidX(safe), available = h - 56;
-    self.close.frame = CGRectMake(center - 24, top, 48, 48);
+    self.close.frame = CGRectMake(center - 24, top + 1, 48, 48);
     CGFloat width = floor(MIN(510, wide ? MIN(w * .48, available * 1.18) : MIN(w * .85, available * .61)));
     CGFloat height = round(width * .754);
     CGFloat x = (wide ? CGRectGetMinX(safe) + w * .27 : center) - width / 2;
-    CGFloat y = top + 56 + (wide ? (available - height) / 2 : available * .01);
+    CGFloat y = top + 56 + (wide ? (available - height) / 2 : 3);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _shell.frame = self.bounds;
     _screen.frame = CGRectMake(x, y, width, height);
     CGFloat heading = MAX(21, round(width * .074));
     _header.frame = CGRectMake(0, 0, width, heading);
-    _now.frame = CGRectMake(x + 11, y + 2, MAX(0, width - 58), heading - 3);
-    self.heart.frame = CGRectMake(x + width - 46, y + heading / 2 - 20, 44, 44);
+    _now.frame = CGRectMake(x + 11, y + 2, MAX(0, width - 67), heading - 3);
+    _status.frame = CGRectMake(x + width - 44, y + heading / 2 - 3, 8, 8);
+    self.heart.frame = CGRectMake(x + width - 44, y + heading / 2 - 21, 44, 44);
 
     CGFloat line = y + height - MAX(23, width * .077);
     CGFloat bar = MAX(9, round(width * .047));
@@ -370,9 +437,9 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     self.total.frame = CGRectMake(CGRectGetMaxX(_track.frame) + 2, line - 10, width * .237 - 9, 20);
 
     CGFloat mid = (y + heading + line - 16) / 2;
-    CGFloat sleeve = MAX(0, MIN(width * .385, line - 30 - y - heading));
+    CGFloat sleeve = MAX(0, MIN(width * .385, (line - y - heading) * .69));
     _sleeve.bounds = CGRectMake(0, 0, sleeve, sleeve);
-    _sleeve.center = CGPointMake(x + width * .255, mid);
+    _sleeve.center = CGPointMake(x + width * .24, mid + width * .011);
     self.art.frame = _sleeve.bounds;
     _fade.frame = CGRectMake(0, 0, sleeve, sleeve * 1.25);
     CAReplicatorLayer *surface = (CAReplicatorLayer *)_sleeve.layer;
@@ -386,12 +453,12 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     self.artist.frame = CGRectMake(labelX, mid - 7, labelWidth, 18);
     self.album.frame = CGRectMake(labelX, mid + 11, labelWidth, 18);
 
-    CGFloat d = floor(MIN(360, wide ? MIN(w * .38, available * .91) : MIN(w * .65, available * .46)));
+    CGFloat d = floor(MIN(360, wide ? MIN(w * .38, available * .91) : MIN(w * .655, available * .46)));
     CGFloat cx = wide ? CGRectGetMinX(safe) + w * .765 : center;
     CGFloat edge = d * .395, key = MAX(44, d * .22), hub = MAX(44, d * .36);
     CGFloat bottom = CGRectGetMaxY(safe);
     CGFloat gap = bottom - y - height;
-    CGFloat bias = MIN(available * .03, MAX(0, gap / 2 - edge - key / 2 - 4));
+    CGFloat bias = MIN(available * .031, MAX(0, gap / 2 - edge - key / 2 - 4));
     CGFloat cy = wide ? y + height / 2 : bottom - gap / 2 + bias;
     _rim.frame = CGRectMake(cx - d / 2, cy - d / 2, d, d);
     _rim.cornerRadius = d / 2;
@@ -401,7 +468,6 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     self.play.frame = CGRectMake(cx - key / 2, cy + edge - key / 2, key, key);
     self.lyricsButton.frame = CGRectMake(cx - hub / 2, cy - hub / 2, hub, hub);
     self.lyricsButton.layer.cornerRadius = hub / 2;
-    _words.frame = self.lyricsButton.bounds;
     [CATransaction commit];
     [self updateProgress];
 }
@@ -410,7 +476,10 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     [super updateProgress];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _fill.frame = CGRectMake(0, 0, _track.bounds.size.width * self.fraction, _track.bounds.size.height);
+    CGFloat half = _track.bounds.size.width * .5;
+    _fill.bounds = _track.bounds;
+    _fill.position = CGPointMake([self progressForLayer:_fill key:@"position.x" start:-half end:half],
+                                 CGRectGetMidY(_track.bounds));
     [CATransaction commit];
 }
 @end

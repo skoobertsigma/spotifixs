@@ -25,7 +25,21 @@ static bool validPoster(double w, double h) {
             double y = a.y + (a.radius + offset) * cos(t);
             double value = SGRPosterArcFraction(a, x, y);
             if (!isfinite(value) || fabs(value - f) > 1e-8) return false;
+            double drag = SGRStyleArcDrag(x - a.x, y - a.y, a.radius, a.start, a.end, fmax(24, 26 * a.scale), true);
+            if (!isfinite(drag) || fabs(drag - value) > 1e-8) return false;
         }
+    }
+    // After capture, a drag far above or below the rail still travels in order
+    // from the beginning to the end. It must not wrap around the arc's pivot.
+    for (int sign = -1; sign <= 1; sign += 2) {
+        double last = -1;
+        for (int step = -10; step <= 100; step++) {
+            double x = step * a.width * .012 - a.x;
+            double drag = SGRStyleArcDrag(x, sign * 3 * a.radius, a.radius, a.start, a.end, fmax(24, 26 * a.scale), true);
+            if (!isfinite(drag) || drag < last || drag < 0 || drag > 1 || (step == -10 && drag != 0)) return false;
+            last = drag;
+        }
+        if (last != 1) return false;
     }
     return isnan(SGRPosterArcFraction(a, a.x, a.y)) && isnan(SGRPosterArcFraction(a, NAN, 1));
 }

@@ -22,12 +22,23 @@ static inline SGRPosterArc SGRPosterArcIn(double width, double height, bool wide
         asin((.16 * width - x) / radius), asin((.87 * width - x) / radius)};
 }
 
-static inline double SGRPosterArcFraction(SGRPosterArc a, double x, double y) {
-    if (!(a.radius > 0 && isfinite(x) && isfinite(y))) return NAN;
-    double dx = x - a.x, dy = y - a.y;
+// A press must land on the rail. After capture a horizontal drag may wander
+// vertically, so project it onto the nearest edge of the rail's working band.
+static inline double SGRStyleArcDrag(double dx, double dy, double radius, double start, double end,
+                                    double slop, bool tracking) {
+    if (!(radius > 0 && end > start && isfinite(dx) && isfinite(dy))) return NAN;
+    if (tracking) {
+        double inner = fmax(0, radius - slop), outer = radius + slop;
+        double low = sqrt(fmax(0, inner * inner - dx * dx));
+        double high = sqrt(fmax(0, outer * outer - dx * dx));
+        dy = fmax(low, fmin(high, dy));
+    }
     double angle = atan2(dx, dy);
-    double slop = fmax(24, 26 * a.scale);
-    if (fabs(hypot(dx, dy) - a.radius) > slop ||
-        angle < a.start - slop / a.radius || angle > a.end + slop / a.radius) return NAN;
-    return fmax(0, fmin(1, (angle - a.start) / (a.end - a.start)));
+    if (!tracking && (fabs(hypot(dx, dy) - radius) > slop ||
+        angle < start - slop / radius || angle > end + slop / radius)) return NAN;
+    return fmax(0, fmin(1, (angle - start) / (end - start)));
+}
+
+static inline double SGRPosterArcFraction(SGRPosterArc a, double x, double y) {
+    return SGRStyleArcDrag(x - a.x, y - a.y, a.radius, a.start, a.end, fmax(24, 26 * a.scale), false);
 }

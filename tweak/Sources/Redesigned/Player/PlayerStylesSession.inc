@@ -6,30 +6,11 @@ static BOOL styleConservingPower(void) {
 }
 
 static BOOL styleMotionAllowed(void) {
-    return !styleConservingPower() && !SGRReduceMotion() && SGEnabled(SGRKeyStyleMotion);
+    return !styleConservingPower() && SGRStyleTransitionsEnabled();
 }
 
 static BOOL styleInlineLyrics(NSInteger index) {
     return index == SGRStyleArc || index == SGRStyleVinyl || index == SGRStyleHero || index == SGRStyleBedside;
-}
-
-// Use the provider's actual words, including joined syllables. A timed line
-// stays whole unless the listener has opted into estimated word timing.
-static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL emphasize) {
-    NSString *text = SGKaraokeLineText(line);
-    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:text];
-    if (!emphasize || !text.length) return result;
-    NSUInteger end = 0;
-    for (SGKaraokeWord *word in line.words) {
-        if (word.start > ms) break;
-        if (end && !word.joined) end++;
-        end += word.text.length;
-    }
-    if (end < text.length) {
-        [result addAttribute:NSForegroundColorAttributeName value:[UIColor colorWithWhite:1 alpha:.40]
-                       range:NSMakeRange(end, text.length - end)];
-    }
-    return result;
 }
 
 @interface SGRStyleController () <SGPlayerStateObserver>
@@ -39,13 +20,21 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     NSInteger _style;
     SGRStyleSurface *_face;
     SGRStyleGallery *_gallery;
+    __weak SGRStyleGallery *_leavingGallery;
+    __weak SGRStyleSurface *_livePreview;
+    NSInteger _previewStyle;
+    SGRStyleSurface *_collapsedFace;
+    UIViewPropertyAnimator *_readingMotion;
     SGRKaraokeView *_karaoke;
     NSArray<SGKaraokeLine *> *_lines;
     NSString *_uri, *_uid, *_track;
     UIImage *_artwork;
     NSTimer *_timer;
-    NSInteger _lineIndex, _wordIndex;
+    NSInteger _lineIndex, _wordIndex, _backingWordIndex;
     double _sampleTime, _position, _rate;
+    SGRStyleSeekRequest _seekRequest;
+    BOOL _styleWords;
+    CFTimeInterval _previousTapped;
     BOOL _presented, _active, _expanded, _timed, _waiting, _saved;
 }
 
@@ -72,21 +61,51 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     SGAddPlayerStateObserver(self);
 }
 
+- (BOOL)styleCanPullDown {
+    return _presented && _active && !_expanded && !_readingMotion && !_gallery && !_leavingGallery &&
+        !self.closing && !_face.seek.tracking;
+}
+
+- (UIImageView *)styleTransitionArtwork {
+    if (_expanded || _gallery || _leavingGallery) return nil;
+    return _style == SGRStyleArc || _style == SGRStyleHero || _style == SGRStyleBedside ? _face.art : nil;
+}
+
+- (void)coverPlayer { SGRPlayerSetStyleCover(self.view.window); }
+
 - (void)viewIsAppearing:(BOOL)animated {
     [super viewIsAppearing:animated];
     _presented = YES;
-    SGRPlayerSetStyleCover(self.view.window);
+    [self coverPlayer];
     [self refresh];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    if (_readingMotion && (fabs(_collapsedFace.frame.size.width - self.view.bounds.size.width) > .5 ||
+                           fabs(_collapsedFace.frame.size.height - self.view.bounds.size.height) > .5)) [self finishReadingMotion];
+    CGSize oldSize = _face.bounds.size;
     placeStyle(_face, self.view.bounds.size, self.view.safeAreaInsets);
+    if (!CGSizeEqualToSize(oldSize, _face.bounds.size) && [_face isKindOfClass:SGRStylePoster.class] && !_gallery && _active) {
+        _lineIndex = NSIntegerMin;
+        [self tick];
+    }
     _gallery.frame = self.view.bounds;
 }
 
 - (void)suspend {
     _active = NO;
+    _seekRequest.sent = 0;
+    [self finishReadingMotion];
+    if (_expanded) {
+        SGRStyleReading *page = (SGRStyleReading *)_face;
+        [page.coverLoad cancel];
+        if (!page.nextCover.image) page.nextURL = nil;
+    }
+    [self stopGalleryPreview];
+    [_gallery setMotionEnabled:NO];
+    [_leavingGallery setMotionEnabled:NO];
+    _face.interactionMotion = NO;
     [_timer invalidate];
     _timer = nil;
     _face.moving = NO;
@@ -110,28 +129,17 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 }
 
 - (void)goBack {
-    if (_expanded) [self toggleLyrics];
-    else [self closeAnimated:styleMotionAllowed()];
+    if (_readingMotion || _expanded) [self toggleLyrics];
+    else [self closeAnimated:SGRStyleTransitionsEnabled()];
 }
 
-- (void)toggleLyrics {
-    if (self.closing || _gallery) return;
-    _expanded = !_expanded;
-    [self replaceFace];
-    [self refresh];
-}
-
-- (void)replaceFace {
-    SGRStyleSurface *old = _face;
-    old.moving = NO;
-    old.userInteractionEnabled = NO;
-    old.accessibilityElementsHidden = YES;
-    _karaoke.renderingSuspended = YES;
-    [_karaoke removeFromSuperview];
-    _karaoke = nil;
-    _face = _expanded ? [[SGRStyleReading alloc] initWithFrame:self.view.bounds] : SGRMakeStyle(_style, self.view.bounds.size, NO);
-    placeStyle(_face, self.view.bounds.size, self.view.safeAreaInsets);
-    [_face.styles addTarget:self action:@selector(showGallery) forControlEvents:UIControlEventTouchUpInside];
+- (void)bindFace {
+    if (_expanded) {
+        _face.styles.hidden = NO;
+        _face.styles.accessibilityLabel = _face.close.accessibilityLabel;
+    }
+    [_face.styles addTarget:self action:_expanded ? @selector(toggleLyrics) : @selector(showGallery)
+             forControlEvents:UIControlEventTouchUpInside];
     [_face.close addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
     [_face.lyricsButton addTarget:self action:@selector(toggleLyrics) forControlEvents:UIControlEventTouchUpInside];
     for (UIButton *key in @[_face.play, _face.previous, _face.next, _face.heart])
@@ -145,20 +153,89 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
         _face.art.userInteractionEnabled = YES;
         [_face.art addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(heldCover:)]];
     }
+    if (_expanded || _style == SGRStyleArc || _style == SGRStyleHero || _style == SGRStyleBedside) {
+        _face.art.userInteractionEnabled = YES;
+        [_face.art addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleLyrics)]];
+    }
+}
+
+// Style selection swaps the resting player behind the moving card.
+- (void)replaceFace {
+    _face.moving = NO;
+    [_face removeFromSuperview];
+    _face = SGRMakeStyle(_style, self.view.bounds.size, NO);
+    placeStyle(_face, self.view.bounds.size, self.view.safeAreaInsets);
+    [self bindFace];
     if (_gallery) [self.view insertSubview:_face belowSubview:_gallery];
     else [self.view addSubview:_face];
     _lineIndex = _wordIndex = NSIntegerMin;
-    if (!old) return;
-    if (_gallery || !styleMotionAllowed()) {
-        [old removeFromSuperview];
-        if (!_gallery) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _face.close);
+}
+
+- (void)finishReadingMotion {
+    UIViewPropertyAnimator *motion = _readingMotion;
+    if (motion.state != UIViewAnimatingStateActive) return;
+    BOOL reversed = motion.reversed;
+    [motion stopAnimation:NO];
+    [motion finishAnimationAtPosition:reversed ? UIViewAnimatingPositionStart : UIViewAnimatingPositionEnd];
+}
+
+- (void)toggleLyrics {
+    if (self.closing || !_active || _gallery || _leavingGallery || _face.seek.tracking) return;
+    if (_readingMotion) {
+        _readingMotion.reversed = !_readingMotion.reversed;
         return;
     }
-    SGRStyleSurface *next = _face;
-    next.alpha = 0;
-    [UIView animateWithDuration:.24 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
-        animations:^{ next.alpha = 1; old.alpha = 0; } completion:^(BOOL done) { [old removeFromSuperview]; }];
-    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, next.close);
+    BOOL opening = !_expanded;
+    SGRStyleSurface *player = opening ? _face : _collapsedFace;
+    SGRStyleReading *page = opening ? [[SGRStyleReading alloc] initWithFrame:self.view.bounds] : (id)_face;
+    _face.moving = NO;
+    _face.userInteractionEnabled = NO;
+    _face.accessibilityElementsHidden = YES;
+    _karaoke.renderingSuspended = YES;
+    _collapsedFace = player;
+    _expanded = opening;
+    _face = opening ? page : player;
+    _face.accessibilityElementsHidden = NO;
+    _face.userInteractionEnabled = YES;
+    placeStyle(_face, self.view.bounds.size, self.view.safeAreaInsets);
+    if (opening) {
+        [self bindFace];
+        [self.view addSubview:page];
+    } else {
+        [self.view insertSubview:player belowSubview:page];
+    }
+    _lineIndex = _wordIndex = NSIntegerMin;
+    [self refresh];
+    _face.moving = NO;
+    [self.view layoutIfNeeded];
+    BOOL travel = SGRStyleTransitionsEnabled();
+    NSTimeInterval duration = travel ? SGRTimingFor(SGRCurrentMotion(), .44, 1).duration : .15;
+    __weak typeof(self) weakSelf = self;
+    _readingMotion = styleReadingTransition(player, page, opening, travel, duration, ^(BOOL expanded) {
+        SGRStyleController *owner = weakSelf;
+        if (!owner) return;
+        owner->_readingMotion = nil;
+        owner->_expanded = expanded;
+        owner->_face = expanded ? page : player;
+        owner->_face.accessibilityElementsHidden = NO;
+        owner->_face.userInteractionEnabled = YES;
+        if (expanded) {
+            player.moving = NO;
+            [player removeFromSuperview];
+        } else {
+            owner->_karaoke.renderingSuspended = YES;
+            owner->_karaoke = nil;
+            owner->_collapsedFace = nil;
+            [page removeFromSuperview];
+        }
+        if (!owner->_active || owner.closing) return;
+        if (expanded != opening) {
+            owner->_lineIndex = owner->_wordIndex = NSIntegerMin;
+            [owner refresh];
+        } else [owner tick];
+        UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, owner->_face.close);
+    });
+    [_readingMotion startAnimation];
 }
 
 - (void)heldCover:(UILongPressGestureRecognizer *)gesture {
@@ -166,9 +243,11 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 }
 
 - (void)refreshSaved {
-    if (!_active || _gallery) return;
+    if (!_active) return;
+    BOOL wasSaved = _saved;
     _saved = SGRStyleSongSaved();
     _face.heart.selected = _saved;
+    if (_gallery && _saved != wasSaved) [_gallery reloadPreviews];
 }
 
 - (BOOL)currentSong {
@@ -185,8 +264,10 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
         // Selection can mean membership in another playlist. Like stays additive.
         if (SGLikePlayingTrack()) sender.selected = YES;
     } else if (sender == _face.previous && [player respondsToSelector:@selector(skipToPreviousTrackWithOptions:)]) {
+        _previousTapped = CACurrentMediaTime();
         [player skipToPreviousTrackWithOptions:nil];
     } else if (sender == _face.next && [player respondsToSelector:@selector(skipToNextTrackWithOptions:)]) {
+        _previousTapped = 0;
         [player skipToNextTrackWithOptions:nil];
     } else if (sender == _face.play) {
         if (SGPlayerState().isPaused) {
@@ -198,11 +279,16 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 - (void)commitSeek:(double)seconds {
     id<SPTPlayer> player = self.player;
     if (![self currentSong] || !_face.seek.enabled || !isfinite(seconds) || ![player respondsToSelector:@selector(seekTo:)]) return;
+    _seekRequest = (SGRStyleSeekRequest){seconds, CACurrentMediaTime()};
     [_face displayPosition:seconds duration:_face.duration];
     [player seekTo:seconds];
+    // UIKit clears tracking after returning from touch-up.
+    [self scheduleSeekRefresh];
 }
 
-- (void)scrubCancelled {
+- (void)scrubCancelled { [self scheduleSeekRefresh]; }
+
+- (void)scheduleSeekRefresh {
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf tick]; });
 }
@@ -214,14 +300,30 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     SPTPlayerTrack *next = SGPlayerUpNextIn(state);
     NSString *title = [next respondsToSelector:@selector(trackTitle)] ? next.trackTitle : nil;
     NSString *artist = [next respondsToSelector:@selector(artistName)] ? next.artistName : nil;
+    NSString *value = title.length && artist.length ? [NSString stringWithFormat:@"%@ – %@", title, artist] : title;
+    NSURL *url = title.length ? SGRPlayerTrackCoverURL(next, SGTrackAlbumURI(next), YES) : nil;
+    if (page.upNext.hidden == !title.length && (page.nextTitle.text == value || [page.nextTitle.text isEqual:value]) &&
+        (page.nextURL == url || [page.nextURL isEqual:url])) return;
     page.upNext.hidden = !title.length;
-    page.upNext.text = title.length ? [NSString stringWithFormat:@"%@   %@%@", SGL(@"settings.player.queue.up_next", @"Up Next"),
-        title, artist.length ? [@" · " stringByAppendingString:artist] : @""] : nil;
+    page.nextTitle.text = value;
+    if (page.nextURL != url && ![page.nextURL isEqual:url]) {
+        [page.coverLoad cancel];
+        page.nextURL = url;
+        page.nextCover.image = nil;
+        __weak SGRStyleReading *weakPage = page;
+        page.coverLoad = SGRLoadTrackCover(url, ^(UIImage *image) {
+            SGRStyleReading *reading = weakPage;
+            if (!image || ![reading.nextURL isEqual:url]) return;
+            reading.nextCover.image = image;
+            [reading setNeedsLayout];
+            if (reading.window && styleMotionAllowed()) styleFadeContents(reading.nextCover, .16);
+        });
+    }
     [page setNeedsLayout];
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!_active || _gallery) return;
+    if (!_active) return;
     // The shared change callback compares track URIs. Consecutive copies
     // can advance under the same URI, leaving only the queue UID changed.
     SPTPlayerTrack *track = state.track;
@@ -236,8 +338,8 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     double position = SGPlayerClockPositionMs(state) / 1000.;
     double predicted = _position + (CACurrentMediaTime() - _sampleTime) * _rate;
     double rate = SGPlayerClockRate(state);
-    if (rate != _rate || fabs(position - predicted) > .18 || (!_rate && position != _position) ||
-        (isfinite(state.duration) && fabs(state.duration - _face.duration) > .01)) [self tick];
+    if (_seekRequest.sent || rate != _rate || fabs(position - predicted) > .18 || (!_rate && position != _position) ||
+        (isfinite(state.duration) && fabs(state.duration - (_livePreview ?: _face).duration) > .01)) [self tick];
 }
 
 - (void)refresh {
@@ -248,13 +350,20 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     if (!_presented || self.closing) return;
     if (SGRLandscapeAboveWindow(self.view.window)) { [self closeAnimated:NO]; return; }
     if (!SGViewForegroundActive(self.view)) { [self suspend]; return; }
+    BOOL wasActive = _active;
     _active = YES;
+    if (_leavingGallery && !SGRStyleTransitionsEnabled()) [_leavingGallery setMotionEnabled:NO];
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerTrack *playing = state.track;
     NSString *uri = SGURIString(playing.URI);
     NSString *uid = SGRPlayerTrackUID(playing);
     BOOL changed = !SGRTrackOccurrenceMatches(_uri, _uid, uri, uid);
+    if (_readingMotion && (changed || !SGRStyleTransitionsEnabled())) [self finishReadingMotion];
+    BOOL transition = wasActive && !_gallery && !_leavingGallery && !_readingMotion &&
+        _uri.length && uri.length && _face.title.text.length && styleMotionAllowed();
     if (changed) {
+        _seekRequest.sent = 0;
+        [_face stopProgress];
         for (UIControl *control in @[_face.seek, _face.heart, _face.previous, _face.play, _face.next])
             if (control.tracking) [control cancelTrackingWithEvent:nil];
         _waiting = NO;
@@ -281,11 +390,43 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
         _timed = lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
     }
     if (_gallery) {
-        if (changed || newArt || newLines) [_gallery reloadPreviews];
+        _previousTapped = 0;
+        if (changed) _saved = SGRStyleSongSaved();
+        _face.moving = NO;
+        [_gallery setMotionEnabled:SGRStyleTransitionsEnabled()];
+        if (changed || newArt || newLines) {
+            _lineIndex = _wordIndex = NSIntegerMin;
+            [_gallery reloadPreviews];
+        }
+        if (!wasActive || !_livePreview) [self focusGallery];
+        else [self tick];
         return;
+    }
+    if (transition && newArt && _face.art.image) styleFadeContents(_face.art, .27);
+    if (transition && (changed || newLines) && !_expanded && styleInlineLyrics(_style)) {
+        styleFadeContents(_face.lyric, .20);
+        styleFadeContents(_face.nextLyric, .20);
     }
     [self refreshSaved];
     [self configure:_face state:state];
+    if (transition && changed) {
+        [_face layoutIfNeeded];
+        BOOL rtl = _face.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        BOOL backwards = _previousTapped > 0 && CACurrentMediaTime() - _previousTapped < 1.5;
+        CGFloat offset = backwards != rtl ? -18 : 18;
+        for (UILabel *label in @[_face.title, _face.artist, _face.album]) {
+            if (label.hidden || !label.text.length || CGRectIsEmpty(label.bounds)) continue;
+            CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
+            slide.additive = YES;
+            slide.fromValue = @(offset);
+            slide.toValue = @0;
+            slide.duration = .29;
+            slide.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.2 :.8 :.25 :1];
+            [label.layer addAnimation:slide forKey:@"style.song"];
+            styleFadeContents(label, .2);
+        }
+    }
+    if (changed) _previousTapped = 0;
     [self playerUpNextDidChange:state];
     if (_expanded) {
         SGRStyleReading *page = (SGRStyleReading *)_face;
@@ -305,7 +446,9 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
         page.stage.hidden = !render;
         page.lyric.hidden = page.nextLyric.hidden = render;
     }
-    _lineIndex = _wordIndex = NSIntegerMin;
+    BOOL words = !styleConservingPower() && SGEnabled(SGRKeyStyleWords);
+    if (changed || newLines || !_lines.count || _styleWords != words || !wasActive || _leavingGallery) _lineIndex = _wordIndex = NSIntegerMin;
+    _styleWords = words;
     [self tick];
 }
 
@@ -329,62 +472,133 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 - (NSInteger)showLyrics:(SGRStyleSurface *)face at:(NSInteger)ms {
     NSInteger index = _timed ? SGKaraokeLeadLine(_lines, ms) : -1;
     SGKaraokeLine *line = index >= 0 ? _lines[index] : nil;
-    BOOL words = line && !styleConservingPower() && SGEnabled(SGRKeyStyleWords) &&
-        (line.timing == SGKaraokeTimingWords || SGHidden(SGKeyLyricsSimulateWords));
-    NSInteger word = -1;
-    if (words) for (SGKaraokeWord *part in line.words) { if (part.start > ms) break; word++; }
-    if (face.preview || _lineIndex != index || _wordIndex != word) {
-        NSString *previousText = face.lyric.text;
-        BOOL change = !face.preview && _lineIndex != NSIntegerMin && _lineIndex != index;
-        if (!face.preview) { _lineIndex = index; _wordIndex = word; }
-        if (change && face.moving) {
-            CATransition *fade = [CATransition animation];
-            fade.type = kCATransitionFade;
-            fade.duration = .16;
-            [face.lyric.layer addAnimation:fade forKey:@"line"];
-            [face.nextLyric.layer addAnimation:fade forKey:@"line"];
-        }
+    BOOL still = face.preview && !face.focusedPreview;
+    BOOL bed = [face isKindOfClass:SGRStyleBed.class];
+    BOOL poster = [face isKindOfClass:SGRStylePoster.class];
+    BOOL highlight = face.preview ? (!styleConservingPower() && SGEnabled(SGRKeyStyleWords)) : _styleWords;
+    // Only use estimated words when the listener has opted in.
+    BOOL estimate = highlight && line && SGHidden(SGKeyLyricsSimulateWords);
+    BOOL words = line && highlight && (line.timing == SGKaraokeTimingWords || estimate);
+    SGKaraokeLine *response = bed ? nil : line.backing;
+    BOOL backing = response && highlight && (response.timing == SGKaraokeTimingWords || estimate);
+    NSInteger word = words ? styleWordAt(line.words, ms) : -1;
+    NSInteger echo = backing ? styleWordAt(response.words, ms) : (response && highlight && response.start <= ms ? 0 : -1);
+    BOOL change = still || _lineIndex != index;
+    if (change || _wordIndex != word || _backingWordIndex != echo) {
+        BOOL animate = !still && _lineIndex != NSIntegerMin && face.moving && !_readingMotion &&
+            !_seekRequest.sent && !face.seek.tracking;
+        BOOL advance = animate && change && index == _lineIndex + 1 && _lineIndex >= 0;
+        CGFloat rise = CGRectGetMinY(face.nextLyric.frame) - CGRectGetMinY(face.lyric.frame);
         if (line) {
-            face.lyric.attributedText = styleSungText(line, ms, words);
-            SGKaraokeLine *next = line.backing ?: (index + 1 < (NSInteger)_lines.count ? _lines[index + 1] : nil);
-            face.nextLyric.text = next ? SGKaraokeLineText(next) : nil;
+            if (change || _wordIndex != word) {
+                if (animate && !advance) styleFadeContents(face.lyric, change ? .19 : .11);
+                if (poster && advance) styleRetireText(face.lyric);
+                CGFloat size = poster ? [(SGRStylePoster *)face lyricSize] : 0;
+                if (change) face.lyric.textColor = UIColor.whiteColor;
+                face.lyric.attributedText = styleSungText(SGKaraokeLineText(line), line.words, word, words, size, poster && !still);
+            }
+            if (!bed && (change || _backingWordIndex != echo)) {
+                if (animate && !advance) styleFadeContents(face.nextLyric, change ? .19 : .11);
+                if (response && backing) {
+                    face.nextLyric.attributedText = styleSungText(SGKaraokeLineText(response), response.words, echo, YES, 0, poster && !still);
+                } else {
+                    SGKaraokeLine *next = response ?: (index + 1 < (NSInteger)_lines.count ? _lines[index + 1] : nil);
+                    face.nextLyric.textColor = [UIColor colorWithWhite:1 alpha:echo >= 0 ? 1 : .42];
+                    face.nextLyric.text = next ? SGKaraokeLineText(next) : nil;
+                }
+            }
         } else {
+            if (poster) face.lyric.font = [UIFont systemFontOfSize:[(SGRStylePoster *)face lyricSize] weight:UIFontWeightBold];
+            face.lyric.textColor = UIColor.whiteColor;
             face.lyric.text = _timed ? SGKaraokeLineText(_lines.firstObject) :
                 _lines.count ? SGL(@"settings.lyrics.pip.untimed", @"These lyrics are not synced") :
                 (_track.length && SGKaraokeLooking(_track) ? SGL(@"settings.locallyrics.viewer.loading", @"Loading lyrics…") :
                 SGL(@"immersive.unavailable", @"No synced lyrics for this song"));
             face.nextLyric.text = nil;
         }
-        if (change || face.preview || ![face.lyric.text isEqualToString:previousText]) [face updateContent];
+        if (change && bed) {
+            NSInteger current = MAX(0, index), start = MAX(0, current - 1);
+            NSMutableArray<NSString *> *rows = [NSMutableArray arrayWithCapacity:6];
+            if (_timed) for (NSInteger i = start; i <= current + 4 && i < (NSInteger)_lines.count; i++)
+                [rows addObject:SGKaraokeLineText(_lines[i])];
+            [(SGRStyleBed *)face setLyricRows:rows current:current - start animated:advance];
+        }
+        if (change) [face updateContent];
+        if (advance && !bed) {
+            [face layoutIfNeeded];
+            CGFloat distance = MIN(38, MAX(12, rise));
+            styleLiftText(face.lyric, distance, .31);
+            styleLiftText(face.nextLyric, distance, .37);
+        }
+        if (!still) { _lineIndex = index; _wordIndex = word; _backingWordIndex = echo; }
     }
-    return _timed && !face.preview ? SGKaraokeMsToChange(_lines, ms, words ? index : -1) : -1;
+    if (!_timed || still) return -1;
+    NSInteger delay = SGKaraokeMsToChange(_lines, ms, words ? index : -1);
+    if (response && highlight) {
+        NSInteger boundary = backing ? (echo + 1 < (NSInteger)response.words.count ? response.words[echo + 1].start : -1)
+                                     : response.start;
+        if (boundary > ms && (delay < 0 || boundary - ms < delay)) delay = boundary - ms;
+    }
+    return delay;
+}
+
+- (void)stopGalleryPreview {
+    _livePreview.moving = NO;
+    _livePreview.focusedPreview = NO;
+    _livePreview = nil;
+    [_timer invalidate];
+    _timer = nil;
+}
+
+- (void)focusGallery {
+    if (!_active || !_gallery || self.closing) return;
+    SGRStyleSurface *preview = _gallery.currentPreview;
+    if (preview == _livePreview && _previewStyle == _gallery.selectedIndex) return;
+    [self stopGalleryPreview];
+    if (!preview) return;
+    _livePreview = preview;
+    _previewStyle = _gallery.selectedIndex;
+    _livePreview.focusedPreview = YES;
+    _lineIndex = _wordIndex = NSIntegerMin;
+    [self tick];
 }
 
 - (void)tick {
     [_timer invalidate];
     _timer = nil;
-    if (!_active || _gallery || self.closing) return;
+    if (!_active || self.closing) return;
+    SGRStyleSurface *target = _gallery ? _livePreview : _face;
+    if (!target) return;
     SPTPlayerState *state = SGPlayerState();
     NSInteger ms = SGPlayerClockPositionMs(state);
     _sampleTime = CACurrentMediaTime();
     _rate = SGPlayerClockRate(state);
+    if (!isfinite(state.duration) || state.duration <= 0 || state.duration > 86400) _seekRequest.sent = 0;
+    if (_seekRequest.sent) {
+        double destination = styleSeekPosition(&_seekRequest, ms / 1000., _rate, _sampleTime);
+        if (_seekRequest.sent) ms = (NSInteger)llround(MIN(state.duration, destination) * 1000.);
+    }
     _position = ms / 1000.;
-    _face.paused = !state || state.isPaused;
-    _face.moving = _rate > 0 && ms >= 0 && styleMotionAllowed();
-    if (!_face.seek.tracking) [_face displayPosition:_position duration:state.duration];
+    target.paused = !state || state.isPaused;
+    BOOL animate = styleMotionAllowed();
+    target.interactionMotion = !_gallery && animate;
+    target.moving = !_leavingGallery && !_readingMotion && _rate > 0 && ms >= 0 && animate;
+    if (!target.seek.tracking) [target displayPosition:_position duration:state.duration rate:_rate];
     NSInteger delay = 1000 - MAX(0, ms) % 1000;
-    if (_expanded ? (!_karaoke || _karaoke.renderingSuspended) : styleInlineLyrics(_style)) {
-        NSInteger next = [self showLyrics:_face at:ms - SGKaraokeDelayMs()];
+    if (_expanded ? (!_karaoke || _karaoke.renderingSuspended) : styleInlineLyrics(_gallery ? _previewStyle : _style)) {
+        NSInteger next = [self showLyrics:target at:ms - SGKaraokeDelayMs()];
         if (next > 0) delay = MIN(delay, next);
     }
-    if (_rate <= 0 || ms < 0 || !_face.duration || _position >= _face.duration) {
-        _face.moving = NO;
-        return;
+    BOOL stopped = _rate <= 0 || ms < 0 || !target.duration || _position >= target.duration;
+    if (stopped) {
+        target.moving = NO;
+        if (!_seekRequest.sent) return;
     }
-    NSTimeInterval interval = MAX(styleConservingPower() ? .5 : .10, delay / (1000. * _rate));
+    NSTimeInterval interval = stopped ? .8 : MAX(styleConservingPower() ? .5 : .06, delay / (1000. * _rate));
+    if (_seekRequest.sent) interval = MIN(interval, MAX(.01, _seekRequest.sent + .8 - _sampleTime));
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:interval repeats:NO block:^(NSTimer *timer) { [weakSelf tick]; }];
-    _timer.tolerance = MIN(.045, interval * .08);
+    _timer.tolerance = MIN(.025, interval * .06);
 }
 
 #import "PlayerStylesPicker.inc"

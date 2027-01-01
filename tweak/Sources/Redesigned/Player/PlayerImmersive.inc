@@ -30,6 +30,8 @@
 }
 @end
 
+#import "Redesigned/Player/PlayerStylesPresentation.inc"
+
 @interface SGRImmersiveController : SGRPlayerSession <SGPlayerStateObserver, UIGestureRecognizerDelegate>
 @end
 
@@ -223,12 +225,12 @@ static UIAction *playerSessionAction(UIView *source, BOOL styles) {
                 if (sg_immersive || !host.window || host != sg_host || host.window != anchor.window ||
                     !SGViewForegroundActive(host) || player.presentedViewController || player.isBeingDismissed ||
                     ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return;
-                SGRPlayerSession *screen = styles ? [SGRStyleController new] : [SGRImmersiveController new];
+                SGRPlayerSession *screen = styles ? [SGRStylePresentation new] : [SGRImmersiveController new];
                 screen.source = anchor;
                 screen.openingURI = uri;
                 screen.openingCover = thumbPicture(!sg_open && !sg_wide);
                 screen.modalPresentationStyle = UIModalPresentationOverFullScreen;
-                screen.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+                if (!styles) screen.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
                 screen.modalPresentationCapturesStatusBarAppearance = YES;
                 sg_immersive = screen;
                 [sg_rest invalidate];
@@ -236,7 +238,7 @@ static UIAction *playerSessionAction(UIView *source, BOOL styles) {
                 SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
                 [overlay updateRendering];
                 SGPresentDark(screen);
-                [player presentViewController:screen animated:!SGRReduceMotion() completion:nil];
+                [player presentViewController:screen animated:!styles && !SGRReduceMotion() completion:nil];
                 if (!screen.presentingViewController) [screen restorePlayer];
             });
         }];
