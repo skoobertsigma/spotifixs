@@ -412,6 +412,20 @@ static void checkLiveCoverLayout(AlbumPageFixture f, SGRStretchHero *hero, BOOL 
     }
 }
 
+// The six-frame fixtures loop at 12 fps. Wait away from the loop boundary and
+// re-read the output on each poll because the looper replaces the current item.
+static BOOL pageFrameReady(PageClip *clip) {
+    AVPlayer *player = [clip valueForKey:@"player"];
+    AVPlayerItem *item = player.currentItem;
+    AVPlayerItemVideoOutput *output = [clip valueForKey:@"output"];
+    if (!item || !output || ![item.outputs containsObject:output]) return NO;
+    CMTime time = item.currentTime;
+    if (!CMTIME_IS_NUMERIC(time)) return NO;
+    if (player.rate && (CMTimeCompare(time, CMTimeMake(1, 12)) < 0 ||
+                        CMTimeCompare(time, CMTimeMake(4, 12)) >= 0)) return NO;
+    return [output hasNewPixelBufferForItemTime:time];
+}
+
 static void checkTallPage(UIWindow *window, BOOL unused) {
     pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
     (void)unused;
@@ -867,9 +881,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         Page pg = {.page = p.page, .hero = pHero};
         HARNESS_AWAIT(fieldIsRed(pg));
     }
-    AVPlayer *sqPlayer = [sqClip valueForKey:@"player"];
-    AVPlayerItemVideoOutput *sqOutput = [sqClip valueForKey:@"output"];
-    HARNESS_AWAIT([sqOutput hasNewPixelBufferForItemTime:sqPlayer.currentItem.currentTime]);
+    HARNESS_AWAIT(pageFrameReady(sqClip));
     [sqClip leaveFixture];
     HARNESS_CHECK(sqClip.layer.contents);
     checkSquareMotion();
@@ -893,11 +905,13 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
             Page pg = {.page = p.page, .hero = pHero};
             HARNESS_AWAIT(fieldIsRed(pg));
         }
+        // Layer readiness can precede the first decoded frame on the video output.
+        AVPlayer *player = [clip valueForKey:@"player"];
+        HARNESS_AWAIT(player.rate > 0 && pageFrameReady(clip));
         [clip pauseInFixture];
         checkTallMotion();
-        AVPlayer *player = [clip valueForKey:@"player"];
-        AVPlayerItemVideoOutput *output = [clip valueForKey:@"output"];
-        HARNESS_AWAIT([output hasNewPixelBufferForItemTime:player.currentItem.currentTime]);
+        HARNESS_CHECK(player.rate == 0);
+        HARNESS_AWAIT(pageFrameReady(clip));
         [clip leaveFixture];
         HARNESS_CHECK(clip.layer.contents);
         checkTallMotion();
@@ -940,9 +954,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     HARNESS_CHECK(CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
     HARNESS_CHECK(fabs(p.header.bounds.size.height - tallFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (tallFullH + 30)) <= 0.5);
     HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
-    AVPlayer *pPlayer = [portraitClip valueForKey:@"player"];
-    AVPlayerItemVideoOutput *pOutput = [portraitClip valueForKey:@"output"];
-    HARNESS_AWAIT([pOutput hasNewPixelBufferForItemTime:pPlayer.currentItem.currentTime]);
+    HARNESS_AWAIT(pageFrameReady(portraitClip));
     [portraitClip leaveFixture];
     HARNESS_CHECK(portraitClip.layer.contents);
     layoutAlbumFixture(p); layoutAlbumFixture(p);
@@ -969,9 +981,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     pHero.frame = CGRectMake(0, -40, 390, 259);
     HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 259);
     pHero.frame = landRest;
-    AVPlayer *lPlayer = [landClip valueForKey:@"player"];
-    AVPlayerItemVideoOutput *lOutput = [landClip valueForKey:@"output"];
-    HARNESS_AWAIT([lOutput hasNewPixelBufferForItemTime:lPlayer.currentItem.currentTime]);
+    HARNESS_AWAIT(pageFrameReady(landClip));
     [landClip leaveFixture];
     HARNESS_CHECK(landClip.layer.contents);
     checkLandscapeMotion();
