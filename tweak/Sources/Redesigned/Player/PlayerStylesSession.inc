@@ -173,8 +173,7 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 
 - (BOOL)currentSong {
     SPTPlayerTrack *track = SGPlayerState().track;
-    if (!_active || _gallery || !_uri.length || ![_uri isEqual:SGURIString(track.URI)]) return NO;
-    return !_uid.length || ([track respondsToSelector:@selector(UID)] && [_uid isEqual:track.UID]);
+    return _active && !_gallery && SGRTrackOccurrenceMatches(_uri, _uid, SGURIString(track.URI), SGRPlayerTrackUID(track));
 }
 
 - (id<SPTPlayer>)player { return SGKaraokePlayer() ?: SGPlayerInstance(); }
@@ -223,6 +222,17 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (!_active || _gallery) return;
+    // The shared change callback compares track URIs. Consecutive copies
+    // can advance under the same URI, leaving only the queue UID changed.
+    SPTPlayerTrack *track = state.track;
+    NSString *uri = SGURIString(track.URI);
+    if (_uri.length && ![_uri isEqual:uri]) return; // didChange will refresh the new song
+    NSString *uid = SGRPlayerTrackUID(track);
+    if (_uri.length && !SGRTrackOccurrenceMatches(_uri, _uid, uri, uid)) {
+        [self refresh];
+        return;
+    }
+    if (!_uid && uid) _uid = [uid copy];
     double position = SGPlayerClockPositionMs(state) / 1000.;
     double predicted = _position + (CACurrentMediaTime() - _sampleTime) * _rate;
     double rate = SGPlayerClockRate(state);
@@ -242,12 +252,15 @@ static NSAttributedString *styleSungText(SGKaraokeLine *line, NSInteger ms, BOOL
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerTrack *playing = state.track;
     NSString *uri = SGURIString(playing.URI);
-    NSString *uid = [playing respondsToSelector:@selector(UID)] ? playing.UID : nil;
-    BOOL changed = !(_uri == uri || [_uri isEqual:uri]) || !(_uid == uid || [_uid isEqual:uid]);
-    if (changed && _face.seek.tracking) [_face.seek cancelTrackingWithEvent:nil];
-    if (changed) _waiting = NO;
+    NSString *uid = SGRPlayerTrackUID(playing);
+    BOOL changed = !SGRTrackOccurrenceMatches(_uri, _uid, uri, uid);
+    if (changed) {
+        for (UIControl *control in @[_face.seek, _face.heart, _face.previous, _face.play, _face.next])
+            if (control.tracking) [control cancelTrackingWithEvent:nil];
+        _waiting = NO;
+    }
     _uri = [uri copy];
-    _uid = [uid copy];
+    if (changed || !_uid) _uid = [uid copy];
     UIImage *art = SGRCurrentTrackArtwork(NULL);
     if (art || ![self.openingURI isEqual:uri]) self.openingCover = nil;
     art = art ?: self.openingCover;

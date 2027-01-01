@@ -62,6 +62,16 @@ static void checkSeek(SGRStyleSurface *view) {
     HARNESS_CHECK([seek beginTrackingWithTouch:(id)touch withEvent:nil]);
     [seek endTrackingWithTouch:nil withEvent:nil];
     HARNESS_CHECK(committed == -1);
+    // A queue occurrence change invalidates the old drag, even if UIKit
+    // later delivers its final touch on the new copy of the same song.
+    HARNESS_CHECK(SGRTrackOccurrenceMatches(@"song", @"a", @"song", nil));
+    HARNESS_CHECK(SGRTrackOccurrenceMatches(@"song", @"a", @"song", @"a"));
+    HARNESS_CHECK(!SGRTrackOccurrenceMatches(@"song", @"a", @"song", @"b"));
+    HARNESS_CHECK(!SGRTrackOccurrenceMatches(@"song", @"a", @"other", @"a"));
+    HARNESS_CHECK([seek beginTrackingWithTouch:(id)touch withEvent:nil]);
+    [seek cancelTrackingWithEvent:nil];
+    [seek endTrackingWithTouch:(id)touch withEvent:nil];
+    HARNESS_CHECK(committed == -1);
     [view displayPosition:-1 duration:300];
     [seek accessibilityDecrement];
     HARNESS_CHECK(committed == 0 && view.fraction == 0);

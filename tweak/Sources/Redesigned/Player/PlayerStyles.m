@@ -10,6 +10,7 @@
 #import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
 #import "PlayerTransport.h"
+#import "PlayerTrackMotion.h"
 
 // Persisted in gallery order. Reopening Player styles remembers the choice,
 // while leaving the normal player and its background preferences intact.
@@ -65,5 +66,6 @@ static void placeStyle(SGRStyleSurface *face, CGSize size, UIEdgeInsets margins)
 }
 
 #if !defined(SGR_STYLE_SURFACES_ONLY)
+#import "PlayerMix.h"
 #import "PlayerStylesSession.inc"
 #endif
