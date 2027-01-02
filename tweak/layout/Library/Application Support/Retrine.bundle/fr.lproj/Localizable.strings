@@ -899,6 +899,7 @@
 "player.styles.edit" = "Modifier";
 "player.styles.flagship" = "Vedette";
 "player.styles.highlight" = "Surligner les mots chantés";
+"player.styles.hold_note" = "Dans le lecteur, appuyez longuement au centre de la pochette pour parcourir les styles. Si l’option est activée, un appui long sur un côté change la vitesse.";
 "player.styles.keywords" = "vinyle disque aiguille iPod molette disposition plein écran";
 "player.styles.menu" = "Styles du lecteur";
 "player.styles.motion_note" = "Anime les transitions, le disque et les barres du style Affiche.";

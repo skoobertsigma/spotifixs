@@ -24,12 +24,21 @@ static inline BOOL SGRStyleTransitionsEnabled(void) {
 - (void)stopRendering;
 @end
 
+// One recognizer arbitrates the existing edge-speed gesture and the style
+// picker. Coordinates belong to the displayed cover, even when it is inset.
+static inline BOOL SGRHoldBrowsesStyles(CGFloat x, CGFloat width, BOOL edgeSpeed) {
+    return width > 0 && x >= 0 && x <= width &&
+        (!edgeSpeed || (x > width / 3 && x < 2 * width / 3));
+}
+
 @interface SGRStyleController : SGRPlayerSession
+@property (nonatomic) BOOL browsingFromCover;
 - (BOOL)styleCanPullDown;
 - (UIImageView *)styleTransitionArtwork;
 - (void)coverPlayer;
 @end
 
+BOOL SGRBrowseStylesFromCover(UIView *cover);
 UIAction *SGRPlayerStylesAction(UIView *source);
 BOOL SGRStyleSongSaved(void);
 void SGRPlayerSetStyleCover(UIWindow *window);

@@ -1041,6 +1041,12 @@ static void measureGallery(UIWindow *window) {
     [self.window makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
         HARNESS_CHECK(SGRStyleCount() == 7);
+        for (NSInteger x = 0; x <= 300; x++) {
+            HARNESS_CHECK(SGRHoldBrowsesStyles(x, 300, NO));
+            HARNESS_CHECK(SGRHoldBrowsesStyles(x, 300, YES) == (x > 100 && x < 200));
+        }
+        HARNESS_CHECK(!SGRHoldBrowsesStyles(-1, 300, NO) && !SGRHoldBrowsesStyles(301, 300, YES));
+        HARNESS_CHECK(!SGRHoldBrowsesStyles(0, 0, NO));
         for (NSInteger style = 0; style < SGRStyleCount(); style++) @autoreleasepool {
             printf("Checking %s\n", SGRStyleName(style).UTF8String);
             fflush(stdout);

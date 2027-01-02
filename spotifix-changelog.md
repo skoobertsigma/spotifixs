@@ -9,7 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Open Player styles from a song’s menu to try seven layouts. Drag the arc in Poster to seek, tap the lyrics to expand them or tap the handle at the top to change styles. In Click Wheel, use MENU.
+* Hold the center of the album cover in Now Playing to browse seven player styles. The edges still control playback speed when enabled. You can also open Player styles from a song’s menu. Drag the arc in Poster to seek, tap the lyrics to expand them or tap the handle at the top to change styles. In Click Wheel, use MENU.
 * Open Settings → Quick access → Player styles. Tap the preview or Layout to compare all seven styles. Turn on Open with Now Playing to use your choice automatically for songs.
 * Swipe through preview cards for App layout, backgrounds, visualizers, lyrics, player controls, covers, colors and Lock Screen options. A checkmark shows the saved choice. Tap a neighboring card to bring it forward, then tap the center card or Set to apply. Close to cancel.
 * For a quick pick, hold the value beside a setting with the stacked cards icon.

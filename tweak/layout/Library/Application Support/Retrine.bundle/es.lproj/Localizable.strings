@@ -899,6 +899,7 @@
 "player.styles.edit" = "Editar";
 "player.styles.flagship" = "Principal";
 "player.styles.highlight" = "Resaltar las palabras cantadas";
+"player.styles.hold_note" = "En Sonando ahora, mantén pulsado el centro de la portada para explorar los estilos. Si activas el cambio de velocidad, mantén pulsado cualquiera de los dos lados para usarlo.";
 "player.styles.keywords" = "vinilo disco aguja iPod rueda diseño pantalla completa";
 "player.styles.menu" = "Estilos del reproductor";
 "player.styles.motion_note" = "Anima las transiciones, el disco y las barras de Póster.";

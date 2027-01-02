@@ -213,13 +213,14 @@
 }
 @end
 
-static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
+static BOOL openPlayerSession(UIView *anchor, NSString *uri, BOOL styles, BOOL browse) {
     UIViewController *player = sg_player;
     UIView *host = player.viewIfLoaded;
     if (sg_immersive || !host.window || host != sg_host || host.window != anchor.window ||
         !SGViewForegroundActive(host) || player.presentedViewController || player.isBeingDismissed ||
-        ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return;
+        ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return NO;
     SGRPlayerSession *screen = styles ? [SGRStylePresentation new] : [SGRImmersiveController new];
+    if (browse) ((SGRStyleController *)screen).browsingFromCover = YES;
     screen.source = anchor;
     screen.openingURI = uri;
     screen.openingCover = thumbPicture(!sg_open && !sg_wide);
@@ -234,6 +235,19 @@ static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
     SGPresentDark(screen);
     [player presentViewController:screen animated:!styles && !SGRReduceMotion() completion:nil];
     if (!screen.presentingViewController) [screen restorePlayer];
+    return screen.presentingViewController != nil;
+}
+
+static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
+    openPlayerSession(anchor, uri, styles, NO);
+}
+
+BOOL SGRBrowseStylesFromCover(UIView *cover) {
+    if (!cover.window || ![cover isDescendantOfView:sg_host] || sg_open || sg_queuePage || sg_wide ||
+        SGRPlayerNativeVideoShowing() || SGRPlayerClosePending() || SGRLandscapeAboveWindow(cover.window)) return NO;
+    NSString *uri = SGURIString(SGPlayerState().track.URI);
+    if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:local:"]) return NO;
+    return openPlayerSession(cover, uri, YES, YES);
 }
 
 // An interrupted dismissal can send viewDidAppear again. Only a real exit

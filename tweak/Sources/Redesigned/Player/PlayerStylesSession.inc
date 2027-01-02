@@ -47,7 +47,8 @@ static BOOL styleInlineLyrics(NSInteger index) {
     self.view.backgroundColor = UIColor.blackColor;
     self.view.accessibilityViewIsModal = YES;
     _style = SGRSelectedPlayerStyle();
-    [self replaceFace];
+    // When the cover opened the gallery, no full-screen face is needed before Set.
+    if (!self.browsingFromCover) [self replaceFace];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[SGRNowPlayingArtworkDidChangeNotification, SGLocalFileEditsDidChangeNotification,
               SGKaraokeLinesKeptNotification, SGLyricsDidReloadNotification, SGLyricsOffsetsDidChangeNotification,
@@ -123,7 +124,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
 - (void)dealloc { [_timer invalidate]; }
 
 - (BOOL)accessibilityPerformEscape {
-    if (_gallery) [self hideGallery];
+    if (_gallery) [self cancelGallery];
     else [self goBack];
     return YES;
 }
@@ -352,6 +353,10 @@ static BOOL styleInlineLyrics(NSInteger index) {
     if (!SGViewForegroundActive(self.view)) { [self suspend]; return; }
     BOOL wasActive = _active;
     _active = YES;
+    if (self.browsingFromCover && !_gallery) {
+        [self showGallery];
+        return;
+    }
     if (_leavingGallery && !SGRStyleTransitionsEnabled()) [_leavingGallery setMotionEnabled:NO];
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerTrack *playing = state.track;
@@ -364,7 +369,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
     if (changed) {
         _seekRequest.sent = 0;
         [_face stopProgress];
-        for (UIControl *control in @[_face.seek, _face.heart, _face.previous, _face.play, _face.next])
+        if (_face) for (UIControl *control in @[_face.seek, _face.heart, _face.previous, _face.play, _face.next])
             if (control.tracking) [control cancelTrackingWithEvent:nil];
         _waiting = NO;
     }

@@ -60,6 +60,17 @@ static SGRStyleReveal stylePull(SGRStyleReveal start, CGPoint delta, CGRect canv
     CGRect bounds = root.bounds;
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
     UIView *source = sg_open || sg_wide ? overlay.cover : SGRPlayerShowingCover();
+    // Move the gallery as one sheet from the pressed album to its resting
+    // position. The same crop runs in reverse when browsing is cancelled.
+    if (self.browsingFromCover && self.source.window == root.window && [self.source isDescendantOfView:sg_host]) {
+        UIView *anchor = source.window == root.window ? source : self.source;
+        CGRect cover = [anchor convertRect:anchor.bounds toView:root];
+        if (CGRectContainsRect(CGRectInset(bounds, -1, -1), cover) && MIN(cover.size.width, cover.size.height) > 36) {
+            CGFloat zoom = MAX(cover.size.width / bounds.size.width, cover.size.height / bounds.size.height);
+            return (SGRStyleReveal){cover, MAX(12, anchor.layer.cornerRadius), CGAffineTransformMake(zoom, 0, 0, zoom,
+                CGRectGetMidX(cover) - CGRectGetMidX(bounds), CGRectGetMidY(cover) - CGRectGetMidY(bounds))};
+        }
+    }
     UIImageView *art = [self styleTransitionArtwork];
     if (source.window == root.window && art.window == root.window && art.image && !art.image.isSymbolImage &&
         geometryVisible(source, sg_host) && [source isDescendantOfView:sg_host]) {
@@ -208,7 +219,7 @@ static SGRStyleReveal stylePull(SGRStyleReveal start, CGPoint delta, CGRect canv
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
     if (gesture != _pull) return YES;
     for (UIView *v = touch.view; v && v != self.view; v = v.superview) {
-        if ([v isKindOfClass:SGRStyleKey.class] && [v viewWithTag:1701]) break;
+        if ([v isKindOfClass:UIControl.class] && [v viewWithTag:1701]) break;
         if ([v isKindOfClass:UIControl.class] || [v isKindOfClass:UIScrollView.class]) return NO;
     }
     return _appeared && [self styleCanPullDown];

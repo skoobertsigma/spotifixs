@@ -899,6 +899,7 @@
 "player.styles.edit" = "Sửa";
 "player.styles.flagship" = "Nổi bật";
 "player.styles.highlight" = "Tô sáng từ đang hát";
+"player.styles.hold_note" = "Trong màn hình Đang phát, nhấn giữ giữa ảnh bìa để xem các kiểu trình phát. Nếu đã bật tính năng đổi tốc độ, bạn có thể nhấn giữ cạnh trái hoặc phải để đổi tốc độ phát.";
 "player.styles.keywords" = "đĩa than kim iPod bánh xe bố cục toàn màn hình";
 "player.styles.menu" = "Kiểu trình phát";
 "player.styles.motion_note" = "Tạo hiệu ứng chuyển cảnh, xoay đĩa và chuyển động các thanh trong kiểu Áp phích.";

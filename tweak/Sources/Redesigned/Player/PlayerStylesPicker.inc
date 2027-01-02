@@ -47,19 +47,21 @@
         SGRStyleSurface *card = SGRMakeStyle(index, size, YES);
         [owner configurePreview:card index:index];
         // Seed a new record once. Refreshes must preserve its own rotation.
-        if (index == SGRStyleVinyl && owner->_style == index && card.art.image == owner->_face.art.image)
+        if (index == SGRStyleVinyl && owner->_style == index && owner->_face &&
+            card.art.image && card.art.image == owner->_face.art.image)
             card.art.layer.transform = owner->_face.art.layer.transform;
         return card;
     };
     _gallery.refreshPreview = ^(SGRStyleSurface *card, NSInteger index) {
         [weakSelf configurePreview:card index:index];
     };
-    _gallery.onBack = ^{ [weakSelf hideGallery]; };
+    _gallery.onBack = ^{ [weakSelf cancelGallery]; };
     _gallery.onSet = ^(NSInteger index) {
         SGRStyleController *owner = weakSelf;
         if (!owner || !owner->_gallery || index < 0 || index >= SGRStyleCount()) return;
         SGSetInt(SGRKeyPlayerStyle, index);
-        if (owner->_style != index) {
+        owner.browsingFromCover = NO;
+        if (!owner->_face || owner->_style != index) {
             owner->_style = index;
             [owner replaceFace];
         }
@@ -67,8 +69,15 @@
     };
     [self refresh];
     [self.view addSubview:_gallery];
-    [_gallery presentCards];
+    // A cover entry already has a single matched reveal in the presentation.
+    if (self.browsingFromCover) [_gallery layoutIfNeeded];
+    else [_gallery presentCards];
     UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, nil);
+}
+
+- (void)cancelGallery {
+    if (self.browsingFromCover) [self closeAnimated:SGRStyleTransitionsEnabled()];
+    else [self hideGallery];
 }
 
 - (void)hideGallery {

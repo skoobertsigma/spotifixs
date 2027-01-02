@@ -27,6 +27,7 @@
 #import "Player.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverCD.h"
+#import "PlayerStyles.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
 #import "PlayerTrackMotion.h"
@@ -1290,8 +1291,8 @@ static void scaleEveryCover(BOOL animated) {
 #pragma mark - hold to play faster
 
 // Holding either side of the cover plays at the chosen hold speed (Shared/Gestures/GestureHold.h) until the finger
-// lifts, and the speed set before comes back. The middle third is left alone, and a hold that starts to move is a
-// swipe to the next track. With the hold switched off the recognizer is disabled, so a press does nothing.
+// lifts, and the speed set before comes back. A stationary hold in the center opens Player styles.
+// When edge speed is off, the entire cover opens the gallery. A moving finger can still swipe tracks.
 // It is a speed like the menu's, so with Pitch follows speed on (until switched off) it also plays higher, the way
 // a record does. The native look's copy is in Native/Player/PlayerGestures.x.
 static char kHoldKey, kBadgeGlassKey;
@@ -1307,26 +1308,35 @@ static char kHoldKey, kBadgeGlassKey;
 }
 
 - (void)sgr_held {
-    UIView *cover = self.view;
-    if (cdIn(cover)) cover = coverIn(cover);
+    UIView *tilt = self.view;
     if (self.state == UIGestureRecognizerStateBegan) {
-        CGFloat x = [self locationInView:cover].x, third = cover.bounds.size.width / 3;
-        if ((x > third && x < 2 * third) || !SGPlayerSpeedAllowed()) {
-            self.enabled = NO;
-            self.enabled = YES;   // cancels this hold
+        if (!tilt.window || tilt.bounds.size.width < kCoverMinWidth) return;
+        UIView *cell = coverCellOf(tilt);
+        if (!cell) return;
+        UIScrollView *pager = coverPagerOf(tilt);
+        if (pager && (SGRPlayerPagerMoving(pager) || !centeredCell(cell, pager))) return;
+        UIView *sleeve = coverIn(tilt);
+        if (!sleeve) return;
+        CGPoint point = [self locationInView:sleeve];
+        if (!CGRectContainsPoint(sleeve.bounds, point)) return;
+        BOOL edgeSpeed = SGGestureHoldEnabled();
+        if (SGRHoldBrowsesStyles(point.x - CGRectGetMinX(sleeve.bounds), sleeve.bounds.size.width, edgeSpeed)) {
+            if (SGRBrowseStylesFromCover(tilt)) SGPlayFeedback(SGFeedbackGrab);
             return;
         }
+        if (!edgeSpeed || !SGPlayerSpeedAllowed()) return;
         double speed = SGGestureHoldSpeed();
         _holdingSpeed = SGPlayerBeginSpeedHold(speed);
         if (!_holdingSpeed) return;
         SGPlayFeedback(SGFeedbackGrab);
-        [self showBadge:YES on:cover];
+        [self showBadge:YES on:cdIn(tilt) ? sleeve : tilt];
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, SGGestureHoldAnnouncement(speed));
     } else if (self.state == UIGestureRecognizerStateEnded || self.state == UIGestureRecognizerStateCancelled
                || self.state == UIGestureRecognizerStateFailed) {
-        if (_holdingSpeed) SGPlayerEndSpeedHold();
+        if (!_holdingSpeed) return;
         _holdingSpeed = NO;
-        [self showBadge:NO on:cover];
+        SGPlayerEndSpeedHold();
+        [self showBadge:NO on:_badge.superview];
     }
 }
 
@@ -1400,7 +1410,6 @@ static void watchHold(UIView *tilt) {
         hold.minimumPressDuration = 0.35;
         [tilt addGestureRecognizer:hold];
     }
-    hold.enabled = SGGestureHoldEnabled();
     if (existing != hold) objc_setAssociatedObject(tilt, &kHoldKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 

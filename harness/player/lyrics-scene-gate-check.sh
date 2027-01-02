@@ -110,7 +110,14 @@ extern void sg_gate_presentStyle(UIView *anchor, NSString *uri, BOOL styles);
 static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
     sg_gate_presentStyle(anchor, uri, styles);
 }
+extern void sg_gate_browseStyle(UIView *cover, NSString *uri);
+static BOOL openPlayerSession(UIView *anchor, NSString *uri, BOOL styles, BOOL browse) {
+    if (!styles || !browse) return NO;
+    sg_gate_browseStyle(anchor, uri);
+    return YES;
+}
 OBJC
+sed -n '/^BOOL SGRBrowseStylesFromCover(/,/^}/p' "$SRC/Redesigned/Player/PlayerImmersive.inc"
 # The appearance hooks below own an entire Now Playing visit. Exercise their
 # actual selection and suppression rules, observing only the presentation.
 sed -n '/^static __weak UIViewController \*sg_styleVisit;/,/^}/p' "$SRC/Redesigned/Player/PlayerImmersive.inc"

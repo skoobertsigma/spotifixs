@@ -259,6 +259,11 @@ BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window == g_l
 BOOL SGRLandscapeAboveWindow(UIWindow *window) { return SGRPlayerLandscapeCovers(window); }
 BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
 BOOL SGRPlayerClosePending(void) { return NO; }
+static NSUInteger galleryPresentations;
+void sg_gate_browseStyle(UIView *cover, NSString *uri) {
+    HARNESS_CHECK(cover.window && [uri isEqual:g_trackURI]);
+    ++galleryPresentations;
+}
 static NSUInteger stylePresentations;
 void sg_gate_presentStyle(UIView *anchor, NSString *uri, BOOL styles) {
     HARNESS_CHECK(styles && anchor.window && [uri isEqual:g_trackURI]);
@@ -1321,6 +1326,14 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         sg_gate_setLyricsState(NO, NO, replacement.view, NULL);
         [replacement viewDidAppear:NO];
         dispatch_async(dispatch_get_main_queue(), ^{
+            // A deliberate cover hold works independently of automatic opening.
+            HARNESS_CHECK(!SGRBrowseStylesFromCover([UIView new]));
+            HARNESS_CHECK(!SGRBrowseStylesFromCover(coverB));
+            g_landscapeCoveredWindow = windowB;
+            HARNESS_CHECK(!SGRBrowseStylesFromCover(newCover));
+            g_landscapeCoveredWindow = nil;
+            HARNESS_CHECK(SGRBrowseStylesFromCover(newCover));
+            HARNESS_CHECK(galleryPresentations == 1 && !SGFlag(SGRKeyStyleAutoOpen, NO));
             HARNESS_CHECK(stylePresentations == 0);
             [replacement viewDidDisappear:NO];
             SGSetEnabled(SGRKeyStyleAutoOpen, YES);

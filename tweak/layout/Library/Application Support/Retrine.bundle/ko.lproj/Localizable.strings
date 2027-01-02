@@ -899,6 +899,7 @@
 "player.styles.edit" = "편집";
 "player.styles.flagship" = "플래그십";
 "player.styles.highlight" = "부르는 단어 강조";
+"player.styles.hold_note" = "지금 재생 중에서 앨범 커버 중앙을 길게 눌러 스타일을 둘러보세요. 속도 변경 기능을 켜면 왼쪽 또는 오른쪽 가장자리를 길게 눌러 재생 속도를 바꿀 수 있습니다.";
 "player.styles.keywords" = "바이닐 레코드 바늘 아이팟 iPod 휠 레이아웃 전체 화면";
 "player.styles.menu" = "플레이어 스타일";
 "player.styles.motion_note" = "화면 전환, 레코드 회전 및 포스터 막대에 애니메이션을 적용합니다.";

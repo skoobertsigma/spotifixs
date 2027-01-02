@@ -893,6 +893,7 @@
 "player.styles.edit" = "Edit";
 "player.styles.flagship" = "Flagship";
 "player.styles.highlight" = "Highlight sung words";
+"player.styles.hold_note" = "In Now Playing, hold the center of the album cover to browse styles. Holding either edge changes speed when enabled.";
 "player.styles.keywords" = "vinyl record needle iPod wheel layout full screen";
 "player.styles.menu" = "Player styles";
 "player.styles.motion_note" = "Animate transitions, the record and Poster bars.";

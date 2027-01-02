@@ -899,6 +899,7 @@
 "player.styles.edit" = "编辑";
 "player.styles.flagship" = "旗舰";
 "player.styles.highlight" = "高亮正在演唱的字词";
+"player.styles.hold_note" = "在“正在播放”中，长按专辑封面中央即可浏览样式。启用长按变速后，长按封面左侧或右侧可改变播放速度。";
 "player.styles.keywords" = "黑胶 唱片 唱针 iPod 转盘 布局 全屏";
 "player.styles.menu" = "播放器样式";
 "player.styles.motion_note" = "启用转场、唱片旋转和海报条形动画。";

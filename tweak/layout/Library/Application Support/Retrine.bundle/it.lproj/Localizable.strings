@@ -899,6 +899,7 @@
 "player.styles.edit" = "Modifica";
 "player.styles.flagship" = "In primo piano";
 "player.styles.highlight" = "Evidenzia le parole cantate";
+"player.styles.hold_note" = "Nella schermata In riproduzione, tieni premuto il centro della copertina per sfogliare gli stili. Se l’opzione è attiva, tieni premuto uno dei due lati per cambiare velocità.";
 "player.styles.keywords" = "vinile disco puntina iPod ghiera layout schermo intero";
 "player.styles.menu" = "Stili del lettore";
 "player.styles.motion_note" = "Anima le transizioni, il disco e le barre di Poster.";

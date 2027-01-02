@@ -170,9 +170,10 @@ static UIViewController *styleOptionsPage(void) {
     SGModRow *words = SGSwitchRow(SGL(@"player.styles.highlight", @"Highlight sung words"), nil, SGRKeyStyleWords);
     SGRStyleOptionsPage *page = [[SGRStyleOptionsPage alloc] initWithTitle:SGL(@"player.styles.menu", @"Player styles")
         intro:nil sections:@[
-            SGNotedSection(nil, @[style, open], SGL(@"player.styles.open_note", @"You can also open Player styles from a song’s menu. Pull down to return to Now Playing.")),
+            SGNotedSection(nil, @[style, open], SGL(@"player.styles.hold_note",
+                @"In Now Playing, hold the center of the album cover to browse styles. Holding either edge changes speed when enabled.")),
             SGSection(nil, @[motion, words])
-        ] footer:nil];
+        ] footer:SGL(@"player.styles.open_note", @"You can also open Player styles from a song’s menu. Pull down to return to Now Playing.")];
     owner = page;
     return page;
 }
