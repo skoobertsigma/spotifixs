@@ -721,12 +721,14 @@ static void checkChoiceGallery(UIWindow *window, BOOL rtl) {
     [window addSubview:gallery];
     [gallery layoutIfNeeded];
     UIPageControl *dots = [gallery valueForKey:@"dots"];
-    UIButton *note = [gallery valueForKey:@"note"], *apply = [gallery valueForKey:@"apply"];
+    SGGalleryNoteButton *note = [gallery valueForKey:@"note"];
+    UIButton *apply = [gallery valueForKey:@"apply"];
     UIView *focused = gallery.focusedPreview;
     HARNESS_CHECK(previews == 3 && focused && [[gallery valueForKey:@"edit"] isHidden]);
     HARNESS_CHECK([dots indicatorImageForPage:2] && !(dots.accessibilityTraits & UIAccessibilityTraitSelected));
-    HARNESS_CHECK([note.currentTitle isEqual:@"Second"] && note.titleLabel.numberOfLines == 2);
-    HARNESS_CHECK(note.configuration.image && note.configuration.imagePadding == 6);
+    HARNESS_CHECK([note.caption.text isEqual:@"Second"]);
+    HARNESS_CHECK(note.caption.numberOfLines == 2 && note.icon.image);
+    HARNESS_CHECK([note.accessibilityLabel isEqual:note.caption.text] && (note.accessibilityTraits & UIAccessibilityTraitButton));
     for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(320, 568)],
                             [NSValue valueWithCGSize:CGSizeMake(844, 390)],
                             [NSValue valueWithCGSize:CGSizeMake(390, 844)]]) {
@@ -741,11 +743,17 @@ static void checkChoiceGallery(UIWindow *window, BOOL rtl) {
         HARNESS_CHECK(CGRectContainsRect(safe, card) && fabs(CGRectGetMidX(card) - CGRectGetMidX(safe)) < 1);
         HARNESS_CHECK(CGRectGetMinY(dots.frame) >= CGRectGetMaxY(card) - .1);
         HARNESS_CHECK(CGRectGetMinY(note.frame) >= CGRectGetMaxY(dots.frame) - .1);
+        [note layoutIfNeeded];
+        CGRect label = note.caption.frame, icon = note.icon.frame;
+        HARNESS_CHECK(CGRectContainsRect(note.bounds, label) && !CGRectIsEmpty(label));
+        HARNESS_CHECK(CGRectContainsRect(note.bounds, icon) && !CGRectIsEmpty(icon));
+        CGFloat gap = rtl ? CGRectGetMinX(icon) - CGRectGetMaxX(label) : CGRectGetMinX(label) - CGRectGetMaxX(icon);
+        HARNESS_CHECK(fabs(gap - 6) < .1);
         HARNESS_CHECK(CGRectGetMinY(apply.frame) >= CGRectGetMaxY(note.frame) - .1);
         HARNESS_CHECK(CGRectContainsRect(safe, apply.frame) && fabs(apply.center.x - CGRectGetMidX(safe)) < 1);
     }
     gallery.selectedIndex = gallery.savedIndex;
-    HARNESS_CHECK([note.currentTitle isEqual:@"Third"] && (dots.accessibilityTraits & UIAccessibilityTraitSelected));
+    HARNESS_CHECK([note.caption.text isEqual:@"Third"] && [note.accessibilityLabel isEqual:@"Third"] && (dots.accessibilityTraits & UIAccessibilityTraitSelected));
     gallery.savedIndex = NSNotFound;
     HARNESS_CHECK(![dots indicatorImageForPage:2] && !(dots.accessibilityTraits & UIAccessibilityTraitSelected));
     gallery.notes = nil;

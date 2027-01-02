@@ -8,6 +8,59 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     SGGalleryAtRest, SGGalleryDragging, SGGalleryDecelerating, SGGalleryChoosingPage
 };
 
+// Keep the two-line caption, its full accessibility label and the info icon
+// together as one touch target as the selected page changes.
+@interface SGGalleryNoteButton : UIControl
+@property (nonatomic, readonly) UILabel *caption;
+@property (nonatomic, readonly) UIImageView *icon;
+- (void)setText:(NSString *)text;
+@end
+
+@implementation SGGalleryNoteButton
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"info.circle"]];
+    _icon.tintColor = [UIColor colorWithWhite:.78 alpha:1];
+    [self addSubview:_icon];
+    _caption = [UILabel new];
+    _caption.textColor = _icon.tintColor;
+    _caption.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote]
+        scaledFontForFont:[UIFont systemFontOfSize:14] maximumPointSize:22];
+    _caption.adjustsFontForContentSizeCategory = YES;
+    _caption.numberOfLines = 2;
+    _caption.textAlignment = NSTextAlignmentCenter;
+    _caption.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self addSubview:_caption];
+    return self;
+}
+
+- (void)setText:(NSString *)text {
+    self.hidden = !text.length;
+    self.accessibilityLabel = text;
+    _caption.text = text;
+    [self setNeedsLayout];
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    _icon.alpha = _caption.alpha = highlighted ? .55 : 1;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    CGSize icon = _icon.image.size;
+    CGFloat gap = 6, inset = icon.width + gap;
+    CGFloat text = MIN(MAX(0, width - inset), ceil(_caption.intrinsicContentSize.width));
+    CGFloat start = (width - text - inset) / 2;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _icon.frame = CGRectMake(rtl ? start + text + gap : start, (height - icon.height) / 2, icon.width, icon.height);
+    _caption.frame = CGRectMake(rtl ? start : start + inset, 0, text, height);
+}
+@end
+
 @interface SGVisualGallery () <UIGestureRecognizerDelegate>
 @end
 
@@ -15,7 +68,8 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     NSArray<NSString *> *_names;
     NSInteger _count;
     UILabel *_heading, *_name;
-    UIButton *_back, *_edit, *_apply, *_note;
+    UIButton *_back, *_edit, *_apply;
+    SGGalleryNoteButton *_note;
     UIPageControl *_dots;
     UIView *_viewport;
     UIScrollView *_pages;
@@ -99,23 +153,8 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     [_dots addTarget:self action:@selector(choosePage) forControlEvents:UIControlEventValueChanged];
     [self addSubview:_dots];
 
-    UIButtonConfiguration *noteStyle = UIButtonConfiguration.plainButtonConfiguration;
-    noteStyle.baseForegroundColor = [UIColor colorWithWhite:.78 alpha:1];
-    noteStyle.image = [UIImage systemImageNamed:@"info.circle"];
-    noteStyle.imagePadding = 6;
-    noteStyle.contentInsets = NSDirectionalEdgeInsetsZero;
-    noteStyle.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
-    noteStyle.titleLineBreakMode = NSLineBreakByTruncatingTail;
-    noteStyle.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
-        NSMutableDictionary *text = [attributes mutableCopy];
-        text[NSFontAttributeName] = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote]
-            scaledFontForFont:[UIFont systemFontOfSize:14] maximumPointSize:22];
-        return text;
-    };
-    _note = [UIButton buttonWithConfiguration:noteStyle primaryAction:nil];
+    _note = [SGGalleryNoteButton new];
     _note.hidden = YES;
-    _note.titleLabel.adjustsFontForContentSizeCategory = YES;
-    _note.titleLabel.numberOfLines = 2;
     [_note addTarget:self action:@selector(showNote) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_note];
 
@@ -182,8 +221,7 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
 
 - (void)updateNote {
     NSString *text = _selectedIndex < (NSInteger)_notes.count ? _notes[_selectedIndex] : nil;
-    _note.hidden = !text.length;
-    [_note setTitle:text forState:UIControlStateNormal];
+    [_note setText:text];
 }
 
 - (void)showNote {
@@ -192,7 +230,7 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     while (owner && ![owner isKindOfClass:UIViewController.class]) owner = owner.nextResponder;
     UIViewController *host = (UIViewController *)owner;
     if (!host || host.presentedViewController) return;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:_name.text message:_note.currentTitle
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:_name.text message:_note.caption.text
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
@@ -587,7 +625,7 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     CGFloat header = MAX(44, title + sub + 2) + 12;
     CGFloat button = MAX(44, ceil(_apply.titleLabel.font.lineHeight + 14));
     // Keep the cards stationary while paging between long and short captions.
-    CGFloat note = _notes.count ? MAX(44, ceil(_note.titleLabel.font.lineHeight * 2 + 8)) : 0;
+    CGFloat note = _notes.count ? MAX(44, ceil(_note.caption.font.lineHeight * 2 + 8)) : 0;
     CGFloat available = MAX(1, h - header - button - 44 - note - 8);
     // A neighbor gets at least 44 points plus a six-point gutter.
     CGFloat edge = MAX(w * .14, 44 + 6);
