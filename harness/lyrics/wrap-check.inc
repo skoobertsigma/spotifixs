@@ -258,7 +258,8 @@ static void wrapChecks(void) {
     NSArray<UIView *> *combWords = [combView valueForKey:@"lyricWords"];
     BOOL combIntact = combWords.count >= 2;
     for (UIView *wView in combWords) {
-        NSString *piece = [[wView valueForKey:@"word"] text];
+        SGKaraokeWord *word = [wView valueForKey:@"word"];
+        NSString *piece = word.text;
         combIntact &= piece.length > 0 && [piece characterAtIndex:0] != 0x0301 &&
             CGRectGetMaxX(wView.frame) <= combWidth + 0.01;
     }
