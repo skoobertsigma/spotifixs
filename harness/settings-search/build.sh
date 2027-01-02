@@ -40,6 +40,6 @@ PLIST
 codesign -f -s - "$APP"
 sh "$HERE/../launch-catalyst.sh" "$APP" 'settings search: \([1-9][0-9]*\)/\1 passed' --args -AppleLanguages '(en)'
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS settings search tint: spotifyglass\.accent, cached and active, preferences and theme, Clear' \
-    --args -AppleLanguages '(en)' native
+    --args -AppleLanguages '(en)' native -spotifyglass.redesign NO -spotifyglass.redesign.untested NO
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS settings search tint: spotifyglass\.redesign\.accent, cached and active, preferences and theme, Clear' \
-    --args -AppleLanguages '(en)' redesigned
+    --args -AppleLanguages '(en)' redesigned -spotifyglass.redesign YES -spotifyglass.redesign.untested YES

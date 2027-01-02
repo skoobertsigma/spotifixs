@@ -970,8 +970,9 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
     });
     [store removePersistentDomainForName:domain];
     BOOL redesign = [NSProcessInfo.processInfo.arguments containsObject:@"redesigned"];
-    SGSetEnabled(SGKeyRedesign, redesign);
-    SGSetEnabled(SGKeyRedesignUntested, redesign);
+    // The player transport reads the look in its focus layout constructor.
+    // Set it in the launch arguments, before main, just as the player sees it.
+    HARNESS_CHECK(SGRedesignedUIStored() == redesign);
     HARNESS_CHECK(SGRedesignedUI() == redesign);
     NSString *key = redesign ? @"spotifyglass.redesign.accent" : @"spotifyglass.accent";
     [[SGSettingsIndex new] rememberPlace:@[@"row.Example"]];
