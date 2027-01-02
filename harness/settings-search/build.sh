@@ -6,8 +6,6 @@ SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=${HARNESS_BUILD_DIR:-"$HERE/build"}
 APP="$OUT/SettingsSearch.app"
 mkdir -p "$APP/Contents/MacOS" "$OUT/tmp"
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$HERE/shortcut-grid.c" -o "$OUT/shortcut-grid"
-"$OUT/shortcut-grid"
 # The index writes the recents under the app's own defaults domain; a throwaway home keeps the real one untouched.
 export CFFIXED_USER_HOME="$OUT/tmp"
 export TMPDIR="$OUT/tmp"
@@ -16,7 +14,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
     -Wno-deprecated-declarations -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I "$SRC" "$HERE/../catalyst-start.c" \
-    "$HERE/check.m" "$HERE/player-styles.m" "$SRC/App/RootHeader.m" "$SRC/Core/SGCounterStore.m" "$SRC/Settings/SGSettingsIndex.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPage.m" \
+    "$HERE/check.m" "$HERE/player-styles.m" "$HERE/shortcut-grid.c" "$SRC/App/RootHeader.m" "$SRC/Core/SGCounterStore.m" "$SRC/Settings/SGSettingsIndex.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPage.m" \
     "$SRC/Core/SGBrand.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGGlowSwitch.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGPrefs.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGViewTree.m" "$SRC"/Core/SG*Glass*.m \
     "$SRC/Settings/SGSettingsSearch.m" "$SRC/App/SGElisionLaunch.m" "$SRC/Redesigned/Kit/SGRPass.m" \

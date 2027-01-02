@@ -1,4 +1,4 @@
-// cc -O2 -std=c11 shortcut-grid.c -o shortcut-grid && ./shortcut-grid --bench
+// cc -O2 -std=c11 -DSG_SHORTCUT_STANDALONE shortcut-grid.c -o shortcut-grid && ./shortcut-grid --bench
 #include "../../tweak/Sources/App/SGShortcutGrid.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -63,21 +63,7 @@ static unsigned nextValue(void) {
     return seed >> 8;
 }
 
-static void benchmark(const char *name, SGShortcutSlot *tiles, size_t count, unsigned columns) {
-    // Keep the actual packer call observable even under whole-file optimization.
-    unsigned (*volatile pack)(SGShortcutSlot *, size_t, unsigned) = SGPackShortcuts;
-    unsigned checksum = 0;
-    const unsigned repeats = 1000000;
-    clock_t start = clock();
-    for (unsigned i = 0; i < repeats; ++i) {
-        tiles[count - 1].width = 0;
-        checksum += pack(tiles, count, columns);
-    }
-    double ns = (double)(clock() - start) * 1e9 / CLOCKS_PER_SEC / repeats;
-    printf("%s (%zu tiles, %u columns): %.1f ns per layout (%u)\n", name, count, columns, ns, checksum);
-}
-
-int main(int argc, char **argv) {
+void checkShortcutGrid(void) {
     SGShortcutSlot tiles[MaxTiles] = {{0}};
     CHECK(SGPackShortcuts(NULL, 0, 4) == 0);
     for (unsigned cols = 0; cols <= SGShortcutMaxColumns + 1; ++cols) {
@@ -105,6 +91,26 @@ int main(int argc, char **argv) {
         }
     }
     printf("Passed %u shortcut layouts\n", layouts);
+}
+
+#ifdef SG_SHORTCUT_STANDALONE
+static void benchmark(const char *name, SGShortcutSlot *tiles, size_t count, unsigned columns) {
+    // Keep the actual packer call observable even under whole-file optimization.
+    unsigned (*volatile pack)(SGShortcutSlot *, size_t, unsigned) = SGPackShortcuts;
+    unsigned checksum = 0;
+    const unsigned repeats = 1000000;
+    clock_t start = clock();
+    for (unsigned i = 0; i < repeats; ++i) {
+        tiles[count - 1].width = 0;
+        checksum += pack(tiles, count, columns);
+    }
+    double ns = (double)(clock() - start) * 1e9 / CLOCKS_PER_SEC / repeats;
+    printf("%s (%zu tiles, %u columns): %.1f ns per layout (%u)\n", name, count, columns, ns, checksum);
+}
+
+int main(int argc, char **argv) {
+    checkShortcutGrid();
+    SGShortcutSlot tiles[MaxTiles];
     if (argc == 2 && !strcmp(argv[1], "--bench")) {
         memset(tiles, 0, sizeof(tiles));
         benchmark("Default", tiles, 6, 2);
@@ -116,3 +122,4 @@ int main(int argc, char **argv) {
     }
     return 0;
 }
+#endif

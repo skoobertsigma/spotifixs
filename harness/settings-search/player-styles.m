@@ -400,7 +400,10 @@ static void checkRootHeader(void) {
     puts("PASS Settings shortcuts, draft edits, persistence, recovery, sizing and RTL");
 }
 
+extern void checkShortcutGrid(void);
+
 void checkPlayerStyleSettings(void) {
+    checkShortcutGrid();
     checkRootHeader();
     SGModRow *row = SGRPlayerStylesSettingsRow();
     SGModPage *root = [[SGModPage alloc] initWithTitle:@"Root" intro:nil sections:@[SGSection(nil, @[row])] footer:nil];
