@@ -17,6 +17,8 @@
 #import "Settings/SGSettingsIndex.h"
 #import "Settings/SGSettingsSearch.h"
 
+void checkPlayerStyleSettings(void);
+
 static NSUInteger checks, failures;
 
 static void check(BOOL ok, NSString *label) {
@@ -177,6 +179,45 @@ static void checkRecentPaths(void) {
     SGSearchForgetRecents();
 }
 
+static void checkShortcuts(void) {
+    __block NSUInteger opened = 0;
+    SGModRow *player = pageRow(@"Player", ^UIViewController *{
+        opened++;
+        return pageOf(@"Player", @[row(@"Mini player", nil)]);
+    });
+    player.searchSuggested = YES;
+    SGModRow *shortcut = pageRow(@"Player", player.page);
+    shortcut.searchShortcut = YES;
+    SGModRow *hidden = pageRow(@"Hidden", player.page);
+    hidden.visible = ^BOOL { return NO; };
+    hidden.searchSuggested = YES;
+    SGModSection *screens = SGSection(@"Screens", @[player, hidden]);
+    screens.category = pageRow(@"Screens", nil);
+    screens.category.subtitle = @"Customize screens";
+    SGModPage *root = [[SGModPage alloc] initWithTitle:@"Settings" intro:nil sections:@[
+        SGSection(nil, @[row(@"Player styles", nil), shortcut]), screens] footer:nil];
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:root recentsOnly:YES];
+    while (index.running) pass(index);
+    SGSettingsHit *suggestion = index.suggestedHits.firstObject;
+    check(!opened && !index.recentHits.count && index.suggestedHits.count == 1 &&
+          [suggestion.trail isEqual:@[@"Screens"]] && [suggestion.place isEqual:@[@"row.Player"]],
+          @"empty search suggests a visible canonical path without loading its page");
+    check(suggestion.opens && suggestion.open && [suggestion.open().title isEqual:@"Player"] && opened == 1,
+          @"a suggestion opens the requested page directly");
+    [index rememberPlace:suggestion.place];
+    [index startWithRoot:root recentsOnly:YES];
+    while (index.running) pass(index);
+    check(opened == 1 && [titles(index.recentHits) isEqual:@[@"Player"]], @"a suggestion has one stable recent");
+    [index startWithRoot:root];
+    while (index.running) pass(index);
+    NSArray *matches = [index hitsForQuery:@"Player"];
+    check(opened == 2 && [titles(matches) isEqual:@[@"Player", @"Player styles", @"Mini player"]],
+          @"the exact page precedes style prefixes, with each child page read once");
+    checkEveryHitIsUnique(matches, @"quick access");
+    SGSearchForgetRecents();
+}
+
 static void checkIncrementalRanking(void) {
     NSMutableArray *rows = [NSMutableArray array];
     for (NSUInteger i = 0; i < 70; i++)
@@ -205,6 +246,7 @@ static void runChecks(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySearchRecents];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
     checkRecentPaths();
+    checkShortcuts();
     checkIncrementalRanking();
 
     __block NSUInteger visibilityReads = 0;
@@ -321,6 +363,12 @@ static void runChecks(void) {
     NSArray<SGSettingsHit *> *all = [cap hitsForQuery:@"match"];
     check(all.count == 60, @"60 rows are found at most");
     check([all.firstObject.title isEqual:@"Match 00"] && [all.lastObject.title isEqual:@"Match 59"], @"the cap keeps the first 60 the pages read");
+
+    [under addObject:row(@"Match", nil)];
+    [cap startWithRoot:capped];
+    check([[cap hitsForQuery:@"match"].firstObject.title isEqual:@"Match 00"], @"the prefix list is full before a page arrives");
+    while (cap.running) pass(cap);
+    check([[cap hitsForQuery:@"match"].firstObject.title isEqual:@"Match"], @"an exact title can displace a full prefix list");
 
     // What picking a hit opens: a row that opens a page opens that page, and a row of a page opens the page it sits
     // on. A choice row's list is not a page of rows, so the choice row itself is what is found.
@@ -592,7 +640,9 @@ static UIButton *clearButton(UIView *view) {
 static SGModPage *searchPage(void) {
     SGModRow *gated = row(@"Conditional", nil);
     gated.visible = ^BOOL { return SGFlag(kGate, NO); };
-    SGModPage *page = pageOf(@"Settings", @[row(@"Example", nil), gated]);
+    SGModRow *suggestion = pageRow(@"Audio effects", ^UIViewController *{ return pageOf(@"Audio effects", @[]); });
+    suggestion.searchSuggested = YES;
+    SGModPage *page = pageOf(@"Settings", @[row(@"Example", nil), gated, suggestion]);
     page.searchable = YES;
     [page loadViewIfNeeded];
     return page;
@@ -610,6 +660,7 @@ static SGModPage *searchPage(void) {
 
 static void checkRapidTyping(void) {
     SGModRow *mode = SGSearchKeywords(row(@"Mode", nil), @"Windows 7 Windows XP");
+    mode.searchSuggested = YES;
     // Results reference their owner weakly. This test has no navigation stack to retain the page.
     __attribute__((objc_precise_lifetime)) SGModPage *page = pageOf(@"Settings", @[row(@"App layout", nil), mode, row(@"Appearance", nil)]);
     page.searchable = YES;
@@ -646,6 +697,11 @@ static void checkRapidTyping(void) {
     HARNESS_CHECK(table.reloads == baseline && [table numberOfRowsInSection:1] == 0);
     type(@"Mode");
     HARNESS_CHECK(table.tableFooterView == nil && [table numberOfRowsInSection:1] == 1);
+    type(@"");
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 0 && [table numberOfRowsInSection:1] == 1);
+    HARNESS_CHECK([table.delegate tableView:table viewForHeaderInSection:1] != nil);
+    type(@"Mode");
+    HARNESS_CHECK([table.delegate tableView:table viewForHeaderInSection:1] == nil);
 }
 
 static void deliverDefaults(void) {
@@ -932,6 +988,7 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
     [self.window makeKeyAndVisible];
     SGElisionLaunch *launch = checkElisionLaunch(self.window, redesign);
     checkNoteLayout();
+    if (redesign) checkPlayerStyleSettings();
     HarnessWhen(@"inactive search preference", ^BOOL {
         return !launch.superview && cached.tableView.window && cached.tableView.visibleCells.count && !nav.transitionCoordinator &&
                styled(bar, UIColor.magentaColor, UIUserInterfaceStyleDark);
@@ -973,7 +1030,13 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
         HARNESS_CHECK(styled(search.searchBar, UIColor.cyanColor, UIUserInterfaceStyleDark));
         HARNESS_CHECK(styled(bar, UIColor.cyanColor, UIUserInterfaceStyleDark));
         HARNESS_AWAIT([clearButton(results).tintColor isEqual:UIColor.cyanColor]);
-        HARNESS_CHECK(search.active && results.window);
+        HARNESS_CHECK(search.active && results.window && ![results numberOfRowsInSection:1]);
+        [clearButton(results) sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_AWAIT([results numberOfRowsInSection:0] == 0 && [results numberOfRowsInSection:1] == 1);
+        NSIndexPath *suggestion = [NSIndexPath indexPathForRow:0 inSection:1];
+        UITableViewCell *item = [results.dataSource tableView:results cellForRowAtIndexPath:suggestion];
+        HARNESS_CHECK([((UIListContentConfiguration *)item.contentConfiguration).text isEqual:@"Audio effects"]);
+        HARNESS_CHECK(!SGSearchRecents().count);
         checkRebuilds(page, YES);
         checkRebuilds(cached, NO);
         search.active = NO;

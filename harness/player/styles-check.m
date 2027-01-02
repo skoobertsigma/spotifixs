@@ -2,6 +2,7 @@
 // that talks to Spotify and owns the playback clock stays outside this test.
 #define SGR_STYLE_SURFACES_ONLY 1
 #import "Redesigned/Player/PlayerStyles.m"
+#import "Redesigned/Player/PlayerStylesTransitions.inc"
 #import "../harness-fail.h"
 
 NSString *SGL(NSString *key, NSString *english) { return english; }
@@ -148,6 +149,186 @@ static void checkArcDrag(SGRStyleSurface *view, BOOL vinyl) {
     [view displayPosition:75 duration:300];
 }
 
+// Check every control against its neighbors, not just each center point.
+// A center can work while a seek steals part of the play button's hit area.
+static void checkStyleTargets(SGRStyleSurface *view) {
+    NSArray<UIControl *> *targets = @[view.seek, view.play, view.previous, view.next, view.styles,
+                                      view.heart, view.close, view.lyricsButton];
+    for (NSUInteger i = 0; i < targets.count; ++i) {
+        UIControl *key = targets[i];
+        if (key.hidden) continue;
+        HARNESS_CHECK(key.bounds.size.width >= 44 && key.bounds.size.height >= 44);
+        for (NSUInteger j = i + 1; j < targets.count; ++j) {
+            UIControl *other = targets[j];
+            if (!other.hidden && CGRectIntersectsRect(CGRectInset(key.frame, .5, .5), other.frame))
+                HARNESS_FAIL(@"%@ overlapping targets %@ and %@", view.class, key.accessibilityLabel, other.accessibilityLabel);
+        }
+        UIView *hit = [view hitTest:key.center withEvent:nil];
+        HARNESS_CHECK(hit == key || [hit isDescendantOfView:key]);
+    }
+}
+
+static void checkStyleSlots(SGRStyleSurface *view) {
+    checkStyleTargets(view);
+    if ([view isKindOfClass:SGRStyleRail.class]) {
+        UIView *fill = [view valueForKey:@"fill"];
+        HARNESS_CHECK(fill && CGRectEqualToRect(fill.bounds, fill.superview.bounds));
+        HARNESS_CHECK(fabs(CGRectGetMaxX(fill.frame) - fill.superview.bounds.size.width * view.fraction) < .01);
+        HARNESS_CHECK(fabs(CGRectGetMinY(fill.frame)) < .01);
+    }
+    if ([view isKindOfClass:SGRStyleDeck.class]) {
+        SGRStyleDeck *deck = (id)view;
+        HARNESS_CHECK(!deck.art.layer.mask && deck.fade.superlayer == deck.art.layer);
+        HARNESS_CHECK(CGRectEqualToRect(deck.fade.frame, deck.art.bounds));
+        HARNESS_CHECK([deck.lyricsButton.accessibilityValue isEqual:deck.lyric.text]);
+    }
+    if ([view isKindOfClass:SGRStyleTimeline.class]) {
+        HARNESS_CHECK(view.elapsed.superview == view.total.superview && view.elapsed.superview != view);
+        for (NSNumber *second in @[@0, @50, @300]) {
+            [view displayPosition:second.doubleValue duration:300];
+            CGRect upper = [view.elapsed convertRect:view.elapsed.bounds toView:view];
+            CGRect lower = [view.total convertRect:view.total.bounds toView:view];
+            HARNESS_CHECK(fabs(CGRectGetMaxY(upper) - CGRectGetMinY(lower)) < .01);
+            HARNESS_CHECK(CGRectGetMinY(upper) > CGRectGetMaxY(view.art.frame));
+            HARNESS_CHECK(CGRectGetMaxY(lower) < CGRectGetMinY(view.play.frame));
+            CGPoint edge = CGPointMake(CGRectGetMidX(lower), CGRectGetMinY(lower));
+            HARNESS_CHECK(fabs([view fractionAtPoint:edge] - view.fraction) < .001);
+        }
+        [view displayPosition:75 duration:300];
+    }
+}
+
+// Exercise the same face across rotations. In Cinema the host turns the
+// surface only in portrait, then returns it to its normal coordinates.
+static void checkRotatedStyle(SGRStyleSurface *view) {
+    CGSize original = view.frame.size;
+    UIEdgeInsets margins = view.margins;
+    if (fabs(view.transform.b) > .9)
+        margins = UIEdgeInsetsMake(margins.left, margins.bottom, margins.right, margins.top);
+    for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(568, 320)],
+                            [NSValue valueWithCGSize:CGSizeMake(852, 393)]]) {
+        CGSize phone = size.CGSizeValue;
+        placeStyle(view, phone, phone.width < 600 ? UIEdgeInsetsZero : UIEdgeInsetsMake(0, 59, 21, 59));
+        [view layoutIfNeeded];
+        checkStyleSlots(view);
+        if ([view isKindOfClass:SGRStyleBed.class]) {
+            HARNESS_CHECK(CGRectGetHeight(view.lyricsButton.frame) >= 220);
+        }
+        if ([view isKindOfClass:SGRStyleReading.class]) {
+            SGRStyleReading *page = (id)view;
+            HARNESS_CHECK(CGRectGetHeight(page.stage.frame) >= 200);
+            HARNESS_CHECK(!CGRectIntersectsRect(page.stage.frame, page.seek.frame));
+            HARNESS_CHECK(!CGRectIntersectsRect(page.stage.frame, page.upNext.frame));
+            HARNESS_CHECK(CGRectGetMinY(page.upNext.frame) > CGRectGetMaxY(page.play.frame));
+        }
+    }
+    placeStyle(view, original, margins);
+    [view layoutIfNeeded];
+    checkStyleSlots(view);
+}
+
+@interface StyleTurn : StyleTouch
+@property (nonatomic, weak) UIView *view;
+@property (nonatomic) UIGestureRecognizerState state;
+@property (nonatomic) CGPoint translation;
+@end
+@implementation StyleTurn
+- (CGPoint)translationInView:(UIView *)view { return _translation; }
+@end
+
+static void checkClickWheel(SGRStyleSurface *view) {
+    UIView *dial = view.lyricsButton.superview;
+    SGRStyleWheelSeek *seek = (SGRStyleWheelSeek *)view.seek;
+    UIPanGestureRecognizer *pan = (UIPanGestureRecognizer *)dial.gestureRecognizers.firstObject;
+    HARNESS_CHECK([pan isKindOfClass:UIPanGestureRecognizer.class] && pan.delegate == seek);
+    HARNESS_CHECK(view.lyricsButton.isAccessibilityElement && !dial.isAccessibilityElement);
+    for (UIView *part in view.lyricsButton.subviews) HARNESS_CHECK(![part isKindOfClass:UIImageView.class]);
+    HARNESS_CHECK(view.art.superview.layer.transform.m34 != 0 && view.art.frame.size.width > 0);
+    view.art.userInteractionEnabled = YES;
+    CGPoint artwork = [view.art.superview convertPoint:view.art.center toView:view];
+    HARNESS_CHECK([view hitTest:artwork withEvent:nil] == view.art);
+
+    __block NSInteger commits = 0;
+    __block double destination = -1;
+    view.commitSeek = ^(double seconds) { commits++; destination = seconds; };
+    StyleTurn *turn = [StyleTurn new];
+    turn.view = dial;
+    CGPoint center = view.lyricsButton.center;
+    CGFloat r = view.next.center.x - center.x;
+    turn.point = center;
+    HARNESS_CHECK(![seek gestureRecognizer:pan shouldReceiveTouch:(id)turn]);
+    turn.point = CGPointMake(center.x + r, center.y);
+    HARNESS_CHECK([seek gestureRecognizer:pan shouldReceiveTouch:(id)turn]);
+
+    // The pan starts at the top and has advanced a quarter turn at recognition.
+    turn.state = UIGestureRecognizerStateBegan;
+    turn.translation = CGPointMake(r, r);
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(seek.tracking && !commits && fabs(view.fraction - .5) < .001);
+    turn.state = UIGestureRecognizerStateChanged;
+    turn.point = CGPointMake(center.x, center.y + r);
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(!commits && fabs(view.fraction - .75) < .001);
+    // Re-entering the ring beyond the seam after crossing the hub must
+    // preserve the selected time. Then keep turning through ±π.
+    turn.point = center;
+    [seek turnWheel:(id)turn];
+    turn.point = CGPointMake(center.x - r, center.y + .1 * r);
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(!commits && fabs(view.fraction - .75) < .001);
+    turn.point = CGPointMake(center.x - r, center.y - .1 * r);
+    turn.state = UIGestureRecognizerStateEnded;
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(!seek.tracking && commits == 1 && fabs(destination - 300 * (.75 + atan(.1) / M_PI)) < .001);
+
+    // A queue or visibility change cancels even if UIKit later delivers Ended.
+    turn.point = CGPointMake(center.x, center.y - r);
+    turn.translation = CGPointMake(-r, -r);
+    turn.state = UIGestureRecognizerStateBegan;
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(seek.tracking && fabs(view.fraction - (.5 + atan(.1) / M_PI)) < .001);
+    [seek cancelTrackingWithEvent:nil];
+    turn.state = UIGestureRecognizerStateEnded;
+    [seek turnWheel:(id)turn];
+    HARNESS_CHECK(!seek.tracking && commits == 1);
+    view.commitSeek = nil;
+    [view displayPosition:75 duration:300];
+}
+
+static void checkRecord(SGRStyleSurface *view) {
+    CALayer *disc = [view valueForKey:@"disc"];
+    CALayer *sheen = [view valueForKey:@"sheen"];
+    CALayer *pin = [view valueForKey:@"spindle"];
+    CAShapeLayer *grooves = [view valueForKey:@"grooves"];
+    CALayer *tip = [view valueForKey:@"tip"];
+    CGRect safe = UIEdgeInsetsInsetRect(view.bounds, view.margins);
+    HARNESS_CHECK(CGRectContainsRect(safe, disc.frame) && disc.bounds.size.width == disc.bounds.size.height);
+    if (safe.size.height >= safe.size.width) HARNESS_CHECK(fabs(disc.position.x - CGRectGetMidX(safe)) < .001);
+    HARNESS_CHECK(CGPointEqualToPoint(view.art.center, disc.position) && CGPointEqualToPoint(pin.position, disc.position));
+    HARNESS_CHECK(!pin.hidden && pin.superlayer == view.layer && grooves.path);
+    HARNESS_CHECK(sheen.masksToBounds && sheen.cornerRadius == disc.bounds.size.width / 2);
+    HARNESS_CHECK(view.art.clipsToBounds && [view.art.layer.cornerCurve isEqual:kCACornerCurveCircular]);
+    CGFloat labelRadius = view.art.bounds.size.width / 2;
+    HARNESS_CHECK(fabs(labelRadius - view.art.layer.cornerRadius) < .001 && !view.art.layer.mask);
+    // The pickup moves monotonically inwards, staying *on* the grooves.
+    CGFloat previous = disc.bounds.size.width / 2;
+    for (NSInteger i = 0; i <= 12; i++) {
+        [view displayPosition:i * 25 duration:300];
+        CGPoint center = CGPointMake(CGRectGetMidX(tip.bounds), CGRectGetMidY(tip.bounds));
+        CGPoint needle = [tip convertPoint:center toLayer:view.layer];
+        CGFloat distance = hypot(needle.x - disc.position.x, needle.y - disc.position.y);
+        HARNESS_CHECK(distance < previous && distance > labelRadius);
+        previous = distance;
+    }
+    [view displayPosition:75 duration:300];
+    view.art.transform = CGAffineTransformMakeRotation(M_PI_4);
+    [view setNeedsLayout];
+    [view layoutIfNeeded];
+    HARNESS_CHECK(CGPointEqualToPoint(view.art.center, disc.position));
+    HARNESS_CHECK(fabs(view.art.bounds.size.width / 2 - view.art.layer.cornerRadius) < .001);
+    view.art.transform = CGAffineTransformIdentity;
+}
+
 static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdgeInsets margins) {
     BOOL cinema = style == SGRStyleCinema;
     UIView *host = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, phone}];
@@ -183,6 +364,8 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
     }
     HARNESS_CHECK(view.heart.buttonType == UIButtonTypeCustom && [view.heart imageForState:UIControlStateSelected]);
     checkSeek(view);
+    if (style == SGRStyleHero || style == SGRStyleBedside || style == SGRStyleCinema || style == SGRStyleTime)
+        checkRotatedStyle(view);
     if (style == SGRStyleBedside) {
         SGRStyleBed *bed = (id)view;
         [bed setLyricRows:@[@"Previous", @"First line", @"Next line", @"After", @"Last"] current:1 animated:NO];
@@ -196,12 +379,19 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
         [bed setLyricRows:@[] current:0 animated:NO];
         HARNESS_CHECK(!bed.nextLyric.text.length && ![bed.lyric.superview.layer animationForKey:@"bedside"]);
     }
-    if (style == SGRStyleClassic) {
-        HARNESS_CHECK(view.lyricsButton.isAccessibilityElement);
-        for (UIView *part in view.lyricsButton.subviews) HARNESS_CHECK(![part isKindOfClass:UIImageView.class]);
-        HARNESS_CHECK(view.art.superview.layer.transform.m34 != 0 && view.art.frame.size.width > 0);
+    if (style == SGRStyleClassic || style == SGRStyleVinyl) {
+        CGSize sideways = CGSizeMake(phone.height, phone.width);
+        UIEdgeInsets sideInsets = UIEdgeInsetsMake(0, margins.top, margins.bottom, margins.top);
+        placeStyle(view, sideways, sideInsets);
+        [view layoutIfNeeded];
+        if (style == SGRStyleVinyl) checkRecord(view);
+        else checkClickWheel(view);
+        placeStyle(view, phone, margins);
+        [view layoutIfNeeded];
     }
+    if (style == SGRStyleClassic) checkClickWheel(view);
     if (style == SGRStyleVinyl) {
+        checkRecord(view);
         HARNESS_CHECK(view.art.bounds.size.width == view.art.bounds.size.height && view.art.bounds.size.width < phone.width * .5);
         CALayer *weight = [view valueForKey:@"weight"];
         CGRect counterweight = [weight convertRect:weight.bounds toLayer:view.layer];
@@ -214,7 +404,15 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
     if (style == SGRStyleArc || style == SGRStyleVinyl) checkArcDrag(view, style == SGRStyleVinyl);
     checkSweep(view);
     view.moving = YES;
-    if (style == SGRStyleVinyl) HARNESS_CHECK(repeating(view.art.layer));
+    if (style == SGRStyleVinyl) {
+        HARNESS_CHECK(repeating(view.art.layer));
+        view.art.contentMode = UIViewContentModeCenter;
+        [view updateContent];
+        HARNESS_CHECK(!repeating(view.layer) && CGAffineTransformIsIdentity(view.art.transform));
+        view.art.contentMode = UIViewContentModeScaleAspectFill;
+        [view updateContent];
+        HARNESS_CHECK(repeating(view.art.layer));
+    }
     if (style == SGRStyleArc) {
         CFTimeInterval start = 0;
         NSUInteger count = 0;
@@ -229,6 +427,11 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
             count++;
         }
         HARNESS_CHECK(count == 17 && !CGRectIntersectsRect(view.lyricsButton.frame, view.play.frame));
+        placeStyle(view, CGSizeMake(phone.height, phone.width), UIEdgeInsetsMake(0, margins.top, margins.bottom, margins.top));
+        [view layoutIfNeeded];
+        HARNESS_CHECK(!CGRectIntersectsRect(view.lyricsButton.frame, view.play.frame));
+        HARNESS_CHECK(!CGRectIntersectsRect(view.lyricsButton.frame, view.heart.frame));
+        placeStyle(view, phone, margins);
         view.lyric.text = @"A different line";
         [view updateContent];
         [view layoutIfNeeded];
@@ -272,7 +475,14 @@ static void checkSungText(void) {
         word.end = word.start + (word.joined ? 500 : 300);
         [words addObject:word];
     }
-    HARNESS_CHECK(styleWordAt(words, -1) == -1 && styleWordAt(words, 299) == 0 && styleWordAt(words, 300) == 1);
+    NSInteger until = NSIntegerMax;
+    HARNESS_CHECK(SGRStyleWord(words, -1, &until) == -1 && until == 0);
+    until = NSIntegerMax;
+    HARNESS_CHECK(SGRStyleWord(words, 299, &until) == 0 && until == 300);
+    until = NSIntegerMax;
+    HARNESS_CHECK(SGRStyleWord(words, 300, &until) == 1 && until == 600);
+    until = 510;
+    HARNESS_CHECK(SGRStyleWord(words, 300, &until) == 1 && until == 510);
     NSAttributedString *early = styleSungText(@"Sunrise today", words, 1, YES, 24, YES);
     NSAttributedString *later = styleSungText(@"Sunrise today", words, 2, YES, 24, YES);
     NSRange glow;
@@ -360,6 +570,8 @@ static void checkReading(UIWindow *window) {
     HARNESS_CHECK(CGRectContainsRect(page.upNext.bounds, page.nextTitle.frame));
     HARNESS_CHECK(!CGRectIntersectsRect(page.nextCover.frame, page.nextTitle.frame));
     HARNESS_CHECK(!CGRectIntersectsRect(page.nextCaption.frame, page.nextTitle.frame));
+    page.styles.hidden = NO;
+    checkRotatedStyle(page);
     checkSeek(page);
     checkSweep(page);
     CGFloat height = page.stage.bounds.size.height;
@@ -380,8 +592,12 @@ static void checkReading(UIWindow *window) {
 static void checkGallery(UIWindow *window, BOOL rtl) {
     SGRStyleGallery *gallery = [[StyleGalleryPhone alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     gallery.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-    __block NSInteger set = -1, backs = 0, previews = 0, focuses = 0;
-    gallery.onFocusChanged = ^{ focuses++; };
+    __block NSInteger set = -1, backs = 0, previews = 0, focuses = 0, blurs = 0, refreshes = 0;
+    __weak SGRStyleGallery *weakGallery = gallery;
+    gallery.onFocusChanged = ^{
+        if (weakGallery.focusedPreview) focuses++;
+        else blurs++;
+    };
     gallery.onSet = ^(NSInteger index) { set = index; };
     gallery.onBack = ^{ backs++; };
     gallery.makePreview = ^SGRStyleSurface *(NSInteger index, CGSize size) {
@@ -391,13 +607,20 @@ static void checkGallery(UIWindow *window, BOOL rtl) {
         HARNESS_CHECK(sample.preview && !sample.userInteractionEnabled && !sample.moving);
         return sample;
     };
+    gallery.refreshPreview = ^(SGRStyleSurface *sample, NSInteger index) {
+        HARNESS_CHECK(sample.preview && !sample.moving);
+        refreshes++;
+    };
     gallery.selectedIndex = SGRStyleArc;
     gallery.options = [UIMenu menuWithChildren:@[[UIAction actionWithTitle:@"Option" image:nil identifier:nil handler:^(UIAction *action) {}]]];
     [window addSubview:gallery];
     [gallery layoutIfNeeded];
-    SGRStylePages *pages = [gallery valueForKey:@"pages"];
+    UIScrollView *pages = [gallery valueForKey:@"pages"];
     UIPageControl *dots = [gallery valueForKey:@"dots"];
     UIButton *edit = [gallery valueForKey:@"edit"];
+    UIButton *apply = [gallery valueForKey:@"apply"];
+    UIButton *back = [gallery valueForKey:@"back"];
+    UIView *viewport = pages.superview;
     HARNESS_CHECK(gallery.accessibilityViewIsModal && pages.pagingEnabled && pages.delegate == gallery);
     HARNESS_CHECK(edit.enabled && edit.showsMenuAsPrimaryAction && edit.menu.children.count == 1);
     HARNESS_CHECK(dots.numberOfPages == SGRStyleCount() && dots.currentPage == SGRStyleArc);
@@ -406,27 +629,39 @@ static void checkGallery(UIWindow *window, BOOL rtl) {
     HARNESS_CHECK(dots.transform.a > .5 && dots.transform.a < .6 && dots.frame.size.height >= 43.9);
     HARNESS_CHECK(edit.bounds.size.height >= 38 && edit.bounds.size.height <= 44);
     HARNESS_CHECK([edit pointInside:CGPointMake(12, (edit.bounds.size.height - 44) / 2 + .5) withEvent:nil]);
+    for (UIButton *button in @[back, edit, apply]) {
+        CGPoint edge = CGPointMake(button.center.x, button.center.y - 21);
+        HARNESS_CHECK([[gallery hitTest:edge withEvent:nil] isDescendantOfView:button]);
+    }
+    HARNESS_CHECK([[gallery hitTest:dots.center withEvent:nil] isDescendantOfView:dots]);
+    HARNESS_CHECK((edit.center.x > apply.center.x) == rtl);
+    for (NSNumber *x in @[@8, @195, @382])
+        HARNESS_CHECK([[gallery hitTest:CGPointMake(x.doubleValue, viewport.center.y) withEvent:nil] isDescendantOfView:pages]);
+    CGRect fullWidth = viewport.frame;
+    viewport.frame = CGRectInset(fullWidth, 24, 0);
+    HARNESS_CHECK([gallery hitTest:CGPointMake(8, viewport.center.y) withEvent:nil] == pages);
+    HARNESS_CHECK([gallery hitTest:CGPointMake(8, viewport.center.y + viewport.bounds.size.height / 2 + 8)
+                         withEvent:nil] != pages);
+    viewport.frame = fullWidth;
     CGFloat stride = pages.bounds.size.width;
     HARNESS_CHECK(stride > 0 && stride < gallery.bounds.size.width);
     HARNESS_CHECK(fabs(pages.contentOffset.x - stride * (rtl ? 1 : 5)) < 1);
     gallery.motionEnabled = YES;
     UIView *outgoing = gallery.currentCard;
+    [gallery presentCards];
     [gallery scrollViewWillBeginDragging:pages];
+    HARNESS_CHECK(![gallery valueForKey:@"zoom"] && CGAffineTransformIsIdentity(viewport.transform));
+    HARNESS_CHECK(outgoing.layer.cornerRadius > 0 && edit.alpha == 1 && !gallery.focusedPreview && blurs == 1);
     pages.contentOffset = CGPointMake(stride * (rtl ? 1.65 : 4.35), 0);
     HARNESS_CHECK(previews == 3 && focuses == 1 && outgoing.transform.a < gallery.currentCard.transform.a);
     [gallery reloadPreviews];
-    HARNESS_CHECK(previews == 3);
-    CGPoint destination = CGPointMake(stride * (rtl ? 2 : 4), 0);
-    [gallery scrollViewWillEndDragging:pages withVelocity:CGPointZero targetContentOffset:&destination];
-    pages.contentOffset = destination;
-    __block NSInteger refreshes = 0;
-    gallery.refreshPreview = ^(SGRStyleSurface *sample, NSInteger index) {
-        HARNESS_CHECK(sample.preview && !sample.moving);
-        refreshes++;
-    };
+    [gallery reloadPreviews];
+    HARNESS_CHECK(previews == 3 && refreshes == 0);
+    pages.contentOffset = CGPointMake(stride * (rtl ? 2 : 4), 0);
+    HARNESS_CHECK(previews == 4 && refreshes == 0 && !gallery.focusedPreview);
     [gallery scrollViewDidEndDragging:pages willDecelerate:NO];
     HARNESS_CHECK(gallery.selectedIndex == SGRStyleBedside && dots.currentPage == SGRStyleBedside);
-    HARNESS_CHECK(previews == 4 && refreshes == 3 && set == -1 && !backs);
+    HARNESS_CHECK(previews == 4 && refreshes == 2 && set == -1 && !backs);
     HARNESS_CHECK(focuses == 2 && [gallery.currentPreview isKindOfClass:SGRStyleBed.class]);
     HARNESS_CHECK(CGAffineTransformIsIdentity(gallery.currentCard.transform) &&
                   outgoing.transform.a > .99 && outgoing.transform.a < 1);
@@ -438,15 +673,19 @@ static void checkGallery(UIWindow *window, BOOL rtl) {
     NSInteger before = previews;
     UIView *vinyl = gallery.currentCard.subviews.firstObject;
     [gallery reloadPreviews];
-    HARNESS_CHECK(previews == before && refreshes == 6 && gallery.currentCard.subviews.firstObject == vinyl);
+    HARNESS_CHECK(previews == before && refreshes == 5 && gallery.currentCard.subviews.firstObject == vinyl);
     HARNESS_CHECK(focuses == 3 && [gallery.currentPreview isKindOfClass:SGRStyleTurntable.class]);
     HARNESS_CHECK(gallery.selectedIndex == SGRStyleVinyl && !repeating(pages.layer));
-    [[gallery valueForKey:@"apply"] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [apply sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(set == SGRStyleVinyl);
     for (NSInteger index = 0; index < SGRStyleCount(); index++) {
         gallery.selectedIndex = index;
         [gallery layoutIfNeeded];
         HARNESS_CHECK(dots.currentPage == index && [dots.accessibilityLabel isEqual:SGRStyleName(index)]);
+        HARNESS_CHECK(gallery.focusedPreview == gallery.currentPreview);
+        NSInteger previous = refreshes;
+        [gallery reloadPreviews];
+        HARNESS_CHECK(refreshes - previous == (index == 0 || index == SGRStyleCount() - 1 ? 2 : 3));
         UIView *card = nil;
         for (UIView *child in pages.subviews) if (child.tag == index + 1) card = child;
         HARNESS_CHECK(card.subviews.count == 1 && !card.userInteractionEnabled && card.clipsToBounds);
@@ -464,8 +703,54 @@ static void checkGallery(UIWindow *window, BOOL rtl) {
         HARNESS_CHECK(fabs(dots.center.y - CGRectGetMaxY(compact) - 14) < 1);
         HARNESS_CHECK(fabs(CGRectGetMinY(edit.frame) - CGRectGetMaxY(compact) - 36) < 1);
     }
-    [[gallery valueForKey:@"back"] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [back sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(backs == 1 && set == SGRStyleVinyl && [gallery accessibilityPerformEscape] && backs == 2);
+
+    // Catch a flick before it settles, cross a midpoint twice, pass the
+    // final page and reverse. Every visible neighbor must be present even
+    // if the previous deceleration callback arrives during the second drag.
+    gallery.motionEnabled = YES;
+    gallery.selectedIndex = SGRStyleClassic;
+    NSInteger oldFocuses = focuses, oldBlurs = blurs, oldRefreshes = refreshes;
+    before = previews;
+    [gallery scrollViewWillBeginDragging:pages];
+    pages.contentOffset = CGPointMake(stride * (rtl ? 2.35 : 3.65), 0);
+    [gallery scrollViewDidEndDragging:pages willDecelerate:YES];
+    [gallery reloadPreviews];
+    HARNESS_CHECK(!gallery.focusedPreview && refreshes == oldRefreshes);
+    [gallery scrollViewWillBeginDragging:pages];
+    [gallery scrollViewDidEndDecelerating:pages];
+    CGFloat reach = (viewport.bounds.size.width + gallery.currentCard.bounds.size.width) / 2;
+    for (NSNumber *step in @[@3.49, @3.51, @3.49, @3.65, @3.94, @4.97, @6.03, @5.54, @4.06, @4]) {
+        CGFloat position = step.doubleValue;
+        pages.contentOffset = CGPointMake(stride * (rtl ? 6 - position : position), 0);
+        HARNESS_CHECK(!gallery.focusedPreview && gallery.currentPreview && focuses == oldFocuses && blurs == oldBlurs + 1);
+        HARNESS_CHECK(gallery.selectedIndex == lround(position) && dots.currentPage == gallery.selectedIndex);
+        if (position < 3.9) HARNESS_CHECK(previews == before);
+        for (NSInteger page = 0; page < SGRStyleCount(); page++) {
+            if (fabs(page * stride - pages.contentOffset.x) >= reach) continue;
+            NSInteger index = rtl ? SGRStyleCount() - 1 - page : page;
+            UIView *visible = nil;
+            for (UIView *card in pages.subviews) if (card.tag == index + 1) visible = card;
+            HARNESS_CHECK(visible.subviews.count == 1 && fabs(visible.center.x - (page + .5) * stride) < 1);
+        }
+    }
+    [gallery scrollViewDidEndDragging:pages willDecelerate:YES];
+    [gallery scrollViewDidEndDecelerating:pages];
+    HARNESS_CHECK(focuses == oldFocuses + 1 && gallery.focusedPreview == gallery.currentPreview);
+    HARNESS_CHECK(previews == before + 3 && refreshes == oldRefreshes + 1);
+
+    // Set while the dots are still sliding must apply the tapped choice.
+    dots.currentPage = SGRStyleClassic;
+    [dots sendActionsForControlEvents:UIControlEventValueChanged];
+    [apply sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(set == SGRStyleClassic && gallery.selectedIndex == set && gallery.focusedPreview);
+    dots.currentPage = SGRStyleCinema;
+    [dots sendActionsForControlEvents:UIControlEventValueChanged];
+    gallery.motionEnabled = NO;
+    HARNESS_CHECK(gallery.selectedIndex == SGRStyleCinema && gallery.focusedPreview && !repeating(pages.layer));
+    HARNESS_CHECK(fabs(pages.contentOffset.x - stride * (rtl ? 4 : 2)) < 1);
+
     // Interrupt opening with a quick Set, then switch off motion mid-zoom.
     // The handoff must finish exactly once, including the no-animation path.
     __block NSInteger finishes = 0;
@@ -473,6 +758,9 @@ static void checkGallery(UIWindow *window, BOOL rtl) {
     [gallery presentCards];
     [gallery dismissToIndex:gallery.selectedIndex completion:^{ finishes++; }];
     gallery.motionEnabled = NO;
+    [gallery dismissToIndex:gallery.selectedIndex completion:^{ finishes++; }];
+    [apply sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(set == SGRStyleClassic && !gallery.focusedPreview);
     HARNESS_CHECK(finishes == 1 && !gallery.superview && ![gallery valueForKey:@"zoom"]);
 }
 

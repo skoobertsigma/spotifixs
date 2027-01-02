@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "Недоступно";
 "player.speed_pitch.unavailable_here" = "Здесь недоступно";
 
+"player.styles.auto" = "Открывать вместе с «Сейчас играет»";
 "player.styles.bedside" = "У кровати";
 "player.styles.cinema" = "Кино";
 "player.styles.edit" = "Изменить";
 "player.styles.flagship" = "Флагман";
 "player.styles.highlight" = "Выделять слова по мере исполнения";
+"player.styles.keywords" = "винил пластинка игла iPod колесо макет полный экран";
 "player.styles.menu" = "Стили плеера";
+"player.styles.motion_note" = "Анимация переходов, вращения пластинки и полосок в стиле «Постер».";
+"player.styles.open_note" = "Стили плеера также можно открыть из меню трека. Смахните вниз, чтобы вернуться на экран «Сейчас играет».";
 "player.styles.set" = "Применить";
 "player.styles.timeline" = "Шкала времени";
 "player.styles.title" = "Стили";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "Заблокировано";
 "settings.main.proxy.paused" = "Приостановлено (нет сети)";
 "settings.main.proxy.waiting" = "Ожидание разблокировки";
+"settings.main.quick_access.header" = "Быстрый доступ";
 "settings.main.screens.header" = "Экраны";
 "settings.main.screens.summary" = "Главная, плеер, тексты и медиатека";
 "settings.main.search_library.title" = "Поиск и медиатека";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "караоке перевод романизация фуригана синхронизация задержка";
 "settings.search.mixdj.keywords" = "echo Дискография Disco Voice Host Talk Next Song";
 "settings.search.none" = "Ничего не найдено. Попробуйте другое слово.";
-"settings.search.optimized.keywords" = "батарея аккумулятор энергосбережение анимация производительность";
+"settings.search.optimized.keywords" = "батарея аккумулятор энергосбережение анимация производительность нагрев перегрев тормозит задержка рывки";
 "settings.search.pip.keywords" = "PiP картинка в картинке плавающий текст видео";
 "settings.search.placeholder" = "Поиск";
 "settings.search.plan_label.keywords" = "ваш тариф spotify free premium боковое меню значок фон метка аккаунт цвет текста контраст скрыть";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "обзор категории чипы сортировка сетка компактная карусель";
 "settings.search.sing.keywords" = "петь караоке вокал голос убрать пространственный наушники";
 "settings.search.spatial_voice.keywords" = "пространственный звук окружение отслеживание головы наушники движение";
+"settings.search.suggested.header" = "Рекомендуемые настройки";
 "settings.search.tabbar.keywords" = "панель навигации вкладки низ";
 "settings.search.vibrations.keywords" = "тактильный отклик вибрация haptics";
 "settings.search.wireguard.keywords" = "запросы текстов Genius напрямую заблокированные источники туннель прокси VPN";

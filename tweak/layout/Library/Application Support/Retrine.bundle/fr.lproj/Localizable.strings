@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "Indisponible";
 "player.speed_pitch.unavailable_here" = "Indisponible ici";
 
+"player.styles.auto" = "Ouvrir avec le lecteur";
 "player.styles.bedside" = "Chevet";
 "player.styles.cinema" = "Cinéma";
 "player.styles.edit" = "Modifier";
 "player.styles.flagship" = "Vedette";
 "player.styles.highlight" = "Surligner les mots chantés";
+"player.styles.keywords" = "vinyle disque aiguille iPod molette disposition plein écran";
 "player.styles.menu" = "Styles du lecteur";
+"player.styles.motion_note" = "Anime les transitions, le disque et les barres du style Affiche.";
+"player.styles.open_note" = "Vous pouvez aussi ouvrir Styles du lecteur depuis le menu d’un titre. Balayez vers le bas pour revenir au lecteur.";
 "player.styles.set" = "Appliquer";
 "player.styles.timeline" = "Chronologie";
 "player.styles.title" = "Styles";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "Bloqué";
 "settings.main.proxy.paused" = "En pause (hors ligne)";
 "settings.main.proxy.waiting" = "En attente du déverrouillage";
+"settings.main.quick_access.header" = "Accès rapide";
 "settings.main.screens.header" = "Écrans";
 "settings.main.screens.summary" = "Accueil, lecteur, paroles et bibliothèque";
 "settings.main.search_library.title" = "Recherche et bibliothèque";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "karaoké traduction romanisation furigana retard de synchronisation";
 "settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next chant vibe";
 "settings.search.none" = "Aucun résultat. Essayez un autre mot.";
-"settings.search.optimized.keywords" = "batterie énergie économie animations performances";
+"settings.search.optimized.keywords" = "batterie énergie économie animations performances chauffe chaleur surchauffe lenteur saccades économie d’énergie";
 "settings.search.pip.keywords" = "Vidéo de paroles flottantes PiP";
 "settings.search.placeholder" = "Rechercher";
 "settings.search.plan_label.keywords" = "abonnement spotify gratuit premium menu latéral badge fond étiquette compte texte couleur contraste masquer";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "Parcourir les catégories puces trier grille compact carrousel";
 "settings.search.sing.keywords" = "chanter voix karaoké supprimer casques spatiaux";
 "settings.search.spatial_voice.keywords" = "mouvement de casque de suivi de la tête surround";
+"settings.search.suggested.header" = "Réglages suggérés";
 "settings.search.tabbar.keywords" = "onglets de barre de navigation en bas";
 "settings.search.vibrations.keywords" = "vibrations des haptiques bourdonnement de rétroaction haptique";
 "settings.search.wireguard.keywords" = "requêtes de paroles Genius direct sources bloquées tunnel proxy VPN";

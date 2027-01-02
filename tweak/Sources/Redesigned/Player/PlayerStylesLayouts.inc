@@ -16,6 +16,8 @@
     _track.userInteractionEnabled = NO;
     _fill = [UIView new];
     _fill.backgroundColor = UIColor.whiteColor;
+    // The trailing edge is the playhead itself.
+    _fill.layer.anchorPoint = CGPointMake(1, 0);
     [_track addSubview:_fill];
     [self.seek addSubview:_track];
     for (UIButton *button in @[self.previous, self.play, self.next]) {
@@ -26,21 +28,21 @@
 }
 - (CGFloat)railThickness { return 6; }
 - (void)placeRail:(CGRect)box {
+    CGFloat thickness = [self railThickness];
+    if (CGRectEqualToRect(self.seek.frame, box) && _track.bounds.size.height == thickness) return;
     self.seek.frame = box;
     CGFloat width = box.size.width;
-    CGFloat thickness = [self railThickness];
     _track.frame = CGRectMake(0, (box.size.height - thickness) / 2, width, thickness);
     _track.layer.cornerRadius = _fill.layer.cornerRadius = thickness / 2;
+    _fill.bounds = _track.bounds;
     [self updateProgress];
 }
 - (void)updateProgress {
     [super updateProgress];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    CGFloat half = _track.bounds.size.width * .5;
-    _fill.bounds = _track.bounds;
-    _fill.center = CGPointMake([self progressForLayer:_fill.layer key:@"position.x" start:-half end:half],
-                               CGRectGetMidY(_track.bounds));
+    CALayer *layer = _fill.layer;
+    layer.position = CGPointMake([self progressForLayer:layer key:@"position.x" start:0 end:_track.bounds.size.width], 0);
     [CATransaction commit];
 }
 - (void)placeTransportAt:(CGPoint)center spacing:(CGFloat)spacing {
@@ -53,24 +55,25 @@
 @end
 
 @interface SGRStyleDeck : SGRStyleRail
+@property (nonatomic, readonly) CAGradientLayer *fade;
 @end
 @interface SGRStyleBed : SGRStyleDeck
 - (void)setLyricRows:(NSArray<NSString *> *)rows current:(NSInteger)index animated:(BOOL)animated;
 @end
 
 @implementation SGRStyleDeck {
-    CAGradientLayer *_fade;
     UIView *_strip;
     UIImageView *_thumbnail;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     BOOL bed = [self isKindOfClass:SGRStyleBed.class];
-    _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
-    _fade.locations = @[@0, bed ? @.37 : @.67, @1];
-    self.art.layer.mask = _fade;
     self.backgroundColor = bed ? UIColor.blackColor : SGRDeckGray(.083);
+    // Fade into the same solid field the cover sits on. A gradient drawn
+    // over the image needs no full-size intermediate layer for a mask.
+    _fade = [CAGradientLayer layer];
+    _fade.colors = @[(id)[self.backgroundColor colorWithAlphaComponent:0].CGColor, (id)self.backgroundColor.CGColor];
+    [self.art.layer addSublayer:_fade];
     if (bed) {
         _thumbnail = [UIImageView new];
         SGAlbumCoverMarkOwnedImageView(_thumbnail);
@@ -88,6 +91,8 @@
         self.lyric.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
         self.lyric.textAlignment = NSTextAlignmentCenter;
         self.lyric.numberOfLines = 2;
+        self.lyric.isAccessibilityElement = NO;
+        self.nextLyric.hidden = YES;
     }
     CGFloat points = bed ? 22 : 39;
     for (UIButton *button in @[self.previous, self.play, self.next])
@@ -97,7 +102,9 @@
 }
 
 - (void)updateContent {
-    [super updateContent];
+    // Titles, controls and the rail have fixed slots. Changes to the song
+    // and its words update only their contents, never the entire deck.
+    self.lyricsButton.accessibilityValue = self.lyric.text;
     if (_thumbnail && _thumbnail.image != self.art.image) {
         _thumbnail.image = self.art.image;
         _thumbnail.contentMode = self.art.contentMode == UIViewContentModeCenter ? UIViewContentModeScaleAspectFit : self.art.contentMode;
@@ -110,43 +117,50 @@
     CGFloat width = safe.size.width, height = safe.size.height;
     if (width < 180 || height < 220) return;
     BOOL bed = _thumbnail != nil;
-    BOOL wide = width > height && width > 530;
-    CGFloat pad = MIN(34, width * (bed ? .055 : .078));
+    BOOL wide = width > height && width >= 440;
+    CGFloat pad = wide ? MIN(26, width * .036) : MIN(34, width * (bed ? .055 : .078));
     CGFloat left = CGRectGetMinX(safe) + pad, right = CGRectGetMaxX(safe) - pad;
     CGFloat top = CGRectGetMinY(safe), bottom = CGRectGetMaxY(safe);
-    CGFloat x = wide ? CGRectGetMidX(safe) + pad : left;
-    CGFloat w = right - x, mid = x + w / 2;
-    CGFloat info = wide ? top + MAX(36, (height - 265) * .36)
-                        : bed ? top + height * .254 : MIN(bottom - 224, self.bounds.size.height * .586);
+    self.styles.frame = styleHandleFrame(self);
+
+    // In a short window Bedside keeps the song and transport on the left
+    // and gives the entire right column to the scrolling lyrics.
+    CGFloat seam = CGRectGetMidX(safe);
+    CGFloat x = wide && !bed ? seam + pad : left;
+    CGFloat w = (wide && bed ? seam - pad : right) - x, mid = x + w / 2;
+    CGFloat info = bed ? (wide ? bottom - 190 : top + height * .254)
+                       : wide ? MAX(CGRectGetMaxY(self.styles.frame) + 4, top + (height - 220) / 2)
+                              : MIN(bottom - 232, self.bounds.size.height * .586);
     CGFloat artEnd = bed ? info + 175 : info + 49;
-    self.art.frame = wide ? CGRectMake(0, 0, CGRectGetMidX(safe), self.bounds.size.height)
+    self.art.frame = wide ? CGRectMake(0, 0, seam, self.bounds.size.height)
                           : CGRectMake(0, 0, self.bounds.size.width, MAX(1, artEnd));
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fade.frame = self.art.bounds;
-    _fade.startPoint = wide ? CGPointMake(0, .5) : CGPointMake(.5, 0);
-    _fade.endPoint = wide ? CGPointMake(1, .5) : CGPointMake(.5, 1);
+    BOOL horizontal = wide && !bed;
+    _fade.startPoint = horizontal ? CGPointMake(.67, .5) : CGPointMake(.5, bed ? (wide ? .14 : .37) : .67);
+    _fade.endPoint = horizontal ? CGPointMake(1, .5) : CGPointMake(.5, 1);
     [CATransaction commit];
-    self.styles.frame = styleHandleFrame(self);
     _thumbnail.frame = CGRectMake(x, info + 3, 42, 42);
-    CGFloat text = x + (bed ? 53 : 0), span = MAX(0, right - text - (bed ? 46 : 86));
+    CGFloat text = x + (bed ? 53 : 0), span = MAX(0, x + w - text - (bed ? 46 : 86));
     self.title.frame = CGRectMake(text, info, span, 26);
     self.artist.frame = CGRectMake(text, info + 26, span, 21);
-    self.heart.frame = CGRectMake(right - (bed ? 40 : 80), info + 2, 44, 44);
+    self.heart.frame = CGRectMake(x + w - (bed ? 40 : 80), info + 2, 44, 44);
     self.close.frame = CGRectMake(right - 36, bed ? top + 3 : info + 2, 44, 44);
     CGFloat rail = info + (bed ? 90 : 74);
     [self placeRail:CGRectMake(x, rail - 22, w, 44)];
     CGFloat clocks = bed ? rail - 35 : rail + 11;
     self.elapsed.frame = CGRectMake(x, clocks, w / 2, 18);
     self.total.frame = CGRectMake(mid, clocks, w / 2, 18);
-    CGFloat buttons = bed ? rail + 48 : (rail + bottom) * .5;
-    [self placeTransportAt:CGPointMake(mid, buttons) spacing:MIN(116, w * (bed ? .225 : .33))];
+    CGFloat buttons = bed ? rail + 58 : MIN((rail + bottom) * .5, bottom - 80);
+    [self placeTransportAt:CGPointMake(mid, buttons) spacing:MAX(44, MIN(116, w * (bed ? .225 : .33)))];
     if (bed) {
-        CGFloat start = buttons + MIN(69, height * .095);
-        self.lyricsButton.frame = CGRectMake(x, start, w, MAX(0, bottom - start + 8));
+        CGFloat start = wide ? MAX(CGRectGetMaxY(self.styles.frame), CGRectGetMaxY(self.close.frame)) + 8
+                             : buttons + MAX(36, MIN(59, height * .095 - 10));
+        self.lyricsButton.frame = CGRectMake(wide ? seam + pad : x, start, w, MAX(0, bottom - start));
     } else {
-        _strip.frame = CGRectMake(wide ? x - pad : 0, bottom - 36,
-            wide ? w + pad * 2 : self.bounds.size.width, 36 + self.margins.bottom);
+        _strip.frame = CGRectMake(wide ? seam : 0, bottom - 44, wide ? w + pad * 2 : self.bounds.size.width,
+                                  44 + self.margins.bottom);
         self.lyricsButton.frame = self.lyric.frame = CGRectMake(x, bottom - 44, w, 44);
     }
 }
@@ -155,9 +169,7 @@
 @implementation SGRStyleBed {
     UIView *_lyricViewport, *_lines;
     UILabel *_departing, *_previousLine;
-    NSArray<UILabel *> *_following;
-    CGFloat _rise;
-    BOOL _advance;
+    NSArray<UILabel *> *_rows;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -170,8 +182,8 @@
     [_lyricViewport addSubview:_lines];
     _departing = [UILabel new];
     _previousLine = [UILabel new];
-    _following = @[self.nextLyric, [UILabel new], [UILabel new], [UILabel new]];
-    for (UILabel *label in [@[_departing, _previousLine, self.lyric] arrayByAddingObjectsFromArray:_following]) {
+    _rows = @[_previousLine, self.lyric, self.nextLyric, [UILabel new], [UILabel new], [UILabel new]];
+    for (UILabel *label in [_rows arrayByAddingObject:_departing]) {
         label.numberOfLines = 3;
         label.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold];
         label.textColor = UIColor.whiteColor;
@@ -187,47 +199,34 @@
 - (void)updateMotion {
     [super updateMotion];
     if (self.moving && !self.paused) return;
-    _advance = NO;
     [_lines.layer removeAnimationForKey:@"bedside"];
     [_previousLine.layer removeAnimationForKey:@"light"];
     [self.lyric.layer removeAnimationForKey:@"light"];
 }
 
 - (void)setLyricRows:(NSArray<NSString *> *)rows current:(NSInteger)index animated:(BOOL)animated {
-    _advance = animated && self.window && index > 0 && index < (NSInteger)rows.count;
-    _rise = _advance ? CGRectGetMinY(self.lyric.frame) : 0;
-    _departing.text = _rise > 0 ? _previousLine.text : nil;
-    _previousLine.text = index > 0 && index < (NSInteger)rows.count ? rows[index - 1] : nil;
-    for (NSInteger i = 0; i < (NSInteger)_following.count; i++) {
-        NSInteger next = index + i + 1;
-        _following[i].text = next >= 0 && next < (NSInteger)rows.count ? rows[next] : nil;
+    BOOL advance = animated && self.window && index > 0 && index < (NSInteger)rows.count;
+    CGFloat rise = advance ? CGRectGetMinY(self.lyric.frame) : 0;
+    _departing.text = rise > 0 ? _previousLine.text : nil;
+    for (NSInteger i = 0; i < (NSInteger)_rows.count; i++) {
+        if (i == 1) continue; // Keep the timing attributes on the current line.
+        NSInteger source = index + i - 1;
+        _rows[i].text = source >= 0 && source < (NSInteger)rows.count ? rows[source] : nil;
     }
     self.lyricsButton.accessibilityValue = self.lyric.text;
-    if (!_advance) [_lines.layer removeAnimationForKey:@"bedside"];
-    [self setNeedsLayout];
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    _lyricViewport.frame = self.lyricsButton.frame;
-    _lines.frame = _lyricViewport.bounds;
-    CGFloat w = _lyricViewport.bounds.size.width;
-    if (w <= 0) return;
-    CGFloat y = 0;
-    _departing.frame = CGRectMake(0, -_rise, w, MAX(0, _rise - 13));
-    for (UILabel *line in [@[_previousLine, self.lyric] arrayByAddingObjectsFromArray:_following]) {
-        CGFloat height = line.text.length ? ceil([line sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)].height) : 0;
-        line.frame = CGRectMake(0, y, w, height);
-        if (height) y += height + 13;
+    [self layoutRowsRising:rise];
+    if (!advance) {
+        [_lines.layer removeAnimationForKey:@"bedside"];
+        [_previousLine.layer removeAnimationForKey:@"light"];
+        [self.lyric.layer removeAnimationForKey:@"light"];
+        return;
     }
-    if (!_advance) return;
-    _advance = NO;
-    // The outgoing line lives above the clipped window for just this sweep.
-    // A word highlight changes a single label without relaying out this stack.
+    // Advance the text layer alone. Layout the deck only when its geometry
+    // changes, keeping the playhead sweep untouched on every lyric change.
     CABasicAnimation *lift = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
     lift.additive = YES;
     lift.duration = .38;
-    lift.fromValue = @(_rise);
+    lift.fromValue = @(rise);
     lift.toValue = @0;
     lift.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.22 :.73 :.24 :1];
     [_lines.layer addAnimation:lift forKey:@"bedside"];
@@ -238,6 +237,26 @@
         fade.toValue = @(line.alpha);
         [line.layer addAnimation:fade forKey:@"light"];
     }
+}
+
+- (void)layoutRowsRising:(CGFloat)rise {
+    CGFloat w = _lyricViewport.bounds.size.width;
+    if (w <= 0) return;
+    CGFloat y = 0;
+    _departing.frame = CGRectMake(0, -rise, w, MAX(0, rise - 13));
+    for (UILabel *line in _rows) {
+        CGFloat height = line.text.length ? ceil([line sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)].height) : 0;
+        line.frame = CGRectMake(0, y, w, height);
+        if (height) y += height + 13;
+    }
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (CGRectEqualToRect(_lyricViewport.frame, self.lyricsButton.frame)) return;
+    _lyricViewport.frame = self.lyricsButton.frame;
+    _lines.frame = _lyricViewport.bounds;
+    [self layoutRowsRising:0];
 }
 @end
 
@@ -268,13 +287,17 @@
     CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(self.bounds, self.margins), 18, 10);
     CGFloat x = CGRectGetMinX(safe), right = CGRectGetMaxX(safe), top = CGRectGetMinY(safe);
     CGFloat width = safe.size.width, mid = CGRectGetMidX(safe), bottom = CGRectGetMaxY(safe);
-    self.close.frame = CGRectMake(right - 44, top, 44, 44);
     self.styles.frame = styleHandleFrame(self);
+    // Cinema can be physically landscape or rotated within a portrait host.
+    // Only the former shares the upper edge with the Styles handle.
+    if (CGAffineTransformIsIdentity(self.transform)) top = CGRectGetMaxY(self.styles.frame) + 4;
+    self.close.frame = CGRectMake(right - 44, top, 44, 44);
     self.heart.frame = CGRectMake(right - 94, top, 44, 44);
     self.title.frame = CGRectMake(x, top, MAX(0, width - 156), 27);
     self.artist.frame = CGRectMake(x, top + 28, MAX(0, width - 156), 21);
     self.lyricsButton.frame = CGRectMake(x, top, MAX(0, width - 156), 49);
-    [self placeTransportAt:CGPointMake(mid, CGRectGetMidY(safe)) spacing:MIN(116, width * .17)];
+    CGFloat buttons = (top + 49 + bottom - 44) / 2;
+    [self placeTransportAt:CGPointMake(mid, buttons) spacing:MIN(116, width * .17)];
     self.elapsed.frame = CGRectMake(x, bottom - 44, 48, 44);
     self.total.frame = CGRectMake(right - 48, bottom - 44, 48, 44);
     [self placeRail:CGRectMake(x + 56, bottom - 44, MAX(0, width - 112), 44)];
@@ -293,9 +316,14 @@
     if (!(self = [super initWithFrame:frame])) return nil;
     self.backgroundColor = [UIColor colorWithRed:.33 green:.29 blue:.27 alpha:1];
     _tint = [UIView new];
-    _tint.backgroundColor = [UIColor colorWithRed:1 green:.95 blue:.9 alpha:.245];
+    // Preblend the warm tint with the solid field. Both clocks ride the
+    // moving edge, so one layer sweep keeps the three elements in lockstep.
+    _tint.backgroundColor = [UIColor colorWithRed:.494 green:.452 blue:.424 alpha:1];
     _tint.userInteractionEnabled = NO;
+    _tint.layer.anchorPoint = CGPointMake(0, 1);
     [self insertSubview:_tint atIndex:0];
+    [_tint addSubview:self.elapsed];
+    [_tint addSubview:self.total];
     self.total.textAlignment = NSTextAlignmentLeft;
     self.art.layer.cornerRadius = 15;
     self.title.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
@@ -310,13 +338,13 @@
     CGRect safe = UIEdgeInsetsInsetRect(self.bounds, self.margins);
     CGFloat w = safe.size.width, h = safe.size.height;
     CGFloat pad = MIN(36, w * .056), x = CGRectGetMinX(safe) + pad;
-    CGFloat top = CGRectGetMinY(safe) + 21, right = CGRectGetMaxX(safe) - pad;
+    self.styles.frame = styleHandleFrame(self);
+    CGFloat top = CGRectGetMaxY(self.styles.frame) + 2, right = CGRectGetMaxX(safe) - pad;
     CGFloat mid = CGRectGetMidX(safe), bottom = CGRectGetMaxY(safe);
     self.art.frame = CGRectMake(x, top, 57, 57);
-    self.title.frame = CGRectMake(x + 69, top + 6, MAX(0, right - x - 150), 24);
-    self.artist.frame = CGRectMake(x + 69, top + 29, MAX(0, right - x - 150), 20);
+    self.title.frame = CGRectMake(x + 69, top + 6, MAX(0, right - x - 158), 24);
+    self.artist.frame = CGRectMake(x + 69, top + 29, MAX(0, right - x - 158), 20);
     self.lyricsButton.frame = CGRectMake(x, top, MAX(0, right - x - 85), 57);
-    self.styles.frame = styleHandleFrame(self);
     self.close.frame = CGRectMake(right - 38, top + 6, 44, 44);
     self.heart.frame = CGRectMake(right - 82, top + 6, 44, 44);
     NSInteger i = 0;
@@ -324,8 +352,11 @@
         button.frame = CGRectMake(mid + (i++ - 1) * 44 - 22, bottom - 44, 44, 44);
     CGFloat size = MIN(107, MIN(w * .196, h * .112));
     self.elapsed.font = self.total.font = [UIFont monospacedDigitSystemFontOfSize:size weight:UIFontWeightBold];
-    CGFloat row = ceil(size * .98);
-    self.elapsed.frame = self.total.frame = CGRectMake(x, 0, w - 2 * pad, row);
+    CGFloat row = ceil(self.elapsed.font.lineHeight);
+    _tint.bounds = self.bounds;
+    CGFloat edge = CGRectGetMaxY(_tint.bounds);
+    self.elapsed.frame = CGRectMake(x, edge - row, w - 2 * pad, row);
+    self.total.frame = CGRectMake(x, edge, w - 2 * pad, row);
     _start = top + 64 + row;
     _range = MAX(1, bottom - 55 - row - _start);
     self.seek.frame = CGRectMake(x, top + 60, w - pad * 2, MAX(1, bottom - top - 110));
@@ -338,16 +369,8 @@
     [super updateProgress];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _tint.bounds = self.bounds;
-    CGFloat edge = _start - CGRectGetMidY(self.bounds);
-    _tint.center = CGPointMake(CGRectGetMidX(self.bounds),
-        [self progressForLayer:_tint.layer key:@"position.y" start:edge end:edge + _range]);
-    CGFloat half = CGRectGetHeight(self.elapsed.bounds) / 2;
-    CGFloat upper = _start - half, lower = _start + half;
-    self.elapsed.center = CGPointMake(self.elapsed.center.x,
-        [self progressForLayer:self.elapsed.layer key:@"position.y" start:upper end:upper + _range]);
-    self.total.center = CGPointMake(self.total.center.x,
-        [self progressForLayer:self.total.layer key:@"position.y" start:lower end:lower + _range]);
+    CALayer *layer = _tint.layer;
+    layer.position = CGPointMake(0, [self progressForLayer:layer key:@"position.y" start:_start end:_start + _range]);
     [CATransaction commit];
 }
 @end
@@ -377,6 +400,7 @@
                                   forImageInState:UIControlStateNormal];
     self.lyric.font = [UIFont systemFontOfSize:33 weight:UIFontWeightBold];
     self.styles.hidden = YES;
+    self.lyricsButton.hidden = YES;
     [self.close setImage:[UIImage systemImageNamed:@"chevron.up"] forState:UIControlStateNormal];
     _stage = [UIView new];
     _stage.clipsToBounds = YES;
@@ -402,36 +426,56 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect safe = UIEdgeInsetsInsetRect(self.bounds, self.margins);
-    CGFloat w = safe.size.width, h = safe.size.height, pad = MIN(36, w * .088);
-    CGFloat x = CGRectGetMinX(safe) + pad, top = CGRectGetMinY(safe) + 26, right = CGRectGetMaxX(safe) - pad;
+    CGFloat w = safe.size.width, h = safe.size.height;
+    if (w < 180 || h < 220) return;
+    BOOL wide = w > h && w >= 440;
+    CGFloat pad = wide ? MIN(26, w * .036) : MIN(36, w * .088);
+    CGFloat x = CGRectGetMinX(safe) + pad, right = CGRectGetMaxX(safe) - pad;
     CGFloat bottom = CGRectGetMaxY(safe), mid = CGRectGetMidX(safe);
     self.styles.frame = styleHandleFrame(self);
-    CGFloat side = MIN(57, h * .105);
+    CGFloat top = CGRectGetMaxY(self.styles.frame) + 4, side = wide ? 46 : MIN(57, h * .105);
     self.art.frame = CGRectMake(x, top, side, side);
     CGFloat name = x + side + 17;
-    self.title.frame = CGRectMake(name, top + side / 2 - 24, MAX(0, right - name), 25);
-    self.artist.frame = CGRectMake(name, top + side / 2 + 4, MAX(0, right - name), 21);
-    _upNext.frame = CGRectMake(mid - (w - 32) / 2, bottom - 46, w - 32, 46);
+    CGFloat titleWidth = MAX(0, right - name - (wide ? 94 : 0));
+    self.title.frame = CGRectMake(name, top + side / 2 - 24, titleWidth, 25);
+    self.artist.frame = CGRectMake(name, top + side / 2 + 4, titleWidth, 21);
+
+    // A short screen cannot stack the queue, player, side buttons and lyrics.
+    // Keep the controls and queue together, giving lyrics their own column.
+    CGFloat end = wide ? mid - pad / 2 : right;
+    CGFloat center = (x + end) / 2;
+    _upNext.frame = wide ? CGRectMake(x, bottom - 46, end - x, 46)
+                         : CGRectMake(mid - (w - 32) / 2, bottom - 46, w - 32, 46);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat span = CGRectGetWidth(_upNext.bounds);
     CGFloat inset = _nextCover.image ? 49 : 14;
     _nextCover.frame = CGRectMake(rtl ? span - 40 : 13, 9, 27, 27);
     _nextCaption.frame = CGRectMake(rtl ? 14 : inset, 5, MAX(0, span - inset - 14), 15);
     _nextTitle.frame = CGRectMake(rtl ? 14 : inset, 20, MAX(0, span - inset - 14), 19);
+    CGFloat start = top + side + 10;
     CGFloat buttons = bottom - (_upNext.hidden ? 52 : MIN(108, h * .18));
     CGFloat rail = buttons - MIN(102, h * .145);
-    [self placeTransportAt:CGPointMake(mid, buttons) spacing:MIN(118, (right - x) * .30)];
-    [self placeRail:CGRectMake(x, rail - 22, right - x, 44)];
-    self.elapsed.frame = CGRectMake(x, rail + 11, mid - x, 18);
-    self.total.frame = CGRectMake(mid, rail + 11, right - mid, 18);
-    self.heart.frame = CGRectMake(right - 37, rail - 58, 44, 44);
-    self.close.frame = CGRectMake(right - 37, rail - 102, 44, 44);
-    CGFloat start = top + side + 10;
-    _stage.frame = CGRectMake(CGRectGetMinX(safe), start, w, MAX(0, CGRectGetMinY(self.close.frame) - start - 4));
+    if (wide) {
+        self.heart.frame = CGRectMake(right - 88, top + 1, 44, 44);
+        self.close.frame = CGRectMake(right - 44, top + 1, 44, 44);
+        _stage.frame = CGRectMake(mid + pad / 2, start, CGRectGetMaxX(safe) - mid - pad / 2, MAX(0, bottom - start));
+        CGFloat foot = _upNext.hidden ? bottom : CGRectGetMinY(_upNext.frame);
+        buttons = foot - 36;
+        rail = start + 22 + MAX(0, buttons - 66 - start - 22) / 2;
+    } else {
+        self.heart.frame = CGRectMake(right - 37, rail - 66, 44, 44);
+        self.close.frame = CGRectMake(right - 37, rail - 110, 44, 44);
+        _stage.frame = CGRectMake(CGRectGetMinX(safe), start, w, MAX(0, CGRectGetMinY(self.close.frame) - start - 4));
+    }
+    [self placeTransportAt:CGPointMake(center, buttons) spacing:MIN(118, (end - x) * .30)];
+    [self placeRail:CGRectMake(x, rail - 22, end - x, 44)];
+    self.elapsed.frame = CGRectMake(x, rail + 11, center - x, 18);
+    self.total.frame = CGRectMake(center, rail + 11, end - center, 18);
     CGFloat row = MIN(115, _stage.bounds.size.height * .64);
     CGFloat next = MIN(55, MAX(0, _stage.bounds.size.height - row - 5));
     CGFloat y = CGRectGetMidY(_stage.frame) - (row + next + 5) * .5;
-    self.lyric.frame = CGRectMake(x, y, MAX(0, right - x), row);
-    self.nextLyric.frame = CGRectMake(x, y + row + 5, MAX(0, right - x), next);
+    CGFloat lyricX = wide ? CGRectGetMinX(_stage.frame) + pad / 2 : x;
+    self.lyric.frame = CGRectMake(lyricX, y, MAX(0, right - lyricX), row);
+    self.nextLyric.frame = CGRectMake(lyricX, y + row + 5, MAX(0, right - lyricX), next);
 }
 @end

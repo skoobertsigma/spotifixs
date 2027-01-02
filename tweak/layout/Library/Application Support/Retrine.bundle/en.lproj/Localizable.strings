@@ -887,12 +887,16 @@
 "player.speed_pitch.unavailable" = "Unavailable";
 "player.speed_pitch.unavailable_here" = "Unavailable here";
 
+"player.styles.auto" = "Open with Now Playing";
 "player.styles.bedside" = "Bedside";
 "player.styles.cinema" = "Cinema";
 "player.styles.edit" = "Edit";
 "player.styles.flagship" = "Flagship";
 "player.styles.highlight" = "Highlight sung words";
+"player.styles.keywords" = "vinyl record needle iPod wheel layout full screen";
 "player.styles.menu" = "Player styles";
+"player.styles.motion_note" = "Animate transitions, the record and Poster bars.";
+"player.styles.open_note" = "You can also open Player styles from a song’s menu. Pull down to return to Now Playing.";
 "player.styles.set" = "Set";
 "player.styles.timeline" = "Timeline";
 "player.styles.title" = "Styles";
@@ -3253,6 +3257,7 @@
 "settings.main.proxy.blocked" = "Blocked";
 "settings.main.proxy.paused" = "Paused (offline)";
 "settings.main.proxy.waiting" = "Waiting for unlock";
+"settings.main.quick_access.header" = "Quick access";
 "settings.main.screens.header" = "Screens";
 "settings.main.screens.summary" = "Home, Player, Lyrics and Library";
 "settings.main.search_library.title" = "Search & Library";
@@ -4885,7 +4890,7 @@
 "settings.search.lyrics.keywords" = "karaoke translation romanization furigana sync delay";
 "settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "No results. Try another word.";
-"settings.search.optimized.keywords" = "battery energy saver animations performance";
+"settings.search.optimized.keywords" = "battery energy saver animations performance heat heating hot lag stutter low power";
 "settings.search.pip.keywords" = "PiP floating lyrics video";
 "settings.search.placeholder" = "Search";
 "settings.search.plan_label.keywords" = "your plan spotify free premium side drawer badge background label account text color colour contrast hide";
@@ -4898,6 +4903,7 @@
 "settings.search.search_library.keywords" = "browse categories chips sort grid compact carousel";
 "settings.search.sing.keywords" = "sing karaoke vocals voice remove spatial headphones";
 "settings.search.spatial_voice.keywords" = "spatial audio surround head tracking headphone motion";
+"settings.search.suggested.header" = "Suggested settings";
 "settings.search.tabbar.keywords" = "navigation bar tabs bottom";
 "settings.search.vibrations.keywords" = "haptics vibration haptic feedback buzz";
 "settings.search.wireguard.keywords" = "lyrics requests Genius direct blocked sources tunnel proxy VPN";

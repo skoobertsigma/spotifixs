@@ -80,6 +80,12 @@ void SGMarkRefresh(NSString *uri, BOOL clear) {}
 void SGMarkNotify(NSString *uri) {}
 PAGE(SGRHomeSettingsPage)
 PAGE(SGSingSettingsPage) PAGE(SGSpatialVoiceSettingsPage) PAGE(SGVibrationsSettingsPage)
+SGModRow *SGRPlayerStylesSettingsRow(void) {
+    NSString *title = SGL(@"player.styles.menu", @"Player styles");
+    SGModRow *row = SGPageRow(title, ^UIViewController *{ return blank(title); });
+    row.value = ^NSString *{ return @"Poster"; };
+    return SGSearchIdentified(SGWithTile(row, @"rectangle.stack.fill", UIColor.systemIndigoColor), @"page.player.styles");
+}
 UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
     return [[SGModPage alloc] initWithTitle:title intro:intro sections:sections footer:nil];

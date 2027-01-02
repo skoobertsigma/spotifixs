@@ -1667,6 +1667,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
 
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
+    SGModRow *styles = SGRPlayerStylesSettingsRow();
+    styles.searchShortcut = YES; // Quick access owns the search result and recents.
+    [sections insertObject:SGSection(nil, @[styles]) atIndex:0];
     SGRPlayerPage *(^host)(void) = ^{ return weakPlayerPage; };
     [sections addObjectsFromArray:@[
         SGNotedSection(SGL(@"settings.player.layout.title", @"Player layout"),

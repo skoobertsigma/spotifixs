@@ -396,6 +396,12 @@ static NSUInteger searchPlacesChecks(void) {
     check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
           [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
     SGModRow *power = nil, *layout = nil, *visual = nil, *schedule = nil, *albumThemes = nil, *listening = nil;
+    SGModSection *quick = page.sections[page.sections.count - 3];
+    check([quick.title isEqual:SGL(@"settings.main.quick_access.header", @"Quick access")] && quick.rows.count == 5,
+          @"quick access follows playback and warnings, ahead of categories");
+    SGModRow *styles = quick.rows.firstObject;
+    check([styles.searchIdentifier isEqual:@"page.player.styles"] && styles.page && styles.value &&
+          styles.value().length && styles.visible && styles.symbol.length, @"the first shortcut shows the current player style");
     SGModRow *discord = page.sections.lastObject.rows.firstObject;
     check(page.sections.lastObject.rows.count == 1 && [discord.searchIdentifier isEqual:@"community.discord"] &&
           discord.action && discord.subtitle.length && !discord.page, @"Discord is a single link below all settings");
@@ -424,6 +430,10 @@ static NSUInteger searchPlacesChecks(void) {
         [namedSections addObject:link.title];
     }
     check([namedSections isEqual:headings], @"six categories in navigation order");
+    SGModRow *quickPower = quick.rows.lastObject;
+    check(quickPower.searchShortcut && [quickPower.key isEqual:power.key] && quickPower.defaultOn == power.defaultOn &&
+          [quickPower.info isEqual:power.subtitle] && quickPower.changed == power.changed,
+          @"the direct Optimized mode switch shares its preference, explanation and change handler");
     checkLayoutSettings(layout);
     check(visual.choice && visual.visible, @"the visual mode picker is searchable");
     check(listening.page && listening.page(), @"Audio & playback opens Listening tools");
@@ -443,7 +453,18 @@ static NSUInteger searchPlacesChecks(void) {
     for (NSNumber *look in @[@NO, @YES]) {
         SGSetEnabled(SGKeyRedesign, look.boolValue);
         check(visual.visible() == SGRedesignedUIStored(), @"Mode follows the selected UI");
+        check(styles.visible() == look.boolValue, @"Player styles follows the selected look after a deferred restart");
         [index startWithRoot:page];
+        check([[index.suggestedHits valueForKey:@"place"] isEqual:@[@[@"page.audioeffects"], @[@"page.playback"],
+              @[@"page.lockscreen"], @[@"page.backup"]]], @"search offers common destinations before any subpage is loaded");
+        check([[[index hitsForQuery:styles.title] valueForKey:@"place"] containsObject:@[@"page.player.styles"]] == look.boolValue,
+              @"the Player styles destination respects the selected look in search");
+        for (NSUInteger i = 1; i <= 3; i++) {
+            SGModRow *shortcut = quick.rows[i];
+            SGSettingsHit *hit = [index hitsForQuery:shortcut.title].firstObject;
+            check(shortcut.searchShortcut && shortcut.page && hit.open == shortcut.page && hit.trail.count == 1,
+                  @"a direct page uses the same factory and the category keeps its search result");
+        }
         SGSettingsHit *audio = [index hitsForQuery:SGL(@"settings.main.audio_effects.title", @"Audio effects")].firstObject;
         check([audio.place isEqual:@[@"page.audioeffects"]] && [audio.trail isEqual:@[headings[2]]],
               @"category settings are searchable immediately and retain their original places");

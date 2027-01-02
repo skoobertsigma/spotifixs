@@ -3,6 +3,7 @@
 
 #define SGRKeyPlayerStyle @"spotifyglass.redesign.player.style"
 #define SGRKeyStyleMotion @"spotifyglass.redesign.player.styleMotion"
+#define SGRKeyStyleAutoOpen @"spotifyglass.redesign.player.styleAutoOpen"
 #define SGRKeyStyleWords @"spotifyglass.redesign.player.styleWords"
 
 // A brief response to a tap can finish while continuous effects are parked.

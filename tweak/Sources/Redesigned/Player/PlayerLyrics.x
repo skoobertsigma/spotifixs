@@ -1363,6 +1363,15 @@ static void replace(void) {
 #pragma mark - the units
 
 %hook _TtC19NowPlaying_ViewImpl24NowPlayingViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    offerPreferredStyle((UIViewController *)self);
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    %orig;
+    UIViewController *player = (UIViewController *)self;
+    if (player == sg_styleVisit && !player.presentedViewController) sg_styleVisit = nil;
+}
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     UIView *host = ((UIViewController *)self).viewIfLoaded;

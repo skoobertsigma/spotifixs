@@ -628,6 +628,7 @@ void SGRPlayerVisualiserPreviewStop(void);
 // it, the background's rows and the Mini player section under it, then `more`, the sections either look
 // shares (App/Pages.m).
 UIViewController *SGRPlayerSettingsPage(NSArray *more);
+SGModRow *SGRPlayerStylesSettingsRow(void);
 // The redesign's Buttons card for the Player page's shared sections (App/Pages.m): Shuffle, Repeat and Video as toggle
 // chips, each selected while its hide key (SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat, SGKeyHideVideoSwitch) is
 // effectively off. Shuffle and Repeat start selected, Video unselected. Only SGRPlayerSettingsPage draws the chips.

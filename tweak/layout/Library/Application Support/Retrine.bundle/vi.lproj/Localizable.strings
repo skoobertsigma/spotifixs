@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "Không khả dụng";
 "player.speed_pitch.unavailable_here" = "Không khả dụng tại đây";
 
+"player.styles.auto" = "Mở cùng màn hình Đang phát";
 "player.styles.bedside" = "Đầu giường";
 "player.styles.cinema" = "Điện ảnh";
 "player.styles.edit" = "Sửa";
 "player.styles.flagship" = "Nổi bật";
 "player.styles.highlight" = "Tô sáng từ đang hát";
+"player.styles.keywords" = "đĩa than kim iPod bánh xe bố cục toàn màn hình";
 "player.styles.menu" = "Kiểu trình phát";
+"player.styles.motion_note" = "Tạo hiệu ứng chuyển cảnh, xoay đĩa và chuyển động các thanh trong kiểu Áp phích.";
+"player.styles.open_note" = "Bạn cũng có thể mở Kiểu trình phát từ menu của bài hát. Vuốt xuống để quay lại màn hình Đang phát.";
 "player.styles.set" = "Áp dụng";
 "player.styles.timeline" = "Dòng thời gian";
 "player.styles.title" = "Kiểu";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "Đã chặn";
 "settings.main.proxy.paused" = "Đã tạm dừng (ngoại tuyến)";
 "settings.main.proxy.waiting" = "Đang chờ mở khóa";
+"settings.main.quick_access.header" = "Truy cập nhanh";
 "settings.main.screens.header" = "Màn hình";
 "settings.main.screens.summary" = "Home, Player, Lyrics and Library";
 "settings.main.search_library.title" = "Tìm kiếm & Thư viện";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "lời bài hát karaoke dịch phiên âm furigana đồng bộ độ trễ";
 "settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "Không có kết quả";
-"settings.search.optimized.keywords" = "battery energy saver animations performance";
+"settings.search.optimized.keywords" = "pin năng lượng tiết kiệm hiệu ứng hiệu suất nóng máy nhiệt độ chậm giật lag";
 "settings.search.pip.keywords" = "PiP hình trong hình lời bài hát nổi video";
 "settings.search.placeholder" = "Tìm kiếm";
 "settings.search.plan_label.keywords" = "gói của bạn spotify free premium ngăn bên huy hiệu nền nhãn tài khoản màu chữ tương phản ẩn";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "duyệt danh mục thẻ lọc sắp xếp lưới gọn băng chuyền";
 "settings.search.sing.keywords" = "hát karaoke giọng hát tách lời âm thanh không gian tai nghe";
 "settings.search.spatial_voice.keywords" = "âm thanh không gian vòm theo dõi đầu chuyển động tai nghe";
+"settings.search.suggested.header" = "Cài đặt gợi ý";
 "settings.search.tabbar.keywords" = "thanh điều hướng tab dưới cùng";
 "settings.search.vibrations.keywords" = "rung phản hồi xúc giác";
 "settings.search.wireguard.keywords" = "lời bài hát yêu cầu Genius trực tiếp nguồn bị chặn đường hầm proxy VPN";

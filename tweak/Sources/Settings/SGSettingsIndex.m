@@ -255,7 +255,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
 }
 
 @implementation SGSettingsIndex {
-    NSMutableArray<SGSettingsHit *> *_all;
+    NSMutableArray<SGSettingsHit *> *_all, *_suggested;
     NSMutableArray<SGSettingsPending *> *_todo;
     NSUInteger _waiting;
     NSArray *(^_resolve)(NSArray *);
@@ -301,7 +301,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
 
 - (void)stop {
     _generation++;
-    _all = nil;
+    _all = _suggested = nil;
     _todo = nil;
     _waiting = 0;
     _recentPlaces = _recentParents = nil;
@@ -353,16 +353,24 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
          top:(SGModRow *)top depth:(NSUInteger)depth {
     for (SGModSection *section in sections) {
         for (SGModRow *row in section.rows) {
-            if (!row.title.length) continue;
+            if (row.searchShortcut || !row.title.length) continue;
             NSString *name = nameOf(row);
             NSArray *place = name && names ? [names arrayByAddingObject:name] : nil;
             BOOL include = !_recentPlaces || (place && [_recentPlaces containsObject:place]);
             BOOL descend = !_recentParents || (place && [_recentParents containsObject:place]);
             // A category contributes to the displayed trail only. Walk its rows even if its own ID wasn't saved.
-            if (!include && !descend && !row.categoryContents) continue;
+            BOOL suggest = !depth && row.searchSuggested;
+            if (!include && !descend && !row.categoryContents && !suggest) continue;
             if (row.visible && !row.visible()) continue;
             SGModRow *lead = top ?: row;
-            if (include) [_all addObject:hitFor(row, lead, trail, place, opener)];
+            if (include || suggest) {
+                SGSettingsHit *hit = hitFor(row, lead, trail, place, opener);
+                if (include) [_all addObject:hit];
+                if (suggest) {
+                    if (!_suggested) _suggested = [NSMutableArray array];
+                    [_suggested addObject:hit];
+                }
+            }
             if (row.categoryContents) {
                 // Categories are a visual grouping. Keep direct results available on the
                 // first pass, with the same icons, search depth and saved places as before.
@@ -405,7 +413,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     if (![_matchedQuery isEqualToString:query]) {
         _matchedQuery = [query copy];
         _matchedThrough = 0;
-        _ranks = @[[NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array]];
+        _ranks = @[[NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array]];
         _matches = nil;
     }
     if (_matches && _matchedThrough == _all.count) return _matches;
@@ -419,8 +427,16 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
     BOOL initialsQuery = isInitialsQuery(query);
     for (NSUInteger i = _matchedThrough; i < _all.count && _ranks[0].count < kMostHits; i++) {
         SGSettingsHit *hit = _all[i];
+        // An exact "Player" can arrive after "Player styles", even after 60
+        // prefixes. Keep the top ranks bounded without dropping later titles.
+        if ([hit.foldedTitle isEqualToString:query]) { [_ranks[0] addObject:hit]; continue; }
+        if ([hit.foldedControlTitle isEqualToString:query]) {
+            if (_ranks[1].count < kMostHits) [_ranks[1] addObject:hit];
+            continue;
+        }
+        if (_ranks[2].count == kMostHits) continue;
         if ([hit.foldedTitle hasPrefix:query] || (initialsQuery && [hit.initialsTitle hasPrefix:query])) {
-            [_ranks[0] addObject:hit];
+            [_ranks[2] addObject:hit];
             continue;
         }
         BOOL found = YES, inTitle = YES;
@@ -433,24 +449,13 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
             if (![(useInitials ? hit.initials : hit.folded) containsString:word]) { found = NO; break; }
         }
         if (!found) continue;
-        // "App icon" belongs to the gallery above Appearance. Its full caption beats "Music app icons",
-        // while a partial query like "icon" still follows the ordinary title and keyword ordering.
-        NSMutableArray *rank = _ranks[[hit.foldedControlTitle isEqualToString:query] ? 1 : inTitle ? 2 : 3];
+        NSMutableArray *rank = _ranks[inTitle ? 3 : 4];
         if (rank.count < kMostHits) [rank addObject:hit];
     }
     _matchedThrough = _all.count;
-    // Some translations of "Music app icons" start with the entire gallery caption. Split the prefix
-    // group only for a full control name, preserving the normal order for every shorter query.
-    NSArray<NSArray<SGSettingsHit *> *> *ranks = _ranks;
-    if (_ranks[1].count) {
-        NSMutableArray *exact = [NSMutableArray array], *prefixes = [NSMutableArray array];
-        for (SGSettingsHit *hit in _ranks[0])
-            [([hit.foldedTitle isEqualToString:query] ? exact : prefixes) addObject:hit];
-        ranks = @[exact, _ranks[1], prefixes, _ranks[2], _ranks[3]];
-    }
     // Return an immutable snapshot. A later page can displace even the 60th match with a better one.
     NSMutableArray<SGSettingsHit *> *hits = [NSMutableArray array];
-    for (NSArray *rank in ranks) {
+    for (NSArray *rank in _ranks) {
         NSUInteger room = kMostHits - hits.count;
         if (!room) break;
         [hits addObjectsFromArray:rank.count <= room ? rank : [rank subarrayWithRange:NSMakeRange(0, room)]];
@@ -461,6 +466,10 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
 
 - (void)rememberPlace:(NSArray<NSString *> *)place {
     if (isPlace(place)) [NSUserDefaults.standardUserDefaults setObject:recentPlaces(place, _resolve) forKey:SGKeySearchRecents];
+}
+
+- (NSArray<SGSettingsHit *> *)suggestedHits {
+    return [_suggested copy] ?: @[];
 }
 
 - (NSArray<SGSettingsHit *> *)recentHits {

@@ -1,5 +1,5 @@
 // Spotifix opens from the Spotify settings list, the drawer or a hold on Home.
-// Signing and environment warnings come first, followed by DJ and AutoMix and the six settings groups.
+// DJ and AutoMix lead, followed by device warnings, quick access and the six settings groups.
 //
 // Tree (trees/settings.txt): SettingsListViewController.view > SettingsListCollectionView of
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
@@ -21,6 +21,7 @@
 #import "Native/Album/Album.h"
 #import "Native/Artist/Artist.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Player/Player.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
@@ -237,6 +238,15 @@ static SGModSection *category(NSString *name, NSString *title, NSString *hint, N
     return group;
 }
 
+// The shortcuts share their category's page factory. The factory still chooses
+// the stored look when tapped, including after a postponed restart.
+static SGModRow *quickPage(SGModRow *row) {
+    SGModRow *shortcut = pageRow(row.title, row.symbol, row.tint, row.page);
+    shortcut.visible = row.visible;
+    shortcut.searchShortcut = YES;
+    return shortcut;
+}
+
 static UIViewController *modSettingsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     NSMutableArray<NSArray *> *looked = [NSMutableArray array];
@@ -263,6 +273,7 @@ static UIViewController *modSettingsPage(void) {
     if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
     if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
+    NSUInteger quickIndex = sections.count;
     NSArray<NSString *> *layouts = SGLayoutChoiceNames();
     SGModRow *layout = SGChoiceRow(SGL(@"settings.home.layout.title", @"App layout"), nil, SGRKeyHomeLayout, layouts, SGRLayoutClassic);
     layout.page = ^UIViewController *{ return SGLayoutChoicePage(NO); };
@@ -354,7 +365,7 @@ static UIViewController *modSettingsPage(void) {
 #if SG_CLOVER
         clover,
 #endif
-        foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
+        foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance heat heating hot lag stutter low power")),
         foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
                 @"tabbar",
@@ -380,18 +391,24 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *home = foundByLook(looked, pageRow(SGL(@"settings.main.home.title", @"Home"), @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRedesignedUIStored() ? SGRHomeSettingsPage() : SGHomeSettingsPage(); }),
                                        @"home",
                                        SGL(@"settings.search.home.keywords", @"home page gradient"));
+    SGModRow *player = foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor,
+        ^UIViewController *{ return SGPlayerSettingsPage(); }), @"player",
+        SGL(@"settings.search.player.keywords", @"now playing shuffle repeat gestures queue"));
+    SGModRow *lyrics = foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor,
+        ^UIViewController *{ return SGLyricsSettingsPage(); }), @"lyrics",
+        SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay"));
+    SGModRow *styles = SGRPlayerStylesSettingsRow();
+    styles.visible = layout.visible;
+    SGModRow *quickPower = SGWithTile(SGSwitchRow(power.title, nil, power.key), power.symbol, power.tint);
+    quickPower.info = power.subtitle;
+    quickPower.changed = power.changed;
+    quickPower.searchShortcut = YES;
+    [sections insertObject:SGSection(SGL(@"settings.main.quick_access.header", @"Quick access"),
+        @[styles, quickPage(player), quickPage(lyrics), quickPage(appearance), quickPower]) atIndex:quickIndex];
+
     [sections addObject:category(@"screens", SGL(@"settings.main.screens.header", @"Screens"),
         SGL(@"settings.main.screens.summary", @"Home, Player, Lyrics and Library"), @"square.grid.2x2.fill", UIColor.systemBlueColor, @[
-        home, search,
-        foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-                @"player",
-                SGL(@"settings.search.player.keywords", @"now playing shuffle repeat gestures queue")),
-        foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
-                @"lyrics",
-                SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay")),
-        albums,
-        artists,
-        playlists,
+        home, search, player, lyrics, albums, artists, playlists,
     ], nil)];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
@@ -500,6 +517,8 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *backup = foundBy(pageRow(SGL(@"settings.main.backup.title", @"Backup & reset"), @"externaldrive.fill", SGColorRGB(0x636366), ^UIViewController *{ return SGBackupPage(); }),
                                namedFor(@"backup"),
                                SGL(@"settings.search.backup.keywords", @"export import backup restore reset keychain diagnostics report"));
+    // These common destinations are behind categories and do not already have quick access.
+    audioEffects.searchSuggested = playback.searchSuggested = lock.searchSuggested = backup.searchSuggested = YES;
     SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
                               namedFor(@"allflags"),
                               SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides"));

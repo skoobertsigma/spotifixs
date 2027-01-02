@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "不可用";
 "player.speed_pitch.unavailable_here" = "此处不可用";
 
+"player.styles.auto" = "随“正在播放”一起打开";
 "player.styles.bedside" = "床头";
 "player.styles.cinema" = "影院";
 "player.styles.edit" = "编辑";
 "player.styles.flagship" = "旗舰";
 "player.styles.highlight" = "高亮正在演唱的字词";
+"player.styles.keywords" = "黑胶 唱片 唱针 iPod 转盘 布局 全屏";
 "player.styles.menu" = "播放器样式";
+"player.styles.motion_note" = "启用转场、唱片旋转和海报条形动画。";
+"player.styles.open_note" = "也可以从歌曲菜单打开播放器样式。下滑返回“正在播放”。";
 "player.styles.set" = "应用";
 "player.styles.timeline" = "时间轴";
 "player.styles.title" = "样式";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "已阻止";
 "settings.main.proxy.paused" = "已暂停（离线）";
 "settings.main.proxy.waiting" = "等待解锁";
+"settings.main.quick_access.header" = "快捷入口";
 "settings.main.screens.header" = "界面";
 "settings.main.screens.summary" = "Home, Player, Lyrics and Library";
 "settings.main.search_library.title" = "搜索与音乐库";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "卡拉 OK 翻译 罗马字 注音 同步 延迟";
 "settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "无结果";
-"settings.search.optimized.keywords" = "battery energy saver animations performance";
+"settings.search.optimized.keywords" = "电池 节能 省电 动画 性能 发热 过热 卡顿 延迟 低电量模式";
 "settings.search.pip.keywords" = "画中画 悬浮 歌词 视频";
 "settings.search.placeholder" = "搜索";
 "settings.search.plan_label.keywords" = "你的套餐 Spotify Free Premium 侧边栏 徽章 背景 标签 账户 文字 颜色 对比度 隐藏";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "浏览 分类 标签 排序 网格 紧凑 轮播";
 "settings.search.sing.keywords" = "唱歌 卡拉 OK 人声 声音 消除 空间音频 耳机";
 "settings.search.spatial_voice.keywords" = "空间音频 环绕 头部追踪 耳机 动作 spatial audio surround head tracking headphone motion";
+"settings.search.suggested.header" = "建议设置";
 "settings.search.tabbar.keywords" = "导航栏 标签页 底部";
 "settings.search.vibrations.keywords" = "触感 振动 触觉反馈 震动";
 "settings.search.wireguard.keywords" = "歌词 请求 Genius 直连 被屏蔽来源 隧道 代理 VPN";

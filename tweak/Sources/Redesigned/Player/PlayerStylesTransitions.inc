@@ -53,15 +53,17 @@ static UIViewPropertyAnimator *styleReadingTransition(SGRStyleSurface *player, S
             cut = [[UIView alloc] initWithFrame:player.art.bounds];
             [cut.layer addSublayer:paper];
             [cover addSubview:cut];
-        } else if ([player.art.layer.mask isKindOfClass:CAGradientLayer.class]) {
-            CAGradientLayer *fade = (id)player.art.layer.mask;
+        } else if ([player isKindOfClass:SGRStyleDeck.class]) {
+            CAGradientLayer *fade = ((SGRStyleDeck *)player).fade;
             CAGradientLayer *copy = [CAGradientLayer layer];
             copy.startPoint = fade.startPoint;
             copy.endPoint = fade.endPoint;
             copy.colors = fade.colors;
             copy.locations = fade.locations;
             copy.frame = player.art.bounds;
-            cover.layer.mask = copy;
+            cut = [[UIView alloc] initWithFrame:player.art.bounds];
+            [cut.layer addSublayer:copy];
+            [cover addSubview:cut];
         }
         player.art.hidden = page.art.hidden = YES;
     }
@@ -142,15 +144,6 @@ static void styleRetireText(UILabel *label) {
 
 // Keep joined syllables together for the type treatment. Highlight changes
 // only recolor the run, so the rest of the line never shifts on a beat.
-static NSInteger styleWordAt(NSArray<SGKaraokeWord *> *parts, NSInteger ms) {
-    NSInteger word = -1;
-    for (SGKaraokeWord *part in parts) {
-        if (part.start > ms) break;
-        word++;
-    }
-    return word;
-}
-
 static NSAttributedString *styleSungText(NSString *text, NSArray<SGKaraokeWord *> *parts,
                                           NSInteger current, BOOL timed, CGFloat posterSize, BOOL glow) {
     NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithString:text];

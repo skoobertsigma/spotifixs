@@ -213,6 +213,47 @@
 }
 @end
 
+static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
+    UIViewController *player = sg_player;
+    UIView *host = player.viewIfLoaded;
+    if (sg_immersive || !host.window || host != sg_host || host.window != anchor.window ||
+        !SGViewForegroundActive(host) || player.presentedViewController || player.isBeingDismissed ||
+        ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return;
+    SGRPlayerSession *screen = styles ? [SGRStylePresentation new] : [SGRImmersiveController new];
+    screen.source = anchor;
+    screen.openingURI = uri;
+    screen.openingCover = thumbPicture(!sg_open && !sg_wide);
+    screen.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    if (!styles) screen.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    screen.modalPresentationCapturesStatusBarAppearance = YES;
+    sg_immersive = screen;
+    [sg_rest invalidate];
+    sg_rest = nil;
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    [overlay updateRendering];
+    SGPresentDark(screen);
+    [player presentViewController:screen animated:!styles && !SGRReduceMotion() completion:nil];
+    if (!screen.presentingViewController) [screen restorePlayer];
+}
+
+// An interrupted dismissal can send viewDidAppear again. Only a real exit
+// from Now Playing makes this controller eligible to auto-open a second time.
+static __weak UIViewController *sg_styleVisit;
+static void offerPreferredStyle(UIViewController *player) {
+    if (sg_styleVisit == player) return;
+    sg_styleVisit = player;
+    if (!SGFlag(SGRKeyStyleAutoOpen, NO)) return;
+    __weak UIViewController *owner = player;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *host = owner;
+        if (!host || host != sg_styleVisit || host != sg_player || sg_open || sg_queuePage || sg_wide ||
+            SGRPlayerNativeVideoShowing() || SGRPlayerClosePending() || SGRLandscapeAboveWindow(host.viewIfLoaded.window)) return;
+        NSString *uri = SGURIString(SGPlayerState().track.URI);
+        if ([uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:local:"])
+            presentPlayerSession(host.viewIfLoaded, uri, YES);
+    });
+}
+
 static UIAction *playerSessionAction(UIView *source, BOOL styles) {
     __weak UIView *anchor = source;
     NSString *uri = [SGURIString(SGPlayerState().track.URI) copy];
@@ -220,26 +261,7 @@ static UIAction *playerSessionAction(UIView *source, BOOL styles) {
         image:[UIImage systemImageNamed:styles ? @"rectangle.stack" : @"arrow.up.left.and.arrow.down.right"]
         identifier:styles ? @"playerStyles" : @"immersive" handler:^(UIAction *action) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                UIViewController *player = sg_player;
-                UIView *host = player.viewIfLoaded;
-                if (sg_immersive || !host.window || host != sg_host || host.window != anchor.window ||
-                    !SGViewForegroundActive(host) || player.presentedViewController || player.isBeingDismissed ||
-                    ![uri isEqual:SGURIString(SGPlayerState().track.URI)]) return;
-                SGRPlayerSession *screen = styles ? [SGRStylePresentation new] : [SGRImmersiveController new];
-                screen.source = anchor;
-                screen.openingURI = uri;
-                screen.openingCover = thumbPicture(!sg_open && !sg_wide);
-                screen.modalPresentationStyle = UIModalPresentationOverFullScreen;
-                if (!styles) screen.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-                screen.modalPresentationCapturesStatusBarAppearance = YES;
-                sg_immersive = screen;
-                [sg_rest invalidate];
-                sg_rest = nil;
-                SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
-                [overlay updateRendering];
-                SGPresentDark(screen);
-                [player presentViewController:screen animated:!styles && !SGRReduceMotion() completion:nil];
-                if (!screen.presentingViewController) [screen restorePlayer];
+                presentPlayerSession(anchor, uri, styles);
             });
         }];
 }

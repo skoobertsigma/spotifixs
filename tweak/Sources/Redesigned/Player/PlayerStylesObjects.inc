@@ -32,16 +32,17 @@ static void styleSmallKey(UIButton *button, CGFloat size, CGFloat alpha) {
 
 // The stylus and seek bar share a pivot. Positive angles run clockwise in UIKit,
 // so playing a record advances the needle from the outer edge towards the left.
-static const CGFloat SGRNeedleStart = 100 * M_PI / 180;
-static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
+static const CGFloat SGRNeedleStart = 104 * M_PI / 180;
+static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
 
 @interface SGRStyleTurntable : SGRStyleSurface
 @end
 
 @implementation SGRStyleTurntable {
-    CAGradientLayer *_deck, *_disc, *_shaft;
+    CAGradientLayer *_deck, *_sheen, *_shaft;
+    CALayer *_disc;
     CAShapeLayer *_grooves, *_rail, *_played;
-    CALayer *_arm, *_weight, *_head, *_foot, *_strip, *_tip, *_labelWell;
+    CALayer *_arm, *_weight, *_head, *_foot, *_strip, *_tip, *_labelWell, *_spindle;
     CGFloat _radius;
     CGPoint _pivot;
 }
@@ -56,13 +57,18 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _deck.startPoint = CGPointMake(.2, 0);
     _deck.endPoint = CGPointMake(.8, 1);
     [self.layer insertSublayer:_deck atIndex:0];
-    _disc = [CAGradientLayer layer];
-    _disc.type = kCAGradientLayerConic;
-    _disc.startPoint = CGPointMake(.5, .5);
-    _disc.endPoint = CGPointMake(.5, 0);
+    // Clip the conic reflection itself. The platter can still cast its
+    // shadow without masking the groove path, well, or any moving layers.
+    _disc = [CALayer layer];
+    _sheen = [CAGradientLayer layer];
+    _sheen.masksToBounds = YES;
+    _sheen.type = kCAGradientLayerConic;
+    _sheen.startPoint = CGPointMake(.5, .5);
+    _sheen.endPoint = CGPointMake(.5, 0);
+    [_disc addSublayer:_sheen];
     id ink = (id)SGRDeckGray(.052).CGColor, shine = (id)SGRDeckGray(.155).CGColor;
-    _disc.colors = @[ink, ink, shine, ink, ink, shine, ink];
-    _disc.locations = @[@0, @.09, @.23, @.35, @.59, @.73, @1];
+    _sheen.colors = @[ink, ink, shine, ink, ink, shine, ink];
+    _sheen.locations = @[@0, @.09, @.23, @.35, @.59, @.73, @1];
     _disc.borderColor = [UIColor colorWithWhite:1 alpha:.105].CGColor;
     _disc.borderWidth = .5;
     _disc.shadowOpacity = .68;
@@ -77,8 +83,14 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _labelWell = SGRDeckPart(_disc, .037, 0);
     _labelWell.borderWidth = 1;
     _labelWell.borderColor = [UIColor colorWithWhite:1 alpha:.036].CGColor;
-    self.art.backgroundColor = SGRDeckGray(.037);
-    self.art.layer.cornerRadius = 2;
+    // A continuous corner curve stays squarish even at half the diameter.
+    // Clip the single moving texture with the layer's circular corners.
+    self.art.layer.cornerCurve = kCACornerCurveCircular;
+    self.art.clipsToBounds = YES;
+    // A separate, stationary metal hub keeps the image a leaf layer.
+    _spindle = SGRDeckGradient(self.layer, .94, .42);
+    _spindle.borderColor = SGRDeckGray(.07).CGColor;
+    _spindle.hidden = YES;
 
     _rail = [CAShapeLayer layer];
     _played = [CAShapeLayer layer];
@@ -89,7 +101,7 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         arc.lineCap = kCALineCapRound;
         [self.layer insertSublayer:arc below:self.total.layer];
     }
-    // Only the arm crosses the edge of the rotating label.
+    // The arm swings across the grooves about its counterweight.
     _arm = [CALayer layer];
     _arm.anchorPoint = CGPointMake(.5, 0);
     _arm.shadowOpacity = .8;
@@ -138,40 +150,50 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CGFloat left = CGRectGetMinX(safe), right = CGRectGetMaxX(safe), bottom = CGRectGetMaxY(safe);
     CGFloat top = CGRectGetMinY(safe), pad = MIN(28, round(w * .055));
     BOOL wide = w > h && w >= 420;
-    CGFloat unit = wide ? MIN(w * .49, h * .71) : MIN(w, MAX(0, (bottom - 145) * .78));
-    if (unit <= 0) return;
-    CGFloat dy = wide ? CGRectGetMidY(safe) - unit * .7 : 0;
+    self.close.frame = CGRectMake(left + pad - 6, top + 4, 44, 44);
+    self.styles.frame = styleHandleFrame(self);
+    // Give the entire platter a square slot. On a compact phone, reduce
+    // button spacing before taking room away from the record and its rail.
+    CGFloat headroom = MAX(CGRectGetMaxY(self.close.frame), CGRectGetMaxY(self.styles.frame)) + 6;
+    CGFloat railSpace = bottom - headroom - 55 - (wide ? 0 : w * .82);
+    CGFloat step = MIN(55, MAX(44, floor(railSpace / 4)));
+    CGFloat y = bottom - 55 - step * 4;
+    CGFloat room = (wide ? bottom : y) - headroom;
+    CGFloat d = floor(MIN(room, w * (wide ? .425 : .82)));
+    if (d < 1) return;
+    CGPoint center = CGPointMake(left + w * (wide ? .245 : .5), headroom + room / 2);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _deck.frame = self.bounds;
-    CGFloat d = unit * 1.4;
-    _disc.position = CGPointMake(left + unit * .16, dy + d / 2);
+    _disc.position = _spindle.position = center;
+    self.art.center = center;
     if (_disc.bounds.size.width != d) {
         _disc.bounds = CGRectMake(0, 0, d, d);
-        _disc.cornerRadius = d / 2;
+        _sheen.frame = _disc.bounds;
+        _sheen.cornerRadius = _disc.cornerRadius = d / 2;
         _disc.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_disc.bounds].CGPath;
         _grooves.frame = _disc.bounds;
         UIBezierPath *rings = [UIBezierPath bezierPath];
         for (NSUInteger i = 1; i < 43; i++) {
-            CGFloat inset = d * (i * .005 + .004);
+            CGFloat inset = d * (i * .006 + .004);
             [rings appendPath:[UIBezierPath bezierPathWithOvalInRect:CGRectInset(_disc.bounds, inset, inset)]];
         }
         _grooves.path = rings.CGPath;
+        _labelWell.frame = CGRectInset(_disc.bounds, .277 * d, .277 * d);
+        _labelWell.cornerRadius = .223 * d;
+        CGFloat label = .416 * d;
+        self.art.bounds = CGRectMake(0, 0, label, label);
+        self.art.layer.cornerRadius = label / 2;
+        CGFloat pin = MAX(7, round(.032 * d));
+        _spindle.bounds = CGRectMake(0, 0, pin, pin);
+        _spindle.cornerRadius = pin / 2;
+        _spindle.borderWidth = pin * .24;
     }
-    _labelWell.frame = CGRectInset(_disc.bounds, .236 * d, .236 * d);
-    _labelWell.cornerRadius = .264 * d;
-    self.art.bounds = CGRectMake(0, 0, d * .33, d * .33);
-    self.art.center = _disc.position;
-    self.styles.frame = styleHandleFrame(self);
 
-    // Leave room for the counterweight below the status area. Both clocks
-    // sit on the dark grooves beneath the rail, clear of the rotating sleeve.
-    CGFloat radius = unit * 1.055;
-    CGFloat lowest = bottom - (wide ? 34 : 168) - radius * sin(SGRNeedleStart);
-    CGFloat pivotY = MAX(dy + unit * .112, top * .8);
-    CGFloat pivotX = left + unit * .74;
-    if (!wide) pivotX = MIN(right - .10 * radius, MAX(pivotX, CGRectGetMaxX(self.styles.frame) + .09 * radius + 4));
-    CGPoint pivot = CGPointMake(pivotX, MAX(dy + .08 * radius, MIN(lowest, pivotY)));
+    // Express the complete pickup in platter diameters. Its tip travels
+    // from the outer groove to the runout just outside the label.
+    CGFloat radius = d * .79;
+    CGPoint pivot = CGPointMake(center.x + d * .49, center.y - d * .404);
     if (_radius != radius || !CGPointEqualToPoint(_pivot, pivot)) {
         _pivot = pivot;
         _radius = radius;
@@ -184,7 +206,8 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         hit.size.height += .20 * radius;
         hit.size.width += .05 * radius;
         self.seek.frame = hit;
-        CGFloat width = MIN(66, unit * .23), clocks = CGRectGetMaxY(arc.bounds) + 10;
+        CGFloat span = CGRectGetWidth(arc.bounds);
+        CGFloat width = MAX(0, MIN(66, span - 3)), clocks = CGRectGetMaxY(arc.bounds) + 7;
         self.elapsed.frame = CGRectMake(CGRectGetMaxX(arc.bounds) - width / 2, clocks, width, 20);
         self.total.frame = CGRectMake(CGRectGetMinX(arc.bounds) - width / 2, clocks, width, 20);
         _arm.position = pivot;
@@ -198,11 +221,8 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
         _tip.frame = CGRectMake(.024 * radius, .128 * radius, .008 * radius, .019 * radius);
         _arm.shadowPath = [UIBezierPath bezierPathWithRect:_foot.frame].CGPath;
     }
-    CGFloat x = left + pad + (wide ? w * .46 : 0);
+    CGFloat x = left + pad + (wide ? w * .49 : 0);
     CGFloat railX = right - pad - 56;
-    self.close.frame = CGRectMake(left + pad - 6, top + 4, 44, 44);
-    CGFloat step = MIN(55, MAX(44, floor((h - 119) / 4)));
-    CGFloat y = bottom - 55 - step * 4;
     for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
         button.frame = CGRectMake(railX, y, 56, 44);
         y += step;
@@ -217,21 +237,24 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     [self updateProgress];
 }
 
-- (CGFloat)fractionAtPoint:(CGPoint)point {
+// The cartridge can be inside the rail's 44pt touch target on smaller
+// records. Give it priority so grabbing it never changes the song time.
+- (BOOL)onCartridge:(CGPoint)point {
     CGFloat x = _pivot.x - point.x, y = point.y - _pivot.y;
-    CGFloat start = SGRNeedleStart - M_PI_2;
-    CGFloat value = SGRStyleArcDrag(x, y, _radius, start, start + SGRNeedleSweep, 24, false);
-    if (isfinite(value)) return value;
-    // A finger can also grab the cartridge itself above the thin rail.
     CGFloat r = hypot(x, y);
-    CGFloat angle = atan2(x, y) - start;
-    if (r >= .82 * _radius && r < _radius && fabs(angle - self.fraction * SGRNeedleSweep) < .065)
-        return self.fraction;
-    return NAN;
+    if (r < .82 * _radius || r >= .985 * _radius) return NO;
+    CGFloat angle = SGRNeedleStart - M_PI_2 + self.fraction * SGRNeedleSweep;
+    return fabs(atan2(x, y) - angle) < .065;
+}
+
+- (CGFloat)fractionAtPoint:(CGPoint)point {
+    if ([self onCartridge:point]) return self.fraction;
+    CGFloat start = SGRNeedleStart - M_PI_2;
+    return SGRStyleArcDrag(_pivot.x - point.x, point.y - _pivot.y, _radius, start, start + SGRNeedleSweep, 24, false);
 }
 
 - (CGPoint)dragOffsetAtPoint:(CGPoint)point {
-    if (hypot(_pivot.x - point.x, point.y - _pivot.y) >= _radius - 24) return CGPointZero;
+    if (![self onCartridge:point]) return CGPointZero;
     // Preserve the grab offset so a stationary finger never seeks on release.
     CGFloat angle = SGRNeedleStart + self.fraction * SGRNeedleSweep;
     return CGPointMake(_pivot.x + _radius * cos(angle) - point.x, _pivot.y + _radius * sin(angle) - point.y);
@@ -259,16 +282,18 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
 }
 
 - (void)updateContent {
-    [super updateContent];
-    // Artwork can arrive after playback starts without changing the clock.
-    [self updateMotion];
+    // Text and artwork occupy fixed slots. A lyric change needs no rail or
+    // platter layout. Start or stop the motor only at a placeholder change.
+    BOOL placeholder = !self.art.image || self.art.contentMode == UIViewContentModeCenter;
+    if (_spindle.hidden != placeholder) [self updateMotion];
 }
 
 - (void)updateMotion {
     [super updateMotion];
     // Only the label rotates. The grooves, arm and specular highlights stay still.
     CALayer *label = self.art.layer;
-    if (!self.art.image || self.art.contentMode == UIViewContentModeCenter) {
+    _spindle.hidden = !self.art.image || self.art.contentMode == UIViewContentModeCenter;
+    if (_spindle.hidden) {
         // The centered music-note fallback stays upright.
         [label removeAnimationForKey:@"vinyl"];
         label.transform = CATransform3DIdentity;
@@ -291,7 +316,6 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     spin.duration = 6;
     spin.repeatCount = HUGE_VALF;
     spin.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
-    spin.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
     [label addAnimation:spin forKey:@"vinyl"];
 }
 @end
@@ -305,6 +329,74 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
 + (Class)layerClass { return CAReplicatorLayer.class; }
 @end
 
+// Both the display rail and the physical wheel use the same seek session.
+// The controller can interrupt either one on a skip or on backgrounding.
+// No player command is sent while a finger is still turning the wheel.
+@interface SGRStyleWheelSeek : SGRStyleSeek <UIGestureRecognizerDelegate>
+- (void)turnWheel:(UIPanGestureRecognizer *)pan;
+@end
+
+@implementation SGRStyleWheelSeek {
+    BOOL _turning;
+    CGPoint _previous;
+}
+
+- (BOOL)isTracking { return _turning || super.isTracking; }
+
+- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    return !_turning && [super beginTrackingWithTouch:touch withEvent:event];
+}
+
+- (void)cancelTrackingWithEvent:(UIEvent *)event {
+    _turning = NO;
+    [super cancelTrackingWithEvent:event];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    if (!self.enabled || self.tracking) return NO;
+    CGRect dial = gesture.view.bounds;
+    CGPoint p = [touch locationInView:gesture.view];
+    CGFloat r = hypot(p.x - CGRectGetMidX(dial), p.y - CGRectGetMidY(dial));
+    return r <= dial.size.width / 2 && r > self.surface.lyricsButton.bounds.size.width / 2;
+}
+
+- (void)turnWheel:(UIPanGestureRecognizer *)pan {
+    UIGestureRecognizerState state = pan.state;
+    SGRStyleSurface *face = self.surface;
+    if (!self.enabled || !face.duration || state == UIGestureRecognizerStateFailed || state == UIGestureRecognizerStateCancelled) {
+        if (_turning) [self cancelTrackingWithEvent:nil];
+        return;
+    }
+    CGRect dial = pan.view.bounds;
+    CGPoint p = [pan locationInView:pan.view];
+    p.x -= CGRectGetMidX(dial);
+    p.y -= CGRectGetMidY(dial);
+    if (state == UIGestureRecognizerStateBegan) {
+        if (self.tracking) return;
+        _turning = YES;
+        [face stopProgress];
+        CGPoint translation = [pan translationInView:pan.view];
+        _previous = CGPointMake(p.x - translation.x, p.y - translation.y);
+    }
+    if (!_turning) return;
+    // A signed delta stays continuous across the ±π seam.
+    // Crossing the hub starts a fresh segment without a half-song jump.
+    CGFloat hub = face.lyricsButton.bounds.size.width / 2;
+    if (p.x * p.x + p.y * p.y <= hub * hub) p = CGPointZero;
+    CGFloat cross = _previous.x * p.y - _previous.y * p.x;
+    if (cross != 0) {
+        CGFloat dot = _previous.x * p.x + _previous.y * p.y;
+        CGFloat fraction = face.fraction + atan2(cross, dot) / (2 * M_PI);
+        [face displayPosition:fraction * face.duration duration:face.duration];
+    }
+    _previous = p;
+    if (state == UIGestureRecognizerStateEnded) {
+        _turning = NO;
+        if (face.commitSeek) face.commitSeek(face.fraction * face.duration);
+    }
+}
+@end
+
 @interface SGRStyleWheel : SGRStyleSurface
 @end
 
@@ -312,9 +404,15 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CAGradientLayer *_shell, *_header, *_rim, *_fill, *_fade;
     CALayer *_screen, *_track;
     SGRWheelSleeve *_sleeve;
+    UIControl *_dial;
     UILabel *_now;
     UIImageView *_status;
 }
+
+- (SGRStyleSeek *)makeSeek { return [SGRStyleWheelSeek new]; }
+
+// This display has fixed slots. A song or status change only updates their contents.
+- (void)updateContent {}
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -335,6 +433,16 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _fill.colors = @[(id)[UIColor colorWithRed:.26 green:.49 blue:.76 alpha:1].CGColor,
                      (id)[UIColor colorWithRed:.45 green:.72 blue:.96 alpha:1].CGColor];
     [_track addSublayer:_fill];
+    _dial = [UIControl new];
+    _dial.isAccessibilityElement = NO;
+    [self addSubview:_dial];
+    for (UIControl *key in @[self.previous, self.next, self.styles, self.play, self.lyricsButton])
+        [_dial addSubview:key];
+    SGRStyleWheelSeek *seek = (SGRStyleWheelSeek *)self.seek;
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:seek action:@selector(turnWheel:)];
+    pan.maximumNumberOfTouches = 1;
+    pan.delegate = seek;
+    [_dial addGestureRecognizer:pan];
     _rim = SGRDeckGradient(_shell, 1, .99);
     _rim.borderWidth = .75;
     _rim.borderColor = SGRDeckGray(.68).CGColor;
@@ -350,7 +458,6 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     _status.isAccessibilityElement = NO;
     [self addSubview:_status];
     _sleeve = [SGRWheelSleeve new];
-    _sleeve.userInteractionEnabled = NO;
     [self insertSubview:_sleeve belowSubview:self.art];
     [_sleeve addSubview:self.art];
     _fade = [CAGradientLayer layer];
@@ -432,6 +539,7 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CGFloat line = y + height - MAX(23, width * .077);
     CGFloat bar = MAX(9, round(width * .047));
     _track.frame = CGRectMake(x + width * .213, line - bar / 2, width * .55, bar);
+    _fill.bounds = _track.bounds;
     self.seek.frame = CGRectMake(CGRectGetMinX(_track.frame), line - 22, _track.bounds.size.width, 44);
     self.elapsed.frame = CGRectMake(x + 7, line - 10, width * .213 - 9, 20);
     self.total.frame = CGRectMake(CGRectGetMaxX(_track.frame) + 2, line - 10, width * .237 - 9, 20);
@@ -462,6 +570,8 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     CGFloat cy = wide ? y + height / 2 : bottom - gap / 2 + bias;
     _rim.frame = CGRectMake(cx - d / 2, cy - d / 2, d, d);
     _rim.cornerRadius = d / 2;
+    _dial.frame = _rim.frame;
+    cx = cy = d / 2;
     self.previous.frame = CGRectMake(cx - edge - key / 2, cy - key / 2, key, key);
     self.next.frame = CGRectMake(cx + edge - key / 2, cy - key / 2, key, key);
     self.styles.frame = CGRectMake(cx - d * .25, cy - edge - key / 2, d * .5, key);
@@ -477,7 +587,6 @@ static const CGFloat SGRNeedleSweep = 16 * M_PI / 180;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     CGFloat half = _track.bounds.size.width * .5;
-    _fill.bounds = _track.bounds;
     _fill.position = CGPointMake([self progressForLayer:_fill key:@"position.x" start:-half end:half],
                                  CGRectGetMidY(_track.bounds));
     [CATransaction commit];

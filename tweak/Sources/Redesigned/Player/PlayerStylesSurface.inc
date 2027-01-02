@@ -15,6 +15,7 @@
 @property (nonatomic, readonly) CGFloat fraction;
 @property (nonatomic, readonly) double duration;
 @property (nonatomic, copy) void (^commitSeek)(double seconds);
+- (SGRStyleSeek *)makeSeek;
 - (CGFloat)fractionAtPoint:(CGPoint)point;
 - (CGPoint)dragOffsetAtPoint:(CGPoint)point;
 - (CGFloat)dragFractionAtPoint:(CGPoint)point;
@@ -186,7 +187,7 @@ static NSString *styleTime(NSInteger seconds) {
     _lyricsButton.isAccessibilityElement = YES;
     _lyricsButton.accessibilityLabel = SGL(@"settings.lyrics.title", @"Lyrics");
     _lyricsButton.accessibilityTraits = UIAccessibilityTraitButton;
-    SGRStyleSeek *scrub = [SGRStyleSeek new];
+    SGRStyleSeek *scrub = [self makeSeek];
     scrub.surface = self;
     scrub.isAccessibilityElement = YES;
     scrub.accessibilityLabel = SGL(@"settings.echo6.seek", @"Playback position");
@@ -236,6 +237,8 @@ static NSString *styleTime(NSInteger seconds) {
     [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(paused)] forState:UIControlStateNormal];
     [self updateMotion];
 }
+
+- (SGRStyleSeek *)makeSeek { return [SGRStyleSeek new]; }
 
 - (CGFloat)fractionAtPoint:(CGPoint)point {
     CGFloat width = CGRectGetWidth(_seek.bounds);
@@ -301,7 +304,6 @@ static NSString *styleTime(NSInteger seconds) {
     sweep.fromValue = @(from);
     sweep.toValue = @(end);
     sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
-    sweep.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 15);
     [layer addAnimation:sweep forKey:@"playhead"];
     return end;
 }

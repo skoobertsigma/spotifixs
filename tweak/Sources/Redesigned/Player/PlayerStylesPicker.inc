@@ -19,10 +19,7 @@
                 if (!owner || !owner->_gallery) return;
                 SGSetEnabled(key, !SGEnabled(key));
                 owner->_gallery.options = [owner styleOptions];
-                owner->_gallery.motionEnabled = SGRStyleTransitionsEnabled();
-                owner->_lineIndex = owner->_wordIndex = NSIntegerMin;
-                [owner->_gallery reloadPreviews];
-                [owner tick];
+                [owner refresh];
             }];
         toggle.state = SGEnabled(key) ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:toggle];

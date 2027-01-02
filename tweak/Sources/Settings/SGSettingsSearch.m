@@ -1,5 +1,5 @@
 // The field over Mod Settings and the results under it: a field with words typed shows the rows the pages read so
-// far hold (SGSettingsIndex), and one left empty shows the settings the results led to before. A row picked opens the
+// far hold (SGSettingsIndex). An empty field shows recents or suggested settings. A row picked opens the
 // page it sits on, scrolled to it and lit for a moment, or the page it opens. The pages are built by their rows'
 // blocks as they are opened, so nothing lists every row ahead of time: opening the field reads the searched page
 // itself, and the pages under it follow one per pass of the main run loop.
@@ -61,7 +61,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     id _defaultsObserver;
     SGSettingsHit *_selection;
     NSDictionary<NSString *, id> *_prefsSnapshot;
-    BOOL _prefsDirty;
+    BOOL _prefsDirty, _showingSuggestions;
     BOOL _reloadScheduled;
     NSUInteger _reloadToken;
     atomic_bool _defaultsCheckPending;
@@ -141,11 +141,10 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     search.showsSearchResultsController = YES;
     NSString *query = [SGSearchFold(search.searchBar.text) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     _query = [query copy];
-    // UIKit also sends empty updates when attaching or dismissing the field. Only a presented field needs
-    // recents. Once a full index exists it can serve the cleared field without rebuilding its pages.
+    // UIKit sends empty updates while attaching the field. A presented,
+    // empty field needs the root suggestions and paths to saved destinations only.
     if (!query.length && !search.active && !self.owner.refreshPaused && !_index) return;
-    if ((query.length && _index.recentsOnly) ||
-        ((!_index || _prefsDirty) && (query.length || SGSearchRecents().count))) {
+    if ((query.length && _index.recentsOnly) || !_index || _prefsDirty) {
         [self readPagesWithPreferences:_prefsSnapshot];
     } else {
         [self showResults];
@@ -188,7 +187,9 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 }
 
 - (void)readPagesWithPreferences:(NSDictionary *)preferences {
-    NSDictionary *snapshot = preferences ?: retrinePrefsSnapshot();
+    // A fresh field with no saved paths reads no child pages or settings snapshot.
+    NSDictionary *snapshot = preferences;
+    if (!snapshot && (_query.length || SGSearchRecents().count)) snapshot = retrinePrefsSnapshot();
     [self stopReading];
     _prefsSnapshot = snapshot;
     _index = [SGSettingsIndex new];
@@ -221,7 +222,8 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 }
 
 // What the pages read so far hold, shown at once, and again as passes add to it. A field with nothing typed
-// shows the recent places alone, and says nothing when there are none.
+// shows recent places. Wait for stored paths before offering suggestions so
+// a late recent result cannot replace a button under the user's finger.
 - (void)showResults {
     _reloadScheduled = NO;
     _reloadToken++;
@@ -233,15 +235,17 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
         nextHits = [_index hitsForQuery:_query] ?: @[];
         nextRecents = @[];
     } else {
-        nextHits = @[];
         nextRecents = [_index recentHits] ?: @[];
+        nextHits = !nextRecents.count && !_index.running ? [_index suggestedHits] ?: @[] : @[];
     }
+    BOOL suggestions = !_query.length && nextHits.count;
     // "No results" only once every page has been read: before that, the rows a later pass brings are still coming.
     UIView *emptyNote = _query.length && !nextHits.count && !_index.running ? _none : nil;
     // Cells show the hit and its trail, with no query-specific highlighting. Keep them alive when typing
     // narrows the query without changing which settings are shown or their order.
     BOOL footerChanged = self.tableView.tableFooterView != emptyNote;
-    if (footerChanged || ![_hits isEqualToArray:nextHits] || ![_recents isEqualToArray:nextRecents]) {
+    if (footerChanged || _showingSuggestions != suggestions || ![_hits isEqualToArray:nextHits] || ![_recents isEqualToArray:nextRecents]) {
+        _showingSuggestions = suggestions;
         _hits = nextHits;
         _recents = nextRecents;
         if (footerChanged) self.tableView.tableFooterView = emptyNote;
@@ -261,10 +265,10 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     return (NSInteger)(section == 0 ? _recents.count : _hits.count);
 }
 
-// The recents' heading sits over their card; the results have none, only the gap a section with no heading keeps.
+// The empty field labels its list. Typed results start at the next section gap.
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
     if (section == 0) return _recents.count ? SGSectionHeaderHeight() : CGFLOAT_MIN;
-    return SGSectionGap;
+    return _showingSuggestions ? SGSectionHeaderHeight() : SGSectionGap;
 }
 
 // No note under either card: the two sections are one list to the eye.
@@ -272,8 +276,9 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     return CGFLOAT_MIN;
 }
 
-// The recents' heading, with the way to forget them beside it; the results need none.
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    if (section == 1 && _showingSuggestions)
+        return SGSectionHeader(table, SGL(@"settings.search.suggested.header", @"Suggested settings"));
     if (section != 0 || !_recents.count) return nil;
     UIView *header = SGSectionHeader(table, SGL(@"settings.search.recent.header", @"Recently opened"));
     UIButton *clear = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -299,8 +304,8 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 
 - (void)clearRecents {
     SGSearchForgetRecents();
-    if (_index.recentsOnly) [self stopReading];
-    [self showResults];
+    if (_index.recentsOnly) [self readPagesWithPreferences:_prefsSnapshot];
+    else [self showResults];
 }
 
 // The row as it reads on its page, its trail where its subtitle would be, under the tile of the page it is in.

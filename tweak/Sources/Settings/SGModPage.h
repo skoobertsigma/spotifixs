@@ -26,6 +26,10 @@
 @property (nonatomic, copy) NSString *searchIdentifier;
 // Index the entry without constructing a dynamic list of songs or account data.
 @property (nonatomic) BOOL searchLeaf;
+// Another entry already indexes this destination and its settings. Keep this route in the table only.
+@property (nonatomic) BOOL searchShortcut;
+// Offer this root or category destination while search is empty, without building its page.
+@property (nonatomic) BOOL searchSuggested;
 // The rows behind a category can be indexed without instantiating a view controller.
 @property (nonatomic, strong) SGModSection *categoryContents;
 @property (nonatomic, copy) NSString *key;

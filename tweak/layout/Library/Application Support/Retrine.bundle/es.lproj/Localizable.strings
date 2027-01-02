@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "No disponible";
 "player.speed_pitch.unavailable_here" = "No disponible aquí";
 
+"player.styles.auto" = "Abrir con Sonando ahora";
 "player.styles.bedside" = "Mesita de noche";
 "player.styles.cinema" = "Cine";
 "player.styles.edit" = "Editar";
 "player.styles.flagship" = "Principal";
 "player.styles.highlight" = "Resaltar las palabras cantadas";
+"player.styles.keywords" = "vinilo disco aguja iPod rueda diseño pantalla completa";
 "player.styles.menu" = "Estilos del reproductor";
+"player.styles.motion_note" = "Anima las transiciones, el disco y las barras de Póster.";
+"player.styles.open_note" = "También puedes abrir Estilos del reproductor desde el menú de una canción. Desliza hacia abajo para volver a Sonando ahora.";
 "player.styles.set" = "Aplicar";
 "player.styles.timeline" = "Línea de tiempo";
 "player.styles.title" = "Estilos";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "Bloqueado";
 "settings.main.proxy.paused" = "En pausa (sin conexión)";
 "settings.main.proxy.waiting" = "Esperando al desbloqueo";
+"settings.main.quick_access.header" = "Acceso rápido";
 "settings.main.screens.header" = "Pantallas";
 "settings.main.screens.summary" = "Inicio, reproductor, letras y biblioteca";
 "settings.main.search_library.title" = "Buscar y Tu biblioteca";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "karaoke traducción romanización furigana sincronización retardo";
 "settings.search.mixdj.keywords" = "echo # Mezcla disco voz host hablar siguiente canción vibe #";
 "settings.search.none" = "Sin resultados. Prueba con otra palabra.";
-"settings.search.optimized.keywords" = "batería energía ahorro animaciones rendimiento";
+"settings.search.optimized.keywords" = "batería energía ahorro animaciones rendimiento calor calentamiento retraso tirones bajo consumo";
 "settings.search.pip.keywords" = "PiP letras flotantes vídeo";
 "settings.search.placeholder" = "Buscar";
 "settings.search.plan_label.keywords" = "tu plan spotify free premium panel lateral insignia fondo etiqueta cuenta color contraste ocultar";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "explorar categorías chips ordenar cuadrícula compacto carrusel";
 "settings.search.sing.keywords" = "cantar karaoke voz quitar espacial auriculares";
 "settings.search.spatial_voice.keywords" = "audio espacial envolvente seguimiento cabeza movimiento auriculares";
+"settings.search.suggested.header" = "Ajustes sugeridos";
 "settings.search.tabbar.keywords" = "barra navegación pestañas inferior";
 "settings.search.vibrations.keywords" = "hápticos vibración respuesta táctil";
 "settings.search.wireguard.keywords" = "solicitudes letras Genius directo fuentes bloqueadas túnel proxy VPN";

@@ -10,11 +10,20 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 ### Features
 
 * Open Player styles from a song’s menu to try seven layouts. Drag the arc in Poster to seek, tap the lyrics to expand them or tap the handle at the top to change styles. In Click Wheel, use MENU.
+* In Settings, open Quick access to preview and choose a player style, or turn on Open with Now Playing to use it automatically for songs.
+* Quick access also brings Player, Lyrics, Appearance and Optimized mode to the top of Settings. Search suggests common destinations before you type.
+* Slide your finger around Click Wheel to seek, then lift to play from that point. Tap the center for lyrics.
 * Swipe through live previews and tap Set to expand a card into the player. Pull down to return to Now Playing.
 * Poster’s bars move during playback. Lines rise as the song advances, with separate highlights for timed backing vocals. Bedside scrolls the lyrics below the controls.
 
+### Fixes
+
+* Turntable now spins a round cover label around a fixed spindle. The needle follows the song.
+* Reversing a swipe keeps the neighboring cards visible. Compact and landscape layouts keep controls clear of lyrics and artwork.
+
 ### Performance
 
+* Poster keeps its bars in sync through rotation. Timeline moves its clocks and divider together. Only the selected preview follows playback.
 * Playback progress moves smoothly between clock updates. Styles pause off screen and reduce motion as your device warms up.
 
 ## 1.6.0 (unreleased)

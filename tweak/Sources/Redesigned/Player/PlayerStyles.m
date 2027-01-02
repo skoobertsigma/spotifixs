@@ -1,4 +1,5 @@
 #import "PlayerStyles.h"
+#import "PlayerStylesClock.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefinements.h"
@@ -64,9 +65,9 @@ static void placeStyle(SGRStyleSurface *face, CGSize size, UIEdgeInsets margins)
     face.margins = rotate ? UIEdgeInsetsMake(margins.right, margins.top, margins.left, margins.bottom) : margins;
 }
 
-#import "PlayerStylesTransitions.inc"
-
 #if !defined(SGR_STYLE_SURFACES_ONLY)
 #import "PlayerMix.h"
+#import "PlayerStylesTransitions.inc"
+#import "PlayerStylesSettings.inc"
 #import "PlayerStylesSession.inc"
 #endif

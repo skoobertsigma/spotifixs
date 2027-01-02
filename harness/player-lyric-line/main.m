@@ -7,6 +7,7 @@
 // constants that carry them. Exits 1 on any failure.
 #import <UIKit/UIKit.h>
 #import "Redesigned/Player/PlayerLyricFit.h"
+#import "Redesigned/Player/PlayerStylesClock.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/SGPlayerClock.h"
@@ -299,6 +300,73 @@ static void checkPublishedClock(NSUInteger count) {
         (unsigned long)count, 2u * samples, setup * 1000, costs[0] * 1000, costs[1] * 1000);
 }
 
+// Replay the same progression and seeks through the old scans, the shared
+// index, and the production interval lookup. All three must agree. A visible
+// change can be later than a lock-screen break, never earlier than a word.
+static void checkStyleClock(NSUInteger count) {
+    NSMutableArray<SGKaraokeLine *> *rows = [NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger i = 0; i < count; i++) {
+        NSInteger t = i * 2100;
+        SGKaraokeLine *line = makeLine(@[@"a", @"b", @"c", @"d", @"e"], t, t + (i % 7 ? 1800 : 3700), YES, NO);
+        if (i % 3 == 1) line.backing = makeLine(@[@"a", @"b"], t + 730, t + 2570, YES, NO);
+        [rows addObject:line];
+    }
+    NSArray<SGKaraokeLine *> *sheet = rows.copy;
+    enum { samples = 4096 };
+    NSInteger positions[samples];
+    uint64_t checksums[3] = {0};
+    double times[3] = {0};
+    for (NSInteger i = 0; i < samples; i++)
+        positions[i] = (i % 29 == 0 ? i * 24777 : i * 197) % ((NSInteger)count * 2100) - 500;
+    for (NSInteger pass = 0; pass < 6; ++pass) {
+        NSInteger method = pass < 3 ? pass : 5 - pass;
+        SGKaraokeLeadInterval lead = {0};
+        CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+        for (NSInteger i = 0; i < samples; i++) {
+            NSInteger ms = positions[i];
+            if (!method) {
+                lead.index = SGKaraokeLeadLine(sheet, ms);
+                NSInteger wait = SGKaraokeMsToChange(sheet, ms, lead.index);
+                lead.until = wait < 0 ? NSIntegerMax : ms + wait;
+            } else lead = method == 1 ? SGKaraokePublishedInterval(sheet, ms) : SGRStyleLead(sheet, lead, ms);
+            SGKaraokeLine *line = lead.index >= 0 ? sheet[lead.index] : nil;
+            NSInteger until = lead.until;
+            NSInteger part = SGRStyleWord(line.words, ms, &until);
+            NSInteger echo = SGRStyleResponse(line.backing, YES, ms, &until);
+            HARNESS_CHECK(until > ms);
+            checksums[method] += (uint64_t)((lead.index + 1) * 64 + (part + 1) * 4 + echo + 1);
+        }
+        times[method] += CFAbsoluteTimeGetCurrent() - start;
+    }
+    HARNESS_CHECK(checksums[0] == checksums[1] && checksums[0] == checksums[2]);
+    printf("Style clock %lu lines, %u samples: scans %.3f ms, index %.3f ms, interval %.3f ms\n",
+        (unsigned long)count, 2u * samples, times[0] * 1000, times[1] * 1000, times[2] * 1000);
+    // Replay every *scheduled* event. No jump may skip a visible change,
+    // including a backing voice that outlasts the primary or several starts.
+    SGKaraokeLeadInterval lead = {0};
+    NSInteger next = -500, last = -1, wordIndex = -1, echoIndex = -1;
+    while (next != NSIntegerMax) {
+        NSInteger ms = next;
+        lead = SGRStyleLead(sheet, lead, ms);
+        HARNESS_CHECK(lead.index == SGKaraokeLeadLine(sheet, ms));
+        SGKaraokeLine *line = lead.index >= 0 ? sheet[lead.index] : nil;
+        next = lead.until;
+        NSInteger part = SGRStyleWord(line.words, ms, &next);
+        NSInteger echo = SGRStyleResponse(line.backing, YES, ms, &next);
+        HARNESS_CHECK(next > ms);
+        HARNESS_CHECK(ms == -500 || last != lead.index || wordIndex != part || echoIndex != echo);
+        if (next != NSIntegerMax) {
+            HARNESS_CHECK(SGKaraokeLeadLine(sheet, next - 1) == lead.index);
+            NSInteger boundary = NSIntegerMax;
+            HARNESS_CHECK(SGRStyleWord(line.words, next - 1, &boundary) == part);
+            HARNESS_CHECK(SGRStyleResponse(line.backing, YES, next - 1, &boundary) == echo);
+        }
+        last = lead.index;
+        wordIndex = part;
+        echoIndex = echo;
+    }
+}
+
 int main(void) {
     CGRect content = CGRectMake(32, 0, 329, 852);
     CGRect slot = SGRPlayerLineAboveBar(content, 520, 557, 17);
@@ -322,6 +390,8 @@ int main(void) {
     @autoreleasepool {
         checkPublishedClock(120);
         checkPublishedClock(512);
+        checkStyleClock(120);
+        checkStyleClock(512);
         verifyLockTrace();
         // The contract's own numbers, not the constants that carry them.
         HARNESS_CHECK(SGRLyricMinScale == 0.85);

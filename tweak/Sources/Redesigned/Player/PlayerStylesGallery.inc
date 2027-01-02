@@ -4,29 +4,28 @@ static void placeStyle(SGRStyleSurface *face, CGSize size, UIEdgeInsets margins)
 @interface SGRStyleGalleryButton : UIButton
 @end
 @implementation SGRStyleGalleryButton
+- (CGRect)styleHitBounds {
+    return CGRectInset(self.bounds, MIN(0, (self.bounds.size.width - 44) / 2),
+                                    MIN(0, (self.bounds.size.height - 44) / 2));
+}
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    CGRect hit = CGRectInset(self.bounds, MIN(0, (self.bounds.size.width - 44) / 2),
-                                         MIN(0, (self.bounds.size.height - 44) / 2));
-    return CGRectContainsPoint(hit, point);
+    return CGRectContainsPoint(self.styleHitBounds, point);
+}
+- (CGRect)accessibilityFrame {
+    return UIAccessibilityConvertFrameToScreenCoordinates(self.styleHitBounds, self);
 }
 @end
 
 static const CGFloat SGRStyleDotScale = .56;
 
-// One page is the card width plus the gap. Let a drag start on either
-// exposed neighbor without changing UIKit's native paging distance.
-@interface SGRStylePages : UIScrollView
-@end
-
-@implementation SGRStylePages
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    return CGRectContainsPoint(self.superview.bounds, [self convertPoint:point toView:self.superview]);
-}
-@end
+typedef NS_ENUM(NSInteger, SGRStylePaging) {
+    SGRStyleAtRest, SGRStyleDragging, SGRStyleDecelerating, SGRStyleChoosingPage
+};
 
 @interface SGRStyleGallery : UIView <UIScrollViewDelegate>
 @property (nonatomic) NSInteger selectedIndex;
 @property (nonatomic, readonly) SGRStyleSurface *currentPreview;
+@property (nonatomic, readonly) SGRStyleSurface *focusedPreview;
 @property (nonatomic, copy) dispatch_block_t onFocusChanged;
 @property (nonatomic) BOOL motionEnabled;
 @property (nonatomic, copy) void (^onSet)(NSInteger index);
@@ -44,7 +43,7 @@ static const CGFloat SGRStyleDotScale = .56;
     UIButton *_back, *_edit, *_apply;
     UIPageControl *_dots;
     UIView *_viewport;
-    SGRStylePages *_pages;
+    UIScrollView *_pages;
     UIView *_cards[3];
     __weak SGRStyleSurface *_focused;
     CALayer *_dim[3];
@@ -53,7 +52,9 @@ static const CGFloat SGRStyleDotScale = .56;
     CGSize _phone;
     UIEdgeInsets _margins;
     CGFloat _scale, _stride;
-    BOOL _rtl, _positioning, _dragging, _needsRefresh, _closing;
+    SGRStylePaging _paging;
+    NSInteger _targetIndex;
+    BOOL _rtl, _positioning, _closing, _dirty[3];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -84,9 +85,10 @@ static const CGFloat SGRStyleDotScale = .56;
     _viewport.clipsToBounds = YES;
     _viewport.accessibilityElementsHidden = YES;
     [self addSubview:_viewport];
-    _pages = [SGRStylePages new];
+    _pages = [UIScrollView new];
     _pages.clipsToBounds = NO;
     _pages.pagingEnabled = YES;
+    _pages.scrollsToTop = NO;
     _pages.showsHorizontalScrollIndicator = NO;
     _pages.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _pages.delegate = self;
@@ -150,15 +152,34 @@ static const CGFloat SGRStyleDotScale = .56;
     _edit.enabled = options.children.count > 0;
 }
 
-- (void)goBack { if (_onBack) _onBack(); }
+// The scroll view is one stride wide. The rest of the row, including both
+// exposed neighbors and the margins on short screens, starts the same pan.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit != self && hit != _viewport) return hit;
+    CGFloat y = [_viewport convertPoint:point fromView:self].y;
+    return y >= 0 && y < _viewport.bounds.size.height ? _pages : hit;
+}
+
+- (void)goBack { if (!_closing && _onBack) _onBack(); }
 - (BOOL)accessibilityPerformEscape { [self goBack]; return YES; }
-- (void)applyChoice { if (_onSet) _onSet(_selectedIndex); }
+- (void)applyChoice {
+    if (_closing) return;
+    if (_paging == SGRStyleChoosingPage) self.selectedIndex = _targetIndex;
+    if (_onSet) _onSet(_selectedIndex);
+}
+
 - (void)choosePage {
+    if (_closing) return;
     NSInteger target = _dots.currentPage;
-    if (!_motionEnabled || labs(target - _selectedIndex) != 1) {
+    if (!_motionEnabled || !UIView.areAnimationsEnabled || _stride <= 0 ||
+        _paging != SGRStyleAtRest || labs(target - _selectedIndex) != 1) {
         self.selectedIndex = target;
         return;
     }
+    _targetIndex = target;
+    _paging = SGRStyleChoosingPage;
+    [self publishFocus];
     [self finishZoom];
     [_pages setContentOffset:CGPointMake([self mirrored:target] * _stride, 0) animated:YES];
 }
@@ -178,78 +199,90 @@ static const CGFloat SGRStyleDotScale = .56;
     return (SGRStyleSurface *)self.currentCard.subviews.firstObject.subviews.firstObject;
 }
 
+// Set and Back can still use the card under the finger. Only a settled
+// preview owns the playback clock, word updates and repeating animations.
+- (SGRStyleSurface *)focusedPreview {
+    return _paging == SGRStyleAtRest && !_closing ? self.currentPreview : nil;
+}
+
 - (void)publishFocus {
-    if (_closing || _dragging || !_onFocusChanged) return;
-    SGRStyleSurface *next = self.currentPreview;
-    if (!next || _focused == next) return;
+    if (_closing || !_onFocusChanged) return;
+    SGRStyleSurface *next = self.focusedPreview;
+    if (_focused == next) return;
     _focused = next;
     _onFocusChanged();
 }
 
-// Keep only the nearest three previews alive. Page turns normally update three
-// transforms and a dim layer each, without relayout or artwork snapshots.
-- (void)focusCards {
-    if (_stride <= 0) return;
-    CGFloat center = CGRectGetMidX(_pages.bounds);
-    for (NSInteger slot = 0; slot < 3; slot++) {
+- (void)clearSlot:(NSInteger)slot {
+    if (!_cards[slot].tag) return;
+    [_cards[slot].subviews.firstObject removeFromSuperview];
+    _cards[slot].tag = 0;
+    _dirty[slot] = NO;
+}
+
+- (void)mountPage:(NSInteger)page {
+    NSInteger slot = page % 3, index = [self mirrored:page];
+    UIView *card = _cards[slot];
+    [self clearSlot:slot];
+    SGRStyleSurface *face = _makePreview(index, _phone);
+    if (!face) return;
+    // A separate scale parent preserves Cinema's rotation on the face.
+    UIView *sample = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, _phone}];
+    placeStyle(face, _phone, _margins);
+    [sample addSubview:face];
+    card.tag = index + 1;
+    card.bounds = CGRectMake(0, 0, _phone.width * _scale, _phone.height * _scale);
+    _dim[slot].frame = card.bounds;
+    card.center = CGPointMake((page + .5) * _stride, CGRectGetMidY(_pages.bounds));
+    card.layer.cornerRadius = MIN(36, card.bounds.size.width * .116);
+    sample.center = CGPointMake(CGRectGetMidX(card.bounds), CGRectGetMidY(card.bounds));
+    sample.transform = CGAffineTransformMakeScale(_scale, _scale);
+    [card addSubview:sample];
+}
+
+// The viewport is at most 1.32 strides wide. Only the nearest page and
+// its immediate neighbors can intersect it. Recycle on actual entry, so
+// crossing the midpoint and reversing never builds another player.
+- (void)updateCards {
+    if (!_makePreview || _stride <= 0 || _closing) return;
+    NSInteger center = [self mirrored:_selectedIndex];
+    CGFloat x = _pages.contentOffset.x, width = _phone.width * _scale;
+    CGFloat reach = (_viewport.bounds.size.width + width) / 2;
+    for (NSInteger page = center - 1; page <= center + 1; page++) {
+        NSInteger slot = (page + 3) % 3;
         UIView *card = _cards[slot];
-        if (!card.tag) continue;
-        CGFloat delta = (card.center.x - center) / _stride;
-        CGFloat d = _motionEnabled ? MIN(1, fabs(delta)) : 0;
+        CGFloat offset = page * _stride - x;
+        if (page < 0 || page >= SGRStyleCount() || fabs(offset) >= reach) {
+            if (_paging == SGRStyleAtRest) [self clearSlot:slot];
+            continue;
+        }
+        NSInteger index = [self mirrored:page];
+        if (card.tag != index + 1) {
+            [self mountPage:page];
+        } else if (_dirty[slot] && _paging == SGRStyleAtRest && !_zoom) {
+            _dirty[slot] = NO;
+            if (_refreshPreview) _refreshPreview((id)card.subviews.firstObject.subviews.firstObject, index);
+            else [self mountPage:page];
+        }
+        if (!_motionEnabled) continue;
+        CGFloat d = MIN(1, fabs(offset) / _stride);
         CGFloat weight = d * d * (3 - 2 * d);
         CGFloat scale = 1 - .004 * weight;
-        CGFloat inset = (1 - scale) * card.bounds.size.width * .5;
-        card.transform = weight ? CGAffineTransformMake(scale, 0, 0, scale, -copysign(inset, delta), 0) : CGAffineTransformIdentity;
+        CGFloat inset = (1 - scale) * width * .5;
+        CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, scale, -copysign(inset, offset), 0);
+        if (CGAffineTransformEqualToTransform(card.transform, transform)) continue;
+        card.transform = transform;
         _dim[slot].opacity = .06 * weight;
     }
 }
 
-- (void)fillAroundPage:(NSInteger)center {
-    if (!_makePreview || _stride <= 0) return;
-    for (NSInteger page = center - 1; page <= center + 1; page++) {
-        if (page < 0 || page >= SGRStyleCount()) continue;
-        UIView *card = _cards[page % 3];
-        NSInteger index = [self mirrored:page];
-        UIView *sample = card.subviews.firstObject;
-        if (card.tag == index + 1 && sample) continue;
-        [sample removeFromSuperview];
-        card.tag = 0;
-        SGRStyleSurface *face = _makePreview(index, _phone);
-        if (!face) continue;
-        // A separate scale parent preserves Cinema's rotation on the face.
-        sample = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, _phone}];
-        placeStyle(face, _phone, _margins);
-        [sample addSubview:face];
-        card.tag = index + 1;
-        card.bounds = CGRectMake(0, 0, _phone.width * _scale, _phone.height * _scale);
-        _dim[page % 3].frame = card.bounds;
-        card.center = CGPointMake((page + .5) * _stride, CGRectGetMidY(_pages.bounds));
-        card.layer.cornerRadius = MIN(36, card.bounds.size.width * .116);
-        sample.center = CGPointMake(CGRectGetMidX(card.bounds), CGRectGetMidY(card.bounds));
-        sample.transform = CGAffineTransformMakeScale(_scale, _scale);
-        [card addSubview:sample];
-    }
-    [self focusCards];
-}
-
-- (void)rebuildCards {
-    for (NSInteger slot = 0; slot < 3; slot++) {
-        [_cards[slot].subviews.firstObject removeFromSuperview];
-        _cards[slot].tag = 0;
-    }
-    [self fillAroundPage:[self mirrored:_selectedIndex]];
-    [self publishFocus];
-}
-
 - (void)reloadPreviews {
     if (_closing) return;
-    if (_dragging || _pages.decelerating || _zoom) { _needsRefresh = YES; return; }
-    _needsRefresh = NO;
-    if (!_refreshPreview) { [self rebuildCards]; return; }
-    for (NSInteger slot = 0; slot < 3; slot++) {
-        UIView *card = _cards[slot];
-        if (card.tag) _refreshPreview((id)card.subviews.firstObject.subviews.firstObject, card.tag - 1);
-    }
+    // A replacement made during the swipe already has the latest content.
+    for (NSInteger slot = 0; slot < 3; slot++) _dirty[slot] = _cards[slot].tag != 0;
+    if (_paging != SGRStyleAtRest || _zoom) return;
+    [self updateCards];
+    [self publishFocus];
 }
 
 - (void)showIndex:(NSInteger)index {
@@ -265,57 +298,53 @@ static const CGFloat SGRStyleDotScale = .56;
     _dots.accessibilityLabel = _name.text;
 }
 
+- (void)settled {
+    if (_paging == SGRStyleChoosingPage) _dots.currentPage = _selectedIndex;
+    _paging = SGRStyleAtRest;
+    [self updateCards];
+    [self publishFocus];
+}
+
 - (void)setSelectedIndex:(NSInteger)index {
+    if (_closing) return;
     [self finishZoom];
     [self showIndex:index];
     if (_stride <= 0) return;
     _positioning = YES;
-    _pages.contentOffset = CGPointMake([self mirrored:_selectedIndex] * _stride, 0);
+    [_pages setContentOffset:CGPointMake([self mirrored:_selectedIndex] * _stride, 0) animated:NO];
     _positioning = NO;
-    [self fillAroundPage:[self mirrored:_selectedIndex]];
-    [self publishFocus];
+    if (_paging == SGRStyleDragging && _pages.dragging) [self updateCards];
+    else [self settled];
 }
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
+    if (_closing) return;
+    _paging = SGRStyleDragging;
+    _dots.currentPage = _selectedIndex;
+    [self publishFocus];
     [self finishZoom];
-    _dragging = YES;
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
     if (_positioning || _closing || _stride <= 0) return;
-    NSInteger page = lround(scroll.contentOffset.x / _stride);
-    if (page >= 0 && page < SGRStyleCount() && page != [self mirrored:_selectedIndex]) {
-        [self showIndex:[self mirrored:page]];
-        // A fast second flick can overtake the previous settling pass.
-        if (!_dragging || !self.currentCard) {
-            [self fillAroundPage:page];
-            return;
-        }
-    }
-    [self focusCards];
-}
-
-- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity
-             targetContentOffset:(inout CGPoint *)target {
-    // On a short, fast flick the outgoing neighbor is still peeking in.
-    // Recycle it only after that edge clears, at the latest at the midpoint.
-    if (_stride > 0 && !_closing && fabs(target->x - scroll.contentOffset.x) < _stride * .8)
-        [self fillAroundPage:MAX(0, MIN(SGRStyleCount() - 1, lround(target->x / _stride)))];
-}
-
-- (void)settled {
-    if (_closing) return;
-    [self fillAroundPage:[self mirrored:_selectedIndex]];
-    if (_needsRefresh) [self reloadPreviews];
-    [self publishFocus];
+    NSInteger page = MAX(0, MIN(SGRStyleCount() - 1, lround(scroll.contentOffset.x / _stride)));
+    if (page != [self mirrored:_selectedIndex]) [self showIndex:[self mirrored:page]];
+    [self updateCards];
 }
 
 - (void)scrollViewDidEndDragging:(UIScrollView *)scroll willDecelerate:(BOOL)decelerate {
-    _dragging = NO;
-    if (!decelerate) [self settled];
+    if (_paging != SGRStyleDragging || _closing) return;
+    if (decelerate) _paging = SGRStyleDecelerating;
+    else [self settled];
 }
-- (void)scrollViewDidEndDecelerating:(UIScrollView *)scroll { [self settled]; }
-- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scroll { [self settled]; }
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scroll {
+    if (_paging == SGRStyleDecelerating && !_closing && !_positioning) [self settled];
+}
+
+- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scroll {
+    if (_paging == SGRStyleChoosingPage && !_closing && !_positioning) [self settled];
+}
 
 // The preview has the player's actual bounds and safe area. Zoom its parent
 // so text, artwork, progress and rotated Cinema stay in the same coordinate
@@ -341,9 +370,12 @@ static const CGFloat SGRStyleDotScale = .56;
 
 - (void)finishZoom {
     UIViewPropertyAnimator *zoom = _zoom;
-    if (!zoom || zoom.state != UIViewAnimatingStateActive) return;
-    [zoom stopAnimation:NO];
-    [zoom finishAnimationAtPosition:zoom.reversed ? UIViewAnimatingPositionStart : UIViewAnimatingPositionEnd];
+    if (!zoom) return;
+    // A cancelled animator can leave the viewport partially scaled. A drag
+    // needs the compact coordinate system before UIKit computes its offset.
+    if (zoom.state == UIViewAnimatingStateActive) [zoom stopAnimation:YES];
+    if (!_closing) [UIView performWithoutAnimation:^{ [self showCards:YES]; }];
+    [self finishCards];
 }
 
 - (void)setMotionEnabled:(BOOL)enabled {
@@ -352,8 +384,15 @@ static const CGFloat SGRStyleDotScale = .56;
     if (!enabled) {
         [_name.layer removeAnimationForKey:@"styleName"];
         [self finishZoom];
+        if (_closing) return;
+        for (NSInteger slot = 0; slot < 3; slot++) {
+            _cards[slot].transform = CGAffineTransformIdentity;
+            _dim[slot].opacity = 0;
+        }
+        if (_paging == SGRStyleChoosingPage) self.selectedIndex = _targetIndex;
+    } else {
+        [self updateCards];
     }
-    [self focusCards];
 }
 
 - (void)finishCards {
@@ -363,8 +402,9 @@ static const CGFloat SGRStyleDotScale = .56;
         _onDismiss = nil;
         [self removeFromSuperview];
         if (done) done();
-    } else if (_needsRefresh) {
-        [self reloadPreviews];
+    } else if (_paging == SGRStyleAtRest && (_dirty[0] || _dirty[1] || _dirty[2])) {
+        [self updateCards];
+        [self publishFocus];
     }
 }
 
@@ -385,11 +425,19 @@ static const CGFloat SGRStyleDotScale = .56;
         // Hand the clock back to the moving player once the artwork is in place.
         [_zoom addAnimations:^{ weakSelf.alpha = 0; } delayFactor:.65];
     }
-    [_zoom addCompletion:^(UIViewAnimatingPosition position) { [weakSelf finishCards]; }];
+    _zoom.userInteractionEnabled = YES;
+    [_zoom addCompletion:^(UIViewAnimatingPosition position) {
+        SGRStyleGallery *view = weakSelf;
+        if (!view) return;
+        if (!view->_closing && position != UIViewAnimatingPositionEnd)
+            [UIView performWithoutAnimation:^{ [view showCards:YES]; }];
+        [view finishCards];
+    }];
     [_zoom startAnimation];
 }
 
 - (void)presentCards {
+    if (_closing || _zoom) return;
     [self layoutIfNeeded];
     if (!_motionEnabled || !self.currentCard || _scale <= 0 || !UIView.areAnimationsEnabled) return;
     [UIView performWithoutAnimation:^{ [self showCards:NO]; }];
@@ -398,6 +446,9 @@ static const CGFloat SGRStyleDotScale = .56;
 
 - (void)dismissToIndex:(NSInteger)index completion:(dispatch_block_t)completion {
     if (_closing) return;
+    BOOL match = _selectedIndex == index;
+    BOOL animate = _motionEnabled && self.currentCard && _scale > 0 && UIView.areAnimationsEnabled;
+    if (_zoom && (!match || !animate || _zoom.state != UIViewAnimatingStateActive)) [self finishZoom];
     _closing = YES;
     _onDismiss = [completion copy];
     self.userInteractionEnabled = NO;
@@ -410,11 +461,10 @@ static const CGFloat SGRStyleDotScale = .56;
         return;
     }
     UIView *card = self.currentCard;
-    if (!_motionEnabled || !card || _scale <= 0 || !UIView.areAnimationsEnabled) {
+    if (!animate) {
         [self finishCards];
         return;
     }
-    BOOL match = _selectedIndex == index;
     // If Set lands during deceleration, the selected card can start partly
     // outside the viewport. Let it clear that edge as it settles to center.
     if (match) _viewport.clipsToBounds = NO;
@@ -427,6 +477,10 @@ static const CGFloat SGRStyleDotScale = .56;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (_closing) {
+        if (!CGSizeEqualToSize(_phone, self.bounds.size)) [self finishZoom];
+        return;
+    }
     CGRect safe = UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets);
     CGFloat w = safe.size.width, h = safe.size.height;
     if (w < 120 || h < 180) return;
@@ -459,10 +513,13 @@ static const CGFloat SGRStyleDotScale = .56;
     CGFloat viewport = MIN(w, stride * 1.32);
     CGRect pageFrame = CGRectMake((viewport - stride) / 2, 0, stride, height);
     if (CGSizeEqualToSize(_phone, phone) && UIEdgeInsetsEqualToEdgeInsets(_margins, self.safeAreaInsets) &&
-        _scale == scale && _rtl == rtl && CGRectEqualToRect(_pages.frame, pageFrame)) return;
+        _scale == scale && _rtl == rtl && CGRectEqualToRect(_pages.frame, pageFrame)) {
+        _viewport.center = CGPointMake(center, start + height / 2);
+        return;
+    }
     [self finishZoom];
-    if (_closing) return;
     _positioning = YES;
+    if (_paging == SGRStyleChoosingPage) [self showIndex:_targetIndex];
     _phone = phone;
     _margins = self.safeAreaInsets;
     _rtl = rtl;
@@ -471,8 +528,10 @@ static const CGFloat SGRStyleDotScale = .56;
     _viewport.frame = CGRectMake(center - viewport / 2, start, viewport, height);
     _pages.frame = pageFrame;
     _pages.contentSize = CGSizeMake(stride * SGRStyleCount(), height);
-    _pages.contentOffset = CGPointMake([self mirrored:_selectedIndex] * stride, 0);
+    [_pages setContentOffset:CGPointMake([self mirrored:_selectedIndex] * stride, 0) animated:NO];
     _positioning = NO;
-    [self rebuildCards];
+    for (NSInteger slot = 0; slot < 3; slot++) [self clearSlot:slot];
+    if (_paging == SGRStyleDragging && _pages.dragging) [self updateCards];
+    else [self settled];
 }
 @end

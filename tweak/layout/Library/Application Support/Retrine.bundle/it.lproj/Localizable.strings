@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "Non disponibile";
 "player.speed_pitch.unavailable_here" = "Non disponibile qui";
 
+"player.styles.auto" = "Apri con In riproduzione";
 "player.styles.bedside" = "Comodino";
 "player.styles.cinema" = "Cinema";
 "player.styles.edit" = "Modifica";
 "player.styles.flagship" = "In primo piano";
 "player.styles.highlight" = "Evidenzia le parole cantate";
+"player.styles.keywords" = "vinile disco puntina iPod ghiera layout schermo intero";
 "player.styles.menu" = "Stili del lettore";
+"player.styles.motion_note" = "Anima le transizioni, il disco e le barre di Poster.";
+"player.styles.open_note" = "Puoi anche aprire Stili del lettore dal menu di un brano. Scorri verso il basso per tornare a In riproduzione.";
 "player.styles.set" = "Applica";
 "player.styles.timeline" = "Sequenza temporale";
 "player.styles.title" = "Stili";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "Bloccato";
 "settings.main.proxy.paused" = "In pausa (offline)";
 "settings.main.proxy.waiting" = "In attesa dello sblocco";
+"settings.main.quick_access.header" = "Accesso rapido";
 "settings.main.screens.header" = "Schermate";
 "settings.main.screens.summary" = "Home, lettore, testi e libreria";
 "settings.main.search_library.title" = "Ricerca e libreria";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "karaoke traduzione traslitterazione furigana sincronizzazione ritardo";
 "settings.search.mixdj.keywords" = "echo dj mix disco voce conduttore interventi prossimo brano atmosfera";
 "settings.search.none" = "Nessun risultato. Prova un’altra parola.";
-"settings.search.optimized.keywords" = "batteria energia risparmio energetico animazioni prestazioni";
+"settings.search.optimized.keywords" = "batteria energia risparmio energetico animazioni prestazioni calore surriscaldamento ritardo scatti";
 "settings.search.pip.keywords" = "PiP testi mobili video finestra";
 "settings.search.placeholder" = "Cerca";
 "settings.search.plan_label.keywords" = "piano spotify free premium menu laterale badge sfondo etichetta account testo colore contrasto nascondi";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "sfoglia categorie filtri ordina griglia compatta carosello";
 "settings.search.sing.keywords" = "sing karaoke canto voce rimuovi spaziale cuffie";
 "settings.search.spatial_voice.keywords" = "audio spaziale surround rilevamento testa movimento cuffie";
+"settings.search.suggested.header" = "Impostazioni suggerite";
 "settings.search.tabbar.keywords" = "barra navigazione schede in basso";
 "settings.search.vibrations.keywords" = "feedback aptico vibrazione vibrazioni tatto";
 "settings.search.wireguard.keywords" = "testi richieste Genius dirette bloccate fonti tunnel proxy VPN";

@@ -27,13 +27,14 @@ static BOOL styleInlineLyrics(NSInteger index) {
     UIViewPropertyAnimator *_readingMotion;
     SGRKaraokeView *_karaoke;
     NSArray<SGKaraokeLine *> *_lines;
+    SGKaraokeLeadInterval _lead;
     NSString *_uri, *_uid, *_track;
     UIImage *_artwork;
     NSTimer *_timer;
     NSInteger _lineIndex, _wordIndex, _backingWordIndex;
     double _sampleTime, _position, _rate;
     SGRStyleSeekRequest _seekRequest;
-    BOOL _styleWords;
+    BOOL _styleWords, _estimateWords;
     CFTimeInterval _previousTapped;
     BOOL _presented, _active, _expanded, _timed, _waiting, _saved;
 }
@@ -45,8 +46,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
     self.view.accessibilityViewIsModal = YES;
-    _style = SGInt(SGRKeyPlayerStyle, SGRStyleArc);
-    if (_style < 0 || _style >= SGRStyleCount()) _style = SGRStyleArc;
+    _style = SGRSelectedPlayerStyle();
     [self replaceFace];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[SGRNowPlayingArtworkDidChangeNotification, SGLocalFileEditsDidChangeNotification,
@@ -85,8 +85,10 @@ static BOOL styleInlineLyrics(NSInteger index) {
     if (_readingMotion && (fabs(_collapsedFace.frame.size.width - self.view.bounds.size.width) > .5 ||
                            fabs(_collapsedFace.frame.size.height - self.view.bounds.size.height) > .5)) [self finishReadingMotion];
     CGSize oldSize = _face.bounds.size;
+    UIEdgeInsets oldInsets = _face.margins;
     placeStyle(_face, self.view.bounds.size, self.view.safeAreaInsets);
-    if (!CGSizeEqualToSize(oldSize, _face.bounds.size) && [_face isKindOfClass:SGRStylePoster.class] && !_gallery && _active) {
+    if ([_face isKindOfClass:SGRStylePoster.class] && !_gallery && _active &&
+        (!CGSizeEqualToSize(oldSize, _face.bounds.size) || !UIEdgeInsetsEqualToEdgeInsets(oldInsets, _face.margins))) {
         _lineIndex = NSIntegerMin;
         [self tick];
     }
@@ -106,8 +108,6 @@ static BOOL styleInlineLyrics(NSInteger index) {
     [_gallery setMotionEnabled:NO];
     [_leavingGallery setMotionEnabled:NO];
     _face.interactionMotion = NO;
-    [_timer invalidate];
-    _timer = nil;
     _face.moving = NO;
     _karaoke.renderingSuspended = YES;
     if (_face.seek.tracking) [_face.seek cancelTrackingWithEvent:nil];
@@ -323,7 +323,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!_active) return;
+    if (!_active || (_gallery && !_livePreview)) return;
     // The shared change callback compares track URIs. Consecutive copies
     // can advance under the same URI, leaving only the queue UID changed.
     SPTPlayerTrack *track = state.track;
@@ -378,7 +378,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
     NSString *track = SGKaraokePlayingTrack();
     BOOL needsLyrics = _expanded || styleInlineLyrics(_style) || _gallery;
     if (!(_track == track || [_track isEqual:track])) { _track = [track copy]; _waiting = NO; }
-    NSArray *lines = track.length ? SGKaraokeLinesForTrack(track) : nil;
+    NSArray *lines = needsLyrics && track.length ? SGKaraokeLinesForTrack(track) : nil;
     if (needsLyrics && track.length && !lines && !_waiting) {
         _waiting = YES;
         if (!SGKaraokeLooking(track)) SGKaraokeRequestLyrics(track);
@@ -387,14 +387,20 @@ static BOOL styleInlineLyrics(NSInteger index) {
     BOOL newLines = lines != _lines;
     if (newLines) {
         _lines = lines;
-        _timed = lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
+        _lead = (SGKaraokeLeadInterval){0};
+        _timed = SGKaraokePublishedTiming(lines) != SGKaraokeTimingNone;
     }
+    BOOL words = !styleConservingPower() && SGEnabled(SGRKeyStyleWords);
+    BOOL estimate = words && SGHidden(SGKeyLyricsSimulateWords);
+    BOOL retime = _styleWords != words || _estimateWords != estimate;
+    _styleWords = words;
+    _estimateWords = estimate;
     if (_gallery) {
         _previousTapped = 0;
         if (changed) _saved = SGRStyleSongSaved();
         _face.moving = NO;
         [_gallery setMotionEnabled:SGRStyleTransitionsEnabled()];
-        if (changed || newArt || newLines) {
+        if (changed || newArt || newLines || retime || !wasActive) {
             _lineIndex = _wordIndex = NSIntegerMin;
             [_gallery reloadPreviews];
         }
@@ -446,9 +452,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
         page.stage.hidden = !render;
         page.lyric.hidden = page.nextLyric.hidden = render;
     }
-    BOOL words = !styleConservingPower() && SGEnabled(SGRKeyStyleWords);
-    if (changed || newLines || !_lines.count || _styleWords != words || !wasActive || _leavingGallery) _lineIndex = _wordIndex = NSIntegerMin;
-    _styleWords = words;
+    if (changed || newLines || !_lines.count || retime || !wasActive || _leavingGallery) _lineIndex = _wordIndex = NSIntegerMin;
     [self tick];
 }
 
@@ -470,19 +474,19 @@ static BOOL styleInlineLyrics(NSInteger index) {
 
 // Return the next lyric boundary in media milliseconds, or -1 for no wake.
 - (NSInteger)showLyrics:(SGRStyleSurface *)face at:(NSInteger)ms {
-    NSInteger index = _timed ? SGKaraokeLeadLine(_lines, ms) : -1;
+    if (_timed) _lead = SGRStyleLead(_lines, _lead, ms);
+    NSInteger index = _timed ? _lead.index : -1;
+    NSInteger until = _timed ? _lead.until : NSIntegerMax;
     SGKaraokeLine *line = index >= 0 ? _lines[index] : nil;
     BOOL still = face.preview && !face.focusedPreview;
     BOOL bed = [face isKindOfClass:SGRStyleBed.class];
     BOOL poster = [face isKindOfClass:SGRStylePoster.class];
-    BOOL highlight = face.preview ? (!styleConservingPower() && SGEnabled(SGRKeyStyleWords)) : _styleWords;
-    // Only use estimated words when the listener has opted in.
-    BOOL estimate = highlight && line && SGHidden(SGKeyLyricsSimulateWords);
-    BOOL words = line && highlight && (line.timing == SGKaraokeTimingWords || estimate);
-    SGKaraokeLine *response = bed ? nil : line.backing;
-    BOOL backing = response && highlight && (response.timing == SGKaraokeTimingWords || estimate);
-    NSInteger word = words ? styleWordAt(line.words, ms) : -1;
-    NSInteger echo = backing ? styleWordAt(response.words, ms) : (response && highlight && response.start <= ms ? 0 : -1);
+    // A one-line layout never draws a response. Its words must not wake the clock.
+    BOOL words = line && _styleWords && (line.timing == SGKaraokeTimingWords || _estimateWords);
+    SGKaraokeLine *response = (poster || _expanded) ? line.backing : nil;
+    BOOL backing = response && _styleWords && (response.timing == SGKaraokeTimingWords || _estimateWords);
+    NSInteger word = words ? SGRStyleWord(line.words, ms, &until) : -1;
+    NSInteger echo = _styleWords ? SGRStyleResponse(response, backing, ms, &until) : -1;
     BOOL change = still || _lineIndex != index;
     if (change || _wordIndex != word || _backingWordIndex != echo) {
         BOOL animate = !still && _lineIndex != NSIntegerMin && face.moving && !_readingMotion &&
@@ -497,7 +501,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
                 if (change) face.lyric.textColor = UIColor.whiteColor;
                 face.lyric.attributedText = styleSungText(SGKaraokeLineText(line), line.words, word, words, size, poster && !still);
             }
-            if (!bed && (change || _backingWordIndex != echo)) {
+            if ((poster || _expanded) && (change || _backingWordIndex != echo)) {
                 if (animate && !advance) styleFadeContents(face.nextLyric, change ? .19 : .11);
                 if (response && backing) {
                     face.nextLyric.attributedText = styleSungText(SGKaraokeLineText(response), response.words, echo, YES, 0, poster && !still);
@@ -532,14 +536,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
         }
         if (!still) { _lineIndex = index; _wordIndex = word; _backingWordIndex = echo; }
     }
-    if (!_timed || still) return -1;
-    NSInteger delay = SGKaraokeMsToChange(_lines, ms, words ? index : -1);
-    if (response && highlight) {
-        NSInteger boundary = backing ? (echo + 1 < (NSInteger)response.words.count ? response.words[echo + 1].start : -1)
-                                     : response.start;
-        if (boundary > ms && (delay < 0 || boundary - ms < delay)) delay = boundary - ms;
-    }
-    return delay;
+    return still || until == NSIntegerMax ? -1 : until - ms;
 }
 
 - (void)stopGalleryPreview {
@@ -552,7 +549,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
 
 - (void)focusGallery {
     if (!_active || !_gallery || self.closing) return;
-    SGRStyleSurface *preview = _gallery.currentPreview;
+    SGRStyleSurface *preview = _gallery.focusedPreview;
     if (preview == _livePreview && _previewStyle == _gallery.selectedIndex) return;
     [self stopGalleryPreview];
     if (!preview) return;
@@ -580,7 +577,8 @@ static BOOL styleInlineLyrics(NSInteger index) {
     }
     _position = ms / 1000.;
     target.paused = !state || state.isPaused;
-    BOOL animate = styleMotionAllowed();
+    BOOL conserving = styleConservingPower();
+    BOOL animate = !conserving && SGRStyleTransitionsEnabled();
     target.interactionMotion = !_gallery && animate;
     target.moving = !_leavingGallery && !_readingMotion && _rate > 0 && ms >= 0 && animate;
     if (!target.seek.tracking) [target displayPosition:_position duration:state.duration rate:_rate];
@@ -594,7 +592,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
         target.moving = NO;
         if (!_seekRequest.sent) return;
     }
-    NSTimeInterval interval = stopped ? .8 : MAX(styleConservingPower() ? .5 : .06, delay / (1000. * _rate));
+    NSTimeInterval interval = stopped ? .8 : delay / (1000. * _rate);
     if (_seekRequest.sent) interval = MIN(interval, MAX(.01, _seekRequest.sent + .8 - _sampleTime));
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:interval repeats:NO block:^(NSTimer *timer) { [weakSelf tick]; }];

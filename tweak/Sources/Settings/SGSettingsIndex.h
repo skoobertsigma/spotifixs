@@ -58,7 +58,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 @interface SGSettingsIndex : NSObject
 // Reads the page itself now, and lines up the pages its rows open.
 - (void)startWithRoot:(SGModPage *)root;
-// An empty field only needs the paths to saved destinations. Start a full index for the first typed query.
+// On an empty field, read root suggestions and the paths to saved destinations. Index the rest on typing.
 - (void)startWithRoot:(SGModPage *)root recentsOnly:(BOOL)recentsOnly;
 @property (nonatomic, readonly) BOOL recentsOnly;
 // Builds and reads the next page in line, then asks for the pass after it at once; NO when none is left.
@@ -74,12 +74,14 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 - (void)stepScheduled:(NSNumber *)generation;
 // Asks the run loop for the first pass, which asks for the next one after it until the pages are read.
 - (void)scheduleStep;
-// The best 60 rows containing every word of `query`: title prefixes, other title matches, then keywords,
-// subtitles and trails. A full header control caption follows exact titles but leads partial titles.
+// The best 60 matches, ordered by exact title, full control caption, title prefix,
+// other title matches, then keywords, subtitles and trails.
 // Rows within a rank retain page order. The query is the
 // text as typed; it is folded here, so width, diacritics and case do not tell two words apart.
 - (NSArray<SGSettingsHit *> *)hitsForQuery:(NSString *)query;
 // The stored places the rows read so far hold, in the stored order, at most six.
 - (NSArray<SGSettingsHit *> *)recentHits;
+// Visible root destinations for a fresh field. Their child pages are only built when selected or searched.
+- (NSArray<SGSettingsHit *> *)suggestedHits;
 - (void)rememberPlace:(NSArray<NSString *> *)place;
 @end

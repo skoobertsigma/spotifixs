@@ -893,12 +893,16 @@
 "player.speed_pitch.unavailable" = "사용할 수 없음";
 "player.speed_pitch.unavailable_here" = "여기서는 사용할 수 없음";
 
+"player.styles.auto" = "지금 재생 중과 함께 열기";
 "player.styles.bedside" = "침대 옆";
 "player.styles.cinema" = "시네마";
 "player.styles.edit" = "편집";
 "player.styles.flagship" = "플래그십";
 "player.styles.highlight" = "부르는 단어 강조";
+"player.styles.keywords" = "바이닐 레코드 바늘 아이팟 iPod 휠 레이아웃 전체 화면";
 "player.styles.menu" = "플레이어 스타일";
+"player.styles.motion_note" = "화면 전환, 레코드 회전 및 포스터 막대에 애니메이션을 적용합니다.";
+"player.styles.open_note" = "곡 메뉴에서도 플레이어 스타일을 열 수 있습니다. 아래로 쓸어내리면 지금 재생 중으로 돌아갑니다.";
 "player.styles.set" = "적용";
 "player.styles.timeline" = "타임라인";
 "player.styles.title" = "스타일";
@@ -3258,6 +3262,7 @@
 "settings.main.proxy.blocked" = "차단됨";
 "settings.main.proxy.paused" = "일시 중지됨 (오프라인)";
 "settings.main.proxy.waiting" = "잠금 해제 대기 중";
+"settings.main.quick_access.header" = "빠른 설정";
 "settings.main.screens.header" = "화면";
 "settings.main.screens.summary" = "홈, 플레이어, 가사, 라이브러리";
 "settings.main.search_library.title" = "검색 및 라이브러리";
@@ -4887,7 +4892,7 @@
 "settings.search.lyrics.keywords" = "가사 노래방 번역 발음 후리가나 루비 동기화 싱크 딜레이";
 "settings.search.mixdj.keywords" = "echo DJ 믹스 디스코 목소리 진행자 멘트 다음 곡 분위기";
 "settings.search.none" = "검색 결과가 없습니다. 다른 단어로 검색해 보세요.";
-"settings.search.optimized.keywords" = "배터리 전원 절약 저전력 애니메이션 성능";
+"settings.search.optimized.keywords" = "배터리 전원 절약 저전력 애니메이션 성능 발열 과열 지연 끊김";
 "settings.search.pip.keywords" = "PiP 플로팅 가사 동영상";
 "settings.search.placeholder" = "검색";
 "settings.search.plan_label.keywords" = "내 요금제 플랜 스포티파이 무료 프리미엄 사이드 메뉴 배지 배경 라벨 계정 텍스트 글자 색상 컬러 대비 숨기기 your plan spotify free premium side drawer badge background label account text color";
@@ -4900,6 +4905,7 @@
 "settings.search.search_library.keywords" = "둘러보기 카테고리 필터 칩 정렬 격자 보관함 간결한 목록 캐러셀";
 "settings.search.sing.keywords" = "싱 가라오케 노래방 보컬 음성 제거 반주 공간 음향 헤드폰";
 "settings.search.spatial_voice.keywords" = "공간 음향 공간 오디오 서라운드 헤드 트래킹 헤드폰 모션";
+"settings.search.suggested.header" = "추천 설정";
 "settings.search.tabbar.keywords" = "내비게이션 바 탐색 탭 막대 하단 바 하단 탭";
 "settings.search.vibrations.keywords" = "햅틱 진동 햅틱 피드백 진동 세기";
 "settings.search.wireguard.keywords" = "가사 요청 Genius 지니어스 직접 차단 소스 터널 프록시 VPN";
