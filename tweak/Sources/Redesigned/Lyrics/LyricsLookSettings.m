@@ -20,7 +20,7 @@ static SGModRow *sizeRow(NSString *title, SGRLyricsPlace place) {
     SGModRow *row = SGMenuRow(title, names, ^NSString * { return names[(NSUInteger)SGRLyricsSizeChoice(place)]; },
                               ^(NSInteger index) { SGRSetLyricsSizeChoice(place, index); });
     row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
-        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsPreviewOptions *sample = [SGRLyricsPreviewOptions new];
         SGRLyricsLook look = sample.look;
         CGFloat share = SGRLyricsSizeShareForChoice(index);
         if (share != 1) look.size = round(look.size * share);
@@ -41,7 +41,7 @@ static SGModRow *lookChoice(NSString *title, NSArray<NSString *> *names, NSInteg
         SGRSetLyricsLook(look, nil);
     });
     row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
-        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsPreviewOptions *sample = [SGRLyricsPreviewOptions new];
         SGRLyricsLook look = sample.look;
         change(&look, index);
         sample.look = look;
@@ -415,7 +415,7 @@ static SGModSection *colorSection(void) {
         ^(NSInteger index) { SGRSetLyricsColorMode(index); });
     mode.searchIdentifier = @"lyrics.colors";
     mode.visualPreview = ^UIView *(NSInteger index, CGSize size) {
-        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsPreviewOptions *sample = [SGRLyricsPreviewOptions new];
         sample.colorMode = index;
         return [sample viewWithSize:size];
     };

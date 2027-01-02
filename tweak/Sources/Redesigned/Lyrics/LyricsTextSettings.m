@@ -85,7 +85,7 @@ UIViewController *SGRLyricsTextLookPage(SGRLyricsText text) {
             SGRSetLyricsTextLook(text, look);
         });
     weight.visualPreview = ^UIView *(NSInteger index, CGSize size) {
-        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsPreviewOptions *sample = [SGRLyricsPreviewOptions new];
         sample.text = text;
         sample.weight = index;
         return [sample viewWithSize:size];

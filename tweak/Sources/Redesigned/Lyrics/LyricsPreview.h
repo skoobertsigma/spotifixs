@@ -3,7 +3,7 @@
 #import "LyricsLook.h"
 #import "LyricsText.h"
 
-@interface SGRLyricsPreview : NSObject
+@interface SGRLyricsPreviewOptions : NSObject
 @property (nonatomic) SGRLyricsLook look;
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic) SGRLyricsColorMode colorMode;

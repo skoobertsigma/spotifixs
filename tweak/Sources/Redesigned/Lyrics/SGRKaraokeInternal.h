@@ -24,9 +24,9 @@ static const double kBreakCollapse = 0.5;
 @interface SGRKaraokeStyle : NSObject
 // Only the settings gallery supplies local values. Player and live sample rows
 // continue to read the current preferences as they're built.
-@property (nonatomic, readonly) SGRLyricsPreview *preview;
+@property (nonatomic, readonly) SGRLyricsPreviewOptions *preview;
 @property (nonatomic) BOOL waitingSample;
-- (instancetype)initWithPreview:(SGRLyricsPreview *)preview;
+- (instancetype)initWithPreview:(SGRLyricsPreviewOptions *)preview;
 @property (nonatomic, strong) SGRThemePalette *playerPalette;
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only

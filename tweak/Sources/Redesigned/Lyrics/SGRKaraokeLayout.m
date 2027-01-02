@@ -61,14 +61,14 @@ static UIFontWeight lighterWeight(NSInteger weight) {
     return [self initWithSize:size order:order pronunciation:pronunciation translation:translation romanised:romanised preview:nil];
 }
 
-- (instancetype)initWithPreview:(SGRLyricsPreview *)preview {
+- (instancetype)initWithPreview:(SGRLyricsPreviewOptions *)preview {
     BOOL extras = preview.weight >= 0;
     return [self initWithSize:preview.look.size order:SGRLyricsTextOrder() pronunciation:extras translation:extras
                     romanised:NO preview:preview];
 }
 
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
-                   romanised:(BOOL)romanised preview:(SGRLyricsPreview *)preview {
+                   romanised:(BOOL)romanised preview:(SGRLyricsPreviewOptions *)preview {
     if (!(self = [super init])) return nil;
     SGRLyricsTextLook looks[3] = {SGRLyricsTextLookOf(SGRLyricsTextLyrics), SGRLyricsTextLookOf(SGRLyricsTextPronunciation),
                                   SGRLyricsTextLookOf(SGRLyricsTextTranslation)};

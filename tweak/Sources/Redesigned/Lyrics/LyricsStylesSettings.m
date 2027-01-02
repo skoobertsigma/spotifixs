@@ -5,10 +5,10 @@
 #import "SGRKaraokeViewPrivate.h"
 
 @interface SGRLyricsPreviewView : UIView
-@property (nonatomic, strong) SGRLyricsPreview *sample;
+@property (nonatomic, strong) SGRLyricsPreviewOptions *sample;
 @end
 
-@implementation SGRLyricsPreview
+@implementation SGRLyricsPreviewOptions
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
@@ -122,7 +122,7 @@ UIViewController *SGRLyricsStylesSettingsPage(void) {
         ^NSString *{ return SGRLyricsStyleName(SGRLyricsStyleNow()); },
         ^(NSInteger index) { SGRSetLyricsStyle(identifiers[index]); });
     row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
-        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsPreviewOptions *sample = [SGRLyricsPreviewOptions new];
         sample.drawingStyle = SGRLyricsDrawingStyleForID(identifiers[index]);
         return [sample viewWithSize:size];
     };

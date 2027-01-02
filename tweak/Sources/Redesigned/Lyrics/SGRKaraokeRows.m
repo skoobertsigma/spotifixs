@@ -843,7 +843,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _readingDim = MAX(dimFloor, kDimAlpha);
     _readingLit = MAX(litFloor, kTranslationLit);
     NSMutableArray<SGRKaraokeSweep *> *sweeps = [NSMutableArray array];
-    SGRLyricsPreview *preview = style.preview;
+    SGRLyricsPreviewOptions *preview = style.preview;
     SGRLyricsColorMode mode = preview ? preview.colorMode : SGRLyricsColorModeNow();
     UIColor *voice = SGRLyricsLineColor(line, backing, style.duet, mode, _contrast, preview.cover);
     BOOL tinted = voice && ![voice isEqual:UIColor.whiteColor];
