@@ -37,6 +37,13 @@ class IPABuildTests(unittest.TestCase):
         setup = next(i for i, s in enumerate(self.steps) if s.get("uses") == "./.github/actions/setup-theos")
         self.assertLess(validate, setup)
 
+    def test_standalone_player_checks_run_before_the_download(self):
+        download = next(i for i, step in enumerate(self.steps) if "scripts/download-ipa.py" in step.get("run", ""))
+        for name in ("Player styles", "Player lyric line", "Settings search"):
+            position, = [i for i, step in enumerate(self.steps) if f'"{name}"' in step.get("run", "")]
+            self.assertLess(position, download)
+            self.assertIn("vars.SPOTIFIX_AUTO_BUILD == 'true'", self.steps[position]["if"])
+
     def test_all_packages_use_the_same_settings_across_runner_changes(self):
         workflow = (WORKFLOWS / "build-ipa.yml").read_text(encoding="utf-8")
         self.assertNotIn("SG_PERSONAL", workflow)

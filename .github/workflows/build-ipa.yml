@@ -201,6 +201,12 @@ jobs:
           "$OUT/sing" spatial
           sh harness/sing/render-regressions-build.sh
 
+      # These exercise the real surfaces, settings and clocks on Catalyst.
+      # They need neither the base app nor the injection toolchain.
+      - name: Check player styles, lyric timing and settings on Mac Catalyst
+        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        run: python3 -B scripts/harness-plan.py run --names "Player styles" "Player lyric line" "Settings search"
+
       - name: Download IPA
         timeout-minutes: 10
         env:
@@ -220,7 +226,6 @@ jobs:
           THEOS: ${{ github.workspace }}/theos
         run: |
           failed=0
-          python3 -B scripts/harness-plan.py run --names "Player styles" || failed=1
           sh harness/page-zoom/build.sh catalyst || failed=1
           HARNESS_DEVICE_PHASE=catalyst sh harness/player/lyrics-layout-check.sh || failed=1
           exit "$failed"
@@ -244,7 +249,7 @@ jobs:
           failed=0
           # Use the planner’s CPU limit and shared-resource locks for parallel checks.
           python3 -B scripts/harness-plan.py run --names \
-            "Player lyric line" "Mode controls" "Player visualiser" "Player backdrop ink" "Settings search" \
+            "Mode controls" "Player visualiser" "Player backdrop ink" \
             "Player title notification" "Player title style" "Queue playing bars" "Redesigned podcast" \
             "Preferences and counters" "Lyrics PiP text" "Player lyrics scene gate" \
             "Mode preview" "Redesigned themes" "Playlist header and rows" "Playlist chip row" "Moving artwork" \

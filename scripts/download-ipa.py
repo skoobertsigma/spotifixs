@@ -46,6 +46,10 @@ def main():
         "curl", "-q", "-fsL", "--globoff", "--proto", "=http,https", "--connect-timeout", "20",
         "--max-time", "480", "--retry", "10", "--retry-all-errors", "--retry-delay", "3",
         "--retry-max-time", "540", "-o", out, "--url", url,
+        # Only numeric progress. Never log a host, a redirect URL or the response.
+        "--write-out", "HTTP %{http_code} redirects %{num_redirects} DNS %{time_namelookup}s "
+                       "connect %{time_connect}s TLS %{time_appconnect}s first-byte %{time_starttransfer}s "
+                       "bytes %{size_download}\\n",
     ])
     if result.returncode:
         raise SystemExit(f"IPA download failed (curl exit {result.returncode})")
