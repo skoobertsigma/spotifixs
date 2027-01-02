@@ -19,6 +19,20 @@ static inline SGRThemePalette *playerLyricsPalette(SGRKaraokeView *view) {
 // holds every line under; the steps were measured off its
 // player (2026-11-25).
 static const CGFloat kBlurAhead = 1, kBlurBehind = 2, kMaxBlur = 4;
+static const CGFloat kMargin = 32, kDimScale = 0.97;
+// Leave room on the opposite side for a second voice.
+static const CGFloat kVocalGroupShare = 0.85;
+
+static inline NSInteger karaokeContextRadius(SGRLyricsContext context) {
+    return context == SGRLyricsContextCompact ? 1 : context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
+}
+
+static inline CGFloat karaokeAnchor(SGRLyricsAnchor anchor, CGFloat height, CGFloat lineHeight, CGFloat top, CGFloat edge) {
+    if (anchor == SGRLyricsAnchorDefault) return top > 0 ? top : height * 0.28;
+    if (anchor == SGRLyricsAnchorTop) return height * edge;
+    CGFloat center = anchor == SGRLyricsAnchorCenter ? 0.5 : 1.0 / 3;
+    return MAX(height * edge, height * center - lineHeight / 2);
+}
 // The line naming the source, under the lyrics, which fade out above it and the buttons beside it. It
 // wraps onto a second line rather than run under the buttons beside it, and a tap this far around it
 // opens the pages it links to.
@@ -194,7 +208,6 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     // layout's extras are kept under (line:correctedTo:).
     NSMapTable<SGKaraokeLine *, NSDictionary<NSString *, SGKaraokeLine *> *> *_correctedRuns;
     BOOL _renderingSuspended, _extrasHidden;
-    NSString *_sampleStyleIdentifier;
 }
 - (void)alignFade;
 - (void)clearBottomRow;

@@ -13,6 +13,50 @@ SPTPlayerState *SGPlayerState(void) { return nil; }
 void SGAlbumCoverMarkOwnedImageView(UIImageView *view) {}
 SGRMotionMode SGRCurrentMotion(void) { return SGRMotionStandard; }
 
+static SGVisualGallery *loadedGallery(UIViewController *page) {
+    HARNESS_CHECK([page conformsToProtocol:@protocol(SGStandaloneSettingsPage)]);
+    HARNESS_CHECK(!page.isViewLoaded);
+    SGVisualGallery *gallery = (id)page.view;
+    HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class]);
+    gallery.frame = CGRectMake(0, 0, 393, 852);
+    [gallery layoutIfNeeded];
+    return gallery;
+}
+
+static void checkStagedChoice(void) {
+    NSString *key = @"harness.staged.choice";
+    SGSetInt(key, 1);
+    SGModRow *row = SGChoiceRow(@"Layout", nil, key, @[@"One", @"Two", @"Three"], 0);
+    __block NSInteger commits = 0, builds = 0;
+    row.chosen = ^(NSInteger index) {
+        HARNESS_CHECK(SGInt(key, -1) == index);
+        commits++;
+    };
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        builds++;
+        UIView *candidate = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+        candidate.tag = 10 + index;
+        return candidate;
+    };
+    __attribute__((objc_precise_lifetime)) UIViewController *picker = row.page();
+    HARNESS_CHECK(!builds);
+    SGVisualGallery *gallery = loadedGallery(picker);
+    HARNESS_CHECK(gallery.currentPreview.tag == 11 && gallery.savedIndex == 1 && builds == 3);
+    gallery.selectedIndex = 2;
+    HARNESS_CHECK(gallery.currentPreview.tag == 12 && SGInt(key, -1) == 1);
+    gallery.onBack();
+    gallery.onSet(2);
+    HARNESS_CHECK(!commits && SGInt(key, -1) == 1);
+    picker = row.page();
+    gallery = loadedGallery(picker);
+    gallery.selectedIndex = 0;
+    gallery.onSet(0);
+    gallery.onSet(1);
+    HARNESS_CHECK(commits == 1 && SGInt(key, -1) == 0);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    SGPrefsChanged();
+}
+
 void checkPlayerStyleSettings(void) {
     SGModRow *row = SGRPlayerStylesSettingsRow();
     SGModPage *root = [[SGModPage alloc] initWithTitle:@"Root" intro:nil sections:@[SGSection(nil, @[row])] footer:nil];
@@ -45,12 +89,30 @@ void checkPlayerStyleSettings(void) {
         HARNESS_CHECK(sample.preview && sample.paused && !sample.moving && !sample.userInteractionEnabled);
         HARNESS_CHECK(banner.subviews.count == 3);
     }
+    __block NSInteger proposed = NSNotFound;
+    banner.choose = ^(NSInteger index) { proposed = index; };
     [banner step:[banner valueForKey:@"next"]];
-    HARNESS_CHECK(SGRSelectedPlayerStyle() == 0);
+    NSInteger last = SGRStyleCount() - 1;
+    HARNESS_CHECK(proposed == 0 && SGRSelectedPlayerStyle() == last);
+    __attribute__((objc_precise_lifetime)) UIViewController *picker = SGVisualChoicePage(layout, proposed);
+    SGVisualGallery *gallery = loadedGallery(picker);
+    HARNESS_CHECK(gallery.savedIndex == last && !gallery.selectedIndex);
+    for (NSInteger i = 0; i <= last; i++) {
+        gallery.selectedIndex = i;
+        SGRStyleSurface *sample = (id)gallery.currentPreview.subviews.firstObject;
+        HARNESS_CHECK(sample.preview && !sample.moving && !sample.userInteractionEnabled);
+        HARNESS_CHECK(SGRSelectedPlayerStyle() == last);
+    }
+    gallery.onBack();
     [banner step:[banner valueForKey:@"previous"]];
-    HARNESS_CHECK(SGRSelectedPlayerStyle() == SGRStyleCount() - 1);
+    HARNESS_CHECK(proposed == last - 1 && SGRSelectedPlayerStyle() == last);
+    picker = SGVisualChoicePage(layout, proposed);
+    gallery = loadedGallery(picker);
+    gallery.onSet(gallery.selectedIndex);
+    HARNESS_CHECK(SGRSelectedPlayerStyle() == last - 1 && [layout.value() isEqual:layout.menu[last - 1]]);
+    checkStagedChoice();
     if (saved) [prefs setObject:saved forKey:SGRKeyPlayerStyle];
     else [prefs removeObjectForKey:SGRKeyPlayerStyle];
     SGPrefsChanged();
-    puts("PASS Player styles search, settings selection, wrap and passive previews");
+    puts("PASS Player styles search, saved choice, Cancel, single Set and passive previews");
 }

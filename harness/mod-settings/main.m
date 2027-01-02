@@ -24,8 +24,10 @@
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
 #import "Core/SGAccentWash.h"
+#import "Native/Home/Home.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGVisualGallery.h"
 #import "Settings/SGPageStyle.h"
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -175,7 +177,7 @@ static NSUInteger searchControllerChecks(void) {
     return failures;
 }
 
-// Previewing another look keeps the stored value and any pending first-launch choice until Save.
+// Previewing another look keeps the stored value and any pending first-launch choice until Set.
 static void checkLayoutSettings(SGModRow *layout) {
     HARNESS_CHECK(layout.choice && layout.page && layout.value);
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
@@ -185,22 +187,27 @@ static void checkLayoutSettings(SGModRow *layout) {
     for (NSNumber *stored in @[@(-1), @4, @0, @1, @3, @2]) {
         SGSetInt(SGRKeyHomeLayout, stored.integerValue);
         UIViewController *picker = layout.page();
-        [picker loadViewIfNeeded];
-        NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+        SGVisualGallery *gallery = (id)picker.view;
+        HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class]);
         NSInteger current = (NSUInteger)stored.integerValue < 4 ? stored.integerValue : SGRLayoutClassic;
-        HARNESS_CHECK(cards.count == 4 && cards[current].selected);
-        HARNESS_CHECK([cards[current].accessibilityLabel isEqual:layout.value()]);
-        UIControl *other = cards[(current + 1) % 4];
-        [other sendActionsForControlEvents:UIControlEventTouchUpInside];
-        HARNESS_CHECK(other.selected && !cards[current].selected);
+        UIPageControl *dots = [gallery valueForKey:@"dots"];
+        HARNESS_CHECK(gallery.savedIndex == current && gallery.selectedIndex == current && dots.numberOfPages == 4);
+        HARNESS_CHECK([dots.accessibilityLabel isEqual:layout.value()]);
+        NSInteger other = (current + 1) % 4;
+        gallery.selectedIndex = other;
+        HARNESS_CHECK(gallery.selectedIndex == other && gallery.savedIndex == current);
+        HARNESS_CHECK([dots.accessibilityLabel isEqual:SGLayoutChoiceNames()[other]] && gallery.notes[other].length);
+        if (current != SGRLayoutFocus) gallery.onBack();
         HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == stored.integerValue);
         HARNESS_CHECK([prefs objectForKey:SGKeyLayoutChoicePending]);
-        UIButton *save = [picker valueForKey:@"confirm"];
-        HARNESS_CHECK([save.configuration.attributedTitle.string isEqual:SGL(@"common.save", @"Save")]);
-        if (current != SGRLayoutFocus) continue; // Abandon the unsaved preview.
-        [save sendActionsForControlEvents:UIControlEventTouchUpInside];
+        if (current != SGRLayoutFocus) continue;
+        gallery.frame = CGRectMake(0, 0, 390, 844);
+        [gallery layoutIfNeeded];
+        HARNESS_CHECK(gallery.currentPreview && [dots.accessibilityHint containsString:SGRestartNote]);
+        UIButton *apply = [gallery valueForKey:@"apply"];
+        [apply sendActionsForControlEvents:UIControlEventTouchUpInside];
         HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == SGRLayoutGallery && !SGRestartPending());
-        HARNESS_CHECK([layout.value() isEqual:other.accessibilityLabel]);
+        HARNESS_CHECK([layout.value() isEqual:dots.accessibilityLabel]);
         HARNESS_CHECK(![prefs objectForKey:SGKeyLayoutChoicePending]);
         break;
     }
@@ -655,30 +662,69 @@ BOOL SGHarnessWarning;
 
 static void lockScreenSizeChoiceChecks(void) {
     SGModRow *size = nil;
+    NSUInteger previews = 0;
     for (SGModRow *row in SGLockScreenMotionRows()) {
+        if (!row.choice) continue;
+        HARNESS_CHECK(row.visualPreview);
+        previews++;
         if ([row.title isEqual:SGL(@"settings.lockscreen.lyrics_size.title", @"Text size")]) size = row;
     }
-    HARNESS_CHECK(size.value && size.page);
-    UITableViewController *page = (id)size.page();
-    UITableView *table = page.tableView;
-    HARNESS_CHECK([page tableView:table numberOfRowsInSection:0] == 3);
+    HARNESS_CHECK(previews == 5 && size.value && size.page);
+    NSArray *names = @[SGL(@"settings.lockscreen.lyrics_size.choice.small", @"Small"),
+                       SGL(@"settings.lockscreen.lyrics_size.choice.medium", @"Medium"),
+                       SGL(@"settings.lockscreen.lyrics_size.choice.large", @"Large")];
     for (NSNumber *stored in @[@(-1), @3, @0, @1, @2]) {
         SGSetInt(SGKeyLockScreenLyricsSize, stored.integerValue);
         NSInteger expected = stored.integerValue < 0 || stored.integerValue >= 3 ? 1 : stored.integerValue;
+        __attribute__((objc_precise_lifetime)) UIViewController *page = size.page();
+        SGVisualGallery *gallery = (id)page.view;
+        HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class]);
+        gallery.frame = CGRectMake(0, 0, 390, 844);
+        [gallery layoutIfNeeded];
+        HARNESS_CHECK(gallery.selectedIndex == expected && gallery.savedIndex == expected && [size.value() isEqual:names[expected]]);
         for (NSInteger index = 0; index < 3; index++) {
-            NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
-            UITableViewCell *cell = [page tableView:table cellForRowAtIndexPath:path];
-            HARNESS_CHECK((cell.accessoryView != nil) == (index == expected));
-            if (index == expected) HARNESS_CHECK([size.value() isEqual:((UIListContentConfiguration *)cell.contentConfiguration).text]);
+            gallery.selectedIndex = index;
+            HARNESS_CHECK(gallery.currentPreview && !gallery.currentPreview.userInteractionEnabled);
+            HARNESS_CHECK(CGSizeEqualToSize(gallery.currentPreview.bounds.size, gallery.bounds.size));
         }
+        gallery.onBack();
         HARNESS_CHECK(SGInt(SGKeyLockScreenLyricsSize, 1) == stored.integerValue);
     }
+    __attribute__((objc_precise_lifetime)) UIViewController *picker = size.page();
+    ((SGVisualGallery *)picker.view).onSet(0);
+    HARNESS_CHECK(SGInt(SGKeyLockScreenLyricsSize, -1) == 0);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLockScreenLyricsSize];
     SGPrefsChanged();
     NSLog(@"[harness] lock screen text size choice PASS");
 }
 
+static void checkHomeGradientChoices(void) {
+    SGModPage *page = (id)SGHomeGradientPage();
+    NSArray<SGModRow *> *rows = page.sections.firstObject.rows;
+    HARNESS_CHECK(rows.count == 4 && !rows.firstObject.visualPreview);
+    BOOL enabled = SGFlag(SGKeyHomeGradient, NO);
+    CGSize phone = CGSizeMake(393, 852);
+    for (SGHomeChoice choice = SGHomeChoiceTint; choice <= SGHomeChoiceHeight; choice++) {
+        SGModRow *row = rows[choice + 1];
+        HARNESS_CHECK(row.choice && row.visualPreview && row.page);
+        NSInteger stored = SGHomeChoiceValue(choice);
+        NSInteger count = SGHomeChoiceNames(choice).count;
+        NSMutableSet *options = [NSMutableSet set];
+        for (NSInteger index = 0; index < count; index++) @autoreleasepool {
+            UIView *sample = row.visualPreview(index, phone);
+            HARNESS_CHECK(!sample.userInteractionEnabled && CGSizeEqualToSize(sample.bounds.size, phone));
+            CAGradientLayer *wash = (id)sample.layer.sublayers.firstObject;
+            HARNESS_CHECK([wash isKindOfClass:CAGradientLayer.class] && wash.colors.count == 3);
+            HARNESS_CHECK(fabs(wash.locations[1].doubleValue * wash.bounds.size.height - 52) < .01);
+            [options addObject:@[wash.colors.firstObject, @(wash.bounds.size.height)]];
+            HARNESS_CHECK(SGHomeChoiceValue(choice) == stored && SGFlag(SGKeyHomeGradient, NO) == enabled);
+        }
+        HARNESS_CHECK(options.count == (NSUInteger)count);
+    }
+}
+
 static void refactorChecks(void) {
+    checkHomeGradientChoices();
     if (@available(iOS 26.0, *)) lockScreenSizeChoiceChecks();
     UITableViewController *gestures = (id)SGGesturesSettingsPage();
     UITableView *gestureTable = gestures.tableView;

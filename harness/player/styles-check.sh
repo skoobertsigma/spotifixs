@@ -8,7 +8,7 @@ trap 'rm -rf "$OUT"' EXIT
 APP=$OUT/Check.app
 mkdir -p "$APP/Contents/MacOS"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
-xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SDK" \
+xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -Os -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Player" \
     -Wall -Wno-unused-function -Wno-deprecated-declarations \
     "$HERE/styles-check.m" "$HERE/../catalyst-start.c" \

@@ -6,6 +6,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Kit/SGRAlbumSample.inc"
 #import "NowPlayingBar.h"
 
 BOOL SGRBarAddHidden(void) {
@@ -21,6 +22,82 @@ __attribute__((constructor)) static void registerAddForcer(void) {
         if (!SGRedesignedUI() || SGFlag(SGKeyStock, NO)) return nil;
         return SGRFocus() ? @YES : @NO;
     }, nil);
+}
+
+@interface SGRMiniSampleView : UIView
+@property (nonatomic) SGRAlbumSample sample;
+@property (nonatomic) SGRBarArtists artists;
+@property (nonatomic) SGRBarArtworkShape shape;
+@property (nonatomic) SGRMiniTintMode tint;
+@end
+
+@implementation SGRMiniSampleView
+- (void)drawRect:(CGRect)rect {
+    drawAlbumSample(self.bounds.size, _sample, ^(CGRect frame) {
+        SGVisualMode mode = SGCurrentVisualMode();
+        CGFloat radius = mode ? SGRModeSurfaceRadiusFor(mode, SGRModeBar, frame.size.height) : 24;
+        UIBezierPath *bar = [UIBezierPath bezierPathWithRoundedRect:frame cornerRadius:radius];
+        sampleGlass(bar, self.sample);
+        if (mode) {
+            CAGradientLayer *plate = SGRModePlateFor(mode, SGRModeBar);
+            plate.frame = (CGRect){CGPointZero, frame.size};
+            plate.cornerRadius = radius;
+            plate.opacity = SGRCinemaBarOpacity();
+            CGContextRef ctx = UIGraphicsGetCurrentContext();
+            CGContextSaveGState(ctx);
+            CGContextTranslateCTM(ctx, frame.origin.x, frame.origin.y);
+            [plate renderInContext:ctx];
+            CGContextRestoreGState(ctx);
+        } else {
+            UIColor *color = self.tint == SGRMiniTintCustom ? SGColorRGB(SGRMiniTintRGB()) :
+                             self.tint == SGRMiniTintArtwork ? SGColorRGB(sampleCoverRGB) : nil;
+            UIColor *film = SGRBarFilmColor(color);
+            if (film) { [film setFill]; [bar fill]; }
+        }
+        CGFloat middle = CGRectGetMidY(frame), right = CGRectGetMaxX(frame) - 30;
+        CGRect art = CGRectMake(frame.origin.x + 10, middle - 22, 44, 44);
+        CGFloat corner = mode ? SGRModeMiniCoverRadiusFor(mode, art.size.width, frame.size.height) :
+                         self.shape == SGRBarArtworkShapeRoundedSquare ? 8 : art.size.width / 2;
+        CGContextSaveGState(UIGraphicsGetCurrentContext());
+        [[UIBezierPath bezierPathWithRoundedRect:art cornerRadius:corner] addClip];
+        [sampleCover() drawInRect:art];
+        CGContextRestoreGState(UIGraphicsGetCurrentContext());
+
+        UIColor *ink = SGRBarTextInk(NO);
+        if (SGFlag(SGRKeyBarNextButton, !SGRFocus())) {
+            sampleSymbol(@"forward.end.fill", right, middle, 19, ink);
+            right -= 40;
+        }
+        sampleSymbol(@"pause.fill", right, middle, 21, mode ? SGRModeTint() : ink);
+        if (!SGRBarAddHidden()) {
+            right -= 40;
+            sampleSavedMark(self.sample.mark, right, middle, SGRBarSelectedInk());
+        }
+        if (!SGHidden(SGRHideBarConnect)) {
+            right -= 40;
+            sampleSymbol(@"hifispeaker.and.homepodmini", right, middle, 17, ink);
+        }
+        CGFloat x = CGRectGetMaxX(art) + 12, width = right - 22 - x;
+        BOOL line = self.artists != SGRBarArtistsNone;
+        sampleLine(sampleTitle, x, middle - (line ? 9 : 0), width, 15, UIFontWeightSemibold, ink);
+        if (line) sampleLine(self.artists == SGRBarArtistsMain ? sampleArtist : sampleArtists,
+                             x, middle + 10, width, 13, UIFontWeightRegular, SGRBarTextInk(YES));
+    });
+}
+@end
+
+static UIView *(^miniSample(NSString *key))(NSInteger, CGSize) {
+    return ^UIView *(NSInteger index, CGSize size) {
+        SGRMiniSampleView *view = [[SGRMiniSampleView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+        view.sample = sampleSettings();
+        view.contentMode = UIViewContentModeRedraw;
+        view.userInteractionEnabled = NO;
+        view.artists = [key isEqual:SGRKeyBarArtists] ? index : SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
+        view.shape = [key isEqual:SGRKeyBarArtworkShape] ? index :
+            SGInt(SGRKeyBarArtworkShape, SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle);
+        view.tint = [key isEqual:SGRKeyMiniTintMode] ? index : SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault);
+        return view;
+    };
 }
 
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
@@ -63,6 +140,13 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
                                   @[SGL(@"settings.nowplayingbar.artwork_shape.rounded_square", @"Rounded square"), SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")],
                                   SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle);
     shape.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
+    artists.visualPreview = miniSample(SGRKeyBarArtists);
+    // Visual modes supply both the film and the cover shape. Keep those two
+    // preferences as lists there, since the cards would all look identical.
+    if (!SGCurrentVisualMode()) {
+        tint.visualPreview = miniSample(SGRKeyMiniTintMode);
+        shape.visualPreview = miniSample(SGRKeyBarArtworkShape);
+    }
     // Spotify's own flag for the bar's save button, off unless shown (SGRBarAddFlag): a flip stores the override
     // either way, so a stored choice wins over the redesign's default.
     SGModRow *like = SGBlockSwitchRow(SGL(@"settings.nowplayingbar.hide_like.title", @"Like button"), SGRestartNote,

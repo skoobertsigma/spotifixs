@@ -306,6 +306,37 @@ static SGModRow *shownRow(SGModPage *page, NSString *title) {
     ], 0);
 }
 
+static void checkBackgroundGallery(SGModPage *page, NSString *title) {
+    SGModRow *background = nil, *fallback = nil, *renderer = nil, *style = nil;
+    for (SGModSection *section in page.sections) for (SGModRow *row in section.rows) {
+        if ([row.title isEqual:title]) background = row;
+        if ([row.title isEqual:@"Song without a clip"]) fallback = row;
+        if ([row.menu isEqual:SGRFluidRendererNames()]) renderer = row;
+        if ([row.title isEqual:@"Visualizer style"]) style = row;
+    }
+    HARNESS_CHECK([background.menu isEqual:SGRPlayerPrimaryBackgroundNames()] && background.choiceNotes.count >= background.menu.count);
+    HARNESS_CHECK(background.visualPreview && fallback.visualPreview && renderer.visualPreview && style.visualPreview);
+    for (SGModRow *row in @[background, fallback, renderer, style]) {
+        NSString *before = row.value();
+        for (NSUInteger i = 0; i < row.menu.count; i++) @autoreleasepool {
+            CGSize size = CGSizeMake(390, 844);
+            UIView *sample = row.visualPreview(i, size);
+            HARNESS_CHECK(sample && !sample.userInteractionEnabled && CGSizeEqualToSize(sample.bounds.size, size));
+            HARNESS_CHECK(!firstOfClass(sample, @"SGRArtworkField"));
+            if (row == renderer) HARNESS_CHECK([[sample valueForKey:@"renderer"] unsignedIntegerValue] == i);
+            if (row == fallback) HARNESS_CHECK([[sample valueForKey:@"fullScreenCover"] boolValue] == (i == 3));
+            if (row == background || row == fallback) HARNESS_CHECK([[sample valueForKey:@"kind"] unsignedIntegerValue] == i);
+            UIView *motion = firstOfClass(sample, @"SGRPlayerMotionView");
+            if (motion) HARNESS_CHECK(![motion valueForKey:@"_player"] && ![motion valueForKey:@"_liveTimer"]);
+            UIView *visualiser = firstOfClass(sample, @"SGRVisualiserView");
+            if (row == style) HARNESS_CHECK([visualiser.accessibilityValue isEqual:row.menu[i]]);
+            if (visualiser) HARNESS_CHECK(![visualiser valueForKey:@"_link"] && ![visualiser valueForKey:@"_wakeTimer"]);
+            HARNESS_CHECK([before isEqual:row.value()]);
+        }
+    }
+    HARNESS_CHECK(!page.presentedViewController && !page.navigationController.presentedViewController);
+}
+
 - (void)runBackgroundSheet {
     extern void SGRHarnessCheckAttributionSheet(void);
     SGRHarnessCheckAttributionSheet();
@@ -349,6 +380,8 @@ static SGModRow *shownRow(SGModPage *page, NSString *title) {
             HARNESS_CHECK(nav.sheetPresentationController.prefersGrabberVisible && !nav.sheetPresentationController.largestUndimmedDetentIdentifier);
             HARNESS_CHECK([nav.sheetPresentationController.selectedDetentIdentifier isEqual:UISheetPresentationControllerDetentIdentifierMedium]);
             HARNESS_CHECK(shownRow(page, @"Background").menu.count == 7 && !shownRow(page, @"Speed"));
+            checkBackgroundGallery(page, @"Background");
+            checkBackgroundGallery((SGModPage *)SGRPlayerSettingsPage(@[]), @"Behind the Player");
             pick(@"Background", @"Animated");
             pick(@"Song without a clip", @"Fluid");
             HARNESS_CHECK(shownRow(page, @"Keep background still") && shownRow(page, @"Speed") && !shownRow(page, @"Shuffle styles"));

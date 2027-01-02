@@ -1,6 +1,5 @@
 // What the Gradient page offers and what the hooks read back, one entry per setting: the names, the
-// key it is stored under and the index it falls back to. HomeGradient.x carries the numbers behind
-// the names, in the same order as the names themselves.
+// key it is stored under and the index it falls back to.
 #import "Core/SGCore.h"
 #import "Home.h"
 
@@ -53,4 +52,27 @@ NSInteger SGHomeChoiceValue(SGHomeChoice choice) {
     NSInteger fallback = [def[@"default"] integerValue];
     NSInteger index = SGInt(def[@"key"], fallback);
     return index >= 0 && index < (NSInteger)[def[@"names"] count] ? index : fallback;
+}
+
+SGHomeGradientStyle SGHomeGradientFor(NSInteger tint, NSInteger strength, NSInteger height) {
+    // The default green is level under the Home header and gone by 390pt.
+    // Vary the channels themselves so the wash stays saturated at every strength.
+    static const uint32_t colors[] = {0x0B4110, 0x0B4138, 0x0B2B41, 0x160B41, 0x330B41, 0x410B2E, 0x410B10, 0x412A0B};
+    static const CGFloat factors[] = {.62, 1, 1.45}, heights[] = {260, 390, 560, 0};
+    uint32_t rgb = colors[MIN(MAX(tint, 0), (NSInteger)(sizeof(colors) / sizeof(*colors)) - 1)];
+    CGFloat factor = factors[MIN(MAX(strength, 0), (NSInteger)(sizeof(factors) / sizeof(*factors)) - 1)];
+    CGFloat span = heights[MIN(MAX(height, 0), (NSInteger)(sizeof(heights) / sizeof(*heights)) - 1)];
+    uint32_t color = 0;
+    for (int shift = 16; shift >= 0; shift -= 8) {
+        uint32_t channel = (uint32_t)round(MIN(255.0, ((rgb >> shift) & 0xFF) * factor));
+        color |= channel << shift;
+    }
+    return (SGHomeGradientStyle){color, span};
+}
+
+void SGPaintHomeGradient(CAGradientLayer *gradient, uint32_t color, CGFloat span, CGFloat overscroll) {
+    UIColor *tint = [UIColor colorWithRed:((color >> 16) & 255) / 255.0 green:((color >> 8) & 255) / 255.0
+                                    blue:(color & 255) / 255.0 alpha:1];
+    gradient.colors = @[(id)tint.CGColor, (id)tint.CGColor, (id)[tint colorWithAlphaComponent:0].CGColor];
+    gradient.locations = @[@0, @((overscroll + 52) / (overscroll + span)), @1];
 }

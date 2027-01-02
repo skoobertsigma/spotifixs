@@ -14,6 +14,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -I"$SRC" -I"$SRC/Redesigned/Lyrics" -isysroot "$SDK" -Wall -Wno-deprecated-declarations \
     "$HERE/main.m" "$HERE/../scene.m" "$HERE/../lyrics/stubs.m" "$HERE/../sing/button/sing-stubs.m" \
     "$SRC"/Redesigned/Lyrics/LyricsLookSettings.m "$SRC"/Redesigned/Lyrics/LyricsLook.m "$SRC"/Redesigned/Lyrics/LyricsStyle.m "$SRC"/Redesigned/Lyrics/LyricsTextSettings.m \
+    "$SRC"/Redesigned/Lyrics/LyricsStylesSettings.m \
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m \
     "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m "$SRC"/Redesigned/Lyrics/SGRKaraokeRows.m \
     "$SRC"/Redesigned/Lyrics/WordStudy.m "$HERE"/../lyrics/study-stubs.m \

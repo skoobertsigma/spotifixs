@@ -28,19 +28,10 @@
 - (void)updateContent;
 @end
 
-// The grabber is also the Styles button, with a larger touch target. In
-// portrait Cinema the face is turned clockwise, so its leading edge is up.
+// The grabber is also the Styles button, with a larger touch target.
 static CGRect styleHandleFrame(SGRStyleSurface *face) {
-    BOOL vertical = fabs(face.transform.b) > .9;
     CGFloat length = MIN(96, round(MIN(face.bounds.size.width, face.bounds.size.height) * .25));
-    CGRect frame;
-    if (vertical) {
-        CGFloat x = MAX(60, face.margins.left + 10);
-        frame = CGRectMake(x - 22, CGRectGetMidY(face.bounds) - 56, 44, 112);
-    } else {
-        CGFloat y = MAX(22, face.margins.top + 10);
-        frame = CGRectMake(CGRectGetMidX(face.bounds) - 56, y - 22, 112, 44);
-    }
+    CGFloat y = MAX(22, face.margins.top + 10);
     UIButton *button = face.styles;
     UIView *bar = [button viewWithTag:1701];
     if (!bar) {
@@ -56,9 +47,8 @@ static CGRect styleHandleFrame(SGRStyleSurface *face) {
         bar.layer.shadowRadius = 2;
         [button addSubview:bar];
     }
-    bar.frame = vertical ? CGRectMake(20, (112 - length) / 2, 4, length)
-                         : CGRectMake((112 - length) / 2, 20, length, 4);
-    return frame;
+    bar.frame = CGRectMake((112 - length) / 2, 20, length, 4);
+    return CGRectMake(CGRectGetMidX(face.bounds) - 56, y - 22, 112, 44);
 }
 
 @implementation SGRStyleSeek {

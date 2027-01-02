@@ -135,6 +135,10 @@ SGRPreviewHeader *SGRPreviewAddHeader(SGRPagePreview *card, NSUInteger cover, NS
 @end
 SGRPreviewTracks *SGRPreviewAddTracks(SGRPagePreview *card, NSUInteger count, BOOL artwork, NSUInteger firstCover);
 
+// Full-size, noninteractive samples for the swipeable settings gallery.
+UIView *SGRCoverLayoutPreview(CGSize size, BOOL playlist, BOOL fullCover);
+UIView *SGRLibraryArtworkPreview(CGSize size, UIImage *artwork, BOOL bordered);
+
 // A paragraph: `lines` lines of secondary text, the last cut short.
 UIView *SGRPreviewAddParagraph(SGRPagePreview *card, NSUInteger lines);
 

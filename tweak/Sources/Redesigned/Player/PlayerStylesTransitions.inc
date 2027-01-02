@@ -53,8 +53,8 @@ static UIViewPropertyAnimator *styleReadingTransition(SGRStyleSurface *player, S
             cut = [[UIView alloc] initWithFrame:player.art.bounds];
             [cut.layer addSublayer:paper];
             [cover addSubview:cut];
-        } else if ([player isKindOfClass:SGRStyleDeck.class]) {
-            CAGradientLayer *fade = ((SGRStyleDeck *)player).fade;
+        } else if ([player isKindOfClass:SGRStyleSleeve.class]) {
+            CAGradientLayer *fade = ((SGRStyleSleeve *)player).fade;
             CAGradientLayer *copy = [CAGradientLayer layer];
             copy.startPoint = fade.startPoint;
             copy.endPoint = fade.endPoint;

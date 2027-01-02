@@ -245,8 +245,46 @@ static BOOL visibleText(UIView *view, NSString *text) {
     return NO;
 }
 
+static void checkCoverGallery(SGModPage *page, NSString *key) {
+    SGModRow *cover = nil;
+    for (SGModSection *section in page.sections)
+        for (SGModRow *row in section.rows)
+            if ([row.title isEqual:@"Cover layout"]) cover = row;
+    HARNESS_CHECK(cover.choice && cover.visualPreview && cover.page);
+    HARNESS_CHECK([cover.page().view.accessibilityIdentifier isEqual:@"spotifix.settings.gallery"]);
+    id before = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    for (NSInteger index = 0; index < 2; index++) {
+        UIView *sample = cover.visualPreview(index, CGSizeMake(320, 568));
+        sample.semanticContentAttribute = rtlRun ? UISemanticContentAttributeForceRightToLeft
+                                               : UISemanticContentAttributeForceLeftToRight;
+        UIImageView *art = (id)identified(sample, @"spotifix.cover.sample.artwork");
+        HARNESS_CHECK(art.image && !sample.userInteractionEnabled);
+        for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(320, 568)],
+                                [NSValue valueWithCGSize:CGSizeMake(568, 320)],
+                                [NSValue valueWithCGSize:CGSizeMake(393, 852)]]) {
+            sample.frame = (CGRect){CGPointZero, size.CGSizeValue};
+            [sample layoutIfNeeded];
+            for (UIView *part in sample.subviews)
+                HARNESS_CHECK(!CGRectIsEmpty(part.frame) && CGRectContainsRect(CGRectInset(sample.bounds, -.01, -.01), part.frame));
+            if (index) {
+                HARNESS_CHECK(CGRectGetMinY(art.frame) == 0 && !art.layer.cornerRadius);
+                if (size.CGSizeValue.height > size.CGSizeValue.width)
+                    HARNESS_CHECK(art.bounds.size.width == sample.bounds.size.width);
+                else HARNESS_CHECK(art.bounds.size.height == sample.bounds.size.height);
+            } else {
+                HARNESS_CHECK(art.bounds.size.width == art.bounds.size.height && art.layer.cornerRadius > 0);
+                HARNESS_CHECK(CGRectGetMinX(art.frame) > 0 && CGRectGetMinY(art.frame) > 0);
+            }
+        }
+        id after = [NSUserDefaults.standardUserDefaults objectForKey:key];
+        HARNESS_CHECK(before == after || [before isEqual:after]);
+    }
+}
+
 static void runCoverChoices(void) {
     reset();
+    checkCoverGallery((id)SGRAlbumSettingsPage(), SGRKeyAlbumFullCover);
+    checkCoverGallery((id)SGRPlaylistSettingsPage(), SGRKeyPlaylistFullCover);
     for (int album = 0; album < 2; album++) for (int playlist = 0; playlist < 2; playlist++) {
         SGSetInt(SGRKeyAlbumFullCover, album);
         SGSetInt(SGRKeyPlaylistFullCover, playlist);

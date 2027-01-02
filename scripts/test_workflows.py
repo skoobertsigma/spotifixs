@@ -39,7 +39,7 @@ class IPABuildTests(unittest.TestCase):
 
     def test_standalone_player_checks_run_before_the_download(self):
         download = next(i for i, step in enumerate(self.steps) if "scripts/download-ipa.py" in step.get("run", ""))
-        for name in ("Player styles", "Player lyric line", "Settings search"):
+        for name in ("Player styles", "Player lyric line", "Settings search", "Appearance rows"):
             position, = [i for i, step in enumerate(self.steps) if f'"{name}"' in step.get("run", "")]
             self.assertLess(position, download)
             self.assertIn("vars.SPOTIFIX_AUTO_BUILD == 'true'", self.steps[position]["if"])

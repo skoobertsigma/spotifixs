@@ -64,11 +64,12 @@ NSInteger SGRLyricsVoiceRGB(SGRLyricsVoice voice) {
     return saved ? saved.integerValue : speakerRGB(voice == SGRLyricsSecond, 0);
 }
 
-static UIColor *voiceColor(SGRLyricsVoice voice, NSUInteger index, NSUInteger groupNumber, SGRLyricsColorMode mode, BOOL contrast) {
+static UIColor *voiceColor(SGRLyricsVoice voice, NSUInteger index, NSUInteger groupNumber, SGRLyricsColorMode mode, BOOL contrast,
+                           UIColor *cover) {
     if (mode == SGRLyricsColorWhite) return UIColor.whiteColor;
     CGFloat r, g, b, minimum;
     if (mode == SGRLyricsColorCover) {
-        if (![coverColor getRed:&r green:&g blue:&b alpha:NULL]) return UIColor.whiteColor;
+        if (![cover getRed:&r green:&g blue:&b alpha:NULL]) return UIColor.whiteColor;
         // Flow colors are dimmed for the backdrop. Restore full brightness before lifting low-luma hues.
         CGFloat peak = MAX(r, MAX(g, b));
         r /= peak;
@@ -91,14 +92,14 @@ static UIColor *voiceColor(SGRLyricsVoice voice, NSUInteger index, NSUInteger gr
 }
 
 UIColor *SGRLyricsVoiceColor(SGRLyricsVoice voice, SGRLyricsColorMode mode, BOOL contrast) {
-    return voiceColor(voice, voice == SGRLyricsSecond, 0, mode, contrast);
+    return voiceColor(voice, voice == SGRLyricsSecond, 0, mode, contrast, coverColor);
 }
 
-UIColor *SGRLyricsLineColor(SGKaraokeLine *line, BOOL backing, BOOL duet, SGRLyricsColorMode mode, BOOL contrast) {
-    if (backing) return SGRLyricsVoiceColor(SGRLyricsBacking, mode, contrast);
+UIColor *SGRLyricsLineColor(SGKaraokeLine *line, BOOL backing, BOOL duet, SGRLyricsColorMode mode, BOOL contrast, UIColor *sampleCover) {
+    if (backing) return voiceColor(SGRLyricsBacking, 0, 0, mode, contrast, coverColor ?: sampleCover);
     NSUInteger index = line.voice.length ? line.voiceIndex : (line.align == SGKaraokeAlignTrailing);
     SGRLyricsVoice role = index ? SGRLyricsSecond : duet ? SGRLyricsLead : SGRLyricsSolo;
-    return voiceColor(role, index, line.groupNumber, mode, contrast);
+    return voiceColor(role, index, line.groupNumber, mode, contrast, coverColor ?: sampleCover);
 }
 
 NSArray<NSString *> *SGRLyricsStyleIDs(void) {

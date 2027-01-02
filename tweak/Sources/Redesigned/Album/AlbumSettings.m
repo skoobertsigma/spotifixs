@@ -103,6 +103,9 @@ UIViewController *SGRAlbumSettingsPage(void) {
     SGModRow *cover = SGChoiceRow(SGL(@"settings.album.cover_layout", @"Cover layout"), nil, SGRKeyAlbumFullCover,
         @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
         SGRPageFullCover(SGRKeyAlbumFullCover));
+    cover.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        return SGRCoverLayoutPreview(size, NO, index == 1);
+    };
     // Only the Full screen cover has a picture to read for the page and to keep sharp under the title. In a section of
     // its own, so its footer goes with it.
     SGModRow *adaptive = SGOptionRow(SGL(@"settings.album.adaptive_cover.title", @"Picture-aware cover"), nil, SGRKeyAlbumAdaptiveCover);

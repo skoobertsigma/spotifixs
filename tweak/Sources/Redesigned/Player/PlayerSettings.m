@@ -123,12 +123,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
     ];
 }
 
-// "Behind the player": the artwork's choices, black, or a photo, in that order.
-static NSArray<NSString *> *behindNames(void) {
-    return withWallpaper(@[SGL(@"settings.player.behind.artwork", @"Artwork"), SGL(@"settings.player.behind.black", @"Black"),
-             SGL(@"settings.player.behind.photo", @"Your Photo")]);
-}
-
 NSArray<NSString *> *SGRPlayerPrimaryBackgroundNames(void) {
     return withWallpaper([SGRPlayerBackgroundNames() arrayByAddingObjectsFromArray:@[
         SGL(@"settings.player.background.black", @"Pure Black"), SGL(@"settings.player.behind.photo", @"Your Photo")]]);
@@ -231,6 +225,13 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     return box;
 }
 
+// The live card scrolls long titles. Gallery comparisons use static labels.
+@protocol SGRPlayerPreviewText <NSObject>
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic, strong) UIColor *textColor;
+@property (nonatomic, strong) UIFont *font;
+@end
+
 @interface SGRPlayerPreview : UIView <SGPlayerStateObserver, UIGestureRecognizerDelegate>
 @property (nonatomic, copy) void (^pickPosition)(SGRLayoutItem item, UIView *source);
 @property (nonatomic, copy) void (^dropPosition)(SGRLayoutItem item, SGRLayoutPosition position);
@@ -245,6 +246,11 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 // The header's glass, the add button and the buttons left out, read again.
 - (void)reloadLook;
 - (void)setDemo:(BOOL)demo;
+// Fixed examples use the same layout and controls as the live editor.
+- (instancetype)initWithFrame:(CGRect)frame comparison:(BOOL)comparison;
+- (void)showItem:(SGRLayoutItem)item position:(SGRLayoutPosition)position;
+- (void)showAddStyle:(SGRPlayerAddStyle)addStyle;
+- (void)showLineSize:(NSInteger)index;
 @end
 
 @implementation SGRPlayerPreview {
@@ -261,8 +267,10 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     UIView *_chip;
     UIImageView *_chipGlyph;
     UILabel *_chipLabel;
-    SGMarqueeLabel *_title, *_artist;
+    UIView<SGRPlayerPreviewText> *_title, *_artist;
     UIImageView *_more, *_star;
+    UILabel *_exampleLine;
+    BOOL _inlineLine;
     SGRPlayerAddStyle _starAdd;
     UIView *_progress, *_progressFill;
     UILabel *_elapsed, *_remaining;
@@ -286,6 +294,10 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
+    return [self initWithFrame:frame comparison:NO];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame comparison:(BOOL)comparison {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.clipsToBounds = YES;
@@ -301,8 +313,10 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 
     _background = [UIView new];
     [_canvas addSubview:_background];
-    _field = [[SGRArtworkField alloc] initWithFrame:frame];
-    [_background addSubview:_field];
+    if (!comparison) {
+        _field = [[SGRArtworkField alloc] initWithFrame:frame];
+        [_background addSubview:_field];
+    }
 
     _still = [UIImageView new];
     SGAlbumCoverMarkOwnedImageView(_still);
@@ -341,9 +355,10 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     [_canvas addSubview:_chip];
 
     // The words glide as the player's own do.
-    _title = [SGMarqueeLabel new];
+    Class label = comparison ? UILabel.class : SGMarqueeLabel.class;
+    _title = [label new];
     _title.textColor = SGRPrimary();
-    _artist = [SGMarqueeLabel new];
+    _artist = [label new];
     _artist.textColor = SGRSecondary();
     _more = glyphView(@"ellipsis", kMoreGlyph, UIImageSymbolWeightSemibold);
     _star = glyphView(@"star", kMoreGlyph, UIImageSymbolWeightSemibold);
@@ -374,6 +389,26 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     if (SGCurrentVisualMode()) _previous.tintColor = _play.tintColor = _next.tintColor = SGRModeTint();
     _repeat = glyphView(@"repeat", kSideGlyph, UIImageSymbolWeightSemibold);
     for (UIView *glyph in @[_shuffle, _previous, _play, _next, _repeat]) [_canvas addSubview:glyph];
+
+    if (comparison) {
+        // Do not join the live player, start a field, or fetch missing covers.
+        self.userInteractionEnabled = NO;
+        [self readFonts];
+        [self reloadLook];
+        SGShownTrack *track = SGShownTrackNow();
+        _title.text = track.title ?: SGL(@"settings.lyrics.pip.sample.song", @"A song for the night");
+        _artist.text = track.artist ?: SGL(@"settings.lyrics.pip.sample.credit", @"Sample lyrics · Spotifix");
+        _context.text = track.album ?: SGL(@"settings.player.queue.now", @"Now Playing");
+        [self measureWords];
+        [self showArtwork:SGRCurrentTrackArtwork(NULL) identity:nil];
+        SPTPlayerState *state = SGPlayerState();
+        BOOL timed = track.current && state.duration > 0;
+        _position = timed ? MIN(1, MAX(0, state.position / state.duration)) : .35;
+        _elapsed.text = timeText(timed ? state.position : 63);
+        _remaining.text = [@"-" stringByAppendingString:timeText(timed ? state.duration - state.position : 117)];
+        setGlyph(_play, SGRTransportPlaySymbol(!timed || state.isPaused));
+        return self;
+    }
 
     // The demo's switch: shown under Animated, filled while the card shows the song without a clip.
     _demoButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -639,7 +674,39 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     _centerTitle = SGFlag(SGRKeyPlayerCenterTitle, NO);
     _addLeading = _centerTitle && SGInt(SGRKeyPlayerTitleAddSide, 0) != 1;
     _moreLeading = _centerTitle && SGInt(SGRKeyPlayerTitleMoreSide, 1) == 0;
-    _starAdd = displayedAddStyle();
+    [self showAddStyle:displayedAddStyle()];
+}
+
+- (void)showItem:(SGRLayoutItem)item position:(SGRLayoutPosition)position {
+    if (item == SGRLayoutShuffle || item == SGRLayoutRepeat) {
+        BOOL hidden = position == SGRLayoutHidden;
+        if (item == SGRLayoutShuffle) _hideShuffle = hidden;
+        else _hideRepeat = hidden;
+        if (!hidden) _swapOptions = SGRLayoutSwapFor(item, position);
+        _shuffle.alpha = _hideShuffle ? 0 : 1;
+        _repeat.alpha = _hideRepeat ? 0 : 1;
+    } else {
+        _centerTitle = YES;
+        _addLeading = item == SGRLayoutAdd ? position == SGRLayoutLeading : SGInt(SGRKeyPlayerTitleAddSide, 0) != 1;
+        _moreLeading = item == SGRLayoutMore ? position == SGRLayoutLeading : SGInt(SGRKeyPlayerTitleMoreSide, 1) == 0;
+        if (item == SGRLayoutAdd && _star.hidden) [self showAddStyle:SGRPlayerAddStyleStar];
+    }
+    [self setNeedsLayout];
+}
+
+- (void)showLineSize:(NSInteger)index {
+    _inlineLine = index == 0;
+    _exampleLine = [UILabel new];
+    _exampleLine.text = SGL(@"settings.lyrics.pip.sample.next", @"A new day is on its way");
+    _exampleLine.textAlignment = NSTextAlignmentCenter;
+    _exampleLine.font = [UIFont systemFontOfSize:_inlineLine ? 14 : index == 1 ? 19 : 17 weight:_inlineLine ? UIFontWeightSemibold : UIFontWeightBold];
+    _exampleLine.textColor = SGRPrimary();
+    [_canvas addSubview:_exampleLine];
+    [self setNeedsLayout];
+}
+
+- (void)showAddStyle:(SGRPlayerAddStyle)addStyle {
+    _starAdd = addStyle;
     _star.hidden = _starAdd == SGRPlayerAddStyleOff;
     if (_starAdd != SGRPlayerAddStyleOff) setGlyph(_star, kAddGlyph[_starAdd]);
     [self setNeedsLayout];
@@ -738,6 +805,7 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 }
 
 - (void)updateDemoButton {
+    if (!_demoButton) return;
     BOOL on = _demo;
     NSString *text = SGL(@"settings.player.preview.demo", @"Without a clip");
     BOOL measure = CGSizeEqualToSize(_demoSize, CGSizeZero) || ![_demoText isEqualToString:text];
@@ -822,8 +890,7 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
 - (void)updateAccessibilityValue {
     // Describe what the card actually contains, even while the player's background change is pending.
     SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
-    NSString *name = SGRPlayerBackgroundFromArtwork(kind) ? SGRPlayerBackgroundNames()[(NSUInteger)kind]
-                   : behindNames()[kind - SGRPlayerBackgroundBlack + 1];
+    NSString *name = SGRPlayerPrimaryBackgroundNames()[(NSUInteger)kind];
     NSString *value = kind == SGRPlayerBackgroundVisualiser
         ? [NSString stringWithFormat:SGL(@"settings.player.bg_visualizer.format", @"Visualizer background, %@"), SGRVisualiserStyleNames()[[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()]]]
         : [name stringByAppendingString:SGL(@"settings.player.bg_suffix", @" background")];
@@ -889,7 +956,8 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     CGFloat titleHeight = _titleHeight, artistHeight = _artistHeight;
     CGFloat chipHeight = _hideVideo ? 0 : _chipHeight, chipGap = _hideVideo ? 0 : 6;
     CGFloat textHeight = chipHeight + chipGap + titleHeight + artistHeight;
-    CGFloat textBottom = lineY - 12;
+    CGFloat lineSpace = _exampleLine ? ceil(_exampleLine.font.lineHeight) + 12 : 0;
+    CGFloat textBottom = lineY - 12 - (_inlineLine ? lineSpace : 0);
     CGFloat chipWidth = _chipWidth;
 
     // The title stays centered even with both buttons on one side. The video
@@ -906,6 +974,10 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
     CGRect bigTitle = CGRectMake(p + textLeft, CGRectGetMinY(bigArtist) - titleHeight, textWidth, titleHeight);
     CGRect bigChip = CGRectMake(p + left, CGRectGetMinY(bigTitle) - chipGap - chipHeight, MAX(0, inner - left - right), chipHeight);
     CGFloat coverTop = kCardTop + kHeaderRow + 12, coverBottom = CGRectGetMinY(bigChip) - 14;
+    if (_exampleLine) {
+        if (!_inlineLine) coverBottom -= lineSpace;
+        _exampleLine.frame = CGRectMake(p, _inlineLine ? lineY - lineSpace : coverBottom, inner, lineSpace);
+    }
     CGFloat bigSide = MAX(0, MIN(coverBottom - coverTop, inner));
     CGRect bigCover = CGRectMake(round((w - bigSide) / 2), coverTop + round((coverBottom - coverTop - bigSide) / 2), bigSide, bigSide);
 
@@ -935,7 +1007,7 @@ static CGRect previewLine(CGRect box, CGFloat width, BOOL centered, BOOL rtl) {
         _cover.layer.cornerRadius = SGRRadiusThumb;
         words = t >= kCoverParkedBelow ? (t - kCoverParkedBelow) / (kCoverParkedAbove - kCoverParkedBelow) : 0;
     }
-    if (SGFlag(SGRKeyPlayerCoverCD, NO)) {
+    if (_field && SGFlag(SGRKeyPlayerCoverCD, NO)) {
         if (!_cd) {
             _cd = [SGRPlayerCoverCDView new];
             [_canvas insertSubview:_cd belowSubview:_cover];
@@ -1121,6 +1193,7 @@ SGModSection *SGRPlayerButtonsSection(void) {
 - (void)noClipPicked;
 @end
 
+#import "PlayerChoiceSamples.inc"
 #import "PlayerLayoutEditor.inc"
 
 @implementation SGRPlayerPage {
@@ -1171,7 +1244,7 @@ SGModSection *SGRPlayerButtonsSection(void) {
     _pinned.backgroundColor = SGPageBackground();
     _note.textColor = SGGrey();
     for (SGModSection *section in self.sections) for (SGModRow *row in section.rows)
-        if ([row.searchIdentifier isEqual:@"player.behind"]) row.menu = behindNames();
+        if ([row.searchIdentifier isEqual:@"player.behind"]) row.menu = SGRPlayerPrimaryBackgroundNames();
     [self.preview reloadLook];
     [self backgroundChanged];
 }
@@ -1344,18 +1417,30 @@ static SGModRow *elementRow(NSString *title, NSString *key, NSString *keywords) 
         SGSetInt(key, index);
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerElementChanged object:key];
     });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        if ([key isEqual:SGRKeyQueueSearchStyle]) return queueExample(bounds, YES, index);
+        return lyricsElementExample(bounds, [key isEqual:SGRKeyLyricsTimestampStyle], index);
+    };
     SGSearchIdentified(row, key);
     SGSearchKeywords(row, [@[keywords, [styles componentsJoinedByString:@" "]] componentsJoinedByString:@" "]);
     return row;
 }
 
+#import "PlayerBackgroundGallery.inc"
+
 SGModRow *SGRVisualiserStyleRow(void) {
-    return SGMenuRow(SGL(@"settings.player.visualizer_style.title", @"Visualizer style"), SGRVisualiserStyleNames(), ^NSString *{
+    SGModRow *row = SGMenuRow(SGL(@"settings.player.visualizer_style.title", @"Visualizer style"), SGRVisualiserStyleNames(), ^NSString *{
         return SGRVisualiserStyleNames()[[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()]];
     }, ^(NSInteger index) {
         NSArray<NSString *> *identifiers = SGRVisualiserStyleIDs();
         if (index >= 0 && (NSUInteger)index < identifiers.count) SGRPickVisualiserStyle(identifiers[(NSUInteger)index]);
     });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        NSArray *styles = SGRVisualiserStyleIDs();
+        if ((NSUInteger)index >= styles.count) return nil;
+        return backgroundSample(SGRPlayerBackgroundVisualiser, size, SGRFluidRendererChosen(), styles[index], NO);
+    };
+    return row;
 }
 
 // Per-style parameter rows (PlayerLyricStages.m), shown only while that style is chosen. The switches keep
@@ -1484,6 +1569,12 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
         SGRPlayerHoldField();
         if (previewFallback) previewFallback(); else refresh();
     });
+    noClip.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        if (index < SGRNoClipStill || index > SGRNoClipVisualiser) return nil;
+        if (index == SGRNoClipFullScreen)
+            return backgroundSample(SGRPlayerBackgroundAnimated, size, SGRFluidRendererChosen(), nil, YES);
+        return backgroundGalleryPreview(index == SGRNoClipVisualiser ? SGRPlayerBackgroundVisualiser : (SGRPlayerBackgroundKind)index, size);
+    };
     noClip.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
     noClip.searchIdentifier = @"spotifyglass.redesign.player.noClip";
     SGModRow *holdNoClip = SGOptionRow(SGL(@"settings.player.no_clip.hold", @"Keep background still"), nil, SGRKeyPlayerHoldNoClip);
@@ -1495,17 +1586,21 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
         SGRPlayerHoldField();
         if (previewHold) previewHold();
     };
-    // Black or a photo in place of the artwork; the photo is asked for the first time it is chosen.
-    SGModRow *behind = sheet ? SGMenuRow(SGL(@"settings.player.background.a11y", @"Background"), SGRPlayerPrimaryBackgroundNames(), ^NSString *{
+    // Both entry points compare the same candidates. Only Set can start the first photo selection.
+    NSString *title = sheet ? SGL(@"settings.player.background.a11y", @"Background") : SGL(@"settings.player.behind.title", @"Behind the Player");
+    SGModRow *behind = SGMenuRow(title, SGRPlayerPrimaryBackgroundNames(), ^NSString *{
         return SGRPlayerPrimaryBackgroundNames()[SGRPlayerBackground()];
-    }, ^(NSInteger index) { SGRSelectPlayerBackground(index, host(), changed); })
-    : SGMenuRow(SGL(@"settings.player.behind.title", @"Behind the Player"), behindNames(), ^NSString *{
-        SGRPlayerBackgroundKind kind = SGRPlayerBackground();
-        return behindNames()[SGRPlayerBackgroundFromArtwork(kind) ? 0 : kind - SGRPlayerBackgroundBlack + 1];
-    }, ^(NSInteger index) {
-        SGRSelectPlayerBackground(index ? (SGRPlayerBackgroundKind)(SGRPlayerBackgroundBlack + index - 1) : SGRPlayerArtworkBackground(), host(), changed);
-    });
-    if (!sheet) SGSearchIdentified(behind, @"player.behind");
+    }, ^(NSInteger index) { SGRSelectPlayerBackground(index, host(), changed); });
+    behind.choiceNotes = backgroundNotes();
+    behind.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        return backgroundGalleryPreview((SGRPlayerBackgroundKind)index, size);
+    };
+    if (!sheet) {
+        SGSearchIdentified(behind, @"player.behind");
+        // Keep the old category names searchable alongside the individual backgrounds.
+        SGSearchKeywords(behind, [@[SGL(@"settings.player.behind.artwork", @"Artwork"),
+            SGL(@"settings.player.behind.black", @"Black"), [behind.menu componentsJoinedByString:@" "]] componentsJoinedByString:@" "]);
+    }
     SGModRow *choosePhoto = SGActionRow(SGL(@"settings.player.photo.choose", @"Choose Photo"), nil, ^{
         SGRPlayerPickPhoto(host(), nil);
     });
@@ -1523,6 +1618,10 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
         SGRSetFluidRenderer(index == SGRFluidRendererSmooth ? SGRFluidRendererSmooth : SGRFluidRendererLight);
         refresh();
     });
+    renderer.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        if (index != SGRFluidRendererLight && index != SGRFluidRendererSmooth) return nil;
+        return backgroundSample(SGRPlayerBackgroundFluid, size, (SGRFluidRenderer)index, nil, NO);
+    };
     // Grain is Smooth's alone (SGRFluid.h), so it shows only while Smooth draws.
     SGModRow *grain = fluidSlider(SGL(@"settings.player.fluid.grain", @"Grain"), SGRFluidGrain, @"%");
     NSArray<SGModRow *> *fluid = @[
@@ -1594,6 +1693,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                  SGL(@"settings.player.queue_style.subtitle", @"Choose how the queue opens after restart. The two-column iPad player always shows it in the side column."),
                                                  SGRKeyPlayerQueueStyle, queueStyles,
                                                  SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
+    queueStyle.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        return queueExample(bounds, index == SGRPlayerQueueStyleMusic, SGRPlayerElement(SGRKeyQueueSearchStyle));
+    };
     SGSearchIdentified(queueStyle, SGRKeyPlayerQueueStyle);
     SGSearchKeywords(queueStyle, [queueStyles componentsJoinedByString:@" "]);
     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
@@ -1637,6 +1739,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
             SGSetInt(SGRKeyPlayerAddStyle, i);
             [weakPlayerPage.preview reloadLook];
         }), @"playerAddButton");
+    addButton.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        SGRPlayerPreview *sample = controlsExample();
+        [sample showAddStyle:(SGRPlayerAddStyle)index];
+        return playerExample(sample, bounds);
+    };
     SGSearchIdentified(addButton, SGRKeyPlayerAddStyle);
     addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"Tap the heart to add the song to Liked Songs. Hold it to choose a playlist. Changes apply after you restart Spotify.");
     SGModRow *coverCD = SGOptionRow(SGL(@"settings.player.cover_cd.title", @"With CD"),
@@ -1661,6 +1768,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
             if (i == 0) SGRSetPlayerLineCompact();
             else SGRSetPlayerLineSmall(i == 2);
         });
+    size.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        SGRPlayerPreview *sample = controlsExample();
+        [sample showLineSize:index];
+        return playerExample(sample, bounds);
+    };
     size.waitsOn = SGRKeyPlayerLyricLine;
     SGSearchIdentified(size, SGRKeyPlayerLyricLine @".small");
     SGSearchKeywords(size, [lineSizes componentsJoinedByString:@" "]);
@@ -1704,12 +1816,16 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGNotedSection(SGL(@"settings.player.mini_player.header", @"Mini player"), SGRNowPlayingBarRows(),
                        SGL(@"settings.player.mini_player.footer", @"Apple Music style moves the mini player between two tabs as you scroll down."))]];
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        SGModRow *layout = SGChoiceRow(SGL(@"settings.player.landscape.layout", @"Layout"), nil, SGRKeyLandscapeCinema,
+            @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0);
+        layout.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+            return landscapeExample(bounds, index == 1, SGFlag(SGRKeyLandscapeRight, NO));
+        };
+        SGModRow *side = SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
+            @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0);
+        side.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return landscapeExample(bounds, NO, index == 1); };
         [sections addObject:SGSection(SGL(@"settings.player.landscape.title", @"Landscape player"), @[
-            landscape,
-            SGChoiceRow(SGL(@"settings.player.landscape.layout", @"Layout"), nil, SGRKeyLandscapeCinema,
-                @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0),
-            SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
-                @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0),
+            landscape, layout, side,
             SGOptionRow(SGL(@"settings.player.landscape.clock", @"Show clock"), nil, SGRKeyLandscapeClock),
             SGOptionRow(SGL(@"settings.player.landscape.progress", @"Playback progress"), nil, SGRKeyLandscapeProgress),
             SGOptionRow(SGL(@"settings.player.landscape.first", @"Show lyrics when available"), nil, SGRKeyLandscapeLyricsFirst),

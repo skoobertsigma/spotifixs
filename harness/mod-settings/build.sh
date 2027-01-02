@@ -14,6 +14,9 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/App/RootHeader.m "$SRC"/App/ModePicker.m "$SRC"/App/Onboarding/LayoutChoice.m "$SRC"/Core/SGBrand.m "$SRC"/Core/SGBrandLight.m \
     "$SRC"/Shared/MixDJ/MixDJBadge.m "$SRC"/Shared/AutoMix/AutoMixMark.m \
     "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" "$SRC/Shared/AnimatedArtwork/SGMarkSettings.m" \
+    "$SRC"/Shared/AnimatedArtwork/SGLockScreenSample.m "$SRC"/Shared/AnimatedArtwork/SGLockArtworkSample.m \
+    "$SRC"/Shared/LockScreenLyrics/SGLyricsClip.m "$SRC"/Shared/LockScreenLyrics/SGLyricsClipDrawing.m \
+    "$SRC"/Shared/LyricsBackground/LyricsBackground.m "$SRC"/Shared/LyricsBackground/LyricsBackgroundSettings.m \
     "$OUT"/gen/ModSettings.m "$(dirname "$0")/playback-probe.m" "$SRC"/App/About/Signing.m "$SRC"/App/About/AboutSettings.m "$SRC"/Shared/AnimatedArtwork/AnimatedArtworkSettings.m \
     "$SRC"/App/Appearance/Studio.m "$SRC"/Core/SGAccentWash.m "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Shared/Navigation/LinkURL.m \
     "${APP_ICON_SOURCE:-$SRC/Shared/AppIcon/AppIcon.m}" "$SRC"/Shared/ArtistBlock/ArtistBlockSettings.m \
@@ -30,6 +33,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "${PROMPT_SOURCE:-$SRC/Shared/LyricsTranslation/TranslationPrompt.m}" \
     -framework UIKit -framework IOKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Security \
+    -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreText -framework Accelerate \
     -o "$OUT/ModSettingsHarness.app/ModSettingsHarness"
 
 cat > "$OUT/ModSettingsHarness.app/Info.plist" <<'PLIST'

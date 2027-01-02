@@ -8,14 +8,6 @@
 // Change this token whenever the drawn picture changes: the system caches artwork across app builds.
 static NSString *const kRenderVersion = @"r4";
 
-static CGFloat textScale(SGLyricsClipTextSize size) {
-    switch (SGLyricsClipNormalizedTextSize(size)) {
-        case SGLyricsClipTextSmall: return 0.78;
-        case SGLyricsClipTextLarge: return 1.22;
-        default: return 1.0;
-    }
-}
-
 // Dimmed whole (SGLyricsClipDimmedArtwork): the cover blurred by the shared renderer at kDimBlur (at width 640, about
 // the spread the tent of kSoftWidth gives a video's frames), then darkened evenly, by at least kDimLeast so a dark
 // cover reads as dimmed too, and by as much more as the brightest pixel of the blurred picture needs for a dimmed line
@@ -27,7 +19,6 @@ static const CGFloat kDimBlur = 20, kDimLeast = 0.3, kDimContrast = 3.3, kLineCo
 static const int32_t kStillSeconds = 2;
 static const int32_t kLoopSeconds = SGLyricsCardLoopMs / 1000;
 static const int32_t kFPS = 15;   // the breath is slow; at 24 a line took about 4 s to write on the CPU
-static const CGFloat kBreath = 0.06;   // how much bigger the cover grows at the top of a breath
 // Over moving artwork, judged on bright, busy and dark clips in harness/lyrics-clip: the picture is dimmed by
 // kMotionDim, and by kBandDim where the words sit, fading between the two over kBandReach of the height above
 // and below the middle, so white in it stays under 0.4 of the words' white there; behind the words it is
@@ -203,7 +194,7 @@ CGImageRef SGLyricsClipFrameWithTextSize(CGImageRef backdrop, CGImageRef cover, 
 CGImageRef SGLyricsClipFrameWithFont(CGImageRef backdrop, CGImageRef cover, NSString *previous, NSString *line,
                                        NSString *translation, NSString *next, CGSize size, SGLyricsClipLayout layout, SGLyricsClipTextSize textSize, SGLyricsClipFont face) {
     CGImageRef words;
-    if (!SGLyricsClipNewPicture(backdrop, cover, previous, line, translation, next, size, layout, face, textScale(textSize), &words)) return NULL;
+    if (!SGLyricsClipNewPicture(backdrop, cover, previous, line, translation, next, size, layout, face, SGLyricsClipTextScale(textSize), &words)) return NULL;
     CGImageRef background = newBackdrop(backdrop, cover, size, layout);
     CGContextRef context = SGLyricsClipNewContext(size, NULL, 0);
     CGImageRef frame = NULL;
@@ -297,7 +288,7 @@ static BOOL writeLayoutPartial(NSURL *partial, CGImageRef backdrop, CGImageRef c
     if (![writer startWriting]) return NO;
     [writer startSessionAtSourceTime:kCMTimeZero];
     CGImageRef words = NULL;
-    if (!overlay && !SGLyricsClipNewPicture(backdrop, cover, previous, line, translation, next, size, layout, face, textScale(textSize), &words)) {
+    if (!overlay && !SGLyricsClipNewPicture(backdrop, cover, previous, line, translation, next, size, layout, face, SGLyricsClipTextScale(textSize), &words)) {
         [writer cancelWriting];
         return NO;
     }
@@ -774,7 +765,7 @@ CGImageRef SGLyricsClipMotionFrameWithFont(NSURL *motionFile, NSString *previous
     Motion motion;
     AVAssetTrack *track = motionTrack(asset, &motion);
     if (!track) return NULL;
-    Over over = makeOver(motion, previous, line, translation, next, layout, face, textScale(textSize));
+    Over over = makeOver(motion, previous, line, translation, next, layout, face, SGLyricsClipTextScale(textSize));
     // As the clip judges its band.
     if (!over.keep) return NULL;
     fitBand(asset, motion, &over, from, MIN(seconds, motion.length), layout, textSize, nil);
@@ -818,7 +809,7 @@ static BOOL writeMotionPartial(NSURL *partial, NSURL *motionFile, NSString *prev
         }];
     if (![writer startWriting]) return NO;
     [writer startSessionAtSourceTime:kCMTimeZero];
-    __block Over over = makeOver(motion, previous, line, translation, next, layout, face, textScale(textSize));
+    __block Over over = makeOver(motion, previous, line, translation, next, layout, face, SGLyricsClipTextScale(textSize));
     if (!over.keep) {
         [writer cancelWriting];
         return NO;

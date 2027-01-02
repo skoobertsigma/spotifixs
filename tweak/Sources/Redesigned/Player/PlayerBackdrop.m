@@ -112,6 +112,8 @@ static UIImage *storedPhoto(void) {
 #pragma mark - the view
 
 @interface SGRPlayerBackdropView : UIView
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive;
+- (void)loadSample:(SGRPlayerBackgroundKind)kind;
 // The part of the view the screen shows at rest, which the photo fills; the whole bounds when empty.
 @property (nonatomic) CGRect screen;
 // What it draws now, read again by -reload.
@@ -127,9 +129,15 @@ static UIImage *storedPhoto(void) {
     UIVisualEffectView *_blur;
     BOOL _lyrics, _poster;
     NSInteger _strength;
+    SGVisualMode _mode;
+    CGFloat _brightness;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
+    return [self initWithFrame:frame passive:NO];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
@@ -142,6 +150,7 @@ static UIImage *storedPhoto(void) {
     _dim = [CALayer layer];
     _dim.backgroundColor = UIColor.blackColor.CGColor;
     [self.layer addSublayer:_dim];
+    if (passive) return self;
     _blur = [[UIVisualEffectView alloc] initWithEffect:nil];
     _blur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self addSubview:_blur];
@@ -160,24 +169,34 @@ static UIImage *storedPhoto(void) {
 
 - (void)reloadForChange:(NSNotification *)note { [self reload]; }
 
+static UIImage *modePoster(NSBundle *bundle, SGVisualMode mode) {
+    const SGCinemaStyle *cinema = SGModeCinema(mode);
+    return cinema && bundle ? [UIImage imageNamed:cinema->poster inBundle:bundle compatibleWithTraitCollection:nil] : nil;
+}
+
 - (void)reload {
     _kind = SGRPlayerBackground();
+    _mode = SGCurrentVisualMode();
+    if (_kind == SGRPlayerBackgroundScene) {
+        _strength = SGModePhotoStrength(_mode);
+        UIImage *poster = _strength && SGModeCinema(_mode) ? modePoster(SGResourceBundle(), _mode) : nil;
+        [self showImage:_strength ? (poster ?: SGModeWallpaper()) : nil poster:poster != nil brightness:0];
+    } else {
+        UIImage *image = _kind == SGRPlayerBackgroundPhoto ? storedPhoto() : nil;
+        [self showImage:image poster:NO brightness:sg_photoBright];
+    }
+}
+
+- (void)showImage:(UIImage *)image poster:(BOOL)poster brightness:(CGFloat)brightness {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     BOOL wasPoster = _poster;
-    _poster = NO;
-    if (_kind == SGRPlayerBackgroundScene) {
-        _strength = SGModePhotoStrength(SGCurrentVisualMode());
-        // The poster only supplies the wallpaper behind the track's own artwork.
-        const SGCinemaStyle *cinema = _strength ? SGModeCinema(SGCurrentVisualMode()) : NULL;
-        NSBundle *bundle = cinema ? SGResourceBundle() : nil;
-        UIImage *poster = bundle ? [UIImage imageNamed:cinema->poster inBundle:bundle compatibleWithTraitCollection:nil] : nil;
-        _poster = poster && SGCurrentVisualMode() != SGModeNightCity;
-        _photo.image = _strength ? (poster ?: SGModeWallpaper()) : nil;
-    } else _photo.image = _kind == SGRPlayerBackgroundPhoto ? storedPhoto() : nil;
+    _poster = poster && _mode != SGModeNightCity;
+    _photo.image = image;
+    _brightness = brightness;
     // The shop signs are brightest behind the artist and time labels.
     // Anchor one static fade to the visible photo, outside the field's bleed.
-    BOOL stereo = _kind == SGRPlayerBackgroundScene && SGCurrentVisualMode() == SGModeTokyoStereo && _photo.image;
+    BOOL stereo = _kind == SGRPlayerBackgroundScene && _mode == SGModeTokyoStereo && _photo.image;
     if (wasPoster != _poster) [self setNeedsLayout];
     if (stereo || _poster) {
         if (!_deck) {
@@ -209,12 +228,52 @@ static UIImage *storedPhoto(void) {
 }
 
 - (void)updateDim {
-    CGFloat dim = _photo.image ? SGRPlayerClipDim(sg_photoBright, UIAccessibilityDarkerSystemColorsEnabled(), _lyrics) : 0;
+    CGFloat dim = _photo.image ? SGRPlayerClipDim(_brightness, UIAccessibilityDarkerSystemColorsEnabled(), _lyrics) : 0;
     if (_kind == SGRPlayerBackgroundScene) {
-        dim = 1 - SGModePlayerOpacity(SGCurrentVisualMode(), _lyrics || UIAccessibilityDarkerSystemColorsEnabled(), _strength);
+        dim = 1 - SGModePlayerOpacity(_mode, _lyrics || UIAccessibilityDarkerSystemColorsEnabled(), _strength);
     }
     _dim.opacity = (float)dim;
     if (self.superview && self.superview == SGRPlayerField()) SGRBackdropInkFollow(0);
+}
+
+// The gallery must not publish a player photo just because a neighbour came into view.
+// Use an already prepared image or read a private thumbnail on the photo queue.
+- (void)loadSample:(SGRPlayerBackgroundKind)kind {
+    _kind = kind;
+    if (kind == SGRPlayerBackgroundBlack) return;
+    SGVisualMode mode = SGCurrentVisualMode();
+    _mode = mode;
+    BOOL scene = kind == SGRPlayerBackgroundScene;
+    if (scene) {
+        _strength = mode ? SGModePhotoStrength(mode) : 0;
+        if (!_strength) return;
+    }
+    if (!scene && sg_photo) {
+        [self showImage:sg_photo poster:NO brightness:sg_photoBright];
+        return;
+    }
+    __weak SGRPlayerBackdropView *weakSelf = self;
+    dispatch_async(photoQueue(), ^{
+        if (!weakSelf) return;
+        NSBundle *bundle = scene ? SGResourceBundle() : nil;
+        UIImage *poster = scene ? modePoster(bundle, mode) : nil;
+        NSString *path = scene ? nil : photoURL().path;
+        UIImage *image = scene ? (poster ?: SGModePickerPhoto(bundle, mode)) : path ? [UIImage imageWithContentsOfFile:path] : nil;
+        image = [image imageByPreparingThumbnailOfSize:CGSizeMake(900, 900)] ?: image;
+        CGFloat bright = !scene && image ? SGRPlayerImageBrightEnd(image.CGImage) : 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRPlayerBackdropView *sample = weakSelf;
+            if (!sample) return;
+            [sample showImage:image poster:poster != nil brightness:bright];
+            if (!image && !scene) {
+                UIImageView *empty = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"photo.badge.plus"
+                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:62 weight:UIImageSymbolWeightLight]]];
+                empty.tintColor = [UIColor colorWithWhite:1 alpha:.65];
+                empty.center = CGPointMake(CGRectGetMidX(sample.bounds), sample.bounds.size.height * .36);
+                [sample addSubview:empty];
+            }
+        });
+    });
 }
 
 - (void)setLyrics:(BOOL)lyrics animated:(BOOL)animated {
@@ -333,6 +392,12 @@ void SGRPlayerBackdropLyricsChanged(void) {
 UIView *SGRPlayerBackdropPreview(void) {
     if (SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) return nil;
     return [[SGRPlayerBackdropView alloc] initWithFrame:CGRectZero];
+}
+
+UIView *SGRPlayerBackdropSample(SGRPlayerBackgroundKind kind, CGSize size) {
+    SGRPlayerBackdropView *view = [[SGRPlayerBackdropView alloc] initWithFrame:(CGRect){CGPointZero, size} passive:YES];
+    [view loadSample:kind];
+    return view;
 }
 
 #pragma mark - picking the photo

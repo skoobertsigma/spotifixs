@@ -58,9 +58,25 @@ static UIFontWeight lighterWeight(NSInteger weight) {
 
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
                    romanised:(BOOL)romanised {
+    return [self initWithSize:size order:order pronunciation:pronunciation translation:translation romanised:romanised preview:nil];
+}
+
+- (instancetype)initWithPreview:(SGRLyricsPreview *)preview {
+    BOOL extras = preview.weight >= 0;
+    return [self initWithSize:preview.look.size order:SGRLyricsTextOrder() pronunciation:extras translation:extras
+                    romanised:NO preview:preview];
+}
+
+- (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
+                   romanised:(BOOL)romanised preview:(SGRLyricsPreview *)preview {
     if (!(self = [super init])) return nil;
     SGRLyricsTextLook looks[3] = {SGRLyricsTextLookOf(SGRLyricsTextLyrics), SGRLyricsTextLookOf(SGRLyricsTextPronunciation),
                                   SGRLyricsTextLookOf(SGRLyricsTextTranslation)};
+    if (preview) {
+        _preview = preview;
+        _drawingStyle = preview.drawingStyle;
+        if (preview.weight >= 0 && (NSUInteger)preview.text < 3) looks[preview.text].weight = preview.weight;
+    }
     _lyricsWeight = SGRLyricsTextFontWeight(looks[SGRLyricsTextLyrics].weight);
     _spokenWeight = SGRLyricsTextFontWeight(looks[SGRLyricsTextPronunciation].weight);
     _spokenDim = brightened(kDimAlpha, looks[SGRLyricsTextPronunciation].brightness);
@@ -109,6 +125,7 @@ static UIFontWeight lighterWeight(NSInteger weight) {
 
 - (SGRKaraokeStyle *)backing {
     SGRKaraokeStyle *backing = [SGRKaraokeStyle new];
+    backing->_preview = _preview;
     backing.playerPalette = _playerPalette;
     backing.drawingStyle = _drawingStyle;
     backing->_lyricsWeight = _lyricsWeight;

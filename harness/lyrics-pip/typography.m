@@ -7,7 +7,8 @@
 
 SGAppFont SGAppFontChosen(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyAppFont]; }
 NSArray *SGAppFontFamilies(void) { return @[@"Georgia", @"Avenir Next"]; }
-NSString *SGRegisteredCustomFont(void) { return @"Georgia"; }
+static BOOL missingImport;
+NSString *SGRegisteredCustomFont(void) { return missingImport ? nil : @"Georgia"; }
 int SGTestFontAsks;   // how many times the font page asked for the families, in pairs of library and imported
 void SGRegisterCustomFontAsync(void) { SGTestFontAsks++; }
 void SGFontLibraryRegisterInstalled(void) { SGTestFontAsks++; }
@@ -157,6 +158,11 @@ void SGTestTypography(NSString *directory) {
     SGTestSetting(SGLyricsPiPRoleKey(1, @"size"), nil);
     SGTestSetting(SGLyricsPiPRoleKey(2, @"weight"), nil);
     SGTestSetting(SGKeyPiPFont, @"custom");
+    missingImport = YES;
+    int asks = SGTestFontAsks;
+    SGTestAssert([SGLyricsPiPPreviewStyle().font isEqual:@"system"] && SGTestFontAsks == asks,
+        @"gallery uses the fallback without registering an unavailable import");
+    missingImport = NO;
     SGTestAssert([SGLyricsPiPReadStyle().font isEqual:@"Georgia"], @"imported choice reuses existing registration");
     SGTestSetting(SGKeyPiPFont, nil);
 }

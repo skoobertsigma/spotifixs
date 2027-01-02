@@ -7,6 +7,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "LyricsLook.h"
+#import "LyricsPreview.h"
 #import "SGRKaraokeView.h"
 
 static const CGFloat kPreviewHeight = 230, kCardRadius = 26;
@@ -16,8 +17,37 @@ static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad =
 
 static SGModRow *sizeRow(NSString *title, SGRLyricsPlace place) {
     NSArray *names = SGRLyricsSizeNames();
-    return SGMenuRow(title, names, ^NSString * { return names[(NSUInteger)SGRLyricsSizeChoice(place)]; },
-                     ^(NSInteger index) { SGRSetLyricsSizeChoice(place, index); });
+    SGModRow *row = SGMenuRow(title, names, ^NSString * { return names[(NSUInteger)SGRLyricsSizeChoice(place)]; },
+                              ^(NSInteger index) { SGRSetLyricsSizeChoice(place, index); });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsLook look = sample.look;
+        CGFloat share = SGRLyricsSizeShareForChoice(index);
+        if (share != 1) look.size = round(look.size * share);
+        sample.look = look;
+        return [sample viewWithSize:size];
+    };
+    return row;
+}
+
+// The candidate changes a local copy. On Set, take the current look again to
+// preserve everything outside this choice.
+static SGModRow *lookChoice(NSString *title, NSArray<NSString *> *names, NSInteger (^read)(SGRLyricsLook),
+                            void (^change)(SGRLyricsLook *, NSInteger)) {
+    SGModRow *row = SGMenuRow(title, names, ^NSString *{ return names[read(SGRLyricsLookNow())]; }, ^(NSInteger index) {
+        SGRLyricsLook look = SGRLyricsLookNow();
+        if (read(look) == index) return;
+        change(&look, index);
+        SGRSetLyricsLook(look, nil);
+    });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        SGRLyricsLook look = sample.look;
+        change(&look, index);
+        sample.look = look;
+        return [sample viewWithSize:size];
+    };
+    return row;
 }
 
 // A page of the five sliders, each storing as it moves. A preset picked on the page while the sheet is up
@@ -115,18 +145,10 @@ static void presentStyleSheet(UIViewController *owner) {
                         SGL(@"settings.lyricslook.context.compact", @"1 line each side"),
                         SGL(@"settings.lyricslook.context.balanced", @"3 lines each side")];
     NSArray *follow = @[
-        SGMenuRow(SGL(@"settings.lyricslook.anchor", @"Active line position"), anchors,
-                  ^NSString *{ return anchors[SGRLyricsLookNow().anchor]; }, ^(NSInteger index) {
-            SGRLyricsLook look = SGRLyricsLookNow();
-            look.anchor = index;
-            SGRSetLyricsLook(look, nil);
-        }),
-        SGMenuRow(SGL(@"settings.lyricslook.context", @"Surrounding lines"), ranges,
-                  ^NSString *{ return ranges[SGRLyricsLookNow().context]; }, ^(NSInteger index) {
-            SGRLyricsLook look = SGRLyricsLookNow();
-            look.context = index;
-            SGRSetLyricsLook(look, nil);
-        }),
+        lookChoice(SGL(@"settings.lyricslook.anchor", @"Active line position"), anchors,
+                   ^NSInteger(SGRLyricsLook l) { return l.anchor; }, ^(SGRLyricsLook *l, NSInteger i) { l->anchor = i; }),
+        lookChoice(SGL(@"settings.lyricslook.context", @"Surrounding lines"), ranges,
+                   ^NSInteger(SGRLyricsLook l) { return l.context; }, ^(SGRLyricsLook *l, NSInteger i) { l->context = i; }),
     ];
     SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:SGL(@"settings.lyricslook.title", @"Tune look") intro:nil
                                                                  sections:@[SGNotedSection(nil, rows, footer),
@@ -255,10 +277,10 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     [_strip addSubview:_adjust];
     [_header addSubview:_strip];
     _drawingStyle = [UIButton buttonWithType:UIButtonTypeSystem];
-    _drawingStyle.showsMenuAsPrimaryAction = YES;
+    [_drawingStyle addTarget:self action:@selector(styleTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
     [_header addSubview:_drawingStyle];
     _motion = [UIButton buttonWithType:UIButtonTypeSystem];
-    _motion.showsMenuAsPrimaryAction = YES;
+    [_motion addTarget:self action:@selector(motionTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
     [_header addSubview:_motion];
     [_header addSubview:_note];
     _feedback = [UISelectionFeedbackGenerator new];
@@ -269,30 +291,33 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(tick) name:SGRLyricsStyleDidChangeNotification object:nil];
 }
 
+static NSArray<NSString *> *motionChoices(void) {
+    NSArray<NSString *> *motions = @[SGL(@"settings.lyricslook.motion.default", @"Default"),
+                                    SGL(@"settings.lyricslook.motion.natural", @"Natural"),
+                                    SGL(@"settings.lyricslook.motion.expressive", @"Expressive")];
+    NSMutableArray *names = [NSMutableArray arrayWithCapacity:motions.count];
+    for (NSString *motion in motions)
+        [names addObject:[NSString stringWithFormat:SGL(@"settings.lyricslook.motion.choice", @"Word motion: %@"), motion]];
+    return names;
+}
+
+- (void)styleTapped {
+    SGShowPage(self, SGRLyricsStylesSettingsPage());
+}
+
+- (void)motionTapped {
+    SGModRow *row = lookChoice(SGL(@"settings.lyricslook.title", @"Tune look"), motionChoices(),
+                              ^NSInteger(SGRLyricsLook l) { return l.motion; }, ^(SGRLyricsLook *l, NSInteger i) { l->motion = i; });
+    SGShowPage(self, SGVisualChoicePage(row, NSNotFound));
+}
+
 // Which preset the look is, lit and scrolled into sight; a look of the sliders' own lights their button.
 - (void)showLook {
     NSString *styleTitle = [NSString stringWithFormat:SGL(@"settings.lyricsstyle.choice", @"Style: %@"),
                            SGRLyricsStyleName(SGRLyricsStyleNow())];
     _drawingStyle.configuration = chipConfiguration(styleTitle, @"textformat", NO);
-    _drawingStyle.menu = SGRLyricsStyleMenu(SGL(@"settings.lyricsstyle.menu", @"Lyrics Style"));
     SGRLyricsLook look = SGRLyricsLookNow();
-    NSArray<NSString *> *motions = @[SGL(@"settings.lyricslook.motion.default", @"Default"),
-                                    SGL(@"settings.lyricslook.motion.natural", @"Natural"),
-                                    SGL(@"settings.lyricslook.motion.expressive", @"Expressive")];
-    NSString *title = [NSString stringWithFormat:SGL(@"settings.lyricslook.motion.choice", @"Word motion: %@"), motions[look.motion]];
-    _motion.configuration = chipConfiguration(title, @"waveform", NO);
-    NSMutableArray<UIAction *> *choices = [NSMutableArray array];
-    for (NSInteger i = 0; i < (NSInteger)motions.count; i++) {
-        UIAction *action = [UIAction actionWithTitle:motions[i] image:nil identifier:nil handler:^(UIAction *sender) {
-            SGRLyricsLook current = SGRLyricsLookNow();
-            if (current.motion == i) return;
-            current.motion = (SGRLyricsMotion)i;
-            SGRSetLyricsLook(current, sender);
-        }];
-        action.state = look.motion == i ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [choices addObject:action];
-    }
-    _motion.menu = [UIMenu menuWithChildren:choices];
+    _motion.configuration = chipConfiguration(motionChoices()[look.motion], @"waveform", NO);
     NSInteger chosen = SGRLyricsLookPresetIndex(look);
     NSArray<NSString *> *names = SGRLyricsLookPresetNames();
     for (UIButton *chip in _chips) {
@@ -389,6 +414,11 @@ static SGModSection *colorSection(void) {
         ^NSString *{ return choices[SGRLyricsColorModeNow()]; },
         ^(NSInteger index) { SGRSetLyricsColorMode(index); });
     mode.searchIdentifier = @"lyrics.colors";
+    mode.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        sample.colorMode = index;
+        return [sample viewWithSize:size];
+    };
     NSMutableArray *rows = [NSMutableArray arrayWithObject:mode];
     BOOL (^custom)(void) = ^BOOL { return SGRLyricsColorModeNow() == SGRLyricsColorCustom; };
     NSArray *titles = @[SGL(@"settings.lyrics.colors.solo", @"Solo lyrics"),

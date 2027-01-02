@@ -205,7 +205,7 @@ jobs:
       # They need neither the base app nor the injection toolchain.
       - name: Check player styles, lyric timing and settings on Mac Catalyst
         if: vars.SPOTIFIX_AUTO_BUILD == 'true'
-        run: python3 -B scripts/harness-plan.py run --names "Player styles" "Player lyric line" "Settings search"
+        run: python3 -B scripts/harness-plan.py run --names "Player styles" "Player lyric line" "Settings search" "Appearance rows"
 
       - name: Download IPA
         id: source

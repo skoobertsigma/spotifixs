@@ -15,10 +15,12 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Settings/SGModPage.h"
+#import "Settings/SGVisualGallery.h"
 #import "Settings/SGPage.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Redesigned/Lyrics/SGRKaraokeInternal.h"
 
 static int sg_failures;
 
@@ -50,6 +52,64 @@ static NSArray<UIButton *> *chipsOf(UIViewController *page) {
 
 static BOOL lit(UIButton *chip) {
     return (chip.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
+}
+
+static SGRKaraokeLineView *activeSample(UIView *card) {
+    [card layoutIfNeeded];
+    if (card.userInteractionEnabled || find(card, SGRKaraokeView.class).count) return nil;
+    for (SGRKaraokeLineView *line in find(card, SGRKaraokeLineView.class))
+        if (line.active && CGRectIntersectsRect(card.bounds, [line convertRect:line.bounds toView:card])) return line;
+    return nil;
+}
+
+static NSDictionary *lyricPreferences(void) {
+    NSMutableDictionary *prefs = [NSMutableDictionary dictionary];
+    NSDictionary *saved = NSUserDefaults.standardUserDefaults.dictionaryRepresentation;
+    for (NSString *key in saved)
+        if ([key hasPrefix:@"spotifyglass.redesign.lyrics"]) prefs[key] = saved[key];
+    return prefs;
+}
+
+static void checkGallery(SGModPage *page, SGModPage *sheet) {
+    NSDictionary *before = lyricPreferences();
+    CGSize portrait = CGSizeMake(390, 844);
+    NSString *saved = SGRLyricsStyleNow();
+    NS_VALID_UNTIL_END_OF_SCOPE UIViewController *styles = SGRLyricsStylesSettingsPage();
+    expect(!styles.isViewLoaded, @"search can open the style destination without rendering a sample");
+    SGVisualGallery *gallery = (id)styles.view;
+    expect([gallery isKindOfClass:SGVisualGallery.class] && gallery.selectedIndex == SGRLyricsDrawingStyleForID(saved),
+           @"the style gallery starts on the saved choice");
+    if (![gallery isKindOfClass:SGVisualGallery.class]) return;
+    for (NSString *identifier in SGRLyricsStyleIDs()) @autoreleasepool {
+        NSInteger index = SGRLyricsDrawingStyleForID(identifier);
+        UIView *card = gallery.makePreview(index, portrait);
+        SGRKaraokeLineView *line = activeSample(card);
+        id first = [[line valueForKey:@"words"] firstObject];
+        expect(first && [[first valueForKey:@"drawingStyle"] integerValue] == index,
+               [NSString stringWithFormat:@"%@ draws its own frozen karaoke row", identifier]);
+        card.frame = CGRectMake(0, 0, portrait.height, portrait.width);
+        expect(activeSample(card).bounds.size.width > line.bounds.size.width, @"rotation reflows the sample");
+    }
+    gallery.onBack();
+    NSInteger menus = 0;
+    for (SGModPage *owner in @[page, sheet, SGRLyricsTextLookPage(SGRLyricsTextLyrics),
+                               SGRLyricsTextLookPage(SGRLyricsTextPronunciation), SGRLyricsTextLookPage(SGRLyricsTextTranslation)]) {
+        for (SGModSection *section in owner.sections) for (SGModRow *row in section.rows) {
+            if (!row.menu.count) continue;
+            menus++;
+            BOOL valid = row.visualPreview != nil;
+            for (NSInteger index = 0; valid && index < (NSInteger)row.menu.count; index++) @autoreleasepool {
+                valid = activeSample(row.visualPreview(index, portrait)) != nil;
+            }
+            expect(valid, [NSString stringWithFormat:@"%@ previews every candidate without a live karaoke view", row.title]);
+        }
+    }
+    expect(menus == 8 && [lyricPreferences() isEqual:before], @"browsing styles, colors, layout and all three weights leaves preferences untouched");
+    NS_VALID_UNTIL_END_OF_SCOPE UIViewController *apply = SGRLyricsStylesSettingsPage();
+    NSInteger next = (gallery.selectedIndex + 1) % SGRLyricsStyleIDs().count;
+    ((SGVisualGallery *)apply.view).onSet(next);
+    expect([SGRLyricsStyleNow() isEqual:SGRLyricsStyleIDs()[next]], @"Set commits the selected style");
+    SGRSetLyricsStyle(saved);
 }
 
 static void runChecks(UIViewController *page) {
@@ -84,7 +144,7 @@ static void runChecks(UIViewController *page) {
         expect([nav isKindOfClass:UINavigationController.class] && [NSStringFromClass(sheet.class) isEqualToString:@"SGRLyricsStyleSheet"],
                @"the sliders' button opens the sheet");
         NSArray<UISlider *> *sliders = find(sheet.tableView, UISlider.class);
-        expect([sheet.tableView numberOfRowsInSection:1] == 2,
+        expect([sheet.tableView numberOfRowsInSection:2] == 2,
                @"only player and landscape/full-screen lyrics have a percentage size");
         expect(sliders.count == 5, [NSString stringWithFormat:@"the sheet has five sliders (%lu)", (unsigned long)sliders.count]);
         UISlider *spacing = nil;
@@ -105,6 +165,7 @@ static void runChecks(UIViewController *page) {
         }
         expect(again.value == 24 && lit(chips[0]), [NSString stringWithFormat:@"Apple Music picked over the sheet puts its slider back to 24 (%.0f)", again.value]);
         after(0.8, ^{
+            checkGallery((id)page, (id)sheet);
             printf("%d failed\n", sg_failures);
             fflush(stdout);
             exit(sg_failures);

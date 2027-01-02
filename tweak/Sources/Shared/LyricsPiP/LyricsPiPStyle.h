@@ -16,6 +16,8 @@
 @property (nonatomic, readonly) NSArray *identity;
 @end
 SGLyricsPiPStyle *SGLyricsPiPReadStyle(void);
+// Gallery candidates may use registered fonts only. Registration can migrate a legacy import.
+SGLyricsPiPStyle *SGLyricsPiPPreviewStyle(void);
 NSString *SGLyricsPiPRoleKey(NSUInteger role, NSString *field);
 void SGLyricsPiPResetStyle(void);
 // Stable identifiers, not indexes into a device-dependent font list. Never writes the app font.

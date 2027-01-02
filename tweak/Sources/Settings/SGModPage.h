@@ -82,6 +82,10 @@
 @property (nonatomic, copy) NSString *(^format)(double value);
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+// Opt a menu or choice into the swipeable gallery. Called only for visible
+// candidates with full-size bounds. Building a preview never commits a choice.
+@property (nonatomic, copy) UIView *(^visualPreview)(NSInteger index, CGSize size);
+@property (nonatomic, copy) BOOL (^previewMotion)(void);
 // A small rounded square of this color before the row's value.
 @property (nonatomic, copy) UIColor *(^swatch)(void);
 // One of a few rows picked from on the page itself (an action row each): a checkmark against it while this answers
@@ -90,6 +94,10 @@
 // What the row's New mark is remembered under once it has been seen (SGWithNew); nil, the default, shows none.
 @property (nonatomic, copy) NSString *markedNewAs;
 @end
+
+// Open a menu directly in the gallery, optionally starting on a different
+// page from the saved one. NSNotFound starts on the saved choice.
+UIViewController *SGVisualChoicePage(SGModRow *row, NSInteger initialIndex);
 
 @interface SGModSection : NSObject
 // An optional directory entry. The page wraps the final rows after other modules have added theirs.
@@ -127,6 +135,11 @@
 // Runs after each -tick, once a second while the page shows: what the page's owner draws beside the rows (its
 // banner) is read again where the rows' values are.
 @property (nonatomic, copy) void (^ticked)(void);
+@end
+
+@interface SGModPage (SGVisualMenus)
+// A banner can open the same gallery as its row, including on an adjacent page.
+- (void)showVisualMenu:(SGModRow *)row startingAt:(NSInteger)index;
 @end
 
 // The intro of every page whose switches the hooks read at launch. It is a function so localization

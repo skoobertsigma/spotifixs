@@ -2,6 +2,7 @@
 #import "Core/SGBrand.h"
 #import "Core/SGPowerMode.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGVisualGallery.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRLayout.h"
 #import "App/About/About.h"
@@ -33,6 +34,13 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
              SGL(@"settings.home.layout.showcase", @"Showcase"),
              SGL(@"settings.home.layout.focus", @"Focus"),
              SGL(@"settings.home.layout.gallery", @"Gallery")];
+}
+
+static NSArray<NSString *> *layoutChoiceNotes(void) {
+    return @[SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
+             SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
+             SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide."),
+             SGL(@"settings.home.layout.gallery_note", @"Large covers, matching captions and a compact tab bar.")];
 }
 
 // A name and an underline, as in Spotify's category tabs. Keep the complete
@@ -104,7 +112,6 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 @end
 
 @interface SGLayoutChoiceController : UIViewController
-@property (nonatomic) BOOL firstLaunch;
 @end
 
 @implementation SGLayoutChoiceController {
@@ -125,7 +132,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.view.backgroundColor = UIColor.blackColor;
-    self.view.accessibilityViewIsModal = self.firstLaunch;
+    self.view.accessibilityViewIsModal = YES;
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
@@ -136,22 +143,15 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     column.translatesAutoresizingMaskIntoConstraints = NO;
     [scroll addSubview:column];
 
-    if (self.firstLaunch) {
-        UILabel *heading = [UILabel new];
-        heading.text = SGL(@"settings.onboarding.look.heading", @"Pick your look.");
-        heading.font = SGCategoryCappedFont(UIFontTextStyleTitle1, UIFontWeightBold, UIContentSizeCategoryAccessibilityLarge);
-        heading.adjustsFontForContentSizeCategory = YES;
-        heading.numberOfLines = 0;
-        heading.textAlignment = NSTextAlignmentCenter;
-        heading.textColor = UIColor.whiteColor;
-        heading.accessibilityTraits |= UIAccessibilityTraitHeader;
-        [column addArrangedSubview:heading];
-    } else {
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"info.circle"]
-            style:UIBarButtonItemStylePlain target:self action:@selector(showDetails)];
-        self.navigationItem.rightBarButtonItem.tintColor = UIColor.whiteColor;
-        self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.page.info.a11y", @"About this setting");
-    }
+    UILabel *heading = [UILabel new];
+    heading.text = SGL(@"settings.onboarding.look.heading", @"Pick your look.");
+    heading.font = SGCategoryCappedFont(UIFontTextStyleTitle1, UIFontWeightBold, UIContentSizeCategoryAccessibilityLarge);
+    heading.adjustsFontForContentSizeCategory = YES;
+    heading.numberOfLines = 0;
+    heading.textAlignment = NSTextAlignmentCenter;
+    heading.textColor = UIColor.whiteColor;
+    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
+    [column addArrangedSubview:heading];
 
     // A single snapshot stays put across all four layouts, even if Home
     // refreshes in the background. Do not write preferences while browsing.
@@ -178,10 +178,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     }
 
     NSArray *names = SGLayoutChoiceNames();
-    NSArray *notes = @[SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
-                       SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
-                       SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide."),
-                       SGL(@"settings.home.layout.gallery_note", @"Large covers, matching captions and a compact tab bar.")];
+    NSArray *notes = layoutChoiceNotes();
     NSMutableArray *cards = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)names.count; i++) {
         SGLayoutOption *card = [[SGLayoutOption alloc] initWithTitle:names[i] note:notes[i]];
@@ -265,8 +262,7 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
         [_confirm.widthAnchor constraintLessThanOrEqualToAnchor:safe.widthAnchor constant:-40],
         [_confirm.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
     ]];
-    NSInteger current = self.firstLaunch ? SGRLayoutClassic : SGInt(SGRKeyHomeLayout, SGRLayoutClassic);
-    _choice = (NSUInteger)current < _cards.count ? current : SGRLayoutClassic;
+    _choice = SGRLayoutClassic;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stockDidChange:) name:SGRNavbarStockDidChange object:nil];
     [self refresh];
 }
@@ -288,22 +284,10 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     [_strip scrollRectToVisible:[tab convertRect:tab.bounds toView:_strip] animated:NO];
 }
 
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    // SGShowPage presents a UIKit stack over Spotify, or pushes on an existing fallback stack.
-    if (!self.firstLaunch && self.navigationController.viewControllers.firstObject == self)
-        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
-                                                                                               target:self action:@selector(close)];
-}
-
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     if (!_finished && !_tabs[SGRLayoutWithFilters(_choice)]) [self refresh];
-    if (self.firstLaunch) SGFinishLayoutChoice();
-}
-
-- (void)showDetails {
-    SGPresentInformation(self, self.title, SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders."));
+    SGFinishLayoutChoice();
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -352,9 +336,8 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
           UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
           animations:^{ self->_preview.image = image; } completion:nil];
 
-    NSString *title = SGL(@"common.save", @"Save");
-    if (!self.firstLaunch) _hint.text = SGRestartNote;
-    else if (_choice == SGRLayoutClassic) {
+    NSString *title;
+    if (_choice == SGRLayoutClassic) {
         title = SGL(@"settings.onboarding.start", @"Start listening");
         _hint.text = SGL(@"settings.layout.later", @"You can change this later in Spotifix → Look & navigation → App layout.");
     } else {
@@ -371,26 +354,119 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     _confirm.accessibilityHint = _hint.text;
 }
 
-- (void)close {
-    if (self.navigationController.viewControllers.count > 1) [self.navigationController popViewControllerAnimated:YES];
-    else [self dismissViewControllerAnimated:YES completion:nil];
-}
-
 - (void)commitChoice {
     if (_finished) return;
     _finished = YES;
     SGSetInt(SGRKeyHomeLayout, _choice);
     SGFinishLayoutChoice();
-    if (!self.firstLaunch) [self close];
-    else if (_choice != SGRLayoutClassic) SGRestartSpotify();
+    if (_choice != SGRLayoutClassic) SGRestartSpotify();
     else [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
 }
 
 @end
 
+// The Home illustration has its own fixed aspect ratio. Give the restart
+// instruction the remaining space below it or alongside it in landscape.
+@interface SGHomeLayoutSampleView : UIView
+@property (nonatomic, strong) UIImageView *imageView;
+@end
+
+@implementation SGHomeLayoutSampleView {
+    UILabel *_restart;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _imageView = [UIImageView new];
+    _imageView.contentMode = UIViewContentModeScaleAspectFit;
+    [self addSubview:_imageView];
+    _restart = [UILabel new];
+    _restart.text = SGRestartNote;
+    _restart.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightMedium, UIContentSizeCategoryAccessibilityMedium);
+    _restart.adjustsFontForContentSizeCategory = YES;
+    _restart.textAlignment = NSTextAlignmentCenter;
+    _restart.numberOfLines = 0;
+    _restart.textColor = UIColor.whiteColor;
+    [self addSubview:_restart];
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    if (w > h) {
+        BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        CGFloat height = MAX(0, h - 24), imageWidth = height * kPreviewWidth / kPreviewHeight;
+        _imageView.frame = CGRectMake(rtl ? w - imageWidth - 12 : 12, 12, imageWidth, height);
+        _restart.frame = CGRectMake(rtl ? 24 : imageWidth + 32, 0, MAX(0, w - imageWidth - 56), h);
+    } else {
+        CGFloat textWidth = MAX(0, w - 48);
+        CGFloat text = [_restart sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height;
+        CGFloat height = MAX(0, MIN(w * kPreviewHeight / kPreviewWidth, h - text - 40));
+        CGFloat top = (h - height - text - 16) / 2;
+        _imageView.frame = CGRectMake(0, top, w, height);
+        _restart.frame = CGRectMake(24, top + height + 16, textWidth, text);
+    }
+}
+@end
+
+// One local feed snapshot per open picker. Only visible pages are rendered,
+// and a late tab update never asks Home for the same artwork again.
+@interface SGHomeLayoutPreviews : NSObject
+@property (nonatomic, weak) UIViewController *page;
+@end
+
+@implementation SGHomeLayoutPreviews {
+    NSArray<SGLayoutSample *> *_records;
+    SGLayoutTabs *_tabs[2];
+}
+
+- (void)stockDidChange:(NSNotification *)notification {
+    _tabs[0] = _tabs[1] = nil;
+    SGVisualGallery *gallery = (id)self.page.viewIfLoaded;
+    [gallery reloadPreviews];
+}
+
+- (UIView *)preview:(NSInteger)index size:(CGSize)size {
+    if (!_records) {
+        _records = layoutRecords(layoutSamples());
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stockDidChange:) name:SGRNavbarStockDidChange object:nil];
+    }
+    BOOL filters = SGRLayoutWithFilters(index);
+    if (!_tabs[filters]) _tabs[filters] = layoutTabs(filters);
+    SGLayoutBars bars = layoutBars(index);
+    SGHomeLayoutSampleView *view = [[SGHomeLayoutSampleView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    view.imageView.image = layoutPreview(index, _records, bars, _tabs[filters]);
+    view.accessibilityHint = [NSString stringWithFormat:@"%@. %@", layoutBarsDescription(bars, _tabs[filters]), SGRestartNote];
+    return view;
+}
+@end
+
+static UIViewController *layoutSettingsPage(NSString *title) {
+    NSArray<NSString *> *names = SGLayoutChoiceNames();
+    SGModRow *row = SGMenuRow(title, names, ^NSString *{
+        NSInteger index = SGInt(SGRKeyHomeLayout, SGRLayoutClassic);
+        return names[(NSUInteger)index < names.count ? index : SGRLayoutClassic];
+    }, ^(NSInteger index) {
+        SGSetInt(SGRKeyHomeLayout, index);
+        SGFinishLayoutChoice();
+    });
+    NSString *details = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.");
+    NSMutableArray *captions = [NSMutableArray new];
+    for (NSString *note in layoutChoiceNotes()) [captions addObject:[NSString stringWithFormat:@"%@\n\n%@", note, details]];
+    row.choiceNotes = captions;
+    row.previewMotion = ^BOOL { return !SGOptimizedModeActive(); };
+    SGHomeLayoutPreviews *previews = [SGHomeLayoutPreviews new];
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) { return [previews preview:index size:size]; };
+    UIViewController *page = SGVisualChoicePage(row, NSNotFound);
+    previews.page = page;
+    return page;
+}
+
 UIViewController *SGLayoutChoicePage(BOOL firstLaunch) {
+    NSString *title = SGL(@"settings.home.layout.title", @"App layout");
+    if (!firstLaunch) return layoutSettingsPage(title);
     SGLayoutChoiceController *picker = [SGLayoutChoiceController new];
-    picker.firstLaunch = firstLaunch;
-    picker.title = SGL(@"settings.home.layout.title", @"App layout");
+    picker.title = title;
     return picker;
 }

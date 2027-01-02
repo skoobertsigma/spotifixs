@@ -7,6 +7,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Library.h"
+#import "SGRLikedArtwork.h"
 
 static void settle(NSTimeInterval seconds) {
     [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
@@ -76,9 +77,39 @@ static void expectReadingOrder(SGRPagePreview *card) {
     printf("PASS the card's title row and sort row read %s\n", rtl ? "right to left" : "left to right");
 }
 
+static void checkLikedGallery(SGModSection *section) {
+    SGModRow *liked = nil;
+    for (SGModRow *row in section.rows) if ([row.title isEqual:@"Liked Songs artwork"]) liked = row;
+    HARNESS_CHECK(liked.menu.count == 4 && liked.visualPreview);
+    NSString *before = liked.value();
+    id original = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLikedStyle];
+    NSMutableSet *samples = [NSMutableSet set];
+    for (NSInteger index = 0; index < 4; index++) {
+        UIView *sample = liked.visualPreview(index, CGSizeMake(320, 568));
+        UIImageView *tile = nil;
+        for (UIView *view in sample.subviews)
+            if ([view.accessibilityIdentifier isEqual:@"spotifix.cover.sample.artwork"]) tile = (id)view;
+        HARNESS_CHECK(!sample.userInteractionEnabled && tile.image && tile.layer.borderWidth == (index ? 1 : 0));
+        [samples addObject:UIImagePNGRepresentation(tile.image)];
+        for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(320, 568)],
+                                [NSValue valueWithCGSize:CGSizeMake(852, 393)]]) {
+            sample.frame = (CGRect){CGPointZero, size.CGSizeValue};
+            [sample layoutIfNeeded];
+            HARNESS_CHECK(tile.bounds.size.width > 100 && tile.bounds.size.width == tile.bounds.size.height);
+            for (UIView *part in sample.subviews)
+                HARNESS_CHECK(!CGRectIsEmpty(part.frame) && CGRectContainsRect(sample.bounds, part.frame));
+        }
+        id current = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLikedStyle];
+        HARNESS_CHECK([liked.value() isEqual:before] && (original == current || [original isEqual:current]));
+    }
+    HARNESS_CHECK(samples.count == 4);
+}
+
 void SGRRunSettingsChecks(UIWindow *window) {
+    SGModSection *section = SGRLibrarySection();
+    checkLikedGallery(section);
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:
-        SGRPagePreviewPage(@"Library", SGRLibraryPreview(), SGRestartNote, @[SGRLibrarySection()])];
+        SGRPagePreviewPage(@"Library", SGRLibraryPreview(), SGRestartNote, @[section])];
     window.rootViewController = nav;
     [nav.view layoutIfNeeded];
     settle(0.5);

@@ -3,6 +3,7 @@
 #import "Settings/SGModPage.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
+#import "Shared/LyricsBackground/LyricsBackgroundSettings.h"
 #import "Shared/LyricsPiP/LyricsPiPStyle.h"
 #import "Shared/LyricsPiP/LyricsPiPFrame.h"
 #import "Shared/Fonts/Fonts.h"
@@ -121,6 +122,46 @@ static BOOL shows(UIImageView *preview, NSArray *content) {
     return got && [got isEqual:pixels([UIImage imageWithData:SGLyricsPiPFramePNG(content)])];
 }
 static BOOL same(id a, id b) { return a == b || [a isEqual:b]; }
+
+// With both supplements disabled, only a preview of their own weights
+// should include them. Compare the pixels with an independent style snapshot.
+static void checkGallerySamples(SGModPage *page, SGModPage *roles) {
+    NSArray *savedStyle = SGLyricsPiPReadStyle().identity;
+    NSString *savedBackground = SGLyricsBackgroundIdentity(SGLyricsPiPReadBackground());
+    NSUInteger requests = SGTestArtworkRequests();
+    NSArray<SGModRow *> *choices = @[page.sections[1].rows[0], page.sections[2].rows[0], page.sections[3].rows[0],
+        roles.sections[0].rows[1], roles.sections[1].rows[1], roles.sections[2].rows[1]];
+    for (NSUInteger i = 0; i < choices.count; i++) @autoreleasepool {
+        SGModRow *row = choices[i];
+        SGTestAssert(row.visualPreview != nil, [@"gallery enabled for " stringByAppendingString:row.title]);
+        if (!row.visualPreview) continue;
+        NSInteger index = i == 2 ? SGLyricsBackgroundMonochrome : (NSInteger)row.menu.count - 1;
+        CGSize size = CGSizeMake(390, 844);
+        UIView *sampleView = row.visualPreview(index, size);
+        [sampleView layoutIfNeeded];
+        UIImageView *window = (id)sampleView.subviews.firstObject;
+        settle();
+        SGLyricsPiPStyle *style = SGLyricsPiPReadStyle();
+        SGLyricsBackgroundStyle background = SGLyricsPiPReadBackground();
+        if (i == 0) style.layout = index;
+        else if (i == 1) style.alignment = index;
+        else if (i == 2) background.mode = (SGLyricsBackgroundMode)index;
+        else {
+            NSMutableArray *weights = style.weights.mutableCopy;
+            weights[i - 3] = @(index);
+            style.weights = weights;
+        }
+        CGImageRef frame = SGLyricsPiPCreateStyledImage(sample(i == 4, i == 5), style, SGLyricsSampleCover().CGImage, background);
+        SGTestAssert(!sampleView.userInteractionEnabled && CGSizeEqualToSize(sampleView.bounds.size, size) &&
+            CGRectContainsRect(sampleView.bounds, window.frame) && frame &&
+            [pixels(window.image) isEqual:pixels([UIImage imageWithCGImage:frame])],
+            [@"passive preview matches the production renderer for " stringByAppendingString:row.title]);
+        CGImageRelease(frame);
+    }
+    SGTestAssert([SGLyricsPiPReadStyle().identity isEqual:savedStyle] &&
+        [SGLyricsBackgroundIdentity(SGLyricsPiPReadBackground()) isEqual:savedBackground] && SGTestArtworkRequests() == requests,
+        @"browsing changes no PiP setting and makes no artwork request");
+}
 static UILabel *labelIn(UIView *view) {
     for (UIView *sub in view.subviews) if ([sub isKindOfClass:UILabel.class]) return (id)sub;
     return nil;
@@ -218,6 +259,7 @@ void SGTestSettings(void) {
     NSString *pronunciationKey = @"spotifyglass.redesign.lyricsPronunciation", *translationKey = @"spotifyglass.redesign.lyricsTranslation";
     SGTestSetting(pronunciationKey, @NO);
     SGTestSetting(translationKey, @NO);
+    checkGallerySamples(page, role);
     extern int SGTestFontAsks;
     int asksBefore = SGTestFontAsks;
     SGModPage *fonts = (id)page.sections[2].rows[1].page();

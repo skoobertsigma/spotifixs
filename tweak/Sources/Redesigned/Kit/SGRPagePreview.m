@@ -490,6 +490,8 @@ static void orient(SGRPreviewPart *part, BOOL rtl) {
 
 #pragma mark - the parts the pages share
 
+#import "SGRCoverChoice.inc"
+
 // The title row: the large title, on Home's glass pill with its chevron while that look is on, the avatar, and a
 // hairline under the row.
 const CGFloat SGRPreviewTitleTop = 8, SGRPreviewTitleRowHeight = 34, SGRPreviewTitleFontSize = 22, SGRPreviewAvatarSide = 26;

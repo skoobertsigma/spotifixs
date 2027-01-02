@@ -5,6 +5,42 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/LyricsBackground/LyricsBackgroundSettings.h"
+
+// The same local wordmark on light and dark headers. Automatic follows
+// each header's foreground, Original retains the ink, White tints both.
+static UIView *markColorSample(NSInteger index, CGSize size) {
+    UIStackView *sample = [[UIStackView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    sample.userInteractionEnabled = NO;
+    sample.axis = UILayoutConstraintAxisVertical;
+    sample.distribution = UIStackViewDistributionFillEqually;
+    for (NSInteger i = 0; i < 2; i++) {
+        UIImageView *photo = [[UIImageView alloc] initWithImage:SGLyricsSampleCover()];
+        photo.contentMode = UIViewContentModeScaleAspectFill;
+        photo.clipsToBounds = YES;
+        [sample addArrangedSubview:photo];
+        UILabel *ink = [UILabel new];
+        ink.translatesAutoresizingMaskIntoConstraints = NO;
+        ink.backgroundColor = i ? [UIColor colorWithWhite:0 alpha:.54] : [UIColor colorWithWhite:1 alpha:.58];
+        ink.textColor = index == 1 ? [UIColor colorWithRed:.85 green:.27 blue:.12 alpha:1] :
+                        index == 0 && !i ? [UIColor colorWithWhite:.06 alpha:1] : UIColor.whiteColor;
+        ink.text = @"Spotifix";
+        ink.textAlignment = NSTextAlignmentCenter;
+        ink.font = [UIFont fontWithName:@"Georgia-BoldItalic" size:66] ?: [UIFont boldSystemFontOfSize:66];
+        ink.adjustsFontSizeToFitWidth = YES;
+        ink.minimumScaleFactor = .4;
+        ink.shadowColor = [UIColor colorWithWhite:0 alpha:.22];
+        ink.shadowOffset = CGSizeMake(0, 1);
+        [photo addSubview:ink];
+        [NSLayoutConstraint activateConstraints:@[
+            [ink.leadingAnchor constraintEqualToAnchor:photo.leadingAnchor],
+            [ink.trailingAnchor constraintEqualToAnchor:photo.trailingAnchor],
+            [ink.topAnchor constraintEqualToAnchor:photo.topAnchor],
+            [ink.bottomAnchor constraintEqualToAnchor:photo.bottomAnchor],
+        ]];
+    }
+    return sample;
+}
 
 static NSString *orderTitle(void) { return SGL(@"marks.order", @"Provider priority"); }
 
@@ -110,6 +146,7 @@ SGModRow *SGMarkSettingsRow(void) {
         SGModRow *color = SGMenuRow(SGL(@"marks.color", @"Preferred artwork colour"), colors,
             ^NSString *{ return colors[MAX(0,MIN(2,SGInt(SGMarkColor,0)))]; },
             ^(NSInteger i){ SGSetInt(SGMarkColor,i); SGMarkNotify(nil); });
+        color.visualPreview = ^UIView *(NSInteger index, CGSize size) { return markColorSample(index, size); };
         SGModRow *size = SGSliderRow(SGL(@"marks.size", @"Global logo size"),nil,50,140,5,
             ^double{ return SGInt(SGMarkSize,100); }, ^(double v){ SGSetInt(SGMarkSize,lround(v)); SGMarkNotify(nil); },
             ^NSString *(double v){ return [NSString stringWithFormat:@"%.0f%%",v]; });

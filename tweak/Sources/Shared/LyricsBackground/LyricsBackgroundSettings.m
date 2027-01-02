@@ -3,6 +3,48 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 
+// A dusk sky over a bay. The sharp silhouette and distinct quadrant colors
+// keep the clear, monochrome, blurred and sampled gradient modes legible.
+UIImage *SGLyricsSampleCover(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+        format.opaque = YES;
+        format.scale = 1;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(576, 576) format:format];
+        image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *canvas) {
+            CGContextRef c = canvas.CGContext;
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGFloat colors[] = {.12,.11,.29,1, .50,.31,.60,1, 1,.53,.35,1, .46,.25,.48,1, .08,.09,.21,1};
+            CGFloat stops[] = {0, .28, .53, .64, 1};
+            CGGradientRef sky = CGGradientCreateWithColorComponents(space, colors, stops, 5);
+            CGContextDrawLinearGradient(c, sky, CGPointZero, CGPointMake(0, 576), 0);
+            CGGradientRelease(sky);
+            CGColorSpaceRelease(space);
+            CGContextSetRGBFillColor(c, 1, .84, .60, 1);
+            CGContextFillEllipseInRect(c, CGRectMake(292, 146, 136, 136));
+            for (NSInteger i = 0; i < 30; i++) {
+                CGFloat width = 86 - i * 2 + 15 * sin(i * 7);
+                CGContextSetRGBFillColor(c, 1, .81, .68, .7 - i * .02);
+                CGContextFillRect(c, CGRectMake(360 - width / 2 + 9 * cos(i * 4), 307 + i * 6, width, 2));
+            }
+            CGContextSetRGBFillColor(c, .18, .14, .31, 1);
+            CGContextMoveToPoint(c, 0, 168);
+            CGContextAddCurveToPoint(c, 180, 226, 160, 275, 324, 304);
+            CGContextAddLineToPoint(c, 0, 312);
+            CGContextFillPath(c);
+            CGContextSetRGBFillColor(c, .08, .08, .19, 1);
+            CGContextMoveToPoint(c, 576, 245);
+            CGContextAddCurveToPoint(c, 456, 295, 488, 405, 0, 480);
+            CGContextAddLineToPoint(c, 0, 576);
+            CGContextAddLineToPoint(c, 576, 576);
+            CGContextFillPath(c);
+        }];
+    });
+    return image;
+}
+
 NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) {
     SGModRow *mode = SGChoiceRow(SGL(@"settings.background.mode.title", @"Background"), nil,
         [prefix stringByAppendingString:@".mode"], @[

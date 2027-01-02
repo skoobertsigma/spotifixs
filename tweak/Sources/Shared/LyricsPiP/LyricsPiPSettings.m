@@ -27,6 +27,85 @@ dispatch_queue_t SGLyricsPiPPreviewQueue(void) {
     return queue;
 }
 
+static NSArray<NSString *> *previewSample(BOOL pronunciation, BOOL translation) {
+    return @[SGL(@"settings.lyrics.pip.sample.original", @"별빛을 따라 걸어요"),
+        SGL(@"settings.lyrics.pip.sample.next", @"A new day is on its way"),
+        SGL(@"settings.lyrics.pip.sample.credit", @"Sample lyrics · Spotifix"),
+        pronunciation ? @"Byeolbicheul ttara georeoyo" : @"", translation ? @"We walk beneath the stars" : @"",
+        SGL(@"settings.lyrics.pip.sample.song", @"A song for the night"), @"Spotifix"];
+}
+
+// A floating PiP window. The raster is independent of device rotation and
+// belongs to this candidate alone, including when a neighboring card is recycled.
+@interface SGLyricsPiPSample : UIView
+- (instancetype)initWithSize:(CGSize)size style:(SGLyricsPiPStyle *)style
+                  background:(SGLyricsBackgroundStyle)background weightRole:(NSInteger)role;
+@end
+@implementation SGLyricsPiPSample {
+    CAGradientLayer *_wallpaper;
+    UIImageView *_windowImage;
+    CGSize _raster;
+}
+- (instancetype)initWithSize:(CGSize)size style:(SGLyricsPiPStyle *)style
+                  background:(SGLyricsBackgroundStyle)background weightRole:(NSInteger)role {
+    if (!(self = [super initWithFrame:(CGRect){CGPointZero, size}])) return nil;
+    self.userInteractionEnabled = NO;
+    _wallpaper = [CAGradientLayer layer];
+    _wallpaper.colors = @[(id)[UIColor colorWithRed:.26 green:.21 blue:.39 alpha:1].CGColor,
+                          (id)[UIColor colorWithRed:.08 green:.08 blue:.15 alpha:1].CGColor];
+    _wallpaper.startPoint = CGPointMake(.1, 0);
+    _wallpaper.endPoint = CGPointMake(.85, 1);
+    [self.layer addSublayer:_wallpaper];
+    _raster = style.raster;
+    _windowImage = [UIImageView new];
+    _windowImage.clipsToBounds = YES;
+    _windowImage.backgroundColor = [UIColor colorWithWhite:.08 alpha:1];
+    _windowImage.layer.cornerCurve = kCACornerCurveContinuous;
+    _windowImage.layer.cornerRadius = 20;
+    _windowImage.layer.borderColor = [UIColor colorWithWhite:1 alpha:.22].CGColor;
+    _windowImage.layer.borderWidth = .75;
+    [self addSubview:_windowImage];
+
+    // Illustrate the weight being edited even when that optional line is
+    // currently hidden in playback. Never enable it or start a translation.
+    NSArray *sample = previewSample(role == 1 || SGFlag(@"spotifyglass.redesign.lyricsPronunciation", NO),
+                                    role == 2 || SGFlag(@"spotifyglass.redesign.lyricsTranslation", NO));
+    __weak UIImageView *destination = _windowImage;
+    dispatch_async(SGLyricsPiPPreviewQueue(), ^{
+        if (!destination) return;
+        CGImageRef frame = SGLyricsPiPCreateStyledImage(sample, style, SGLyricsSampleCover().CGImage, background);
+        if (!frame) return;
+        UIImage *image = [UIImage imageWithCGImage:frame];
+        CGImageRelease(frame);
+        dispatch_async(dispatch_get_main_queue(), ^{ destination.image = image; });
+    });
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _wallpaper.frame = self.bounds;
+    [CATransaction commit];
+    CGFloat scale = MIN(MIN(480, self.bounds.size.width * .9) / _raster.width, self.bounds.size.height * .78 / _raster.height);
+    _windowImage.bounds = (CGRect){CGPointZero, CGSizeMake(_raster.width * scale, _raster.height * scale)};
+    _windowImage.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+}
+@end
+
+static UIView *pipSample(CGSize size, NSString *key, NSInteger role, NSInteger index) {
+    SGLyricsPiPStyle *style = SGLyricsPiPPreviewStyle();
+    SGLyricsBackgroundStyle background = SGLyricsPiPReadBackground();
+    if (role != NSNotFound) {
+        NSMutableArray *weights = style.weights.mutableCopy;
+        weights[role] = @(index);
+        style.weights = weights;
+    } else if ([key isEqual:SGKeyPiPLayout]) style.layout = index;
+    else if ([key isEqual:SGKeyPiPAlignment]) style.alignment = index;
+    else background.mode = (SGLyricsBackgroundMode)index;
+    return [[SGLyricsPiPSample alloc] initWithSize:size style:style background:background weightRole:role];
+}
+
 // SGModPage remains the native grouped settings page; its preview is a real CPU-rendered frame from the
 // production renderer. The main page carries it as a scrolling header. The font and role pages pin it above
 // their rows, so it stays in view while a family, size or weight changes, and cap the whole pinned header so
@@ -114,11 +193,7 @@ dispatch_queue_t SGLyricsPiPPreviewQueue(void) {
     // read: the sample never writes them, and nothing here asks for a translation or pronunciation.
     BOOL pronunciation = SGFlag(@"spotifyglass.redesign.lyricsPronunciation", NO);
     BOOL translation = SGFlag(@"spotifyglass.redesign.lyricsTranslation", NO);
-    NSArray<NSString *> *sample = @[SGL(@"settings.lyrics.pip.sample.original", @"별빛을 따라 걸어요"),
-        SGL(@"settings.lyrics.pip.sample.next", @"A new day is on its way"),
-        SGL(@"settings.lyrics.pip.sample.credit", @"Sample lyrics · Spotifix"),
-        pronunciation ? @"Byeolbicheul ttara georeoyo" : @"", translation ? @"We walk beneath the stars" : @"",
-        SGL(@"settings.lyrics.pip.sample.song", @"A song for the night"), @"Spotifix"];
+    NSArray<NSString *> *sample = previewSample(pronunciation, translation);
     NSString *label = SGL(@"settings.lyrics.pip.preview", @"Sample preview");
     NSMutableArray *hidden = [NSMutableArray array];
     if (self.typography && !pronunciation) [hidden addObject:SGL(@"settings.lyrics.pip.preview.hidden.pronunciation", @"Pronunciation is off on the lyrics screen, so it is hidden.")];
@@ -255,10 +330,10 @@ static SGModSection *roleSection(NSUInteger role, NSString *title) {
             ^double { return SGLyricsPiPReadStyle().sizes[role].doubleValue; },
             ^(double value) { [NSUserDefaults.standardUserDefaults setDouble:value forKey:SGLyricsPiPRoleKey(role, @"size")]; },
             ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f", value]; });
-        // Picked on the page itself, not a list pushed over it, so the pinned preview shows each weight.
         SGModRow *weight = SGMenuRow([NSString stringWithFormat:SGL(@"settings.lyrics.pip.role_weight", @"%@ weight"), title], weights(),
             ^NSString *{ return weights()[SGLyricsPiPReadStyle().weights[role].unsignedIntegerValue]; },
             ^(NSInteger index) { [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGLyricsPiPRoleKey(role, @"weight")]; });
+        weight.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return pipSample(bounds, nil, role, index); };
         size.searchIdentifier = SGLyricsPiPRoleKey(role, @"size");
         weight.searchIdentifier = SGLyricsPiPRoleKey(role, @"weight");
         return SGSection(title, @[size, weight]);
@@ -272,6 +347,7 @@ SGModRow *SGLyricsPiPRow(void) {
         SGModRow *aspect = SGChoiceRow(SGL(@"settings.lyrics.pip.aspect", @"Aspect ratio"), nil, SGKeyPiPLayout,
             @[SGL(@"settings.lyrics.pip.square", @"Square"), SGL(@"settings.lyrics.pip.landscape", @"Landscape"),
               SGL(@"settings.lyrics.pip.portrait", @"Portrait")], 0);
+        aspect.visualPreview = ^UIView *(NSInteger index, CGSize size) { return pipSample(size, SGKeyPiPLayout, NSNotFound, index); };
         SGModRow *info = SGOptionRow(SGL(@"settings.lyrics.pip.info", @"Cover and song info"), nil, SGKeyPiPInfo);
         info.defaultOn = YES;
         NSString *typeTitle = SGL(@"settings.lyrics.pip.typography", @"Text sizes & weights");
@@ -286,6 +362,11 @@ SGModRow *SGLyricsPiPRow(void) {
         SGModRow *alignment = SGChoiceRow(SGL(@"settings.lyrics.pip.alignment", @"Text alignment"), nil, SGKeyPiPAlignment,
             @[SGL(@"settings.lyrics.pip.left", @"Left"), SGL(@"settings.lyrics.pip.center", @"Center"),
               SGL(@"settings.lyrics.pip.right", @"Right")], 1);
+        alignment.visualPreview = ^UIView *(NSInteger index, CGSize size) { return pipSample(size, SGKeyPiPAlignment, NSNotFound, index); };
+        NSArray<SGModRow *> *background = SGLyricsBackgroundRows(SGKeyLyricsPiPBackground);
+        background.firstObject.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+            return pipSample(size, SGKeyLyricsPiPBackground, NSNotFound, index);
+        };
         SGModRow *reset = SGStatActionRow(SGL(@"settings.lyrics.pip.reset", @"Reset layout and text"),
             SGL(@"settings.lyrics.pip.reset.note", @"Background and the enable switch are kept."), nil, ^{ SGLyricsPiPResetStyle(); });
         return [[SGLyricsPiPSettingsPage alloc] initWithTitle:SGL(@"settings.lyrics.pip.title", @"Picture in Picture lyrics")
@@ -293,7 +374,7 @@ SGModRow *SGLyricsPiPRow(void) {
             sections:@[SGSection(nil, @[enabled]),
                 SGSection(SGL(@"settings.lyrics.pip.layout", @"Layout"), @[aspect, info]),
                 SGSection(SGL(@"settings.lyrics.pip.text", @"Text"), @[alignment, fontRow(), type, reset]),
-                SGSection(SGL(@"settings.lyrics.pip.background", @"Background"), SGLyricsBackgroundRows(SGKeyLyricsPiPBackground))]
+                SGSection(SGL(@"settings.lyrics.pip.background", @"Background"), background)]
             footer:SGL(@"settings.lyrics.pip.extras.note", @"Shows available pronunciation and translation using your lyrics display and language rules. Opening Picture in Picture never starts translation or AI.")];
     });
     row.subtitle = SGL(@"settings.lyrics.pip.page.subtitle", @"Open lyrics over other apps and customize their background.");

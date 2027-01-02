@@ -97,6 +97,8 @@ CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather);
 void SGRPlayerBackdropLyricsChanged(void);
 // A view drawing the chosen black or photo, for the Player page's card; nil for the artwork's choices.
 UIView *SGRPlayerBackdropPreview(void);
+// One candidate, independent of the saved selection. The photo and mode image load off main.
+UIView *SGRPlayerBackdropSample(SGRPlayerBackgroundKind kind, CGSize size);
 // Loads and prepares the stored photo off main, once. The optional completion runs on main (immediately
 // when already prepared) with whether a photo is available; callers keep their current look meanwhile.
 void SGRPlayerLoadPhoto(void (^done)(BOOL available));
@@ -543,6 +545,8 @@ BOOL SGRPlayerCoverHidden(void);
 // `arrived` reports a ready clip or a confirmed miss on main, never for a superseded request.
 // Without it the preview only answers with a clip already in.
 UIView *SGRPlayerMotionPreview(void (^arrived)(BOOL found));
+// A previously decoded poster for this track only, or the given still. No clip lookup or playback.
+UIView *SGRPlayerMotionSample(NSString *track, UIImage *cover, CGSize size, BOOL fullScreenCover);
 // End the page's preview only: cancel its lookup, invalidate late posters, and release its decoder.
 // Shared transfers still needed by the real player are not cancelled.
 void SGRPlayerMotionPreviewStop(void);
@@ -620,6 +624,8 @@ BOOL SGRPlayerVisualiserMoving(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
+// An independent, frozen example of this style with no playback, spectrum or lyric subscriptions.
+UIView *SGRPlayerVisualiserSample(NSString *style, CGSize size, CGRect artworkArea, UIImage *cover, NSString *identity);
 // Release only the page's cached visualizer and stop its observers, timers and pending palette application.
 void SGRPlayerVisualiserPreviewStop(void);
 #pragma mark - Mod Settings (PlayerSettings.m)

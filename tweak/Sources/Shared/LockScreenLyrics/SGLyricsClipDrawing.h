@@ -8,6 +8,15 @@ static const CGFloat kTextScreenCentre = 0.4;
 #define kCentreY ((kTextScreenCentre - kFrameScreenTop) / kFrameScreenHeight)
 static const CGFloat kFont = 0.070;
 static const CGFloat kNextAlpha = 0.5;
+static const CGFloat kBreath = 0.06;   // how much bigger the cover grows at the top of a breath
+
+static inline CGFloat SGLyricsClipTextScale(SGLyricsClipTextSize size) {
+    switch (SGLyricsClipNormalizedTextSize(size)) {
+        case SGLyricsClipTextSmall: return 0.78;
+        case SGLyricsClipTextLarge: return 1.22;
+        default: return 1.0;
+    }
+}
 
 __attribute__((visibility("hidden")))
 CGContextRef SGLyricsClipNewContext(CGSize size, void *data, size_t bytesPerRow) CF_RETURNS_RETAINED;

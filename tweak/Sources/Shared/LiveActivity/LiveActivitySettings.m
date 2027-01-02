@@ -62,13 +62,15 @@ NSString *SGLiveActivitySummary(void) {
 // A menu row of `names` stored under `key`, which shows the preview the new choice.
 static SGModRow *menuRow(NSString *title, NSString *key, NSArray<NSString *> *names, NSInteger fallback, SGLiveActivityPreview *preview) {
     __weak SGLiveActivityPreview *weakPreview = preview;
-    return SGMenuRow(title, names, ^NSString *{
+    SGModRow *row = SGMenuRow(title, names, ^NSString *{
         NSInteger index = SGInt(key, fallback);
         return names[(NSUInteger)(index >= 0 && index < (NSInteger)names.count ? index : fallback)];
     }, ^(NSInteger index) {
         SGSetInt(key, index);
         [weakPreview reload];
     });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) { return SGLiveActivitySample(key, index, size); };
+    return row;
 }
 
 static BOOL hasActivityExtension(void) {
@@ -111,12 +113,14 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
     on.visible = ^BOOL { return SGLiveActivityAllowedByInstall(); };
     SGModRow *view = SGChoiceRow(SGL(@"settings.liveactivity.shows.title", @"Shows"), nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
+    view.visualPreview = ^UIView *(NSInteger index, CGSize size) { return SGLiveActivitySample(SGKeyLiveActivityView, index, size); };
     // The lyrics view's own rows, shown while it is picked.
     SGModRow *without = menuRow(SGL(@"settings.liveactivity.withoutlyrics.title", @"Without lyrics"), SGKeyLiveActivityWithoutLyrics, @[SGL(@"settings.liveactivity.withoutlyrics.choice.note", @"Note"), SGL(@"settings.liveactivity.withoutlyrics.choice.track", @"Track")], SGLiveActivityWithoutLyricsNote, preview);
     SGModRow *alignment = menuRow(SGL(@"settings.liveactivity.alignment.title", @"Alignment"), SGKeyLiveActivityAlignment, @[SGL(@"settings.liveactivity.alignment.choice.left", @"Left"), SGL(@"settings.liveactivity.alignment.choice.center", @"Center")], SGLiveActivityAlignCenter, preview);
     SGModRow *translation = SGOptionRow(SGL(@"settings.liveactivity.translations.title", @"Translations"), SGL(@"settings.liveactivity.translations.subtitle", @"Under the line, when the lyrics have one"), SGKeyLiveActivityTranslation);
     translation.changed = switched;
     SGModRow *size = SGChoiceRow(SGL(@"settings.liveactivity.textsize.title", @"Text size"), nil, SGKeyLiveActivityTextSize, @[SGL(@"settings.liveactivity.textsize.choice.small", @"Small"), SGL(@"settings.liveactivity.textsize.choice.medium", @"Medium"), SGL(@"settings.liveactivity.textsize.choice.large", @"Large")], SGLiveActivityTextMedium);
+    size.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return SGLiveActivitySample(SGKeyLiveActivityTextSize, index, bounds); };
     for (SGModRow *row in @[without, alignment, translation, size]) row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
     // Every view's.
     SGModRow *artwork = SGSwitchRow(SGL(@"settings.liveactivity.artwork.title", @"Artwork"), SGL(@"settings.liveactivity.artwork.subtitle", @"The cover beside the track's name and in the Dynamic Island"), SGKeyLiveActivityArtwork);

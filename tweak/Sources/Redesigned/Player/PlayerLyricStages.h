@@ -10,6 +10,8 @@
 @interface SGRLyricStage : UIView
 // The stage for a style id, nil for a style without one.
 + (SGRLyricStage *)stageForStyle:(NSString *)identifier;
+// A gallery stage reads the parameters once. It neither observes them nor animates the sample.
++ (SGRLyricStage *)stageForStyle:(NSString *)identifier passive:(BOOL)passive;
 // Whether a line shows: in the player the cover gives the field up to the type meanwhile (PlayerVisualiser.m).
 @property (nonatomic, readonly) BOOL showing;
 // Where the type sets, in the stage's coordinates: the visible field within the player's margins, and the

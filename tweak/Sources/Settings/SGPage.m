@@ -177,6 +177,10 @@ void SGRegisterPages(void) {
 
 void SGShowPage(UIViewController *owner, UIViewController *page) {
     if (!page) return;
+    if ([page conformsToProtocol:@protocol(SGStandaloneSettingsPage)]) {
+        [owner presentViewController:page animated:YES completion:nil];
+        return;
+    }
     if (SAPCanPushPage(owner.navigationController,page)) [owner.navigationController pushViewController:page animated:YES];
     else {
         UINavigationController *nav = SAPFallbackPageStack(page);

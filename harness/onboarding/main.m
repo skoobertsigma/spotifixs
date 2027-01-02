@@ -22,6 +22,7 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGVisualGallery.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import <objc/runtime.h>
 #import "../harness-wait.h"
@@ -193,17 +194,31 @@ static void checkSavedControls(void) {
     SGSetEnabled(SGRKeyNavbarHideLabels, NO);
     SGSetEnabled(SGRKeyBarNextButton, YES);
     SGSetInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle);
+    NSUInteger reads = sg_feedReads;
     UIViewController *picker = SGLayoutChoicePage(NO);
-    [picker loadViewIfNeeded];
-    UIImageView *preview = [picker valueForKey:@"preview"];
-    NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+    HARNESS_CHECK(sg_feedReads == reads);
+    SGVisualGallery *gallery = (id)picker.view;
+    HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class]);
+    gallery.frame = CGRectMake(0, 0, 390, 844);
+    [gallery layoutIfNeeded];
+    UIImageView *preview = (id)gallery.currentPreview.subviews.firstObject;
     NSData *tabs = previewStrip(preview.image, 514, 58);
-    [cards[SGRLayoutGallery] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    gallery.selectedIndex = SGRLayoutGallery;
+    preview = (id)gallery.currentPreview.subviews.firstObject;
     HARNESS_CHECK([tabs isEqual:previewStrip(preview.image, 514, 58)]);
-    HARNESS_CHECK([preview.accessibilityHint containsString:@"Search"] && ![preview.accessibilityHint containsString:@"Create"]);
-    HARNESS_CHECK([preview.accessibilityHint containsString:SGL(@"settings.tabbar.labels.icons_and_names", @"Icons and names")]);
-    HARNESS_CHECK([preview.accessibilityHint containsString:SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")]);
-    HARNESS_CHECK([preview.accessibilityHint containsString:SGL(@"settings.nowplayingbar.next_button.title", @"Next button")]);
+    UIPageControl *dots = [gallery valueForKey:@"dots"];
+    HARNESS_CHECK([dots.accessibilityHint containsString:@"Search"] && ![dots.accessibilityHint containsString:@"Create"]);
+    HARNESS_CHECK([dots.accessibilityHint containsString:SGL(@"settings.tabbar.labels.icons_and_names", @"Icons and names")]);
+    HARNESS_CHECK([dots.accessibilityHint containsString:SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")]);
+    HARNESS_CHECK([dots.accessibilityHint containsString:SGL(@"settings.nowplayingbar.next_button.title", @"Next button")]);
+    HARNESS_CHECK([dots.accessibilityHint containsString:SGRestartNote] && sg_feedReads == reads + 1);
+    SGRSetNavbarSplit(@[@{SGRNavbarID:@"Your Library"}]);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRNavbarStockDidChange object:nil];
+    HARNESS_CHECK(gallery.selectedIndex == SGRLayoutGallery && sg_feedReads == reads + 1);
+    HARNESS_CHECK([dots.accessibilityHint containsString:@"Your Library"] && ![dots.accessibilityHint containsString:@"Search"]);
+    SGRSetNavbarSplit(@[@{SGRNavbarID:@"Search"}]);
+    gallery.onBack();
+    HARNESS_CHECK(SGInt(SGRKeyHomeLayout, -1) == SGRLayoutClassic);
     HARNESS_CHECK([SGRNavbarLayout().firstObject[SGRNavbarHidden] boolValue] &&
                   [SGRNavbarSplit().firstObject[SGRNavbarID] isEqual:@"Search"]);
     [store setPersistentDomain:before forName:domain];

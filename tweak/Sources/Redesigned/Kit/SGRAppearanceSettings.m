@@ -15,6 +15,7 @@
 #import "Redesigned/Navigation/PageZoom.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import "Shared/ContextMenu/MenuSettings.h"
+#import "SGRAlbumSample.inc"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
 // presets existed stays in effect: Apple Music's red reads as Apple Music, Spotify's own (-1) as Spotify, and
@@ -30,12 +31,40 @@ static NSInteger preset(void) {
     return rgb == SGAppleMusicRed ? 1 : 2;
 }
 
+static NSInteger customAccent(void) {
+    NSInteger custom = preset() == 2 ? SGRPickedAccentRGB() : SGInt(SGRKeyAccentCustom, SGRDefaultAccent);
+    return custom < 0 || custom > 0xFFFFFF ? SGRDefaultAccent : custom;
+}
+
 static void choosePreset(NSInteger index) {
-    if (preset() == 2) SGSetInt(SGRKeyAccentCustom, SGRPickedAccentRGB());
-    NSInteger custom = SGInt(SGRKeyAccentCustom, SGRDefaultAccent);
-    if (custom < 0 || custom > 0xFFFFFF) custom = SGRDefaultAccent;
+    NSInteger custom = customAccent();
+    if (preset() == 2) SGSetInt(SGRKeyAccentCustom, custom);
     SGSetInt(SGRKeyAccent, index == 0 ? -1 : index == 1 ? SGAppleMusicRed : custom);
     SGRAccentPreferencesChanged();
+}
+
+@interface SGRAppearanceSampleView : UIView
+@property (nonatomic) SGRAlbumSample sample;
+@end
+
+@implementation SGRAppearanceSampleView
+- (void)drawRect:(CGRect)rect {
+    drawAlbumSample(self.bounds.size, _sample, nil);
+}
+@end
+
+// Snapshot the saved choices only when the gallery requests a card. Each
+// proposal changes just that snapshot, never the selected accent or its history.
+static UIView *(^appearanceSample(void (^propose)(SGRAlbumSample *, NSInteger)))(NSInteger, CGSize) {
+    return ^UIView *(NSInteger index, CGSize size) {
+        SGRAlbumSample sample = sampleSettings();
+        propose(&sample, index);
+        SGRAppearanceSampleView *view = [[SGRAppearanceSampleView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+        view.sample = sample;
+        view.contentMode = UIViewContentModeRedraw;
+        view.userInteractionEnabled = NO;
+        return view;
+    };
 }
 
 // A color from the sheet, a swatch's or the picker's: Custom, and first among the recent colors when it is another.
@@ -57,6 +86,9 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^NSString *{ return modes[SGFlag(SGRKeyAccentAuto, NO) ? 1 : 0]; },
         ^(NSInteger index) { SGSetEnabled(SGRKeyAccentAuto, index == 1); SGRAccentPreferencesChanged(); });
     mode.subtitle = SGL(@"settings.appearance.accent.mode.subtitle", @"Automatic follows the page in front, then the playing cover. Picked restores your color");
+    mode.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) {
+        sample->accent = index == 1 ? sampleCoverRGB : SGRPickedAccentRGB();
+    });
     NSArray *badgeStyles = @[SGL(@"settings.appearance.explicit_badge.spotify", @"Spotify's"),
                              SGL(@"settings.appearance.explicit_badge.e", @"E"),
                              SGL(@"settings.appearance.explicit_badge.19", @"19"),
@@ -65,8 +97,12 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^NSString *{ return badgeStyles[SGRExplicitBadgeStyleNow()]; },
         ^(NSInteger index) { SGSetInt(SGRKeyExplicitBadgeStyle, index); SGRRefreshExplicitBadges(); });
     explicit.subtitle = SGL(@"settings.appearance.explicit_badge.subtitle", @"How explicit marks appear in Redesign, without changing content restrictions or VoiceOver");
+    explicit.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) { sample->badge = index; });
     SGModRow *menu = SGMenuRow(SGL(@"settings.appearance.accent_preset.title", @"Accent color preset"), presets(), ^NSString *{ return presets()[(NSUInteger)preset()]; },
                                ^(NSInteger index) { choosePreset(index); });
+    menu.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) {
+        sample->accent = index == 0 ? SGSpotifyGreen : index == 1 ? SGAppleMusicRed : customAccent();
+    });
     SGModRow *colour = SGStatActionRow(SGL(@"settings.appearance.accent_color.title", @"Accent color"), nil, ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGRPickedAccentRGB()]; }, ^{
         SGRPickAccent(SGL(@"settings.appearance.accent_picker.title", @"Accent color"), SGRPickedAccentRGB(),
                       SGRAccentRecentFrom([NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccentRecent]), ^(NSInteger rgb) { chooseColor(rgb); });
@@ -79,6 +115,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^NSString *{ return materials[(NSUInteger)SGRStoredGlassMaterial()]; },
         ^(NSInteger index) { SGSetInt(SGRKeyGlassMaterial, index); });
     material.subtitle = SGL(@"settings.appearance.glass_material.subtitle", @"Clear shows more through the buttons. Applies to system and Legacy Liquid Glass.");
+    material.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) { sample->material = index; });
     NSArray *tints = @[SGL(@"settings.appearance.glass_tint.none", @"None"),
                        SGL(@"settings.appearance.glass_tint.light", @"Light"),
                        SGL(@"settings.appearance.glass_tint.dark", @"Dark")];
@@ -89,6 +126,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^(NSInteger index) { SGSetInt(SGRKeyGlassTint, index); });
     tint.subtitle = systemGlass ? SGL(@"settings.appearance.glass_tint.system_subtitle", @"Tint the glass with a light shade, a dark shade, or 20% of your accent color.")
                                 : SGL(@"settings.appearance.glass_tint.subtitle", @"Add a light or dark shade to system or Legacy Liquid Glass.");
+    tint.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) { sample->tint = index; });
     SGModRow *touch = SGSwitchRow(SGL(@"settings.appearance.glass_touch.title", @"Glass touch response"),
         SGL(@"settings.appearance.glass_touch.subtitle", @"The glass gives under your finger. Its button works either way"), SGRKeyGlassInteractive);
     // Saved mark took Plain checkmark's place: nothing stored keeps that switch's choice (SGRSavedMarkFrom), and a pick
@@ -101,6 +139,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         ^NSString *{ return marks[(NSUInteger)SGRSavedMarkFrom(SGInt(SGRKeySavedMark, -1), SGHidden(SGRKeyPlainCheck))]; },
         ^(NSInteger index) { SGSetInt(SGRKeySavedMark, index); });
     mark.subtitle = SGL(@"settings.appearance.saved_mark.subtitle", @"Show Spotify's circled tick on saved songs, or a checkmark, dot, or heart in the accent color");
+    mark.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) { sample->mark = index; });
     SGModSection *accent = SGSection(SGL(@"settings.appearance.accent.header", @"Accent"), @[
         SGWithSymbol(SGSearchIdentified(mode, SGRKeyAccentAuto), @"paintbrush"),
         SGWithSymbol(SGSearchIdentified(menu, @"menu.redesigned.accentPreset"), @"paintpalette"),
@@ -162,6 +201,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
             SGSetEnabled(SGRKeyFlatHeaderButtons, index == 1);
             [NSNotificationCenter.defaultCenter postNotificationName:SGRHeaderButtonsDidChangeNotification object:nil];
         });
+    buttons.visualPreview = appearanceSample(^(SGRAlbumSample *sample, NSInteger index) { sample->flat = index == 1; });
     SGModRow *beside = SGSwitchRow(SGL(@"settings.pages.cover_beside", @"Cover beside the title"),
         SGL(@"settings.pages.cover_beside.subtitle", @"Applies immediately to albums and playlists in wide windows."), SGRKeyCoverBeside);
     beside.visible = ^BOOL {

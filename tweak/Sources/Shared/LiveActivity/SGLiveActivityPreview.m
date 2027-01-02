@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "LiveActivity.h"
 #import "SGLiveActivityPreview.h"
+#import "Shared/AnimatedArtwork/SGLockScreenSample.h"
 
 static const NSTimeInterval kStep = 3, kFade = 0.35;
 static const CGFloat kTop = 4, kBottom = 16;           // around the slice, inside the table's header
@@ -25,15 +26,8 @@ static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFo
 static const CGFloat kHeadline = 17, kTitle3 = 20, kTitle2 = 22, kSubheadline = 15, kFootnote = 13, kCaption = 12, kCaption2 = 11;
 
 // A made-up song.
-static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
 static NSString *const kQuietTitle = @"Low Tide (Interlude)";
-typedef struct { __unsafe_unretained NSString *line, *next, *translation; } Line;
-static const Line kLines[] = {
-    {@"We hung our wishes on paper lanterns", @"and watched them drift across the bay", @"Colgamos nuestros deseos en farolillos de papel"},
-    {@"and watched them drift across the bay", @"Every light a little promise", @"y los vimos flotar por la bahía"},
-    {@"Every light a little promise", @"the morning couldn't take away", @"Cada luz, una pequeña promesa"},
-};
-static const NSInteger kLineCount = 3;
+static const NSInteger kLineCount = sizeof(SGLockSampleLines) / sizeof(SGLockSampleLines[0]);
 static NSString *const kQueue[][2] = {
     {@"Salt and Static", @"Mira Vale"},
     {@"Northbound Lights", @"The Quiet Harbor"},
@@ -195,7 +189,7 @@ static NSMutableAttributedString *trackTitle(NSString *title, UIFont *type, BOOL
 static UIView *lyricsView(Look look, NSInteger step) {
     NSTextAlignment edge = look.centered ? NSTextAlignmentCenter : NSTextAlignmentNatural;
     if (step < kLineCount) {
-        Line line = kLines[step];
+        SGLockSampleLine line = SGLockSampleLines[step];
         UILabel *sung = label(line.line, lineFont(look), UIColor.whiteColor, 2, edge);
         sung.adjustsFontSizeToFitWidth = YES;
         sung.minimumScaleFactor = 0.7;
@@ -212,14 +206,14 @@ static UIView *lyricsView(Look look, NSInteger step) {
     title.attributedText = trackTitle(kQuietTitle, type, look.explicitBadge);
     if (showNote) {
         UIStackView *note = stack(@[title,
-                                    label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
+                                    label(SGLockSampleArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
                                     label(SGL(@"settings.liveactivity.preview.nosyncedlyrics", @"No synced lyrics for this song"), font(kCaption, UIFontWeightMedium), dim(0.6), 1, edge)],
                                   UILayoutConstraintAxisVertical, 2);
         [note setCustomSpacing:6 afterView:note.arrangedSubviews[1]];
         return note;
     }
     return stack(@[title,
-                   label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
+                   label(SGLockSampleArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
                  UILayoutConstraintAxisVertical, 2);
 }
 
@@ -272,7 +266,7 @@ static UIView *panelView(Look look, NSInteger tab) {
     switch (tab) {
         case TabControls: {
             UILabel *track = label(nil, nil, nil, 1, NSTextAlignmentNatural);
-            track.attributedText = trackLine(kTitle, kArtist, kSubheadline, look.explicitBadge);
+            track.attributedText = trackLine(SGLockSampleTitle, SGLockSampleArtist, kSubheadline, look.explicitBadge);
             page = stack(@[track, chipRow(@[chip(@"backward.fill", SGL(@"settings.liveactivity.preview.control.previous", @"Previous"), NO, look), chip(@"pause.fill", SGL(@"settings.liveactivity.preview.control.pause", @"Pause"), NO, look),
                                              chip(@"forward.fill", SGL(@"settings.liveactivity.preview.control.next", @"Next"), NO, look), chip(@"shuffle", SGL(@"settings.liveactivity.preview.control.shuffle", @"Shuffle"), YES, look),
                                              chip(@"repeat", SGL(@"settings.liveactivity.preview.control.repeat", @"Repeat"), NO, look)], 10)],
@@ -353,6 +347,40 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     }
 }
 
+static Look lookForView(NSInteger view) {
+    return (Look){
+        .view = view,
+        .textSize = SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium),
+        .withoutLyrics = SGInt(SGKeyLiveActivityWithoutLyrics, SGLiveActivityWithoutLyricsNote),
+        .colors = SGInt(SGKeyLiveActivityColors, SGLiveActivityColorsSpotify),
+        .centered = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter) == SGLiveActivityAlignCenter,
+        .translation = SGFlag(SGKeyLiveActivityTranslation, NO),
+        .artwork = SGEnabled(SGKeyLiveActivityArtwork),
+        .progress = SGEnabled(SGKeyLiveActivityProgressBar),
+        .explicitBadge = SGFlag(SGKeyLiveActivityExplicitBadge, NO),
+    };
+}
+
+UIView *SGLiveActivitySample(NSString *key, NSInteger index, CGSize size) {
+    Look look = lookForView(SGLiveActivityLyrics);
+    NSInteger step = 0;
+    if ([key isEqual:SGKeyLiveActivityView]) look.view = index;
+    else if ([key isEqual:SGKeyLiveActivityColors]) {
+        // The tabs and selected controls show the accent as well as the tint.
+        look.view = SGLiveActivityPanel;
+        look.colors = index;
+    } else if ([key isEqual:SGKeyLiveActivityWithoutLyrics]) {
+        look.withoutLyrics = index;
+        step = kLineCount;
+    } else {
+        // A short line leaves visible room on either side when centered.
+        step = kLineCount - 1;
+        if ([key isEqual:SGKeyLiveActivityAlignment]) look.centered = index == SGLiveActivityAlignCenter;
+        if ([key isEqual:SGKeyLiveActivityTextSize]) look.textSize = index;
+    }
+    return [[SGLockScreenSample alloc] initWithSize:size card:card(look, step)];
+}
+
 #pragma mark - the preview
 
 @implementation SGLiveActivityPreview {
@@ -427,21 +455,6 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     card.frame = CGRectMake(kCardInset, CGRectGetMaxY(_clock.frame) + kCardGap, width, MIN(kClip, ceil(fits.height)));
 }
 
-- (Look)look {
-    NSInteger colors = SGInt(SGKeyLiveActivityColors, SGLiveActivityColorsSpotify);
-    return (Look){
-        .view = _view,
-        .textSize = SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium),
-        .withoutLyrics = SGInt(SGKeyLiveActivityWithoutLyrics, SGLiveActivityWithoutLyricsNote),
-        .colors = colors,
-        .centered = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter) == SGLiveActivityAlignCenter,
-        .translation = SGFlag(SGKeyLiveActivityTranslation, NO),
-        .artwork = SGEnabled(SGKeyLiveActivityArtwork),
-        .progress = SGEnabled(SGKeyLiveActivityProgressBar),
-        .explicitBadge = SGFlag(SGKeyLiveActivityExplicitBadge, NO),
-    };
-}
-
 - (void)reload {
     NSInteger view = SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics);
     if (view < SGLiveActivityLyrics || view > SGLiveActivityPanel) view = SGLiveActivityLyrics;
@@ -472,7 +485,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _clock.text = [formatter stringFromDate:now];
 
     UIView *old = _card;
-    Look look = [self look];
+    Look look = lookForView(_view);
     _card = card(look, _step);
     [self placeCard:_card];
     NSInteger steps = stepsIn(_view);

@@ -10,7 +10,9 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 ### Features
 
 * Open Player styles from a song’s menu to try seven layouts. Drag the arc in Poster to seek, tap the lyrics to expand them or tap the handle at the top to change styles. In Click Wheel, use MENU.
-* In Settings, open Quick access to preview and choose a player style, or turn on Open with Now Playing to use it automatically for songs.
+* Open Settings → Quick access → Player styles. Tap the preview or Layout to compare all seven styles. Turn on Open with Now Playing to use your choice automatically for songs.
+* Swipe through preview cards for App layout, backgrounds, visualizers, lyrics, player controls, covers, colors and Lock Screen options. A checkmark shows the saved choice. Tap a neighboring card to bring it forward, then tap the center card or Set to apply. Close to cancel.
+* For a quick pick, hold the value beside a setting with the stacked cards icon.
 * Quick access also brings Player, Lyrics, Appearance and Optimized mode to the top of Settings. Search suggests common destinations before you type.
 * Slide your finger around Click Wheel to seek, then lift to play from that point. Tap the center for lyrics.
 * Swipe through live previews and tap Set to expand a card into the player. Pull down to return to Now Playing.
@@ -18,11 +20,14 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Fixes
 
-* Turntable now spins a round cover label around a fixed spindle. The needle follows the song.
+* Click Wheel keeps the cover, song details, center button and all four wheel controls visible.
+* Cinema stays upright in portrait and adapts when you turn the phone. Artwork fades behind the controls to keep text readable on bright covers.
+* Turntable spins a round label around a fixed spindle. The needle follows the song, both times sit below the record and playback controls sit together under the title.
 * Reversing a swipe keeps the neighboring cards visible. Compact and landscape layouts keep controls clear of lyrics and artwork.
 
 ### Performance
 
+* Settings creates previews as cards enter view. Browsing keeps the player, visualizer and lyrics samples still.
 * Poster keeps its bars in sync through rotation. Timeline moves its clocks and divider together. Only the selected preview follows playback.
 * Playback progress moves smoothly between clock updates. Styles pause off screen and reduce motion as your device warms up.
 

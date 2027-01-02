@@ -6,6 +6,9 @@
 // first step and a tap moves it on. Threading: main thread only.
 #import <UIKit/UIKit.h>
 
+// A gallery snapshot of a single candidate, independent of the page's cycling header.
+UIView *SGLiveActivitySample(NSString *key, NSInteger index, CGSize size);
+
 @interface SGLiveActivityPreview : UIView
 // Steps only while this is on; the page turns it on while it shows.
 @property (nonatomic) BOOL running;

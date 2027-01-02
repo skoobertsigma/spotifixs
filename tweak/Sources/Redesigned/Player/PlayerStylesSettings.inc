@@ -1,12 +1,6 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 
-static NSArray<NSString *> *SGRPlayerStyleNames(void) {
-    NSMutableArray *names = [NSMutableArray arrayWithCapacity:SGRStyleCount()];
-    for (NSInteger i = 0; i < SGRStyleCount(); i++) [names addObject:SGRStyleName(i)];
-    return names;
-}
-
 static NSInteger SGRSelectedPlayerStyle(void) {
     NSInteger style = SGInt(SGRKeyPlayerStyle, SGRStyleArc);
     return style >= 0 && style < SGRStyleCount() ? style : SGRStyleArc;
@@ -14,17 +8,25 @@ static NSInteger SGRSelectedPlayerStyle(void) {
 
 // Settings uses the actual surfaces, sized as a portrait phone. This is a
 // still example. It owns no playback observer, song request, timer or decoder.
-static UIView *SGRPlayerStylePreview(NSInteger index) {
-    CGSize phone = CGSizeMake(390, 844);
+@interface SGRStyleStill : UIControl
+@end
+@implementation SGRStyleStill
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize size = self.bounds.size;
+    BOOL tall = size.height > size.width;
+    UIEdgeInsets margins = tall ? UIEdgeInsetsMake(MIN(47, size.height * .06), 0, 34, 0)
+                                : UIEdgeInsetsMake(0, 44, 21, 44);
+    placeStyle((SGRStyleSurface *)self.subviews.firstObject, size, margins);
+}
+@end
+
+static SGRStyleStill *SGRPlayerStylePreview(NSInteger index, CGSize phone) {
     SGRStyleSurface *face = SGRMakeStyle(index, phone, YES);
-    placeStyle(face, phone, UIEdgeInsetsMake(47, 0, 34, 0));
-    UIView *sample = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, phone}];
+    SGRStyleStill *sample = [[SGRStyleStill alloc] initWithFrame:(CGRect){CGPointZero, phone}];
     sample.accessibilityElementsHidden = YES;
     sample.userInteractionEnabled = NO;
     sample.backgroundColor = UIColor.blackColor;
-    sample.layer.cornerCurve = kCACornerCurveContinuous;
-    sample.layer.cornerRadius = 46;
-    sample.clipsToBounds = YES;
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerTrack *song = state.track;
     UIImage *cover = SGRCurrentTrackArtwork(NULL);
@@ -50,7 +52,7 @@ static UIView *SGRPlayerStylePreview(NSInteger index) {
 @end
 
 @implementation SGRStyleSample {
-    UIView *_sample;
+    SGRStyleStill *_sample;
     UIButton *_previous, *_next;
     NSInteger _index;
 }
@@ -76,6 +78,10 @@ static UIView *SGRPlayerStylePreview(NSInteger index) {
     return self;
 }
 
+- (void)openStyle {
+    if (_choose) _choose(_index);
+}
+
 - (void)step:(UIButton *)key {
     NSInteger count = SGRStyleCount();
     if (_choose) _choose((_index + count + (key == _next ? 1 : -1)) % count);
@@ -90,7 +96,17 @@ static UIView *SGRPlayerStylePreview(NSInteger index) {
     if (_sample && index == _index) return;
     _index = index;
     [_sample removeFromSuperview];
-    _sample = SGRPlayerStylePreview(index);
+    _sample = SGRPlayerStylePreview(index, CGSizeMake(390, 844));
+    _sample.layer.cornerCurve = kCACornerCurveContinuous;
+    _sample.layer.cornerRadius = 46;
+    _sample.clipsToBounds = YES;
+    _sample.userInteractionEnabled = YES;
+    _sample.accessibilityElementsHidden = NO;
+    _sample.isAccessibilityElement = YES;
+    _sample.accessibilityTraits = UIAccessibilityTraitButton;
+    _sample.accessibilityLabel = SGL(@"player.styles.menu", @"Player styles");
+    _sample.accessibilityValue = SGRStyleName(index);
+    [_sample addTarget:self action:@selector(openStyle) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_sample];
     [self setNeedsLayout];
     if (self.window && SGRStyleTransitionsEnabled()) {
@@ -125,7 +141,8 @@ static UIView *SGRPlayerStylePreview(NSInteger index) {
     SGRStyleSample *preview = [SGRStyleSample new];
     self.banner = preview;
     __weak typeof(self) weakSelf = self;
-    preview.choose = ^(NSInteger index) { [weakSelf choose:index]; };
+    SGModRow *layout = self.sections.firstObject.rows.firstObject;
+    preview.choose = ^(NSInteger index) { [weakSelf showVisualMenu:layout startingAt:index]; };
     [preview showStyle:SGRSelectedPlayerStyle()];
     [super viewDidLoad];
 }
@@ -143,6 +160,8 @@ static UIViewController *styleOptionsPage(void) {
     NSArray *names = SGRPlayerStyleNames();
     SGModRow *style = SGMenuRow(SGL(@"settings.player.landscape.layout", @"Layout"), names,
         ^NSString *{ return SGRStyleName(SGRSelectedPlayerStyle()); }, ^(NSInteger index) { [owner choose:index]; });
+    style.visualPreview = ^UIView *(NSInteger index, CGSize size) { return SGRPlayerStylePreview(index, size); };
+    style.previewMotion = ^BOOL { return SGRStyleTransitionsEnabled(); };
     SGSearchIdentified(style, SGRKeyPlayerStyle);
     SGSearchKeywords(style, [names componentsJoinedByString:@" "]);
     SGModRow *open = SGOptionRow(SGL(@"player.styles.auto", @"Open with Now Playing"), nil, SGRKeyStyleAutoOpen);

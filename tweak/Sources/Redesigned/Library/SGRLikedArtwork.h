@@ -16,9 +16,11 @@ static const CGFloat SGRLikedStops[][12] = {
     {0.19, 0.45, 0.71, 1,  0.04, 0.15, 0.35, 1,  0.01, 0.04, 0.15, 1},
 };
 
-static inline UIImage *SGRLikedArtwork(void) {
+// A sample and the real library use the same drawing. Comparing samples
+// must never change the selected style or register a live artwork target.
+static inline UIImage *SGRLikedArtworkForStyle(NSInteger style) {
     static UIImage *images[4];
-    NSInteger style = SGRLikedStyle();
+    if (style < 0 || style > 3) style = 0;
     if (!images[style]) {
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
         format.scale = 4;
@@ -58,6 +60,10 @@ static inline UIImage *SGRLikedArtwork(void) {
         }];
     }
     return images[style];
+}
+
+static inline UIImage *SGRLikedArtwork(void) {
+    return SGRLikedArtworkForStyle(SGRLikedStyle());
 }
 
 static inline void SGRPaintLikedTarget(id target) {

@@ -77,11 +77,15 @@ UIViewController *SGRPlaylistSettingsPage(void) {
     NSString *coverName = SGL(@"settings.playlist.open_cover_on_tap.title", @"Open cover on tap");
     NSString *pillsName = SGL(@"settings.playlist.hide.pills.title", @"Curation pills");
     NSString *sortMixName = SGL(@"settings.playlist.sort_mix.title", @"Sort and Mix");
+    SGModRow *cover = SGChoiceRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), nil, SGRKeyPlaylistFullCover,
+        @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
+        SGRPlaylistFullCover());
+    cover.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        return SGRCoverLayoutPreview(size, YES, index == 1);
+    };
     return SGRPagePreviewPage(SGL(@"settings.playlist.title", @"Playlists"), playlistPreview(coverName, pillsName, sortMixName), SGRestartNote, @[
         SGSection(SGL(@"settings.playlist.cover.header", @"Cover"), @[
-            SGChoiceRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), nil, SGRKeyPlaylistFullCover,
-                @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
-                SGRPlaylistFullCover()),
+            cover,
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
             SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),

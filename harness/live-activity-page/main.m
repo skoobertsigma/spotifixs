@@ -3,6 +3,7 @@
 #import "../harness-fail.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGVisualGallery.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/LiveActivity/SGLiveActivityPreview.h"
 #import "../timer-lifecycle.h"
@@ -41,6 +42,37 @@ static SGModRow *row(SGModPage *page, NSString *title) {
     HARNESS_FAIL(@"Missing row %@", title);
 }
 
+static void chooseView(SGModPage *page, NSInteger index) {
+    __attribute__((objc_precise_lifetime)) UIViewController *picker = row(page, @"Shows").page();
+    SGVisualGallery *gallery = (id)picker.view;
+    HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class]);
+    gallery.selectedIndex = index;
+    gallery.onSet(index);
+    [page viewWillAppear:NO];
+}
+
+static void checkGalleries(SGModPage *page) {
+    SGHarnessBeginTimerCapture();
+    for (NSString *title in @[@"Shows", @"Without lyrics", @"Alignment", @"Text size", @"Colors"]) {
+        SGModRow *item = row(page, title);
+        HARNESS_CHECK(item.visualPreview);
+        NSString *saved = item.value();
+        __attribute__((objc_precise_lifetime)) UIViewController *picker = item.choice ? item.page() : SGVisualChoicePage(item, NSNotFound);
+        SGVisualGallery *gallery = (id)picker.view;
+        gallery.frame = CGRectMake(0, 0, 390, 844);
+        [gallery layoutIfNeeded];
+        for (NSInteger i = 0; i < (item.choice ? 3 : (NSInteger)item.menu.count); i++) {
+            gallery.selectedIndex = i;
+            HARNESS_CHECK(gallery.currentPreview && !gallery.currentPreview.userInteractionEnabled);
+            HARNESS_CHECK(CGSizeEqualToSize(gallery.currentPreview.bounds.size, gallery.bounds.size));
+        }
+        gallery.onBack();
+        HARNESS_CHECK([item.value() isEqual:saved] && !HarnessActivityEnabled);
+    }
+    HARNESS_CHECK(!SGHarnessLiveTimers());
+    SGHarnessEndTimerCapture();
+}
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -72,6 +104,7 @@ static SGModRow *row(SGModPage *page, NSString *title) {
         HARNESS_CHECK(row(page, @"Missing from this install").visible());
         HARNESS_CHECK(!row(page, @"Live Activity").visible());
         HARNESS_CHECK([page.tableView numberOfRowsInSection:0] == 6);
+        checkGalleries(page);
         row(page, @"Live Activity").changed(YES);
         HARNESS_CHECK(HarnessActivityEnabled);
         row(page, @"Live Activity").changed(NO);
@@ -83,20 +116,15 @@ static SGModRow *row(SGModPage *page, NSString *title) {
         row(page, @"Colors").chosen(2);
         HARNESS_CHECK([row(page, @"Colors").value() isEqualToString:@"Plain"]);
 
-        UITableViewController *choices = (UITableViewController *)row(page, @"Shows").page();
-        [choices loadViewIfNeeded];
-        [choices tableView:choices.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
-        [page viewWillAppear:NO];
+        chooseView(page, SGLiveActivityQueue);
         HARNESS_CHECK([row(page, @"Shows").value() isEqualToString:@"Queue"]);
         HARNESS_CHECK([page.tableView numberOfRowsInSection:0] == 2);
         HARNESS_CHECK([page.tableView numberOfRowsInSection:1] == 4);
         HARNESS_CHECK([row(page, @"Explicit badge").key isEqualToString:SGKeyLiveActivityExplicitBadge]);
-        [choices tableView:choices.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
-        [page viewWillAppear:NO];
+        chooseView(page, SGLiveActivityPanel);
         HARNESS_CHECK([row(page, @"Shows").value() isEqualToString:@"Control menu"]);
         HARNESS_CHECK([page.tableView numberOfRowsInSection:0] == 2);
-        [choices tableView:choices.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
-        [page viewWillAppear:NO];
+        chooseView(page, SGLiveActivityLyrics);
         HARNESS_CHECK([page.tableView numberOfRowsInSection:0] == 6);
         HARNESS_CHECK([row(page, @"Without lyrics").value() isEqualToString:@"Track"]);
         puts("PASS Live Activity callbacks and conditional rows");

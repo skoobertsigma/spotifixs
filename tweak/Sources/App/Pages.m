@@ -345,11 +345,64 @@ UIViewController *SGPlaybackSettingsPage(void) {
     return page;
 }
 
+// Use the same two heights as the native queue confirmation. This sample
+// never posts a notification or installs a dismissal timer.
+static UIView *queueToastExample(NSInteger index, CGSize size) {
+    UIView *card = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    card.backgroundColor = [UIColor colorWithRed:.09 green:.11 blue:.15 alpha:1];
+    UIImageView *art = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note.list"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:58 weight:UIImageSymbolWeightMedium]]];
+    art.tintColor = [UIColor colorWithWhite:1 alpha:.40];
+    UILabel *heading = [UILabel new];
+    heading.text = SGL(@"settings.player.queue.playing_next", @"Playing Next");
+    heading.textColor = UIColor.whiteColor;
+    heading.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
+    heading.textAlignment = NSTextAlignmentCenter;
+    heading.numberOfLines = 2;
+    UIStackView *queue = [[UIStackView alloc] initWithArrangedSubviews:@[art, heading]];
+    queue.axis = UILayoutConstraintAxisVertical;
+    queue.spacing = 18;
+    queue.alignment = UIStackViewAlignmentCenter;
+    queue.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:queue];
+    [NSLayoutConstraint activateConstraints:@[
+        [queue.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
+        [queue.centerYAnchor constraintEqualToAnchor:card.centerYAnchor constant:-48],
+        [queue.widthAnchor constraintLessThanOrEqualToAnchor:card.widthAnchor constant:-40]
+    ]];
+    if (index == SGQueueToastHidden) return card;
+    BOOL compact = index == SGQueueToastCompact;
+    UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
+    check.tintColor = UIColor.blackColor;
+    UILabel *title = [UILabel new];
+    title.text = SGL(@"settings.album.queue.added", @"Added to Queue");
+    title.font = [UIFont systemFontOfSize:compact ? 14 : 16 weight:UIFontWeightSemibold];
+    title.textColor = UIColor.blackColor;
+    title.numberOfLines = 2;
+    UIStackView *notice = [[UIStackView alloc] initWithArrangedSubviews:@[check, title]];
+    notice.translatesAutoresizingMaskIntoConstraints = NO;
+    notice.alignment = UIStackViewAlignmentCenter;
+    notice.spacing = 10;
+    notice.backgroundColor = UIColor.whiteColor;
+    notice.layer.cornerRadius = compact ? 20 : 24;
+    notice.layoutMarginsRelativeArrangement = YES;
+    notice.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(6, 16, 6, 16);
+    [card addSubview:notice];
+    [NSLayoutConstraint activateConstraints:@[
+        [notice.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
+        [notice.topAnchor constraintEqualToAnchor:queue.bottomAnchor constant:30],
+        [notice.widthAnchor constraintLessThanOrEqualToAnchor:card.widthAnchor constant:-32],
+        [notice.heightAnchor constraintGreaterThanOrEqualToConstant:compact ? 40 : 48]
+    ]];
+    return card;
+}
+
 static SGModSection *queueToastSection(void) {
     NSString *heading = SGL(@"settings.player.queue_toast.title", @"“Added to Queue” notification");
     NSString *standard = SGL(@"menu.default", @"Default");
     NSArray *styles = @[standard, SGL(@"settings.player.queue_toast.compact", @"Compact"), SGL(@"common.off", @"Off")];
     SGModRow *style = SGChoiceRow(heading, nil, SGKeyQueueToastStyle, styles, SGQueueToastDefault);
+    style.visualPreview = ^UIView *(NSInteger index, CGSize size) { return queueToastExample(index, size); };
     SGSearchKeywords(style, [styles componentsJoinedByString:@" "]);
     NSMutableArray *times = [NSMutableArray arrayWithObject:standard];
     for (NSInteger seconds = 1; seconds <= SGQueueToastMaxSeconds; seconds++) {

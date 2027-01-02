@@ -20,8 +20,7 @@
 #import "Core/SGFileHash.h"
 #import "Core/SGDataRoot.h"
 #import "LockScreenLyrics.h"
-#import "SGLyricsClip.h"
-#import "Shared/Fonts/Fonts.h"
+#import "SGLyricsClipAppearance.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
@@ -701,18 +700,6 @@ void SGLyricsArtworkSetMotion(NSString *uri, NSURL *file) {
     });
 }
 
-static SGLyricsClipFont lyricsFont(void) {
-    switch (SGAppFontDrawn()) {
-        case SGAppFontRounded: return (SGLyricsClipFont){SGLyricsClipFontRounded, nil};
-        case SGAppFontSerif:   return (SGLyricsClipFont){SGLyricsClipFontSerif, nil};
-        case SGAppFontMono:    return (SGLyricsClipFont){SGLyricsClipFontMono, nil};
-        case SGAppFontCustom:  return (SGLyricsClipFont){SGLyricsClipFontFamily, SGAppFontFamilyDrawn(), SGAppFontImportRevisionDrawn()};
-        case SGAppFontFamily:
-        case SGAppFontLibrary: return (SGLyricsClipFont){SGLyricsClipFontFamily, SGAppFontFamilyDrawn()};
-        default:               return (SGLyricsClipFont){0};
-    }
-}
-
 static SGLyricsClipTextSize lyricsTextSize(void) {
     return SGLyricsClipNormalizedTextSize(SGInt(SGKeyLockScreenLyricsSize, SGLyricsClipTextMedium));
 }
@@ -857,7 +844,7 @@ static NSTimeInterval update(SPTPlayerState *state, double speed) {
         }
         SGLyricsClipTextSize textSize = lyricsTextSize();
         sg_showingMotion = motion != nil;
-        SGLyricsClipFont face = lyricsFont();
+        SGLyricsClipFont face = SGLyricsClipCurrentFont();
         NSString *look = SGLyricsClipLookWithFont(motion, style, layout, dimmed, textSize, face);
         // A non-nil MPNowPlaying image is not evidence of a cover: it may be Spotify's
         // placeholder, or the previous same-title track's image. Load the current URI's

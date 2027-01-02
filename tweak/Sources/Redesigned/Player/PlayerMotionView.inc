@@ -1,6 +1,9 @@
 #import "Shared/Player/SGPlayerClock.h"
 
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive;
+- (void)takePicture:(UIImage *)picture aspect:(CGFloat)aspect;
+- (void)measurePoster:(UIImage *)poster;
 @property (nonatomic, readonly) BOOL inkMoving;
 #if SG_CLOVER
 @property (nonatomic, readonly) AVPlayerItem *shaderItem;
@@ -144,6 +147,10 @@ static CAReplicatorLayer *softCopy(void) {
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
+    return [self initWithFrame:frame passive:NO];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
@@ -166,9 +173,11 @@ static CAReplicatorLayer *softCopy(void) {
     _still = [CALayer layer];
     _still.contentsGravity = kCAGravityResizeAspectFill;
     _still.masksToBounds = YES;
-    _clip = [AVPlayerLayer layer];
-    _clip.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    [_still addSublayer:_clip];
+    if (!passive) {
+        _clip = [AVPlayerLayer layer];
+        _clip.videoGravity = AVLayerVideoGravityResizeAspectFill;
+        [_still addSublayer:_clip];
+    }
     _clipMask = [CAGradientLayer layer];
     _clipMask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     _clipMask.locations = @[@0, @(kFootFrom), @1];
@@ -205,6 +214,10 @@ static CAReplicatorLayer *softCopy(void) {
     _scrim.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     _scrim.hidden = YES;
     [_picture.layer addSublayer:_scrim];
+    if (passive) {
+        _stopped = YES;
+        return self;
+    }
 
     _seamBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
     _seamBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -499,6 +512,7 @@ static CAReplicatorLayer *softCopy(void) {
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (_stopped) return;
     if (_inCover) {
         __weak SGRPlayerMotionView *weakSelf = self;
         SGRObserveVisibility(self, ^{ [weakSelf updateMotion]; });

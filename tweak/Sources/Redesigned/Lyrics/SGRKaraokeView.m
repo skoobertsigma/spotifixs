@@ -31,10 +31,6 @@
 @end
 #endif
 
-// The size of the words and the room between lines are the Lyrics page's (LyricsLook.h). The lines stand the Music
-// app's 32 pt in from the sides, as the player's title and bar do (Redesigned/Player/Player.h, SGRPlayerSideMargin).
-static const CGFloat kMargin = 32;
-static const CGFloat kAnchor = 0.28;   // where the sung line rests, as a share of the height
 // In the player, the Music app's: its translation button and Sing's slider are 38 pt across and stand 32 pt over the
 // bottom of its lyrics view, as measured on its player.
 static const CGFloat kPlayerExtrasSide = 38, kPlayerExtrasBottom = 32;
@@ -235,12 +231,6 @@ static char kExtrasGlassKey;
     return self;
 }
 
-- (void)setSampleStyleIdentifier:(NSString *)identifier {
-    if (!_sample || [_sampleStyleIdentifier isEqualToString:identifier]) return;
-    _sampleStyleIdentifier = [identifier copy];
-    [self restyle];
-}
-
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [self stopWatchingTranslationCover];
@@ -260,7 +250,7 @@ static char kExtrasGlassKey;
     _blurScale = look.blur;
     _maxBlur = kMaxBlur * look.blur;
     _anchor = look.anchor;
-    _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
+    _contextRadius = karaokeContextRadius(look.context);
     SGRKaraokeSetWordScales(look.glow, look.wave);
 }
 
@@ -636,13 +626,7 @@ static char kTranslationCoverContext;
 
 // The host supplies the default. User positions stay inside its lyrics viewport.
 - (CGFloat)restingAnchor {
-    if (!_plain && _anchor != SGRLyricsAnchorDefault) {
-        CGFloat height = self.bounds.size.height;
-        if (_anchor == SGRLyricsAnchorTop) return height * kEdgeFade;
-        CGFloat center = _anchor == SGRLyricsAnchorCenter ? 0.5 : 1.0 / 3;
-        return MAX(height * kEdgeFade, height * center - _font.lineHeight / 2);
-    }
-    return _anchorTop > 0 ? _anchorTop : self.bounds.size.height * kAnchor;
+    return karaokeAnchor(_plain ? SGRLyricsAnchorDefault : _anchor, self.bounds.size.height, _font.lineHeight, _anchorTop, kEdgeFade);
 }
 
 #if SG_CLOVER

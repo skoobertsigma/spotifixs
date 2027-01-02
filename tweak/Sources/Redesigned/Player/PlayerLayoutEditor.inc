@@ -66,25 +66,19 @@ static SGModRow *layoutRow(SGRLayoutItem item, SGRPlayerPage *(^host)(void)) {
     }, ^(NSInteger index) {
         layoutSet(host(), item, (SGRLayoutPosition)index);
     });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        SGRPlayerPreview *sample = controlsExample();
+        [sample showItem:item position:(SGRLayoutPosition)index];
+        return playerExample(sample, bounds);
+    };
     SGWithNew(row, [@"160.layout." stringByAppendingString:layoutKey(item)]);
     return SGSearchIdentified(row, layoutKey(item));
 }
 
 static void layoutPick(SGRPlayerPage *page, SGRLayoutItem item, UIView *source) {
     if (!page.viewIfLoaded.window || page.presentedViewController || !source.window) return;
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:layoutTitle(item) message:nil
-        preferredStyle:UIAlertControllerStyleActionSheet];
     __weak SGRPlayerPage *owner = page;
-    [layoutChoices(item) enumerateObjectsUsingBlock:^(NSString *name, NSUInteger index, BOOL *stop) {
-        [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            layoutSet(owner, item, (SGRLayoutPosition)index);
-        }]];
-    }];
-    [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    sheet.popoverPresentationController.sourceView = source;
-    sheet.popoverPresentationController.sourceRect = source.bounds;
-    SGPresentDark(sheet);
-    [page presentViewController:sheet animated:YES completion:nil];
+    [page showVisualMenu:layoutRow(item, ^SGRPlayerPage *{ return owner; }) startingAt:NSNotFound];
 }
 
 static SGModRow *layoutResetRow(SGRPlayerPage *(^host)(void)) {

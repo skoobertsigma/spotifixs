@@ -181,7 +181,11 @@ NSInteger SGRLyricsSizeChoice(SGRLyricsPlace place) {
 }
 
 CGFloat SGRLyricsSizeShare(SGRLyricsPlace place) {
-    return kPlaceShares[SGRLyricsSizeChoice(place)];
+    return SGRLyricsSizeShareForChoice(SGRLyricsSizeChoice(place));
+}
+
+CGFloat SGRLyricsSizeShareForChoice(NSInteger choice) {
+    return kPlaceShares[choice >= 0 && choice < kPlaceShareCount ? choice : 0];
 }
 
 void SGRSetLyricsSizeChoice(SGRLyricsPlace place, NSInteger choice) {

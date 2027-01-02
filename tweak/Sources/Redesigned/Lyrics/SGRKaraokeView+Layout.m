@@ -3,9 +3,6 @@
 #import "WordStudy.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
-// A song for two voices sets each line in this share of the width, against its voice's side, as the Music
-// app's are, so the two sides stand apart and a line's plate stops short of the far edge.
-static const CGFloat kVocalGroupShare = 0.85;
 static const NSInteger kBackingRevealLead = 300, kBackingCollapseHold = 500, kBackingFallbackDuration = 1000; // ms
 // Furigana at a third of the words' size, as print sets them over kanji; a cultural note at the size of a third line.
 static const CGFloat kFuriganaShare = 0.36, kNoteShare = 0.48;
@@ -125,7 +122,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
                                                      pronunciation:_hasSpoken && (_sample || SGFlag(SGRKeyLyricsPronunciation, NO))
                                                        translation:_hasTranslation && (_sample || bilingual || SGFlag(SGRKeyLyricsTranslation, NO))
                                                          romanised:romanised];
-    style.drawingStyle = SGRLyricsDrawingStyleForID(_sampleStyleIdentifier ?: SGRLyricsStyleNow());
+    style.drawingStyle = SGRLyricsDrawingStyleForID(SGRLyricsStyleNow());
     style.playerPalette = playerLyricsPalette(self);
     style.study = SGFlag(SGRKeyLyricsStudy, NO);
     NSString *language = [self songLanguage];

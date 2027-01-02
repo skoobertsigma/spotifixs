@@ -13,6 +13,7 @@ UIViewController *SGTopController(void) { return nil; }
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
+#import "../album-samples.h"
 
 @implementation SGModRow @end
 @implementation SGModSection @end
@@ -23,6 +24,8 @@ UIViewController *SGTopController(void) { return nil; }
     return self;
 }
 - (void)refreshVisibility {}
+- (void)updateIntro:(NSString *)intro sections:(NSArray *)sections { _sections = sections; }
+- (void)showVisualMenu:(SGModRow *)row startingAt:(NSInteger)index {}
 - (void)tick {}
 - (void)revealRowTitled:(NSString *)title {}
 @end
@@ -78,7 +81,9 @@ SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key) {
     SGModRow *row = [SGModRow new]; row.title = title; row.subtitle = subtitle; row.key = key; return row;
 }
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) { row.symbol = symbol; return row; }
-UIColor *SGColorRGB(NSInteger rgb) { return UIColor.blackColor; }
+UIColor *SGColorRGB(NSInteger rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+}
 NSInteger SGAccentRGB(void) { return SGInt(SGKeyAccent, SGSpotifyGreen); }
 NSInteger SGRAccentRGB(void) { return 0x00FFFF; } // a temporary automatic color must never enter picked history
 NSInteger SGRPickedAccentRGB(void) { return SGInt(SGRKeyAccent, SGRDefaultAccent); }
@@ -95,6 +100,17 @@ static SGModRow *named(NSArray *rows, NSString *title) {
 }
 static NSUInteger checks;
 static void expect(BOOL ok, NSString *name) { checks++; if (!ok) HARNESS_FAIL(@"%@", name); }
+static void checkVisualMenus(NSArray *rows) {
+    NSDictionary *before = values.copy;
+    for (NSString *title in @[@"Accent source", @"Accent color preset", @"Glass material", @"Glass tint",
+                              @"Saved mark", @"Explicit badge", @"Header action buttons"]) {
+        SGModRow *row = named(rows, title);
+        checkAlbumSamples(row, row.menu.count);
+        expect([values isEqual:before] && !badgeRefreshes, @"browsing appearance choices leaves saved settings and badges alone");
+    }
+    expect(!named(rows, @"Motion").visualPreview && !named(rows, @"Haptic feedback").visualPreview,
+           @"motion and haptics keep their menus");
+}
 static void checkRecents(NSArray<NSNumber *> *(*from)(id),
                          NSArray<NSNumber *> *(*adding)(NSArray<NSNumber *> *, NSInteger, NSInteger),
                          NSInteger own) {
@@ -198,6 +214,10 @@ int main(void) {
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
+        NSDictionary *saved = values.copy;
+        checkAlbumSamples(named([nativeSections[1] rows], @"Accent color preset"), 3);
+        expect([values isEqual:saved], @"native accent previews preserve the saved preset and custom color");
+        checkVisualMenus([redesignSections valueForKeyPath:@"@unionOfArrays.rows"]);
         expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Theme", @"Pages & badges"]], @"redesigned look groups");
         SGModRow *timing = named([redesignSections[3] rows], @"Motion");
         SGModRow *feedback = named([redesignSections[3] rows], @"Haptic feedback");

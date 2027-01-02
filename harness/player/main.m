@@ -105,6 +105,8 @@ CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Settings/SGModPage.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "../album-samples.h"
 #import "Settings/SGSettingsIndex.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsText.h"
@@ -4617,6 +4619,14 @@ static void checkPlayerSearch(void) {
 // and the largest text.
 - (void)runSettingsChecks {
     checkPlayerSearch();
+    NSUInteger miniPreviews = 0;
+    for (SGModRow *row in SGRNowPlayingBarRows()) {
+        if (!row.visualPreview) continue;
+        HARNESS_CHECK(row.choice);
+        checkAlbumSamples(row, [row.title isEqual:@"Artwork shape"] ? 2 : 3);
+        miniPreviews++;
+    }
+    HARNESS_CHECK(miniPreviews == (SGCurrentVisualMode() ? 1 : 3));
     HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundAnimated &&
                   SGRPlayerArtworkBackground() == SGRPlayerBackgroundAnimated &&
                   ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerBackground]);

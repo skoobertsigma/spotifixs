@@ -27,6 +27,14 @@ NSInteger SGHomeChoiceDefault(SGHomeChoice choice);
 // this build no longer offers.
 NSInteger SGHomeChoiceValue(SGHomeChoice choice);
 
+// The picker and the live scroll view paint from the same resolved choices.
+typedef struct {
+    uint32_t color;
+    CGFloat height; // zero follows the viewport
+} SGHomeGradientStyle;
+SGHomeGradientStyle SGHomeGradientFor(NSInteger tint, NSInteger strength, NSInteger height);
+void SGPaintHomeGradient(CAGradientLayer *gradient, uint32_t color, CGFloat span, CGFloat overscroll);
+
 UIViewController *SGHomeSettingsPage(void);
 @class SGModSection;
 SGModSection *SGNativeLibrarySection(void);

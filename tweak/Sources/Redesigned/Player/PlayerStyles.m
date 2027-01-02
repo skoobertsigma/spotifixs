@@ -58,11 +58,9 @@ static SGRStyleSurface *SGRMakeStyle(NSInteger index, CGSize size, BOOL preview)
 }
 
 static void placeStyle(SGRStyleSurface *face, CGSize size, UIEdgeInsets margins) {
-    BOOL rotate = [face isKindOfClass:SGRStyleWide.class] && size.height > size.width;
-    face.bounds = CGRectMake(0, 0, rotate ? size.height : size.width, rotate ? size.width : size.height);
+    face.bounds = (CGRect){CGPointZero, size};
     face.center = CGPointMake(size.width / 2, size.height / 2);
-    face.transform = rotate ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
-    face.margins = rotate ? UIEdgeInsetsMake(margins.right, margins.top, margins.left, margins.bottom) : margins;
+    face.margins = margins;
 }
 
 #if !defined(SGR_STYLE_SURFACES_ONLY)

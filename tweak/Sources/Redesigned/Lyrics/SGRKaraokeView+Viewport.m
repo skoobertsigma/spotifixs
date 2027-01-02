@@ -4,7 +4,6 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
-static const CGFloat kDimScale = 0.97;
 static const NSTimeInterval kPlacementSeconds = 0.7, kCascadeStepSeconds = 0.04, kCascadeMaxSeconds = 0.3;
 static const NSTimeInterval kReturnAdjustmentSeconds = 0.3;
 // Lines get views this far outside the visible part, in screen heights: half a screen above it

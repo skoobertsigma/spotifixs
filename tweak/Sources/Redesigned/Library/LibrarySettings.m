@@ -123,6 +123,9 @@ SGModSection *SGRLibrarySection(void) {
         [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGRKeyLikedStyle];
         [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
     });
+    liked.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        return SGRLibraryArtworkPreview(size, SGRLikedArtworkForStyle(index), index != 0);
+    };
     return SGNotedSection(SGL(@"settings.library.title", @"Library"), [@[
             SGWithNew(SGOptionRow(SGL(@"settings.library.compact.title", @"Compact library"),
                         SGL(@"settings.library.compact.subtitle", @"Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls."),

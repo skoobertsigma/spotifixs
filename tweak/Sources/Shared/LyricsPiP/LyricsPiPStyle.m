@@ -25,26 +25,29 @@ static double number(NSString *key, double fallback, double low, double high) {
 // Nothing here registers a font with Core Text on the main thread (a multi-MB Korean family takes seconds). A
 // family not registered yet is asked for off main and answers nil, which draws in the system font until
 // SGFontLibraryChangedNotification lands; Fonts.x has already registered the app font at launch.
-static NSString *libraryFamily(NSString *identifier) {
+static NSString *libraryFamily(NSString *identifier, BOOL registerMissing) {
     NSString *family = SGFontLibraryRegisteredFamily(identifier);
-    if (!family) SGFontLibraryRegisterAsync(identifier, nil);
+    if (!family && registerMissing) SGFontLibraryRegisterAsync(identifier, nil);
     return family;
 }
-static NSString *customFamily(void) {
+static NSString *customFamily(BOOL registerMissing) {
     NSString *family = SGRegisteredCustomFont();
-    if (!family) SGRegisterCustomFontAsync();
+    if (!family && registerMissing) SGRegisterCustomFontAsync();
     return family;
 }
-static NSString *appFont(void) {
+static NSString *lookupFont(NSString *font, BOOL registerMissing) {
+    if ([font isEqual:@"custom"]) return customFamily(registerMissing) ?: @"system";
+    if ([font hasPrefix:@"library:"]) return libraryFamily([font substringFromIndex:8], registerMissing) ?: @"system";
+    if (![font isEqual:@"app"]) return font;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     switch (SGAppFontChosen()) {
         case SGAppFontSystem: return @"system";
         case SGAppFontRounded: return @"rounded";
         case SGAppFontSerif: return @"serif";
         case SGAppFontMono: return @"mono";
-        case SGAppFontCustom: return customFamily() ?: @"system";
+        case SGAppFontCustom: return customFamily(registerMissing) ?: @"system";
         case SGAppFontFamily: return [d stringForKey:SGKeyAppFontFamily] ?: @"system";
-        case SGAppFontLibrary: return libraryFamily([d stringForKey:SGKeyAppFontLibrary]) ?: @"system";
+        case SGAppFontLibrary: return libraryFamily([d stringForKey:SGKeyAppFontLibrary], registerMissing) ?: @"system";
         default: return @"Spotify Mix UI";
     }
 }
@@ -62,19 +65,19 @@ static NSString *resolvedFont(NSString *font) {
         [d stringForKey:SGKeyAppFontFamily] ?: @""];
     if (![key isEqual:next]) {
         key = next;
-        resolved = [font isEqual:@"app"] ? appFont() :
-            [font isEqual:@"custom"] ? customFamily() :
-            [font hasPrefix:@"library:"] ? libraryFamily([font substringFromIndex:8]) : font;
+        resolved = lookupFont(font, YES);
     }
     return resolved ?: @"system";
 }
-SGLyricsPiPStyle *SGLyricsPiPReadStyle(void) {
+static SGLyricsPiPStyle *readStyle(BOOL registerMissing) {
     SGLyricsPiPStyle *s = [SGLyricsPiPStyle new];
     s.layout = number(SGKeyPiPLayout, 0, 0, 2);
     s.alignment = number(SGKeyPiPAlignment, 1, 0, 2);
     s.info = number(SGKeyPiPInfo, 1, 0, 1) != 0;
     NSString *font = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyPiPFont] ?: @"app";
-    s.font = resolvedFont(font);
+    // A preview fallback must not populate the live resolver's cache and
+    // suppress its first request to load the selected family.
+    s.font = registerMissing ? resolvedFont(font) : lookupFont(font, NO);
     NSMutableArray *sizes = [NSMutableArray array], *weights = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
         [sizes addObject:@(number(SGLyricsPiPRoleKey(i, @"size"), i == 0 ? 40 : 26, i == 0 ? 24 : 16, i == 0 ? 64 : 48))];
@@ -83,6 +86,8 @@ SGLyricsPiPStyle *SGLyricsPiPReadStyle(void) {
     s.sizes = sizes; s.weights = weights;
     return s;
 }
+SGLyricsPiPStyle *SGLyricsPiPReadStyle(void) { return readStyle(YES); }
+SGLyricsPiPStyle *SGLyricsPiPPreviewStyle(void) { return readStyle(NO); }
 void SGLyricsPiPResetStyle(void) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     for (NSString *key in @[SGKeyPiPLayout, SGKeyPiPAlignment, SGKeyPiPInfo, SGKeyPiPFont]) [d removeObjectForKey:key];

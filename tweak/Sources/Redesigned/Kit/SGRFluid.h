@@ -38,6 +38,9 @@ SGRFluidRenderer SGRFluidRendererChosen(void);
 void SGRSetFluidRenderer(SGRFluidRenderer renderer);
 NSArray<NSString *> *SGRFluidRendererNames(void);   // in SGRFluidRenderer's order
 
+// A one-shot, software-rendered gallery frame. No live Fluid layers, settings observers or Metal.
+UIView *SGRFluidSample(UIImage *cover, CGSize size, SGRFluidRenderer renderer);
+
 typedef NS_ENUM(NSInteger, SGRFluidActivity) {
     SGRFluidActivityActive,
     SGRFluidActivityPreparing, // Static copies only until the owning scene activates.

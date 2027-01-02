@@ -160,7 +160,7 @@ NSArray<NSString *> *SGRFluidRendererNames(void) {
 
 // `saturation` is the Saturation setting as a factor (1.1 its standard), `gain` the Brightness setting's on linear light.
 static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CGFloat saturation, CGFloat gain,
-                        CGFloat *lowerLight, CGFloat *expansion) {
+                        CGFloat *lowerLight, CGFloat *expansion, SGRFluidRenderer renderer) {
 #ifdef SGR_FLUID_FRAME_PROBE
     extern void SGRProbeLightBlur(UIImage *);
     SGRProbeLightBlur(image);
@@ -183,8 +183,9 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CG
     }
     // Leave three standard deviations of transparent halo on each side. Reduce the
     // cover resolution rather than clipping the halo for a small copy or a strong blur.
+    BOOL smooth = renderer == SGRFluidRendererSmooth;
     CGFloat side = MAX(1, MIN(kBlurSide, floor(510 / (1 + 6 * relativeSigma))));
-    CGFloat radius = side * relativeSigma, pad = ceil(3 * radius);
+    CGFloat radius = side * relativeSigma, pad = smooth ? 0 : ceil(3 * radius);
     CGFloat scale = side / MIN(input.extent.size.width, input.extent.size.height);
     input = [input imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
     input = [input imageByApplyingTransform:CGAffineTransformMakeTranslation(side/2 - CGRectGetMidX(input.extent),
@@ -196,21 +197,23 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CG
     // the luma, clamped as its 8-bit texture holds it. One matrix and a bias: each output channel is
     // spread * keep * (s * own + (1 - s) * luma) + (1 - spread) / 2, spread the contrast (the saturation leaves a gray
     // as it is).
-    CGFloat s = (kBackdropSaturation + kBackdropSaturationPerLoudness * kBackdropLoudness) * saturation
+    // A held Smooth frame grades the composited picture, with no audio modulation (SGRFluidGPU.m).
+    CGFloat s = (smooth ? 2.4 : kBackdropSaturation + kBackdropSaturationPerLoudness * kBackdropLoudness) * saturation
               / (SGRFluidLimitsOf(SGRFluidSaturation).standard / 100.0);
-    CGFloat spread = 1 + kBackdropContrastPerLoudness * kBackdropLoudness;
-    CGFloat keep = 1 - kBackdropBlack, luma[3] = {0.2126, 0.7152, 0.0722}, bias = (1 - spread) / 2;
+    CGFloat spread = smooth ? 1 : 1 + kBackdropContrastPerLoudness * kBackdropLoudness;
+    CGFloat keep = smooth ? .5 : 1 - kBackdropBlack, luma[3] = {0.2126, 0.7152, 0.0722}, bias = (1 - spread) / 2;
     CIVector *rows[3];
     for (int c = 0; c < 3; c++) {
         CGFloat m[3];
         for (int k = 0; k < 3; k++) m[k] = spread * keep * ((1 - s) * luma[k] + (c == k ? s : 0));
         rows[c] = [CIVector vectorWithX:m[0] Y:m[1] Z:m[2] W:0];
     }
-    CIImage *output = [[[[input imageByApplyingFilter:@"CIColorMatrix" withInputParameters:@{
+    CIImage *output = [[[input imageByApplyingFilter:@"CIColorMatrix" withInputParameters:@{
             @"inputRVector": rows[0], @"inputGVector": rows[1], @"inputBVector": rows[2],
             @"inputBiasVector": [CIVector vectorWithX:bias Y:bias Z:bias W:0]}]
-        imageByApplyingFilter:@"CIColorClamp" withInputParameters:@{}] imageByCroppingToRect:coverRect]
-        imageByApplyingFilter:@"CIGaussianBlur" withInputParameters:@{kCIInputRadiusKey: @(radius)}];
+        imageByApplyingFilter:@"CIColorClamp" withInputParameters:@{}] imageByCroppingToRect:coverRect];
+    if (smooth) output = output.imageByClampingToExtent;
+    output = [output imageByApplyingFilter:@"CIGaussianBlur" withInputParameters:@{kCIInputRadiusKey: @(radius)}];
     static CIContext *context;
     static dispatch_once_t once;
     // Leave GPU submission to the visible renderer.
@@ -238,11 +241,12 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CG
         if (!p[3]) continue;
         // After the blur: toward white, then the grade.
         CGFloat e[3];
-        for (int c = 0; c < 3; c++) e[c] = (CGFloat)p[c] / p[3] * (1 - kBackdropWhite) + kBackdropWhite;
+        CGFloat white = smooth ? .1 : kBackdropWhite;
+        for (int c = 0; c < 3; c++) e[c] = (CGFloat)p[c] / p[3] * (1 - white) + white;
         backdropGrade(e);
         // The lowest channel taken further down by kBackdropDepth of the spread (an orange's blue, a teal's red).
         CGFloat lo = MIN(e[0], MIN(e[1], e[2])), hi = MAX(e[0], MAX(e[1], e[2]));
-        for (int c = 0; c < 3; c++) if (e[c] == lo) e[c] = MAX(0, lo - kBackdropDepth * (hi - lo));
+        if (!smooth) for (int c = 0; c < 3; c++) if (e[c] == lo) e[c] = MAX(0, lo - kBackdropDepth * (hi - lo));
         // The Brightness setting on linear light, and with Increase Contrast the cap.
         CGFloat rgb[3];
         for (int c = 0; c < 3; c++) {
@@ -265,6 +269,95 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CG
     if (cg) CGImageRelease(cg);
     CGContextRelease(bitmap);
     return result;
+}
+
+// One held frame at thumbnail resolution. Light blurs the copies individually. Smooth
+// composites the opaque copies first, then blurs and flips that picture as the shader does.
+// The held mesh is flat. Subpixel grain is omitted at the gallery's reduced resolution.
+static UIImage *sampleFrame(UIImage *cover, CGSize size, SGRFluidRenderer renderer, CGFloat warp,
+                             CGFloat blur, CGFloat saturation, CGFloat gain, BOOL contrast) {
+    BOOL smooth = renderer == SGRFluidRendererSmooth;
+    CGFloat longer = MAX(size.width, size.height);
+    CGFloat scale = 192 / longer;
+    CGSize pixels = CGSizeMake(ceil(size.width * scale), ceil(size.height * scale));
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = YES;
+    CGFloat large = 1, small = 1, light = 0;
+    UIImage *base, *top = nil;
+    if (smooth) {
+        UIGraphicsImageRenderer *copies = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(192, 192) format:format];
+        UIImage *picture = [copies imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            CGContextRef g = context.CGContext;
+            CGContextTranslateCTM(g, 96, 96);
+            CGContextScaleCTM(g, 1, -1);
+            for (int i = 0; i < (warp > .01 ? kCopies : 1); i++) {
+                CGFloat side = 192 * kCopy[i].side;
+                CGRect box = CGRectMake(96 * kCopy[i].x * warp - side / 2, -96 * kCopy[i].y * warp - side / 2, side, side);
+                [cover drawInRect:box];
+                CGContextSetRGBFillColor(g, 0, 0, 0, .015 * i);
+                CGContextFillRect(g, box);
+            }
+        }];
+        base = blurred(picture, contrast, 160 * blur / longer, saturation, gain, NULL, &large, renderer);
+    } else {
+        CGFloat sigma = kBackdropSigma * blur / longer;
+        base = blurred(cover, contrast, sigma / kCopy[0].side, saturation, gain, &light, &large, renderer);
+        if (warp > 0) top = blurred(cover, contrast, sigma / kCopy[1].side, saturation, gain, NULL, &small, renderer);
+    }
+    if (!base) return nil;
+    UIGraphicsImageRenderer *output = [[UIGraphicsImageRenderer alloc] initWithSize:pixels format:format];
+    return [output imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef g = context.CGContext;
+        CGContextSetGrayFillColor(g, 0, 1);
+        CGContextFillRect(g, (CGRect){CGPointZero, pixels});
+        CGFloat unit = 96 * kHeldZoom;
+        for (int i = 0; i < (top ? kCopies : 1); i++) {
+            CGFloat half = unit * (smooth ? 1 : kCopy[i].side * (i ? small : large));
+            CGFloat x = pixels.width / 2 + unit * kCopy[i].x * warp;
+            CGFloat y = pixels.height / 2 - unit * kCopy[i].y * warp;
+            [(i ? top : base) drawInRect:CGRectMake(x - half, y - half, 2 * half, 2 * half)
+                               blendMode:kCGBlendModeNormal alpha:i ? warp : 1];
+        }
+        CGFloat peak = smooth ? .4 : kShadeLeast + (kShadeMost - kShadeLeast) * light;
+        CGFloat shade[(kShadeSteps + 1) * 2] = {0};
+        for (int i = 0; i <= kShadeSteps; i++) shade[2 * i + 1] = peak * pow((CGFloat)i / kShadeSteps, kShadeEase);
+        CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+        CGGradientRef gradient = CGGradientCreateWithColorComponents(gray, shade, NULL, kShadeSteps + 1);
+        CGContextDrawLinearGradient(g, gradient, CGPointMake(0, pixels.height * (smooth ? .2 : kShadeFrom)),
+                                    CGPointMake(0, pixels.height), 0);
+        CGGradientRelease(gradient);
+        CGColorSpaceRelease(gray);
+    }];
+}
+
+UIView *SGRFluidSample(UIImage *cover, CGSize size, SGRFluidRenderer renderer) {
+    UIImageView *view = [[UIImageView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    if (!cover || CGRectIsEmpty(view.bounds)) return view;
+    CGFloat warp = SGRFluidValue(SGRFluidWarp) / 100.0;
+    CGFloat blur = SGRFluidValue(SGRFluidBlur) / (CGFloat)SGRFluidLimitsOf(SGRFluidBlur).standard;
+    CGFloat saturation = SGRFluidValue(SGRFluidSaturation) / 100.0, gain = SGRFluidValue(SGRFluidBrightness) / 100.0;
+    BOOL contrast = SGRIncreaseContrast();
+    NSArray *settings = @[[NSValue valueWithCGSize:size], @(renderer), @(warp), @(blur), @(saturation), @(gain), @(contrast)];
+    // Adjacent visualizers share the same still. Never keep the cover or its bitmap alive after dismissal.
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("spotifyglass.fluid.sample", DISPATCH_QUEUE_SERIAL); });
+    __weak UIImageView *weakView = view;
+    dispatch_async(queue, ^{
+        if (!weakView) return;
+        static __weak UIImage *lastCover, *lastFrame;
+        static NSArray *lastSettings;
+        UIImage *frame = cover == lastCover && [settings isEqual:lastSettings] ? lastFrame : nil;
+        if (!frame) {
+            frame = sampleFrame(cover, size, renderer, warp, blur, saturation, gain, contrast);
+            lastCover = cover;
+            lastFrame = frame;
+            lastSettings = settings;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ weakView.image = frame; });
+    });
+    return view;
 }
 
 // The cover upright at 256 px a side, its colors as they are: what the GPU renderer's copies are drawn from.
@@ -734,8 +827,8 @@ static void runFluidOnMain(dispatch_block_t work) {
         CGFloat lowerLight = 0, largeScale = 0, smallScale = 0;
         UIImage *blur = nil, *small = nil;
         if (!gpuOnly) {
-            blur = blurred(image, contrast, points / (kCopy[0].side * longer), saturation, gain, &lowerLight, &largeScale);
-            small = blurred(image, contrast, points / (kCopy[1].side * longer), saturation, gain, NULL, &smallScale);
+            blur = blurred(image, contrast, points / (kCopy[0].side * longer), saturation, gain, &lowerLight, &largeScale, SGRFluidRendererLight);
+            small = blurred(image, contrast, points / (kCopy[1].side * longer), saturation, gain, NULL, &smallScale, SGRFluidRendererLight);
         }
         UIImage *cover = needsCover ? upright(image) : nil;
         dispatch_block_t publish = ^{

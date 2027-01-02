@@ -151,6 +151,9 @@ SGModSection *SGRPlayerButtonsSection(void) { return SGSection(nil, @[]); }
 void SGMotionCacheBytes(void (^done)(uint64_t bytes)) { done(0); }
 void SGMotionCacheClear(void (^done)(BOOL complete)) { done(YES); }
 SGAppFont SGAppFontChosen(void) { return SGAppFontSpotify; }
+SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
+NSString *SGAppFontFamilyDrawn(void) { return nil; }
+NSString *SGAppFontImportRevisionDrawn(void) { return nil; }
 NSArray<SGModRow *> *SGAppFontRows(void) {
     SGModRow *font = SGPageRow(SGL(@"settings.font.row.title", @"Font"), ^UIViewController *{ return [UIViewController new]; });
     return @[SGSearchIdentified(font, @"page.font")];
@@ -194,7 +197,5 @@ NSArray<SGModRow *> *SGEnvironmentWarningRows(void) {
 SGModRow *SGLyricsRomanisedRow(void) { return SGOptionRow(@"Romanized lyrics", nil, @"spotifyglass.harness.romanised"); }
 // The lock screen's source order row (MotionSources.m), for AnimatedArtworkSettings.m.
 SGModRow *SGMotionSourcesRow(void) { return SGStatRow(@"Sources", ^NSString *{ return @"Canvas, Apple Music"; }); }
-// The lock screen's background rows (LyricsBackgroundSettings.m), empty here.
-NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) { return @[]; }
 
 BOOL SGMarkSaveAppleToken(NSString *key) { return !key; }

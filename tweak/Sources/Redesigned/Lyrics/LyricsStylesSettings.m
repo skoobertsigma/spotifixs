@@ -1,99 +1,130 @@
-// Workshop's comparison shelf. Each visible card plays its own fixed style without changing the
-// player's choice; selecting it updates every ordinary lyrics view and preview through the notification.
-#import "Core/SGLocalize.h"
-#import "Settings/SGPage.h"
-#import "Settings/SGPageStyle.h"
-#import "LyricsLook.h"
-#import "SGRKaraokeView.h"
+// A gallery card uses the same timed rows as the player. Only the visible
+// part of the sample is built, and the held word is drawn once at a fixed time.
+#import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRPalette.h"
+#import "SGRKaraokeViewPrivate.h"
 
-@interface SGRLyricsStyleCell : UITableViewCell
-@property (nonatomic, strong) SGRKaraokeView *preview;
-@property (nonatomic, strong) UILabel *nameLabel;
-@property (nonatomic, strong) UIImageView *check;
+@interface SGRLyricsPreviewView : UIView
+@property (nonatomic, strong) SGRLyricsPreview *sample;
 @end
 
-@implementation SGRLyricsStyleCell
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
-    if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
-    self.backgroundColor = SGCardBackground();
-    self.selectionStyle = UITableViewCellSelectionStyleNone;
-    self.isAccessibilityElement = YES;
-    _nameLabel = [UILabel new];
-    _nameLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
-    _nameLabel.adjustsFontForContentSizeCategory = YES;
-    _nameLabel.numberOfLines = 0;
-    _nameLabel.textColor = UIColor.whiteColor;
-    _check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
-    [self.contentView addSubview:_nameLabel];
-    [self.contentView addSubview:_check];
+@implementation SGRLyricsPreview
+
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    _look = SGRLyricsLookNow();
+    _drawingStyle = SGRLyricsDrawingStyleForID(SGRLyricsStyleNow());
+    _colorMode = SGRLyricsColorModeNow();
+    // Give "Follow the cover" a representative hue even with no artwork loaded.
+    _cover = SGRNonTokenRGB(.32, .19, .30);
+    _weight = -1;
     return self;
 }
+
+- (UIView *)viewWithSize:(CGSize)size {
+    SGRLyricsPreviewView *view = [[SGRLyricsPreviewView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+    view.sample = self;
+    [view setNeedsLayout];
+    return view;
+}
+
+@end
+
+@implementation SGRLyricsPreviewView {
+    UIView *_lines;
+    CGSize _drawnSize;
+}
+
++ (Class)layerClass { return CAGradientLayer.class; }
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
+    self.clipsToBounds = YES;
+    CAGradientLayer *field = (id)self.layer;
+    field.startPoint = CGPointMake(0.2, 0);
+    field.endPoint = CGPointMake(0.8, 1);
+    _lines = [UIView new];
+    [self addSubview:_lines];
+    return self;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.contentView.bounds.size.width;
-    CGFloat titleHeight = ceil([_nameLabel sizeThatFits:CGSizeMake(MAX(1, width - 80), CGFLOAT_MAX)].height);
-    _nameLabel.frame = CGRectMake(16, 12, MAX(1, width - 80), titleHeight);
-    _check.frame = CGRectMake(width - 44, 12, 24, 24);
-    CGFloat top = CGRectGetMaxY(_nameLabel.frame) + 8;
-    _preview.frame = CGRectMake(0, top, width, MAX(0, self.contentView.bounds.size.height - top));
+    CGSize size = self.bounds.size;
+    if (CGSizeEqualToSize(size, _drawnSize) || !_sample || size.width <= 2 * kMargin || size.height <= 0) return;
+    _drawnSize = size;
+    [UIView performWithoutAnimation:^{
+        [self drawSampleInSize:size];
+    }];
 }
-- (void)prepareForReuse {
-    [super prepareForReuse];
-    [self.preview removeFromSuperview];
-    self.preview = nil;
-}
-@end
 
-@interface SGRLyricsStylesPage : SGPage
-@end
+- (void)drawSampleInSize:(CGSize)size {
+    CAGradientLayer *field = (id)self.layer;
+    field.colors = @[(id)_sample.cover.CGColor, (id)SGRNonTokenRGB(.13, .13, .25).CGColor, (id)SGRNonTokenRGB(.06, .18, .23).CGColor];
+    for (UIView *line in _lines.subviews) [line removeFromSuperview];
+    _lines.frame = self.bounds;
+    CGFloat edge = 0.1;
+    CAGradientLayer *fade = [CAGradientLayer layer];
+    fade.frame = _lines.bounds;
+    fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.whiteColor.CGColor,
+                    (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
+    fade.locations = @[@0, @(edge), @(1 - edge), @1];
+    _lines.layer.mask = fade;
 
-@implementation SGRLyricsStylesPage
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title = SGL(@"settings.lyricsstyle.title", @"Lyrics styles");
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = UIColor.blackColor;
-    [self.tableView registerClass:SGRLyricsStyleCell.class forCellReuseIdentifier:@"style"];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(selectionChanged)
-        name:SGRLyricsStyleDidChangeNotification object:nil];
+    SGRLyricsLook look = _sample.look;
+    SGRKaraokeStyle *style = [[SGRKaraokeStyle alloc] initWithPreview:_sample];
+    style.duet = _sample.weight < 0;
+    NSArray<SGKaraokeLine *> *lines = style.duet ? SGRLyricsSampleLines() : SGRLyricsSampleLinesWithExtras();
+    CGFloat width = size.width - 2 * kMargin;
+    if (style.duet) width = floor(width * kVocalGroupShare);
+    NSInteger count = (NSInteger)lines.count;
+    NSInteger radius = karaokeContextRadius(look.context);
+    CGFloat height = [UIFont systemFontOfSize:look.size weight:UIFontWeightBold].lineHeight;
+    CGFloat anchor = karaokeAnchor(look.anchor, size.height, height, 0, edge);
+    // Repeat the short sample on either side so "3 lines each side" and
+    // "All lines" show their different treatment of the fourth line.
+    for (NSInteger direction = 1; direction >= -1; direction -= 2) {
+        CGFloat y = direction > 0 ? anchor : anchor - look.spacing;
+        for (NSInteger distance = direction > 0 ? 0 : 1; distance <= 2 * count; distance++) {
+            if (direction > 0 ? y >= size.height : y <= 0) break;
+            NSInteger index = (1 + direction * distance + 2 * count) % count;
+            style.waitingSample = distance != 0;
+            SGRKaraokeLineView *row = [[SGRKaraokeLineView alloc] initWithLine:lines[index] width:width style:style
+                                                                       under:nil blurred:NO sweepsEstimates:NO];
+            CGFloat h = row.bounds.size.height;
+            if (!distance) {
+                // Keep all three texts visible on a short landscape card.
+                y = anchor = MIN(anchor, MAX(size.height * edge, size.height * (1 - edge) - h));
+                row.active = YES;
+                [row showTime:5360];
+            } else {
+                row.transform = CGAffineTransformMakeScale(kDimScale, kDimScale);
+                row.alpha = distance <= radius ? 1 : 0.16;
+                CGFloat steps = distance + (direction < 0 ? kBlurBehind : kBlurAhead);
+                [row setFrozenBlur:MIN(steps, kMaxBlur) * look.blur];
+            }
+            row.center = CGPointMake(row.right ? size.width - kMargin : kMargin, y + direction * h / 2);
+            [_lines addSubview:row];
+            y += direction * (h + look.spacing);
+        }
+    }
 }
-- (void)dealloc {
-    [NSNotificationCenter.defaultCenter removeObserver:self];
-}
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)SGRLyricsStyleIDs().count;
-}
-- (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
-    return 244 + ceil([UIFont preferredFontForTextStyle:UIFontTextStyleHeadline].lineHeight * 2);
-}
-- (void)markCell:(SGRLyricsStyleCell *)cell identifier:(NSString *)identifier {
-    BOOL selected = [identifier isEqualToString:SGRLyricsStyleNow()];
-    cell.check.hidden = !selected;
-    cell.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
-}
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    SGRLyricsStyleCell *cell = [table dequeueReusableCellWithIdentifier:@"style" forIndexPath:path];
-    NSString *identifier = SGRLyricsStyleIDs()[(NSUInteger)path.row];
-    cell.nameLabel.text = SGRLyricsStyleName(identifier);
-    cell.accessibilityLabel = cell.nameLabel.text;
-    cell.preview = [[SGRKaraokeView alloc] initWithSampleLines:SGRLyricsSampleLines() length:SGRLyricsSampleLength()];
-    cell.preview.sampleStyleIdentifier = identifier;
-    [cell.contentView addSubview:cell.preview];
-    [self markCell:cell identifier:identifier];
-    return cell;
-}
-- (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    SGRSetLyricsStyle(SGRLyricsStyleIDs()[(NSUInteger)path.row]);
-    [table deselectRowAtIndexPath:path animated:YES];
-}
-- (void)selectionChanged {
-    // Keep the sample clocks running instead of reloading cells on every selection.
-    for (NSIndexPath *path in self.tableView.indexPathsForVisibleRows)
-        [self markCell:(SGRLyricsStyleCell *)[self.tableView cellForRowAtIndexPath:path]
-            identifier:SGRLyricsStyleIDs()[(NSUInteger)path.row]];
-}
+
 @end
 
 UIViewController *SGRLyricsStylesSettingsPage(void) {
-    return [[SGRLyricsStylesPage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    NSArray<NSString *> *identifiers = SGRLyricsStyleIDs();
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:identifiers.count];
+    for (NSString *identifier in identifiers) [names addObject:SGRLyricsStyleName(identifier)];
+    SGModRow *row = SGMenuRow(SGL(@"settings.lyricsstyle.title", @"Lyrics styles"), names,
+        ^NSString *{ return SGRLyricsStyleName(SGRLyricsStyleNow()); },
+        ^(NSInteger index) { SGRSetLyricsStyle(identifiers[index]); });
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        sample.drawingStyle = SGRLyricsDrawingStyleForID(identifiers[index]);
+        return [sample viewWithSize:size];
+    };
+    return SGVisualChoicePage(row, NSNotFound);
 }

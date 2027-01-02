@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
 #import "LyricsLook.h"
+#import "LyricsPreview.h"
 #import "LyricsTools.h"
 
 @class SGLyricsMeaning;
@@ -21,6 +22,11 @@ static const double kBreakCollapse = 0.5;
 // under the lyrics gets more room than one under a pronunciation.
 @class SGRThemePalette;
 @interface SGRKaraokeStyle : NSObject
+// Only the settings gallery supplies local values. Player and live sample rows
+// continue to read the current preferences as they're built.
+@property (nonatomic, readonly) SGRLyricsPreview *preview;
+@property (nonatomic) BOOL waitingSample;
+- (instancetype)initWithPreview:(SGRLyricsPreview *)preview;
 @property (nonatomic, strong) SGRThemePalette *playerPalette;
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only
@@ -105,6 +111,7 @@ typedef struct {
 @property (nonatomic, copy) NSString *sourceText;
 @property (nonatomic) BOOL corrected;
 @property (nonatomic) CGFloat blur;
+- (void)setFrozenBlur:(CGFloat)blur;
 - (void)refreshPowerMode;
 // under: the line a backing row hangs under, nil for a line of its own. sweepsEstimates: the words of a
 // line timed only by the line are swept on their estimated times, rather than lit whole.

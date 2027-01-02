@@ -5,6 +5,7 @@
 #import "Settings/SGPageStyle.h"
 #import "LyricsText.h"
 #import "LyricsLook.h"
+#import "LyricsPreview.h"
 #import "SGRKaraokeView.h"
 
 static const CGFloat kStylePreviewHeight = 230, kStyleCardRadius = 26;
@@ -76,13 +77,20 @@ UIViewController *SGRLyricsTextLookPage(SGRLyricsText text) {
             look.scale = lround(value);
             SGRSetLyricsTextLook(text, look);
         }, ^NSString *(double value) { return percent(value); })];
-    [rows addObject:SGMenuRow(SGL(@"settings.lyricstext.style.weight.title", @"Weight"), SGRLyricsTextWeightNames(),
+    SGModRow *weight = SGMenuRow(SGL(@"settings.lyricstext.style.weight.title", @"Weight"), SGRLyricsTextWeightNames(),
         ^NSString *{ return SGRLyricsTextWeightNames()[(NSUInteger)SGRLyricsTextLookOf(text).weight]; },
         ^(NSInteger index) {
             SGRLyricsTextLook look = SGRLyricsTextLookOf(text);
             look.weight = index;
             SGRSetLyricsTextLook(text, look);
-        })];
+        });
+    weight.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        SGRLyricsPreview *sample = [SGRLyricsPreview new];
+        sample.text = text;
+        sample.weight = index;
+        return [sample viewWithSize:size];
+    };
+    [rows addObject:weight];
     // The lyrics have no brightness of their own: the sung words stay as bright against the waiting ones as ever.
     if (text != SGRLyricsTextLyrics) {
         [rows addObject:SGSliderRow(SGL(@"settings.lyricstext.style.brightness.title", @"Brightness"), nil, 40, 140, 10,

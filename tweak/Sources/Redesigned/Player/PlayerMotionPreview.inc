@@ -36,6 +36,24 @@ static SGMotionTicket *sg_previewTicket;
 static BOOL sg_previewLooking;
 static NSUInteger sg_previewGeneration;
 
+// Read an existing still only. The player and its live settings card can both retain
+// another track during handover, so require ownership before using either poster.
+UIView *SGRPlayerMotionSample(NSString *track, UIImage *cover, CGSize size, BOOL fullScreenCover) {
+    BOOL player = !fullScreenCover && sg_motionPoster && [track isEqualToString:sg_shown];
+    BOOL card = !fullScreenCover && sg_previewPoster && [track isEqualToString:sg_previewTrack];
+    UIImage *poster = player ? sg_motionPoster : card ? sg_previewPoster : nil;
+    SGRPlayerMotionView *sample = [[SGRPlayerMotionView alloc] initWithFrame:(CGRect){CGPointZero, size} passive:YES];
+    if (poster.size.width > 0) {
+        sample.canvas = player ? sg_motionCanvas : sg_previewCanvas;
+        CGFloat aspect = poster.size.height / poster.size.width;
+        [sample takePicture:poster aspect:aspect <= kSquareAspect ? kStillLeastAspect : aspect];
+        [sample measurePoster:poster];
+    } else if (cover.size.width > 0) {
+        [sample showStill:cover];
+    }
+    return sample;
+}
+
 void SGRPlayerMotionPreviewStop(void) {
     sg_previewGeneration++;
     [sg_previewTicket cancel];

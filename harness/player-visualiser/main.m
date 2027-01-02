@@ -44,6 +44,8 @@ static NSString *gTrack = @"track-a";
 static NSArray<SGKaraokeLine *> *gLines;
 static NSInteger gPositionMs;
 static NSUInteger lyricReads, lyricRequests;
+static NSUInteger playerObservers;
+static NSArray<SGKaraokeLine *> *galleryLines;
 static BOOL gReduceMotion;
 // The now playing artwork and its identity, nil for none; the palette's flow colors, nil for no answer.
 static UIImage *gArtwork;
@@ -76,11 +78,11 @@ NSInteger SGKaraokePositionMs(void) { lyricReads++; return gPositionMs; }
 NSNotificationName const SGLyricsOffsetsDidChangeNotification = @"harness.lyricOffsets";
 static NSInteger gDelayMs;
 NSInteger SGKaraokeDelayMs(void) { return gDelayMs; }
-NSArray<SGKaraokeLine *> *SGRLyricsSampleLines(void) { return nil; }
+NSArray<SGKaraokeLine *> *SGRLyricsSampleLines(void) { return galleryLines; }
 NSInteger SGRLyricsSampleLength(void) { return 1; }
 static SGAudioOutputReader outputReader;
 void SGAudioSetOutputReader(SGAudioOutputReader reader) { outputReader = reader; }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { playerObservers++; }
 // The playing track's URI, whatever is asked: the artwork below is always the playing track's own.
 NSString *SGURIString(id uri) { return gTrack; }
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
@@ -368,6 +370,39 @@ static NSString *shownWords(UIView *view) {
         if (label.alpha > 0) return label.text;
     }
     return nil;
+}
+
+static void checkGalleryVisualisers(void) {
+    NSArray<NSString *> *ids = SGRVisualiserStyleIDs();
+    NSString *saved = SGRVisualiserStyle();
+    NSUInteger observers = playerObservers, reads = lyricReads, requests = lyricRequests;
+    BOOL taken = gCoverTaken;
+    galleryLines = @[wordsLine(@[@[@"a", @10], @[@"quiet", @20], @[@"night", @30]], 40)];
+    UIImage *art = coverArt(UIColor.blueColor, UIColor.orangeColor, UIColor.blackColor);
+    CGSize size = CGSizeMake(390, 844);
+    NSMutableArray<UIView *> *samples = [NSMutableArray array];
+    for (NSString *identifier in ids) {
+        UIView *sample = SGRPlayerVisualiserSample(identifier, size, CGRectMake(0, 56, 390, 488), art, @"gallery");
+        HARNESS_CHECK(sample && CGSizeEqualToSize(sample.bounds.size, size) && ![samples containsObject:sample]);
+        [samples addObject:sample];
+        [sample didMoveToWindow];
+        HARNESS_CHECK(![sample valueForKey:@"_link"] && ![sample valueForKey:@"_wakeTimer"] && !outputReader);
+    }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRVisualiserStyleDidChangeNotification object:nil];
+    for (NSUInteger i = 0; i < ids.count; i++)
+        HARNESS_CHECK([samples[i].accessibilityValue isEqual:SGRVisualiserStyleNames()[i]]);
+    CAShapeLayer *front = [samples[0] valueForKey:@"_frontShape"];
+    HARNESS_CHECK(front.path && CGPathGetBoundingBox(front.path).size.height > size.height * .08);
+    HARNESS_CHECK([(CAShapeLayer *)[samples[1] valueForKey:@"_waveShape"] path]);
+    HARNESS_CHECK([[samples[2] valueForKey:@"_clouds"] count] == 3);
+    HARNESS_CHECK([[samples[3] valueForKey:@"_record"] contents] == (__bridge id)art.CGImage);
+    HARNESS_CHECK([shownWords(samples[4]) isEqual:@"a quiet night"]);
+    HARNESS_CHECK(near(inkAlpha(samples[5], @"quiet"), 1) && near(inkAlpha(samples[5], @"night"), .35));
+    UILabel *word = [stageOf(samples[6]) valueForKey:@"_wordLabel"];
+    HARNESS_CHECK([word.text isEqual:@"night"] && ![[stageOf(samples[6]) valueForKey:@"_cut"] layer].animationKeys.count);
+    HARNESS_CHECK([SGRVisualiserStyle() isEqual:saved] && observers == playerObservers && taken == gCoverTaken);
+    HARNESS_CHECK(lyricReads == reads && lyricRequests == requests && !outputReader);
+    galleryLines = nil;
 }
 
 static NSUInteger drawsOf(UIView *view, FakeLink *link, NSUInteger ticks, BOOL sound) {
@@ -674,6 +709,7 @@ int main(void) {
         HARNESS_CHECK([[defaults objectForKey:SGRKeyVisualiserParams] isEqual:(@{poster: @{@"ink": @"#112233"}})]);
         SGRSetVisualiserParam(poster, @"ink", 0xF4EFE6);
         HARNESS_CHECK([defaults objectForKey:SGRKeyVisualiserParams] == nil);
+        checkGalleryVisualisers();
 
         // Poster: a word takes the type color as its start passes; the words ahead stay at Words ahead's opacity.
         SGKaraokeLine *first = wordsLine(@[@[@"we", @1000], @[@"run", @1300], @[@"tonight", @1600], @[@"under", @2000],

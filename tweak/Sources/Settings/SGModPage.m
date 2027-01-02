@@ -111,6 +111,9 @@ static NSUInteger selectedChoiceIndex(NSString *key, NSUInteger count, NSInteger
     return fallback >= 0 && (NSUInteger)fallback < count ? (NSUInteger)fallback : 0;
 }
 
+#import "SGVisualGallery.inc"
+#import "SGVisualChoicePage.inc"
+
 // The list a choice row opens: the names it was given, each over its note where it has one, a green
 // checkmark against the one set. Picking one writes the index, tells the row, and goes back, where the row
 // it came from reads the new name out and the page it sits on rebuilds around it.
@@ -234,6 +237,9 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     };
     __weak SGModRow *weakRow = row;
     row.page = ^UIViewController *{
+        SGModRow *item = weakRow;
+        if (item.visualPreview && choices.count)
+            return visualChoicePage(item, choices, key, selectedChoiceIndex(key, choices.count, fallback), NSNotFound);
         SGChoicePage *page = [[SGChoicePage alloc] initWithTitle:title key:key choices:choices notes:weakRow.choiceNotes footer:weakRow.choiceFooter fallback:fallback chosen:weakRow.chosen];
         page.thumbnail = weakRow.choiceThumbnail;
         return page;
@@ -1359,6 +1365,7 @@ static BOOL sameText(NSString *a, NSString *b) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.menu) {
         cell.accessoryView = [self menuButtonFor:row value:value];
+        if (row.visualPreview) cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.value) {
         cell.accessoryView = stacked ? nil : valueView(row, value, valueLimit(table, row, self.tiles));
         cell.selectionStyle = row.action ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
@@ -1411,8 +1418,13 @@ static BOOL sameText(NSString *a, NSString *b) {
         [self explainLock];
         return;
     }
+    if (row.visualPreview && row.menu.count) {
+        [table deselectRowAtIndexPath:path animated:YES];
+        [self showVisualMenu:row startingAt:NSNotFound];
+        return;
+    }
     // A switch is seen when it is flipped and a menu when it is picked from, not when their row is touched.
-    if (!row.key && !row.readSwitch && !row.menu && !row.number) {
+    if (!row.key && !row.readSwitch && !row.menu && !row.number && !row.visualPreview) {
         UITableViewCell *cell = [table cellForRowAtIndexPath:path];
         if (markSeen(row.markedNewAs)) dropNew(cell, row);
         if (row.symbol && (row.page || row.action)) [self pulseIconInCell:cell];
@@ -1422,6 +1434,23 @@ static BOOL sameText(NSString *a, NSString *b) {
     row.action();
     [table deselectRowAtIndexPath:path animated:YES];
     [self readValues];
+}
+
+- (void)showVisualMenu:(SGModRow *)row startingAt:(NSInteger)index {
+    if (self.presentedViewController || !row.visualPreview || !row.menu.count) return;
+    SGVisualChoiceController *picker = (id)SGVisualChoicePage(row, index);
+    __weak typeof(self) weakSelf = self;
+    picker.afterSet = ^{
+        SGModPage *owner = weakSelf;
+        [owner tick];
+        if (row.markedNewAs) {
+            for (UITableViewCell *cell in owner.tableView.visibleCells) {
+                NSIndexPath *path = [owner.tableView indexPathForCell:cell];
+                if (path && [owner rowAt:path] == row) dropNew(cell, row);
+            }
+        }
+    };
+    SGShowPage(self, picker);
 }
 
 // A menu row's value as a pop-up button, the way Settings draws one: the name in gray over the up and down
@@ -1442,14 +1471,21 @@ static BOOL sameText(NSString *a, NSString *b) {
     UIButtonConfiguration *look = [UIButtonConfiguration plainButtonConfiguration];
     NSString *shown = SGAccessibilityTextSize() ? nil : current;   // under the title instead
     look.attributedTitle = shown ? [[NSAttributedString alloc] initWithString:shown attributes:@{NSFontAttributeName: SGTitleFont()}] : nil;
-    look.image = [UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold]];
+    look.image = [UIImage systemImageNamed:row.visualPreview ? @"rectangle.stack" : @"chevron.up.chevron.down"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:row.visualPreview ? 15 : 11 weight:UIImageSymbolWeightSemibold]];
     look.imagePlacement = NSDirectionalRectEdgeTrailing;
     look.imagePadding = 5;
     look.baseForegroundColor = SGGrey();
     look.contentInsets = NSDirectionalEdgeInsetsMake(8, 8, 8, 0);
     UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
     button.menu = [UIMenu menuWithChildren:items];
-    button.showsMenuAsPrimaryAction = YES;
+    // A tap previews. Keep the native menu on a long press for a direct pick.
+    button.showsMenuAsPrimaryAction = !row.visualPreview;
+    if (row.visualPreview) {
+        [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
+            [weakSelf showVisualMenu:row startingAt:NSNotFound];
+        }] forControlEvents:UIControlEventTouchUpInside];
+    }
     button.accessibilityLabel = spokenTitle(row);
     button.accessibilityValue = current;
     [button sizeToFit];

@@ -65,7 +65,7 @@ NSInteger SGRLyricsVoiceRGB(SGRLyricsVoice voice);
 void SGRSetLyricsVoiceRGB(SGRLyricsVoice voice, NSInteger rgb);
 void SGRResetLyricsColors(void);
 UIColor *SGRLyricsVoiceColor(SGRLyricsVoice voice, SGRLyricsColorMode mode, BOOL contrast);
-UIColor *SGRLyricsLineColor(SGKaraokeLine *line, BOOL backing, BOOL duet, SGRLyricsColorMode mode, BOOL contrast);
+UIColor *SGRLyricsLineColor(SGKaraokeLine *line, BOOL backing, BOOL duet, SGRLyricsColorMode mode, BOOL contrast, UIColor *sampleCover);
 #define SGRKeyLyricsRhymes @"spotifyglass.redesign.lyrics.rhymes"
 typedef NS_ENUM(NSUInteger, SGRLyricsDrawingStyle) {
     SGRLyricsDrawingAppleMusic,
@@ -99,6 +99,7 @@ typedef NS_ENUM(NSInteger, SGRLyricsPlace) {
 #define SGRKeyLyricsSizeFullScreen @"spotifyglass.redesign.lyricsSize.fullScreen"
 // The share of the place's own size the words are set at: exactly 1 until a size is chosen for it.
 CGFloat SGRLyricsSizeShare(SGRLyricsPlace place);
+CGFloat SGRLyricsSizeShareForChoice(NSInteger choice);
 NSInteger SGRLyricsSizeChoice(SGRLyricsPlace place);
 void SGRSetLyricsSizeChoice(SGRLyricsPlace place, NSInteger choice);
 // The choices by index, the place's own size first.

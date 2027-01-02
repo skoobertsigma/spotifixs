@@ -226,6 +226,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 @interface SGRLyricStage ()
+@property (nonatomic) BOOL passive;
 @property (nonatomic, readonly) CGRect field;
 @property (nonatomic, readonly) CGFloat centre;
 @property (nonatomic, readonly) BOOL lineElsewhere;
@@ -244,9 +245,18 @@ static NSString *trimmed(NSString *text) {
 }
 
 + (SGRLyricStage *)stageForStyle:(NSString *)identifier {
-    if ([identifier isEqualToString:SGRVisualiserPosterID]) return [[SGRPosterStage alloc] initWithFrame:CGRectZero];
-    if ([identifier isEqualToString:SGRVisualiserCutID]) return [[SGRCutStage alloc] initWithFrame:CGRectZero];
-    return nil;
+    return [self stageForStyle:identifier passive:NO];
+}
+
++ (SGRLyricStage *)stageForStyle:(NSString *)identifier passive:(BOOL)passive {
+    SGRLyricStage *stage;
+    if ([identifier isEqualToString:SGRVisualiserPosterID]) stage = [[SGRPosterStage alloc] initWithFrame:CGRectZero];
+    else if ([identifier isEqualToString:SGRVisualiserCutID]) stage = [[SGRCutStage alloc] initWithFrame:CGRectZero];
+    else return nil;
+    stage.passive = passive;
+    if (!passive) [NSNotificationCenter.defaultCenter addObserver:stage selector:@selector(takeParams)
+        name:SGRVisualiserParamsDidChangeNotification object:nil];
+    return stage;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -256,7 +266,6 @@ static NSString *trimmed(NSString *text) {
     self.clipsToBounds = YES;
     self.alpha = 0;
     _word = -1;
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(takeParams) name:SGRVisualiserParamsDidChangeNotification object:nil];
     return self;
 }
 
@@ -286,7 +295,8 @@ static NSString *trimmed(NSString *text) {
     if (_showing == (line != nil)) return line != nil;
     _showing = line != nil;
     CGFloat alpha = _showing ? 1 : 0;
-    SGRAnimate(SGRMotionFade, ^{ self.alpha = alpha; }, nil);
+    if (_passive) self.alpha = alpha;
+    else SGRAnimate(SGRMotionFade, ^{ self.alpha = alpha; }, nil);
     return YES;
 }
 
@@ -416,6 +426,11 @@ static UIFont *posterFont(CGFloat size) {
     }
     _text = text;
     _ranges = ranges;
+    if (self.passive) {
+        [self layOutType];
+        _front.alpha = 1;
+        return;
+    }
     UILabel *old = _front;
     UILabel *next = _labels.firstObject == old ? _labels.lastObject : _labels.firstObject;
     BOOL still = SGRReduceMotion();
@@ -616,7 +631,7 @@ static CGFloat share(uint32_t seed, uint32_t salt) {
 - (void)takeWord {
     [self layOutWord];
     [self placeBlocks];
-    [self jump];
+    if (!self.passive) [self jump];
 }
 
 - (void)layOutType {

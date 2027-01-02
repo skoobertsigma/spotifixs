@@ -194,6 +194,9 @@ static NSDictionary *noActions(void) {
 }
 
 @interface SGRVisualiserView : UIView <SGPlayerStateObserver>
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive;
+- (void)configureStyle:(SGRVisualiserStyleKind)next passive:(BOOL)passive;
+- (void)showSample:(SGRVisualiserStyleKind)style area:(CGRect)area cover:(UIImage *)cover identity:(NSString *)identity;
 // Where the hills stand, in points from the top: the screen's foot in the player. 0 is the bounds' foot.
 @property (nonatomic) CGFloat baseline;
 // The height the hills are a share of; 0 is the bounds' height.
@@ -228,6 +231,7 @@ static NSDictionary *noActions(void) {
     CGRect _idleBounds;
     NSUInteger _palette;
     SGRVisualiserStyleKind _style;
+    CGRect _sampleArea; // gallery artwork slot, leaving the title and transport clear
     CALayer *_styleLayer, *_record;
     CAGradientLayer *_styleFill, *_reflection;
     CAShapeLayer *_styleShape, *_reflectionShape, *_waveShape;
@@ -291,7 +295,15 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
+    return [self initWithFrame:frame passive:NO];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame passive:(BOOL)passive {
     if (!(self = [super initWithFrame:frame])) return nil;
+    // Park the view before it can reach a window. In particular, never create a live view
+    // and stop it afterwards: its initial style could request lyrics before that stop.
+    _stopped = passive;
+    _sample = passive;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _peak = kPeakFloor;
@@ -321,11 +333,13 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _lyricBox.userInteractionEnabled = NO;
     _lyricBox.accessibilityElementsHidden = YES;
     [_words addSubview:_lyricBox];
-    _lyricsBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _lyricsBlur.userInteractionEnabled = NO;
-    _lyricsBlur.accessibilityElementsHidden = YES;
-    _lyricsBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    [self addSubview:_lyricsBlur];
+    if (!passive) {
+        _lyricsBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
+        _lyricsBlur.userInteractionEnabled = NO;
+        _lyricsBlur.accessibilityElementsHidden = YES;
+        _lyricsBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        [self addSubview:_lyricsBlur];
+    }
     NSMutableArray *lyricLabels = [NSMutableArray array];
     for (int i = 0; i < 2; i++) {
         UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -345,6 +359,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _lineIndex = -1;
     _words.hidden = YES;
     [self resetColors];
+    if (passive) return self;
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
@@ -472,6 +487,10 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 
 - (void)styleChanged {
     SGRVisualiserStyleKind next = (SGRVisualiserStyleKind)[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()];
+    [self configureStyle:next passive:NO];
+}
+
+- (void)configureStyle:(SGRVisualiserStyleKind)next passive:(BOOL)passive {
     self.accessibilityValue = SGRVisualiserStyleNames()[next];
     // The lyric styles draw the hills themselves, so they own them as Hills does.
     BOOL hills = next == SGRHills || readsLyrics(next);
@@ -496,13 +515,13 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _lineIndex = -1;
     }
     [_stage removeFromSuperview];
-    _stage = [SGRLyricStage stageForStyle:SGRVisualiserStyleIDs()[next]];
+    _stage = [SGRLyricStage stageForStyle:SGRVisualiserStyleIDs()[next] passive:passive];
     if (_stage) [_words addSubview:_stage];
     [self layOutStage];
     [self tellCover];
     if (!readsLyrics(next)) {
         _lines = nil; _linesTimed = NO; _linesTrack = nil; _asked = NO;
-    } else {
+    } else if (!passive) {
         [self takeUpTrack];
         [self readLine];
     }
@@ -553,10 +572,52 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         }
     }
     if (_colors) [self applyColors:_colors];
-    [self artworkChanged];
-    [self draw];
+    if (!passive) {
+        [self artworkChanged];
+        [self draw];
+    }
     [CATransaction commit];
-    [self updateMotion];
+    if (!passive) [self updateMotion];
+}
+
+// Reuse the live paths, masks, cover treatment and type stages at a single deterministic
+// moment. The envelopes here are illustrative, independent of any audio on the device.
+- (void)showSample:(SGRVisualiserStyleKind)style area:(CGRect)area cover:(UIImage *)cover identity:(NSString *)identity {
+    _sampleArea = area;
+    [self configureStyle:style passive:YES];
+    _phase = .38;
+    _pulse = .84;
+    for (int i = 0; i < kBands; i++) {
+        float x = (float)i / (kBands - 1);
+        _front[i] = .56f - .21f * x + .23f * cosf(15 * x - 1.8f) + .12f * sinf(28 * x);
+        _back[i] = .62f - .23f * x + .19f * cosf(13 * x - .6f);
+    }
+    for (int i = 0; i < SGRSpectrumWaveformSamples; i++)
+        _wave[i] = .35f * sinf(.51f * i) * cosf(.12f * i) + .12f * sinf(1.9f * i);
+    _record.contents = (id)cover.CGImage;
+    if (readsLyrics(style)) {
+        NSArray<SGKaraokeLine *> *lines = SGRLyricsSampleLines();
+        SGKaraokeLine *line = lines.firstObject;
+        if (_stage && line.words.count) {
+            [_stage setCover:cover identity:identity];
+            // Poster shows both ink and words ahead. Cut holds the last word of the same line.
+            NSInteger time = style == SGRCutStyle ? line.words.lastObject.start : line.words[line.words.count / 2].start;
+            [_stage showLine:0 of:lines at:time];
+        } else if (!_stage && line) {
+            _lyricFront.text = SGKaraokeLineText(line);
+            _lyricFront.alpha = 1;
+        }
+    }
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+    if (style == SGRPosterStyle) return; // the print covers the hills and uses the original image
+    __weak SGRVisualiserView *weakSelf = self;
+    [SGRPalette paletteForImage:cover request:(SGRPaletteRequest){.flow = YES} completion:^(SGRPalette *palette) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [weakSelf applyColors:palette.flowColors];
+        [CATransaction commit];
+    }];
 }
 
 - (void)setSample:(BOOL)sample {
@@ -691,7 +752,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 
 // The words' box, centered over the player's visible field, three lines tall at the most.
 - (void)layoutLyrics {
-    CGRect bounds = self.bounds;
+    CGRect bounds = CGRectIsEmpty(_sampleArea) ? self.bounds : _sampleArea;
     CGFloat width = MAX(0, bounds.size.width - 2 * kLyricMargin);
     CGFloat tallest = ceil(kLyricSize * 1.25 * 3);
     CGFloat height = kLyricSize * 1.25;
@@ -702,7 +763,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     CGFloat baseline = _baseline > 0 ? _baseline : bounds.size.height;
     CGSize size = CGSizeMake(width, height);
     _lyricBox.bounds = CGRectMake(0, 0, size.width, size.height);
-    _lyricBox.center = CGPointMake(CGRectGetMidX(bounds), baseline * kLyricAnchor);
+    _lyricBox.center = CGPointMake(CGRectGetMidX(bounds), CGRectIsEmpty(_sampleArea) ? baseline * kLyricAnchor : CGRectGetMidY(bounds));
     for (UILabel *label in _lyricLabels) {
         label.bounds = CGRectMake(0, 0, size.width, size.height);
         label.center = CGPointMake(size.width / 2, size.height / 2);
@@ -718,6 +779,10 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     if (!_stage) return;
     CGRect bounds = self.bounds;
     _stage.frame = bounds;
+    if (!CGRectIsEmpty(_sampleArea)) {
+        [_stage setField:CGRectInset(_sampleArea, kLyricMargin, 0) centre:CGRectGetMidY(_sampleArea) lineElsewhere:NO];
+        return;
+    }
     CGFloat width = MAX(0, bounds.size.width - 2 * kLyricMargin);
     CGRect area = _sample ? CGRectNull : SGRPlayerArtworkAreaIn(self);
     if (CGRectIsNull(area)) {
@@ -1251,6 +1316,10 @@ static void setLayerFrameIfNeeded(CALayer *layer, CGRect frame) {
         if (!_haloGeometryValid || !CGRectEqualToRect(_haloBounds, bounds) || _haloBaseline != baseline || _haloScreen != screen) {
             CGFloat radius = MIN(width * 0.31, MIN(screen, height) * 0.27);
             CGPoint center = CGPointMake(width / 2, MIN(baseline, height) * 0.52);
+            if (!CGRectIsEmpty(_sampleArea)) {
+                center = CGPointMake(CGRectGetMidX(_sampleArea), CGRectGetMidY(_sampleArea));
+                radius = MIN(radius, .36 * MIN(_sampleArea.size.width, _sampleArea.size.height));
+            }
             _haloBounds = bounds;
             _haloBaseline = baseline;
             _haloScreen = screen;
@@ -1284,6 +1353,14 @@ static void setLayerFrameIfNeeded(CALayer *layer, CGRect frame) {
 @end
 
 #pragma mark - in the player
+
+UIView *SGRPlayerVisualiserSample(NSString *style, CGSize size, CGRect artworkArea, UIImage *cover, NSString *identity) {
+    NSUInteger index = [SGRVisualiserStyleIDs() indexOfObject:style];
+    if (index == NSNotFound) return nil;
+    SGRVisualiserView *view = [[SGRVisualiserView alloc] initWithFrame:(CGRect){CGPointZero, size} passive:YES];
+    [view showSample:(SGRVisualiserStyleKind)index area:artworkArea cover:cover identity:identity];
+    return view;
+}
 
 static SGRVisualiserView *sg_view;
 BOOL SGRPlayerVisualiserMoving(void) { return [sg_view inkMoving]; }
