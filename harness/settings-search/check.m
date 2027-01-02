@@ -751,7 +751,7 @@ static void checkRebuilds(SGModPage *page, BOOL active) {
     deliverDefaults();
     search.searchBar.text = @"";
     [search.searchResultsUpdater updateSearchResultsForSearchController:search];
-    HARNESS_CHECK([table numberOfRowsInSection:0] == 1);
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && [table numberOfRowsInSection:1] == 0);
 }
 
 static void checkSearchMargins(SGModPage *page) {
@@ -1038,6 +1038,9 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
         UITableViewCell *item = [results.dataSource tableView:results cellForRowAtIndexPath:suggestion];
         HARNESS_CHECK([((UIListContentConfiguration *)item.contentConfiguration).text isEqual:@"Audio effects"]);
         HARNESS_CHECK(!SGSearchRecents().count);
+        // Rebuilds verify that a new recent survives a change of visibility
+        // in both the active and hidden search controllers.
+        [[SGSettingsIndex new] rememberPlace:@[@"row.Example"]];
         checkRebuilds(page, YES);
         checkRebuilds(cached, NO);
         search.active = NO;
