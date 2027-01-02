@@ -748,6 +748,8 @@ static void checkChoiceGallery(UIWindow *window, BOOL rtl) {
         HARNESS_CHECK(CGRectContainsRect(note.bounds, label) && !CGRectIsEmpty(label));
         HARNESS_CHECK(CGRectContainsRect(note.bounds, icon) && !CGRectIsEmpty(icon));
         CGFloat gap = rtl ? CGRectGetMinX(icon) - CGRectGetMaxX(label) : CGRectGetMinX(label) - CGRectGetMaxX(icon);
+        if (fabs(gap - 6) >= .1) NSLog(@"Gallery description rtl=%d size=%@ icon=%@ label=%@ gap=%g",
+            rtl, NSStringFromCGSize(size.CGSizeValue), NSStringFromCGRect(icon), NSStringFromCGRect(label), gap);
         HARNESS_CHECK(fabs(gap - 6) < .1);
         HARNESS_CHECK(CGRectGetMinY(apply.frame) >= CGRectGetMaxY(note.frame) - .1);
         HARNESS_CHECK(CGRectContainsRect(safe, apply.frame) && fabs(apply.center.x - CGRectGetMidX(safe)) < 1);

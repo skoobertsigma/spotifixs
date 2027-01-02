@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"info.circle"]];
+    _icon.contentMode = UIViewContentModeCenter;
     _icon.tintColor = [UIColor colorWithWhite:.78 alpha:1];
     [self addSubview:_icon];
     _caption = [UILabel new];
@@ -50,14 +51,15 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
-    CGSize icon = _icon.image.size;
-    CGFloat gap = 6, inset = icon.width + gap;
-    CGFloat text = MIN(MAX(0, width - inset), ceil(_caption.intrinsicContentSize.width));
-    CGFloat start = (width - text - inset) / 2;
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _icon.frame = CGRectMake(rtl ? start + text + gap : start, (height - icon.height) / 2, icon.width, icon.height);
-    _caption.frame = CGRectMake(rtl ? start : start + inset, 0, text, height);
+    // Use the same direction as the gallery buttons. An SF Symbol's natural
+    // bounds can be fractional, so center it in a whole-point column.
+    BOOL rtl = self.superview.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat width = floor(self.bounds.size.width), height = self.bounds.size.height;
+    CGFloat icon = ceil(_icon.image.size.width), gap = 6;
+    CGFloat text = MIN(MAX(0, width - icon - gap), ceil(_caption.intrinsicContentSize.width));
+    CGFloat start = floor((width - text - icon - gap) / 2);
+    _icon.frame = CGRectMake(rtl ? start + text + gap : start, 0, icon, height);
+    _caption.frame = CGRectMake(rtl ? start : start + icon + gap, 0, text, height);
 }
 @end
 
@@ -646,7 +648,10 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     _edit.layer.cornerRadius = _apply.layer.cornerRadius = button / 2;
     _dots.bounds = CGRectMake(0, 0, MIN(w / SGGalleryDotScale, 300), 44 / SGGalleryDotScale);
     _dots.center = CGPointMake(center, end - note - 22);
-    if (note) _note.frame = CGRectMake(center - actions / 2, end - note, actions, note);
+    if (note) {
+        _note.frame = CGRectMake(center - actions / 2, end - note, actions, note);
+        if (_rtl != rtl) [_note setNeedsLayout];
+    }
 
     CGFloat cardWidth = phone.width * scale;
     CGFloat gutter = MIN(16, MAX(6, (w - cardWidth) / 2 - 44));
