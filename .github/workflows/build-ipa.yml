@@ -208,6 +208,7 @@ jobs:
         run: python3 -B scripts/harness-plan.py run --names "Player styles" "Player lyric line" "Settings search"
 
       - name: Download IPA
+        id: source
         timeout-minutes: 10
         env:
           IPA_URL: ${{ inputs.ipa_url || (vars.SPOTIFIX_AUTO_BUILD == 'true' && secrets.SPOTIFIX_SOURCE_IPA_URL) || '' }}
@@ -217,11 +218,14 @@ jobs:
         id: spotify
         run: python3 -B scripts/validate-ipa.py ipa/spotify.ipa --github-output "$GITHUB_OUTPUT"
 
-      # Validate the input before tool setup. Run UI checks before downloading and converting the models.
+      # A test runner can verify the source code even if the base app is
+      # unreachable. Keep the download failure fatal for packaging and upload.
       - uses: ./.github/actions/setup-theos
+        id: theos
+        if: ${{ !cancelled() && (success() || (vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.source.outcome == 'failure')) }}
 
       - name: Check artwork navigation and player expansion
-        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        if: ${{ !cancelled() && vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.theos.outcome == 'success' }}
         env:
           THEOS: ${{ github.workspace }}/theos
         run: |
@@ -231,18 +235,18 @@ jobs:
           exit "$failed"
 
       - name: Check Local Files, Your Library and Home loading on Mac Catalyst
-        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        if: ${{ !cancelled() && vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.theos.outcome == 'success' }}
         env:
           THEOS: ${{ github.workspace }}/theos
         run: python3 -B scripts/harness-plan.py run --names "Local files and LRC" "Library Add thumbnail reuse" "Home podcasts"
 
       # Surface shelf sizing and offscreen selection regressions before the longer UI batch.
       - name: Check Home shelf layout and offscreen resets
-        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        if: ${{ !cancelled() && vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.theos.outcome == 'success' }}
         run: python3 -B scripts/harness-plan.py run --names "Home Following"
 
       - name: Check player, mode and browsing changes on Mac Catalyst
-        if: vars.SPOTIFIX_AUTO_BUILD == 'true'
+        if: ${{ !cancelled() && vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.theos.outcome == 'success' }}
         env:
           THEOS: ${{ github.workspace }}/theos
         run: |
@@ -264,6 +268,12 @@ jobs:
           SG_LYRICS_TIMED_IDLE_ONLY=1 sh harness/lyrics/translation-check.sh || failed=1
           sh harness/song-audio/restore-check.sh --clock-only || failed=1
           exit "$failed"
+
+      # Compile and link without packaging or publishing anything. The normal
+      # release builds the Clover variant with its bundled models below.
+      - name: Check standalone iOS tweak when the base app is unavailable
+        if: ${{ !cancelled() && vars.SPOTIFIX_AUTO_BUILD == 'true' && steps.source.outcome == 'failure' && steps.theos.outcome == 'success' }}
+        run: env -u MAKELEVEL gmake -C tweak CLOVER=0
 
       - name: Prepare stem tools
         run: |

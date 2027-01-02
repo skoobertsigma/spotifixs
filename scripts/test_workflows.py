@@ -44,6 +44,18 @@ class IPABuildTests(unittest.TestCase):
             self.assertLess(position, download)
             self.assertIn("vars.SPOTIFIX_AUTO_BUILD == 'true'", self.steps[position]["if"])
 
+    def test_missing_input_still_checks_code_and_stops_packaging(self):
+        source = next(s for s in self.steps if s.get("id") == "source")
+        self.assertNotIn("continue-on-error", source)
+        setup = next(s for s in self.steps if s.get("id") == "theos")
+        self.assertIn("steps.source.outcome == 'failure'", setup["if"])
+        standalone = next(s for s in self.steps if "gmake -C tweak" in s.get("run", ""))
+        self.assertIn("steps.source.outcome == 'failure'", standalone["if"])
+        self.assertIn("steps.theos.outcome == 'success'", standalone["if"])
+        for name in ("Build IPA", "Protect test build", "Upload protected download"):
+            step = next(s for s in self.steps if s.get("name") == name)
+            self.assertNotRegex(step.get("if", ""), r"(?:always|failure|cancelled)\(")
+
     def test_all_packages_use_the_same_settings_across_runner_changes(self):
         workflow = (WORKFLOWS / "build-ipa.yml").read_text(encoding="utf-8")
         self.assertNotIn("SG_PERSONAL", workflow)
