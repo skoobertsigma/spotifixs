@@ -99,16 +99,23 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     [_dots addTarget:self action:@selector(choosePage) forControlEvents:UIControlEventValueChanged];
     [self addSubview:_dots];
 
-    _note = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *noteStyle = UIButtonConfiguration.plainButtonConfiguration;
+    noteStyle.baseForegroundColor = [UIColor colorWithWhite:.78 alpha:1];
+    noteStyle.image = [UIImage systemImageNamed:@"info.circle"];
+    noteStyle.imagePadding = 6;
+    noteStyle.contentInsets = NSDirectionalEdgeInsetsZero;
+    noteStyle.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
+    noteStyle.titleLineBreakMode = NSLineBreakByTruncatingTail;
+    noteStyle.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
+        NSMutableDictionary *text = [attributes mutableCopy];
+        text[NSFontAttributeName] = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote]
+            scaledFontForFont:[UIFont systemFontOfSize:14] maximumPointSize:22];
+        return text;
+    };
+    _note = [UIButton buttonWithConfiguration:noteStyle primaryAction:nil];
     _note.hidden = YES;
-    _note.tintColor = [UIColor colorWithWhite:.78 alpha:1];
-    _note.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote]
-        scaledFontForFont:[UIFont systemFontOfSize:14] maximumPointSize:22];
     _note.titleLabel.adjustsFontForContentSizeCategory = YES;
     _note.titleLabel.numberOfLines = 2;
-    _note.titleLabel.textAlignment = NSTextAlignmentCenter;
-    _note.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [_note setImage:[UIImage systemImageNamed:@"info.circle"] forState:UIControlStateNormal];
     [_note addTarget:self action:@selector(showNote) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_note];
 
@@ -601,10 +608,7 @@ typedef NS_ENUM(NSInteger, SGGalleryPaging) {
     _edit.layer.cornerRadius = _apply.layer.cornerRadius = button / 2;
     _dots.bounds = CGRectMake(0, 0, MIN(w / SGGalleryDotScale, 300), 44 / SGGalleryDotScale);
     _dots.center = CGPointMake(center, end - note - 22);
-    if (note) {
-        _note.imageEdgeInsets = UIEdgeInsetsMake(0, rtl ? 6 : -6, 0, rtl ? -6 : 6);
-        _note.frame = CGRectMake(center - actions / 2, end - note, actions, note);
-    }
+    if (note) _note.frame = CGRectMake(center - actions / 2, end - note, actions, note);
 
     CGFloat cardWidth = phone.width * scale;
     CGFloat gutter = MIN(16, MAX(6, (w - cardWidth) / 2 - 44));

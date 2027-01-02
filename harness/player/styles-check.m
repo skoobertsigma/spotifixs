@@ -726,6 +726,7 @@ static void checkChoiceGallery(UIWindow *window, BOOL rtl) {
     HARNESS_CHECK(previews == 3 && focused && [[gallery valueForKey:@"edit"] isHidden]);
     HARNESS_CHECK([dots indicatorImageForPage:2] && !(dots.accessibilityTraits & UIAccessibilityTraitSelected));
     HARNESS_CHECK([note.currentTitle isEqual:@"Second"] && note.titleLabel.numberOfLines == 2);
+    HARNESS_CHECK(note.configuration.image && note.configuration.imagePadding == 6);
     for (NSValue *size in @[[NSValue valueWithCGSize:CGSizeMake(320, 568)],
                             [NSValue valueWithCGSize:CGSizeMake(844, 390)],
                             [NSValue valueWithCGSize:CGSizeMake(390, 844)]]) {
