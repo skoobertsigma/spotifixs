@@ -16,6 +16,7 @@
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerCoverSlot.h"
+#import "Redesigned/Player/PlayerStyles.h"
 #import "Redesigned/Player/PlayerLyricFit.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
@@ -255,6 +256,14 @@ NSNotificationName const SGPlayerSpeedDidChangeNotification = @"gate.speed";
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"gate.playerVisibility";
 static __weak UIWindow *g_landscapeCoveredWindow;
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window == g_landscapeCoveredWindow; }
+BOOL SGRLandscapeAboveWindow(UIWindow *window) { return SGRPlayerLandscapeCovers(window); }
+BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
+BOOL SGRPlayerClosePending(void) { return NO; }
+static NSUInteger stylePresentations;
+void sg_gate_presentStyle(UIView *anchor, NSString *uri, BOOL styles) {
+    HARNESS_CHECK(styles && anchor.window && [uri isEqual:g_trackURI]);
+    ++stylePresentations;
+}
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"gate.artworkChanged";
 NSNotificationName const SGLocalFileEditsDidChangeNotification = @"gate.localEdits";
 NSNotificationName const SGSingChangedNotification = @"gate.singChanged";
@@ -1309,9 +1318,28 @@ static void runSceneGateChecks(UIWindowScene *scene) {
         HARNESS_CHECK(![oldLine valueForKey:@"timer"] && ![newLine valueForKey:@"timer"]);
         unsetenv("SG_GATE_LINE_OFF");
         checkCoveredToggle(replacement);
-        puts("lyrics scene gate: multi-scene isolation, B1 karaoke restyle/size, B2 no-lyrics grace/close, B3 karaoke reattach/transition passed");
-        fflush(stdout);
-        exit(0);
+        sg_gate_setLyricsState(NO, NO, replacement.view, NULL);
+        [replacement viewDidAppear:NO];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(stylePresentations == 0);
+            [replacement viewDidDisappear:NO];
+            SGSetEnabled(SGRKeyStyleAutoOpen, YES);
+            [replacement viewWillAppear:NO];
+            [replacement viewDidAppear:NO];
+            [replacement viewDidAppear:NO]; // interrupted dismissal
+            dispatch_async(dispatch_get_main_queue(), ^{
+                HARNESS_CHECK(stylePresentations == 1);
+                [replacement viewDidDisappear:NO];
+                [replacement viewWillAppear:NO];
+                [replacement viewDidAppear:NO];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    HARNESS_CHECK(replacement.view.window == windowB && stylePresentations == 2);
+                    puts("lyrics scene gate: multi-scene isolation, lyrics, covered player and once per visit style opening passed");
+                    fflush(stdout);
+                    exit(0);
+                });
+            });
+        });
 }
 
 @interface SceneGateApp : UIResponder <UIWindowSceneDelegate>

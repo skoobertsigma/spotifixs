@@ -44,6 +44,7 @@ cat <<'OBJC'
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerCoverSlot.h"
+#import "Redesigned/Player/PlayerStyles.h"
 
 extern dispatch_time_t sg_gate_clockTime(dispatch_time_t base, int64_t ns);
 extern void sg_gate_clockAfter(dispatch_time_t when, dispatch_queue_t queue, dispatch_block_t block);
@@ -105,7 +106,14 @@ void SGRProgressVisibilityChanged(void) {}
 BOOL SGRPlayerLyricsAvailable(void) { return sg_gate_lyricsAvailable(); }
 void SGRPlayerLandscapeLinesChanged(void) {}
 static void replace(void) { sg_gate_recordReplace(); }
+extern void sg_gate_presentStyle(UIView *anchor, NSString *uri, BOOL styles);
+static void presentPlayerSession(UIView *anchor, NSString *uri, BOOL styles) {
+    sg_gate_presentStyle(anchor, uri, styles);
+}
 OBJC
+# The appearance hooks below own an entire Now Playing visit. Exercise their
+# actual selection and suppression rules, observing only the presentation.
+sed -n '/^static __weak UIViewController \*sg_styleVisit;/,/^}/p' "$SRC/Redesigned/Player/PlayerImmersive.inc"
 python3 -B - "$SRC/Redesigned/Player/PlayerLyrics.x" pending <<'PY'
 from pathlib import Path
 import sys
