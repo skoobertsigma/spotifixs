@@ -389,7 +389,16 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                     (unrelated.size.height == 0) != hidden) return NO;
                 NSArray *paths = list.indexPathsForVisibleItems;
                 if (![paths containsObject:slot(13)] || [paths containsObject:slot(first)]) return NO;
+                // Catalyst can retain the shortcuts cell in the visible set after
+                // moving the grid. It has no heading. Check both the layout and
+                // the actual cell, so an overlapping grid still fails this test.
+                if (CGRectIntersectsRect(grid, list.bounds) || CGRectIntersectsRect(topFrame, list.bounds)) return NO;
+                UICollectionViewCell *shortcuts = [list cellForItemAtIndexPath:slot(0)];
+                if (shortcuts.window && CGRectIntersectsRect([shortcuts convertRect:shortcuts.bounds toView:list], list.bounds)) return NO;
+                UICollectionViewCell *anchor = [list cellForItemAtIndexPath:slot(13)];
+                if (!anchor.window || !CGRectIntersectsRect([anchor convertRect:anchor.bounds toView:list], list.bounds)) return NO;
                 for (NSIndexPath *path in paths) {
+                    if (path.section == 0) continue;
                     UIView *visible = headingButton(list, path.section);
                     if (!visible || SGRHomeInTopPicks(visible) || visible.superview.alpha != 1 ||
                         [layout layoutAttributesForItemAtIndexPath:path].size.height != 84) return NO;
@@ -402,7 +411,9 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                 NSStringFromCGRect([layout layoutAttributesForItemAtIndexPath:slot(14)].frame)];
             for (NSIndexPath *path in list.indexPathsForVisibleItems) {
                 UIView *heading = headingButton(list, path.section);
-                [details appendFormat:@", %ld: h %.1f heading %d top %d alpha %.1f", (long)path.section,
+                UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+                [details appendFormat:@", %ld: frame %@ h %.1f heading %d top %d alpha %.1f", (long)path.section,
+                    NSStringFromCGRect([cell convertRect:cell.bounds toView:list]),
                     [layout layoutAttributesForItemAtIndexPath:path].size.height, heading != nil,
                     SGRHomeInTopPicks(heading), heading.superview.alpha];
             }

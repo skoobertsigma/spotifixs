@@ -602,10 +602,15 @@ void SGTestLifecycle(void) {
     testLines = @[line,later];
     [engine refresh];
     SGTestAssert(SGTestPump(^BOOL { return [engine.shown[1] isEqual:@"Later"]; }), @"next line arrives");
-    // Ordinary periodic reports within drift must not reset timebase or re-arm the boundary timer.
+    // Player reports are consumed on the next main-queue turn. Advance the two
+    // clocks together so a busy run loop cannot turn a normal report into a seek.
+    controlledPiPClock = YES;
+    controlledPiPTime = CMTimeMake(position, 1000);
     NSUInteger tbSets = timebaseTimeSets, tbRates = timebaseRateSets, arms = boundaryArms, selBefore = selections;
     for (int i = 0; i < 5; i++) {
-        position = (NSInteger)llround(CMTimeGetSeconds(CMTimebaseGetTime(engine.clock)) * 1000.0);
+        position += 100;
+        controlledPiPTime = CMTimeAdd(controlledPiPTime, CMTimeMake(100, 1000));
+        advanceBoundary(.1);
         [engine playerStateDidReport:SGPlayerState()];
         __block BOOL drained = NO;
         dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
@@ -614,14 +619,16 @@ void SGTestLifecycle(void) {
     SGTestAssert(timebaseTimeSets == tbSets && timebaseRateSets == tbRates && boundaryArms == arms && selections == selBefore,
                  @"ordinary PiP playback reports do not reset timebase, boundary timer or selection");
     // Small forward and backward seeks, speed change, pause/resume and late lyrics update promptly.
-    position = (NSInteger)llround(CMTimeGetSeconds(CMTimebaseGetTime(engine.clock)) * 1000.0) + 150;
+    position += 150;
     [engine playerStateDidReport:SGPlayerState()];
-    SGTestAssert(SGTestPump(^BOOL { return timebaseTimeSets == tbSets + 1 && boundaryArms == arms + 1; }),
+    SGTestAssert(SGTestPump(^BOOL { return timebaseTimeSets == tbSets + 1 && boundaryArms == arms + 1 &&
+                                        CMTimeCompare(controlledPiPTime, CMTimeMake(position, 1000)) == 0; }),
                  @"small forward seek updates PiP timebase and deadline");
     tbSets = timebaseTimeSets; arms = boundaryArms;
-    position = (NSInteger)llround(CMTimeGetSeconds(CMTimebaseGetTime(engine.clock)) * 1000.0) - 150;
+    position -= 150;
     [engine playerStateDidReport:SGPlayerState()];
-    SGTestAssert(SGTestPump(^BOOL { return timebaseTimeSets == tbSets + 1 && boundaryArms == arms + 1; }),
+    SGTestAssert(SGTestPump(^BOOL { return timebaseTimeSets == tbSets + 1 && boundaryArms == arms + 1 &&
+                                        CMTimeCompare(controlledPiPTime, CMTimeMake(position, 1000)) == 0; }),
                  @"small backward seek updates PiP timebase and deadline");
     tbSets = timebaseTimeSets; arms = boundaryArms;
     testSpeed = 2;
@@ -633,7 +640,6 @@ void SGTestLifecycle(void) {
     SGTestAssert(SGTestPump(^BOOL { return CMTimebaseGetRate(engine.clock) == 1; }), @"rate restore updates PiP timebase");
     // B1/B2/B5 under a controlled PiP timebase: intro stays unbounded below, exact +/-50 ms
     // in-interval jitter stays quiet, >50 ms rearms, and forward/backward boundary crossings update.
-    controlledPiPClock = YES;
     position = 20;
     [engine refresh];
     SGTestAssert(SGTestPump(^BOOL { return [engine.shown[0] isEqual:@"Instrumental"] && [engine.shown[1] isEqual:@"Original"]; }),
