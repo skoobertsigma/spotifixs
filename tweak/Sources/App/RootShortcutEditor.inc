@@ -32,12 +32,24 @@
     return self;
 }
 
+// At the highest density the corner controls approach the center of
+// the icon. Keep its center available to pick up or open the tile.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (!hit || hit == self) return hit;
+    CGFloat dx = fabs(point.x - CGRectGetMidX(self.bounds));
+    CGFloat dy = fabs(point.y - CGRectGetMidY(self.bounds));
+    if (dx <= MIN(22, self.bounds.size.width / 4) && dy <= MIN(22, self.bounds.size.height / 4))
+        return self;
+    return hit;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     BOOL rtl = self.superview.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
     _minus.frame = CGRectMake(rtl ? w - 26 : -10, -10, 36, 36);
-    CGFloat hit = MIN(44, floor(MIN(w, h) * .56));
+    CGFloat hit = MIN(44, floor(MIN(w, h) * .60));
     _grip.frame = CGRectMake(_gripOnLeft ? 0 : w - hit, h - hit, hit, hit);
     CGFloat x = _gripOnLeft ? 6 : hit - 6;
     CGFloat sign = _gripOnLeft ? 1 : -1;

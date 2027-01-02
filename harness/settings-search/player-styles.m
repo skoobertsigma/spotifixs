@@ -77,9 +77,10 @@ BOOL SGMixDJOn(void) { return NO; }
 
 @interface ShortcutHarnessHold : UILongPressGestureRecognizer
 @property (nonatomic) CGPoint point;
+@property (nonatomic) UIGestureRecognizerState phase;
 @end
 @implementation ShortcutHarnessHold
-- (UIGestureRecognizerState)state { return UIGestureRecognizerStateBegan; }
+- (UIGestureRecognizerState)state { return self.phase; }
 - (CGPoint)locationInView:(UIView *)view { return self.point; }
 @end
 
@@ -226,6 +227,32 @@ static void checkShortcutEditor(NSArray<SGModRow *> *rows, NSArray<SGModRow *> *
     UISegmentedControl *columns = [editor valueForKey:@"columns"];
     if (!SGAccessibilityTextSize()) {
         HARNESS_CHECK(columns.enabled && columns.numberOfSegments >= 3 && columns.selectedSegmentIndex == 1);
+        columns.selectedSegmentIndex = (NSInteger)columns.numberOfSegments - 1;
+        [columns sendActionsForControlEvents:UIControlEventValueChanged];
+        UIControl *picked = tiles.firstObject;
+        [picked layoutIfNeeded];
+        CGRect box = picked.bounds;
+        CGPoint middle = CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box));
+        HARNESS_CHECK([picked hitTest:middle withEvent:nil] == picked);
+        CGPoint corner = CGPointMake([[picked valueForKey:@"gripOnLeft"] boolValue] ? 7 : box.size.width - 7, box.size.height - 7);
+        HARNESS_CHECK([picked hitTest:corner withEvent:nil] == [picked valueForKey:@"grip"]);
+
+        // Use the real reorder path, cancel it and verify both orders.
+        ShortcutHarnessHold *hold = [ShortcutHarnessHold new];
+        [picked addGestureRecognizer:hold];
+        id<ShortcutHarnessDragging> driver = (id)editor;
+        NSArray *order = shortcutRows(draft);
+        hold.point = picked.center;
+        hold.phase = UIGestureRecognizerStateBegan;
+        [driver drag:hold];
+        hold.point = tiles[1].center;
+        hold.phase = UIGestureRecognizerStateChanged;
+        [driver drag:hold];
+        HARNESS_CHECK(tiles[1] == picked && draft.visibleItems[1].row == order[0]);
+        hold.phase = UIGestureRecognizerStateCancelled;
+        [driver drag:hold];
+        [picked removeGestureRecognizer:hold];
+        HARNESS_CHECK(tiles.firstObject == picked && [shortcutRows(draft) isEqual:order]);
         columns.selectedSegmentIndex = 2;
         [columns sendActionsForControlEvents:UIControlEventValueChanged];
         HARNESS_CHECK(draft.columns == 3);
@@ -233,7 +260,6 @@ static void checkShortcutEditor(NSArray<SGModRow *> *rows, NSArray<SGModRow *> *
         UIView *grip = [tiles.firstObject valueForKey:@"grip"];
         ShortcutHarnessPan *pan = [ShortcutHarnessPan new];
         [grip addGestureRecognizer:pan];
-        id<ShortcutHarnessDragging> driver = (id)editor;
         pan.point = tiles[0].center;
         pan.phase = UIGestureRecognizerStateBegan;
         [driver drag:pan];
@@ -343,6 +369,7 @@ static void checkRootHeader(void) {
                 id before = [prefs objectForKey:SGKeyRootShortcuts];
                 if (buttons.count) {
                     ShortcutHarnessHold *hold = [ShortcutHarnessHold new];
+                    hold.phase = UIGestureRecognizerStateBegan;
                     hold.point = help.center;
                     [head holdShortcuts:hold];
                     HARNESS_CHECK(!owner.sheet);
