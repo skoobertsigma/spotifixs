@@ -38,6 +38,8 @@
 #import "App/Pages.h"
 #import "Core/SGVisualMode.h"
 #import "App/Onboarding/Onboarding.h"
+#import "Native/Appearance/Appearance.h"
+#import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRLayout.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicStore.h"
@@ -298,6 +300,71 @@ static void checkOptimizedMode(SGModRow *power) {
 - (CGFloat)layoutForWidth:(CGFloat)width inset:(CGFloat)inset;
 @end
 
+@protocol StudioAccentPicker <NSObject>
+- (UIViewController *)accentGalleryPage;
+@end
+
+static void checkStudioAccentGallery(UIView<StudioAccentPicker> *header) {
+    UIControl *hero = [header valueForKey:@"preview"];
+    HARNESS_CHECK([hero isKindOfClass:UIControl.class] && (hero.accessibilityTraits & UIAccessibilityTraitButton));
+    HARNESS_CHECK([[hero actionsForTarget:header forControlEvent:UIControlEventTouchUpInside] containsObject:@"openAccentGallery"]);
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    BOOL redesigned = SGRedesignedUIStored();
+    NSString *key = redesigned ? SGRKeyAccent : SGKeyAccent;
+    NSString *custom = redesigned ? SGRKeyAccentCustom : SGKeyAccentCustom;
+    id previous = [prefs objectForKey:key], saved = [prefs objectForKey:custom], automatic = [prefs objectForKey:SGRKeyAccentAuto];
+    NSString *icon = UIApplication.sharedApplication.alternateIconName;
+    SGSetInt(key, -1);
+    SGSetInt(custom, -1);
+    SGSetEnabled(SGRKeyAccentAuto, YES);
+    __attribute__((objc_precise_lifetime)) UIViewController *page = [header accentGalleryPage];
+    SGVisualGallery *gallery = (id)page.view;
+    UIPageControl *dots = [gallery valueForKey:@"dots"];
+    HARNESS_CHECK([gallery isKindOfClass:SGVisualGallery.class] && dots.numberOfPages == 11 && gallery.savedIndex == 1);
+    gallery.frame = CGRectMake(0, 0, 390, 844);
+    [gallery layoutIfNeeded];
+    NSMutableSet *colors = [NSMutableSet new];
+    for (NSInteger i = 0; i < dots.numberOfPages; i++) {
+        gallery.selectedIndex = i;
+        UIView *sample = gallery.currentPreview;
+        [sample layoutIfNeeded];
+        UIImageView *paint = [sample valueForKey:@"paint"];
+        UILabel *hex = [sample valueForKey:@"subtitle"];
+        HARNESS_CHECK(sample.class == hero.class && paint.image && hex.text.length == 7);
+        HARNESS_CHECK(!CGRectIntersectsRect(paint.frame, hex.frame) && CGRectContainsRect(sample.bounds, paint.frame));
+        [colors addObject:hex.text];
+        HARNESS_CHECK(SGInt(key, 0) == -1 && SGInt(custom, 0) == -1 && SGFlag(SGRKeyAccentAuto, NO));
+    }
+    HARNESS_CHECK(colors.count == 11);
+    gallery.onBack();
+    HARNESS_CHECK(SGInt(key, 0) == -1 && SGFlag(SGRKeyAccentAuto, NO));
+
+    SGSetInt(key, 0x123456);
+    page = [header accentGalleryPage];
+    gallery = (id)page.view;
+    gallery.frame = CGRectMake(0, 0, 844, 390);
+    [gallery layoutIfNeeded];
+    dots = [gallery valueForKey:@"dots"];
+    HARNESS_CHECK(dots.numberOfPages == 12 && gallery.savedIndex == 11 && gallery.selectedIndex == 11);
+    gallery.selectedIndex = 2;
+    HARNESS_CHECK(SGInt(key, 0) == 0x123456 && SGFlag(SGRKeyAccentAuto, NO));
+    gallery.onSet(2);
+    HARNESS_CHECK(SGInt(key, 0) == SGRBurgundyAccent && SGInt(custom, 0) == 0x123456);
+    HARNESS_CHECK(SGFlag(SGRKeyAccentAuto, NO) == !redesigned);
+    page = [header accentGalleryPage];
+    gallery = (id)page.view;
+    HARNESS_CHECK(gallery.savedIndex == 2 && ((UIPageControl *)[gallery valueForKey:@"dots"]).numberOfPages == 12);
+    gallery.onSet(11);
+    HARNESS_CHECK(SGInt(key, 0) == 0x123456);
+    NSString *current = UIApplication.sharedApplication.alternateIconName;
+    HARNESS_CHECK(icon == current || [icon isEqual:current]);
+    [prefs setObject:previous forKey:key];
+    [prefs setObject:saved forKey:custom];
+    [prefs setObject:automatic forKey:SGRKeyAccentAuto];
+    SGPrefsChanged();
+    SGRefreshAccentWash();
+}
+
 @interface SGStudioIconTile : UIControl
 - (instancetype)initWithName:(NSString *)name;
 - (void)loadPictureIfNeeded;
@@ -360,6 +427,7 @@ static void checkSettingsHeaders(void) {
     HARNESS_CHECK(collections.menu == menu && preview.accessibilityValue.length);
     [header layoutForWidth:440 inset:24];
     HARNESS_CHECK(preview.frame.size.width == 392);
+    checkStudioAccentGallery((id)header);
     identity.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
     [identity layoutForWidth:320 inset:16];
     UIImageView *logo = [identity valueForKey:@"logo"];
@@ -399,13 +467,20 @@ static NSUInteger searchPlacesChecks(void) {
         SGL(@"settings.main.audio.header", @"Audio & playback"), SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
         SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), SGL(@"settings.main.advanced.header", @"Advanced & about")];
     NSMutableArray *namedSections = [NSMutableArray array];
-    NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
-    check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
-          [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
+    NSArray<SGModRow *> *shortcuts = [[page.banner valueForKey:@"buttons"] valueForKey:@"row"];
+    check(shortcuts.count == 6 && [shortcuts[3].searchIdentifier isEqual:@"page.dj"] &&
+          [shortcuts[4].searchIdentifier isEqual:@"page.automix"], @"both mixers remain one tap away");
+    SGModRow *guide = [page.banner valueForKey:@"guideRow"];
+    BOOL optimized = SGEnabled(SGKeyOptimizeLowPower);
+    SGModPage *goals = (id)guide.page();
+    check(SGEnabled(SGKeyOptimizeLowPower) == optimized, @"opening the guide does not change Optimized mode");
+    check(goals.sections.count == 3 && goals.sections[1].rows.firstObject.page &&
+          [goals.sections[1].rows.firstObject.page().title isEqual:SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI")],
+          @"the guide opens the actual translation controls");
     SGModRow *power = nil, *layout = nil, *visual = nil, *schedule = nil, *albumThemes = nil, *listening = nil;
     SGModSection *quick = page.sections[page.sections.count - 3];
-    check([quick.title isEqual:SGL(@"settings.main.quick_access.header", @"Quick access")] && quick.rows.count == 5,
-          @"quick access follows playback and warnings, ahead of categories");
+    check([quick.title isEqual:SGL(@"settings.main.quick_access.header", @"Quick access")] && quick.rows.count == 2,
+          @"quick access follows warnings, ahead of categories");
     SGModRow *styles = quick.rows.firstObject;
     check([styles.searchIdentifier isEqual:@"page.player.styles"] && styles.page && styles.value &&
           styles.value().length && styles.visible && styles.symbol.length, @"the first shortcut shows the current player style");
@@ -441,6 +516,9 @@ static NSUInteger searchPlacesChecks(void) {
     check(quickPower.searchShortcut && [quickPower.key isEqual:power.key] && quickPower.defaultOn == power.defaultOn &&
           [quickPower.info isEqual:power.subtitle] && quickPower.changed == power.changed,
           @"the direct Optimized mode switch shares its preference, explanation and change handler");
+    SGModRow *reduce = goals.sections.lastObject.rows.firstObject;
+    check([reduce.key isEqual:power.key] && reduce.defaultOn == power.defaultOn && reduce.changed == power.changed,
+          @"the guide and the directory share one optimized mode switch");
     checkLayoutSettings(layout);
     check(visual.choice && visual.visible, @"the visual mode picker is searchable");
     check(listening.page && listening.page(), @"Audio & playback opens Listening tools");
@@ -466,11 +544,10 @@ static NSUInteger searchPlacesChecks(void) {
               @[@"page.lockscreen"], @[@"page.backup"]]], @"search offers common destinations before any subpage is loaded");
         check([[[index hitsForQuery:styles.title] valueForKey:@"place"] containsObject:@[@"page.player.styles"]] == look.boolValue,
               @"the Player styles destination respects the selected look in search");
-        for (NSUInteger i = 1; i <= 3; i++) {
-            SGModRow *shortcut = quick.rows[i];
+        for (SGModRow *shortcut in shortcuts) {
             SGSettingsHit *hit = [index hitsForQuery:shortcut.title].firstObject;
-            check(shortcut.searchShortcut && shortcut.page && hit.open == shortcut.page && hit.trail.count == 1,
-                  @"a direct page uses the same factory and the category keeps its search result");
+            check(shortcut.page && hit.open == shortcut.page && hit.trail.count == 1,
+                  @"a one-tap shortcut opens its canonical destination without duplicate search entries");
         }
         SGSettingsHit *audio = [index hitsForQuery:SGL(@"settings.main.audio_effects.title", @"Audio effects")].firstObject;
         check([audio.place isEqual:@[@"page.audioeffects"]] && [audio.trail isEqual:@[headings[2]]],

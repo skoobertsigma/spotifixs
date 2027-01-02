@@ -2,18 +2,76 @@
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGModPage.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/MixDJ/MixDJ.h"
 
-static const CGFloat kTop = 10, kBottom = 8;
+static const CGFloat kGap = 8;
 
 typedef struct {
-    CGRect word, sentence, mark;
-    CGFloat height;
+    CGRect word, sentence, mark, guide;
+    CGFloat gridY, cellWidth, cellHeight, height;
+    NSUInteger columns;
 } SGRootHeaderFrames;
+
+// One accessible control per destination. The icon matches the canonical row.
+@interface SGRootShortcut : UIControl
+@property (nonatomic, readonly) SGModRow *row;
+@property (nonatomic, readonly) UILabel *label;
+- (instancetype)initWithRow:(SGModRow *)row;
+@end
+
+@implementation SGRootShortcut {
+    UIImageView *_icon;
+}
+
+- (instancetype)initWithRow:(SGModRow *)row {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _row = row;
+    _icon = [[UIImageView alloc] initWithImage:row.tileGlyph ? SGTileImageWithGlyph(row.tileGlyph, row.tint)
+                                                             : SGTileImageTinted(row.symbol, row.tint)];
+    _icon.contentMode = UIViewContentModeScaleAspectFit;
+    _label = [UILabel new];
+    _label.text = row.title;
+    _label.numberOfLines = 0;
+    [self addSubview:_icon];
+    [self addSubview:_label];
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.cornerRadius = 15;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    self.accessibilityLabel = row.title;
+    self.accessibilityIdentifier = row.searchIdentifier;
+    return self;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.alpha = highlighted ? .62 : 1;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    if (SGAccessibilityTextSize()) {
+        BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        _icon.frame = CGRectMake(rtl ? width - 40 : 12, floor((height - 28) / 2), 28, 28);
+        _label.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        _label.frame = CGRectMake(rtl ? 12 : 52, 0, MAX(1, width - 64), height);
+    } else {
+        _icon.frame = CGRectMake(floor((width - 26) / 2), 10, 26, 26);
+        _label.textAlignment = NSTextAlignmentCenter;
+        _label.frame = CGRectMake(5, 40, MAX(1, width - 10), height - 48);
+    }
+}
+@end
 
 @implementation SGRootHeader {
     UIImageView *_mark;
+    NSArray<SGRootShortcut *> *_buttons;
+    UIButton *_guide;
+    SGModRow *_guideRow;
+    __weak UIViewController *_owner;
     NSString *_look;
     UILabel *_word, *_sentence;
     UILabel *_measure;          // never shown: measures the sentences the header is not showing
@@ -26,32 +84,69 @@ typedef struct {
     SGRootHeaderFrames _frames;
 }
 
-- (instancetype)initWithLook:(NSString *)look {
+- (instancetype)initWithLook:(NSString *)look shortcuts:(NSArray<SGModRow *> *)rows
+                       guide:(SGModRow *)guide owner:(UIViewController *)owner {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _look = [look copy];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    _owner = owner;
     _mark = [UIImageView new];
     _mark.contentMode = UIViewContentModeScaleAspectFit;
     _mark.isAccessibilityElement = NO;
     _word = [UILabel new];
     _word.text = @"Spotifix";
-    _word.textColor = UIColor.whiteColor;
     // One line at any size: on a narrow phone at the largest sizes the word is set smaller, never cut short.
     _word.adjustsFontSizeToFitWidth = YES;
     _word.minimumScaleFactor = 0.5;
     _word.baselineAdjustment = UIBaselineAdjustmentAlignBaselines;
     _sentence = [UILabel new];
-    _sentence.textColor = SGQuietText();
     _sentence.numberOfLines = 0;
     _measure = [UILabel new];
     _measure.numberOfLines = 0;
     for (UIView *view in @[_mark, _word, _sentence]) [self addSubview:view];
-    // VoiceOver reads the playback state carried by the two halves of the mark.
-    self.isAccessibilityElement = YES;
-    self.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
+    _word.isAccessibilityElement = YES;
+    _word.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
+    _sentence.isAccessibilityElement = NO;
+    _guideRow = guide;
+    UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+    config.title = SGL(@"settings.guide.button", @"Guide");
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.image = [UIImage systemImageNamed:@"questionmark.circle"];
+    config.imagePadding = 5;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 11, 6, 11);
+    _guide = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    _guide.accessibilityLabel = guide.title;
+    [_guide addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_guide];
+    NSMutableArray *buttons = [NSMutableArray arrayWithCapacity:rows.count];
+    for (SGModRow *row in rows) {
+        SGRootShortcut *button = [[SGRootShortcut alloc] initWithRow:row];
+        [button addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
+        [buttons addObject:button];
+        [self addSubview:button];
+    }
+    _buttons = buttons.copy;
+    [self applyColors];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applyColors) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
     [self refresh];
     return self;
+}
+
+- (void)open:(UIControl *)sender {
+    UIViewController *owner = _owner;
+    if (!owner || owner.presentedViewController) return;
+    SGModRow *row = sender == _guide ? _guideRow : ((SGRootShortcut *)sender).row;
+    if (row.page && (!row.visible || row.visible())) SGShowPage(owner, row.page());
+}
+
+- (void)applyColors {
+    _word.textColor = SGPagePrimary();
+    _sentence.textColor = SGGrey();
+    _guide.tintColor = SGAccentText();
+    for (SGRootShortcut *button in _buttons) {
+        button.backgroundColor = SGCardBackground();
+        button.label.textColor = SGPagePrimary();
+    }
 }
 
 - (void)dealloc {
@@ -71,7 +166,7 @@ typedef struct {
 #pragma mark - what it says
 
 // Whole sentences, never phrases joined by a dot, and short enough for one line: "The DJ is on. AutoMix is off."
-// The vibe is not named here: it is the DJ row's value below, and a sentence that grew by its name wrapped.
+// The full DJ description is available in Audio & playback.
 static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     if (djOn && autoMixOn) return SGL(@"settings.root.status.both_on", @"The DJ and AutoMix are on.");
     if (!djOn && !autoMixOn) return SGL(@"settings.root.status.both_off", @"The DJ and AutoMix are off.");
@@ -83,7 +178,6 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
 - (void)refresh {
     BOOL djOn = SGMixDJOn(), autoMixOn = SGFlag(SGKeyAutoMix, NO);
     if (_read && djOn == _djOn && autoMixOn == _autoMixOn) return;
-    BOOL live = djOn || autoMixOn;
     UIImage *image = SGBrandStatusMark(djOn, autoMixOn);
     if (_read && self.window && !UIAccessibilityIsReduceMotionEnabled()) {
         [UIView transitionWithView:_mark duration:0.22
@@ -93,13 +187,21 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _read = YES;
     _djOn = djOn;
     _autoMixOn = autoMixOn;
+    for (SGRootShortcut *button in _buttons) {
+        NSString *identifier = button.row.searchIdentifier;
+        BOOL dj = [identifier isEqualToString:@"page.dj"];
+        if (!dj && ![identifier isEqualToString:@"page.automix"]) continue;
+        BOOL on = dj ? djOn : autoMixOn;
+        button.accessibilityValue = on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
+        button.layer.borderWidth = on ? 1.5 : 0;
+        button.layer.borderColor = button.row.tint.CGColor;
+    }
     if (_look) {
-        self.accessibilityValue = statusSentence(djOn, autoMixOn);
+        _word.accessibilityValue = statusSentence(djOn, autoMixOn);
         if (_sentence.text) return;
     }
-    _sentence.textColor = _look || live ? SGBrandMirror() : SGQuietText();
     _sentence.text = _look ?: statusSentence(djOn, autoMixOn);
-    self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
+    _word.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
     _fitHeight = 0;
     [self setNeedsLayout];
 }
@@ -138,29 +240,50 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     return tallest;
 }
 
-// At larger text sizes let the status run under the mark, across the whole width.
+// Fit translated labels before choosing the grid. At accessibility sizes the
+// same buttons become full-width rows, retaining their order and focus.
 - (SGRootHeaderFrames)framesAt:(CGFloat)width side:(CGFloat)side {
-    _word.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
-    _sentence.font = SGStatusFont();
+    _word.font = SGBrandDisplayFont(23, UIFontTextStyleTitle2);
+    _sentence.font = SGTitleFont();
     CGFloat full = MAX(1, width - 2 * side);
     CGFloat titleH = ceil(_word.font.lineHeight);
-    BOOL stacked = SGAccessibilityTextSize() || titleH > 49 || full < 310;
-    CGFloat mark = MIN(full * 0.2, stacked ? MAX(36, titleH) : 64);
-    CGFloat titleW = MAX(1, full - mark - 14);
-    CGFloat lineW = stacked ? full : titleW;
-    CGFloat sentenceH = ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height);
-    CGFloat lineH = _look ? sentenceH : [self tallestSentenceAt:lineW];
-    CGFloat statusY = kTop + (stacked ? MAX(titleH, mark) + 6 : titleH + 4);
-    CGFloat height = MAX(statusY + lineH, kTop + mark);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL large = SGAccessibilityTextSize();
+    CGSize guide = [_guide sizeThatFits:CGSizeMake(full, CGFLOAT_MAX)];
+    guide.width = MIN(full, MAX(44, ceil(guide.width)));
+    guide.height = MAX(44, ceil(guide.height));
+    BOOL separate = large || full < guide.width + 174;
+    CGFloat mark = MIN(34, full * .16);
+    CGFloat titleW = MAX(1, full - mark - 9 - (separate ? 0 : guide.width + 6));
+    CGFloat textX = rtl ? width - side - mark - 9 - titleW : side + mark + 9;
+    CGFloat lineW = separate ? full : titleW;
+    CGFloat lineH = _look ? ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height) : [self tallestSentenceAt:lineW];
+    CGFloat first = MAX(titleH, separate ? mark : 0);
+    CGFloat headline = first + 2 + lineH;
+    CGFloat height = separate ? headline : MAX(guide.height, headline);
+    CGFloat y = 5 + floor((height - headline) / 2);
     _word.textAlignment = _sentence.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-    SGRootHeaderFrames frames;
-    frames.word = CGRectMake(rtl ? width - side - titleW : side, kTop, titleW, titleH);
-    frames.mark = CGRectMake(rtl ? side : width - side - mark,
-        stacked ? kTop : kTop + floor((height - kTop - mark) / 2), mark, mark);
-    frames.sentence = CGRectMake(rtl ? width - side - lineW : side, statusY, lineW, sentenceH);
-    frames.height = height + kBottom;
-    return frames;
+    SGRootHeaderFrames f;
+    f.mark = CGRectMake(rtl ? width - side - mark : side, 5 + floor(((separate ? first : height) - mark) / 2), mark, mark);
+    f.word = CGRectMake(textX, y, titleW, first);
+    f.sentence = CGRectMake(separate ? side : textX, y + first + 2, lineW, lineH);
+    f.guide = separate ? CGRectMake(side, 11 + height, full, guide.height)
+                       : CGRectMake(rtl ? side : width - side - guide.width, 5 + floor((height - guide.height) / 2), guide.width, guide.height);
+    f.gridY = (separate ? CGRectGetMaxY(f.guide) : 5 + height) + 10;
+    UIFont *font = SGSectionHeaderFont();
+    f.columns = large ? 1 : full >= 320 && font.pointSize <= 17 ? 3 : 2;
+    f.cellWidth = (full - (f.columns - 1) * kGap) / f.columns;
+    CGFloat textHeight = 0;
+    for (SGRootShortcut *button in _buttons) {
+        button.label.font = font;
+        CGFloat available = MAX(1, f.cellWidth - (large ? 64 : 10));
+        textHeight = MAX(textHeight, ceil([button.label sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)].height));
+        [button setNeedsLayout];
+    }
+    f.cellHeight = large ? MAX(48, textHeight + 20) : textHeight + 48;
+    NSUInteger lines = (_buttons.count + f.columns - 1) / f.columns;
+    f.height = f.gridY + lines * (f.cellHeight + kGap) - kGap;
+    return f;
 }
 
 // What the header says or the size of its text changed: the page measures it at its next layout.
@@ -195,6 +318,15 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _word.frame = _frames.word;
     _sentence.frame = _frames.sentence;
     _mark.frame = _frames.mark;
+    _guide.frame = _frames.guide;
+    NSUInteger i = 0;
+    for (SGRootShortcut *button in _buttons) {
+        NSUInteger col = i % _frames.columns;
+        if (_fitRTL) col = _frames.columns - 1 - col;
+        button.frame = CGRectMake(_fitSide + col * (_frames.cellWidth + kGap),
+            _frames.gridY + (i / _frames.columns) * (_frames.cellHeight + kGap), _frames.cellWidth, _frames.cellHeight);
+        i++;
+    }
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

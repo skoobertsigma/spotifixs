@@ -46,13 +46,14 @@ UIImage *SGLyricsSampleCover(void) {
 }
 
 NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) {
+    NSArray<NSString *> *modes = @[
+        SGL(@"settings.background.mode.cover", @"Clear album cover"),
+        SGL(@"settings.background.mode.monochrome", @"Monochrome album cover"),
+        SGL(@"settings.background.mode.blur", @"Blurred album cover"),
+        SGL(@"settings.background.mode.gradient", @"Album-color gradient"),
+        SGL(@"settings.background.mode.solid", @"Solid color")];
     SGModRow *mode = SGChoiceRow(SGL(@"settings.background.mode.title", @"Background"), nil,
-        [prefix stringByAppendingString:@".mode"], @[
-            SGL(@"settings.background.mode.cover", @"Clear album cover"),
-            SGL(@"settings.background.mode.monochrome", @"Monochrome album cover"),
-            SGL(@"settings.background.mode.blur", @"Blurred album cover"),
-            SGL(@"settings.background.mode.gradient", @"Album-color gradient"),
-            SGL(@"settings.background.mode.solid", @"Solid color")], SGLyricsBackgroundDefault(prefix).mode);
+        [prefix stringByAppendingString:@".mode"], modes, SGLyricsBackgroundDefault(prefix).mode);
     SGModRow *darkness = SGSliderRow(SGL(@"settings.background.darkness.title", @"Darken background"),
         SGL(@"settings.background.darkness.subtitle", @"Keeps lyrics readable without hiding album details."),
         0, 85, 1, ^double { return SGLyricsBackgroundRead(prefix).darkness * 100; },
@@ -64,6 +65,8 @@ NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) {
         ^(double value) { [NSUserDefaults.standardUserDefaults setDouble:value forKey:[prefix stringByAppendingString:@".blur"]]; },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f", value]; });
     blur.visible = ^BOOL { return SGLyricsBackgroundRead(prefix).mode == SGLyricsBackgroundBlur; };
+    blur.searchPrerequisite = mode;
+    blur.searchRequirement = modes[SGLyricsBackgroundBlur];
     NSString *colorTitle = SGL(@"settings.background.color.title", @"Background color");
     SGModRow *color = SGStatActionRow(colorTitle,
         SGL(@"settings.background.color.subtitle", @"Only applies to the solid background."),
@@ -74,5 +77,7 @@ NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) {
         });
     color.swatch = ^UIColor *{ return SGColorRGB(SGLyricsBackgroundRead(prefix).color); };
     color.visible = ^BOOL { return SGLyricsBackgroundRead(prefix).mode == SGLyricsBackgroundSolid; };
+    color.searchPrerequisite = mode;
+    color.searchRequirement = modes[SGLyricsBackgroundSolid];
     return @[mode, darkness, blur, color];
 }

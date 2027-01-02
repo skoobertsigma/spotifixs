@@ -117,6 +117,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     });
     color.swatch = ^UIColor *{ return SGColorRGB(SGRMiniTintRGB()); };
     color.visible = ^BOOL { return SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault) == SGRMiniTintCustom; };
+    color.searchPrerequisite = tint;
+    color.searchRequirement = modes[SGRMiniTintCustom];
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGSwitchRow(SGL(@"settings.nowplayingbar.minimize.title", @"Minimize while scrolling"), SGL(@"settings.nowplayingbar.minimize.subtitle", @"Between two tabs as a page scrolls down"), SGRKeyNavbarMinimize);
     minimize.defaultOn = !SGRFocus();

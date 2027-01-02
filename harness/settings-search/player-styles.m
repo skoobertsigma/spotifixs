@@ -57,7 +57,54 @@ static void checkStagedChoice(void) {
     SGPrefsChanged();
 }
 
+#import "App/RootHeader.h"
+#import "Shared/MixDJ/MixDJ.h"
+
+NSNotificationName const SGMixDJChangedNotification = @"test.mix.changed";
+BOOL SGMixDJOn(void) { return NO; }
+
+static void checkRootHeader(void) {
+    __block NSUInteger opened = 0;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSString *name in @[@"Player", @"Lyrics", @"Appearance", @"DJ", @"AutoMix", @"Audio effects"]) {
+        SGModRow *row = SGPageRow(name, ^UIViewController *{ opened++; return nil; });
+        [rows addObject:SGWithTile(row, @"heart.fill", UIColor.systemPinkColor)];
+    }
+    SGModRow *guide = SGPageRow(@"What can I change?", ^UIViewController *{ opened++; return nil; });
+    NS_VALID_UNTIL_END_OF_SCOPE UIViewController *owner = [UIViewController new];
+    for (NSString *name in @[@"", @"Classic · The city at night"]) {
+        SGRootHeader *head = [[SGRootHeader alloc] initWithLook:name.length ? name : nil shortcuts:rows guide:guide owner:owner];
+        HARNESS_CHECK(!head.isAccessibilityElement);
+        NSArray<UIControl *> *buttons = [head valueForKey:@"buttons"];
+        UIButton *help = [head valueForKey:@"guide"];
+        HARNESS_CHECK(buttons.count == rows.count && [help.accessibilityLabel isEqual:guide.title]);
+        for (NSNumber *size in @[@320, @390, @768, @428, @320]) for (NSNumber *rtl in @[@NO, @YES]) {
+            head.semanticContentAttribute = rtl.boolValue ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+            CGSize fit = [head sizeThatFits:CGSizeMake(size.doubleValue, CGFLOAT_MAX)];
+            head.frame = (CGRect){CGPointZero, fit};
+            [head setNeedsLayout];
+            [head layoutIfNeeded];
+            NSMutableArray *placed = [NSMutableArray array];
+            for (UIControl *button in [buttons arrayByAddingObject:help]) {
+                HARNESS_CHECK(button.isAccessibilityElement && button.accessibilityLabel.length);
+                HARNESS_CHECK(button.bounds.size.width >= 44 && button.bounds.size.height >= 44);
+                HARNESS_CHECK(CGRectContainsRect(CGRectInset(head.bounds, -.01, -.01), button.frame));
+                for (UIView *other in placed) HARNESS_CHECK(!CGRectIntersectsRect(button.frame, other.frame));
+                [placed addObject:button];
+            }
+            if (!SGAccessibilityTextSize())
+                HARNESS_CHECK((buttons.firstObject.center.x > buttons[1].center.x) == rtl.boolValue);
+        }
+        HARNESS_CHECK(!opened);
+        for (UIControl *button in [buttons arrayByAddingObject:help])
+            [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(opened == rows.count + 1);
+        opened = 0;
+    }
+}
+
 void checkPlayerStyleSettings(void) {
+    checkRootHeader();
     SGModRow *row = SGRPlayerStylesSettingsRow();
     SGModPage *root = [[SGModPage alloc] initWithTitle:@"Root" intro:nil sections:@[SGSection(nil, @[row])] footer:nil];
     SGSettingsIndex *index = [SGSettingsIndex new];

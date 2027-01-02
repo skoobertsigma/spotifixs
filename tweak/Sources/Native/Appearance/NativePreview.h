@@ -6,17 +6,15 @@
 
 // A passive surface for the native settings gallery. The gallery owns the
 // gestures and announces the proposed choice. Nothing here starts playback.
-static inline UIView *SGNativePreview(CGSize size) {
-    UIView *page = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+static inline void SGConfigureNativePreview(UIView *page) {
     page.userInteractionEnabled = NO;
     page.accessibilityElementsHidden = YES;
     page.clipsToBounds = YES;
     page.backgroundColor = SGFlag(SGKeyAmoled, NO) ? UIColor.blackColor : SGColorRGB(0x121212);
-    return page;
 }
 
-static inline UILabel *SGNativePreviewText(UIView *page, NSString *text, CGRect frame, CGFloat size, UIFontWeight weight) {
-    UILabel *label = [[UILabel alloc] initWithFrame:frame];
+static inline UILabel *SGNativePreviewText(UIView *page, NSString *text, CGFloat size, UIFontWeight weight) {
+    UILabel *label = [UILabel new];
     label.font = [UIFont systemFontOfSize:size weight:weight];
     label.textColor = UIColor.whiteColor;
     label.text = text;
@@ -26,22 +24,35 @@ static inline UILabel *SGNativePreviewText(UIView *page, NSString *text, CGRect 
     return label;
 }
 
-static inline void SGNativePreviewIcon(UIView *page, NSString *name, CGPoint center, CGFloat size, UIColor *tint) {
+static inline UIImageView *SGNativePreviewIcon(UIView *page, NSString *name, CGFloat size, UIColor *tint) {
     UIImage *icon = [UIImage systemImageNamed:name withConfiguration:
         [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold]];
     UIImageView *image = [[UIImageView alloc] initWithImage:icon];
     image.tintColor = tint;
-    image.center = center;
+    image.contentMode = UIViewContentModeScaleAspectFit;
     [page addSubview:image];
+    return image;
 }
 
-static inline void SGNativePreviewTile(UIView *page, CGRect box, NSInteger top, NSInteger bottom, NSString *glyph) {
+typedef struct {
+    CAGradientLayer *background;
+    UIImageView *icon;
+} SGNativeTile;
+
+static inline SGNativeTile SGNativePreviewTile(UIView *page, NSInteger top, NSInteger bottom, NSString *glyph) {
     CAGradientLayer *tile = [CAGradientLayer layer];
-    tile.frame = box;
     tile.cornerRadius = 5;
     tile.startPoint = CGPointZero;
     tile.endPoint = CGPointMake(1, 1);
     tile.colors = @[(id)SGColorRGB(top).CGColor, (id)SGColorRGB(bottom).CGColor];
     [page.layer addSublayer:tile];
-    SGNativePreviewIcon(page, glyph, CGPointMake(CGRectGetMidX(box), CGRectGetMidY(box)), box.size.width * .39, UIColor.whiteColor);
+    return (SGNativeTile){tile, SGNativePreviewIcon(page, glyph, 40, UIColor.whiteColor)};
+}
+
+static inline void SGPlaceNativeTile(SGNativeTile *tile, CGRect box) {
+    if (box.size.width > 0 && box.size.width != tile->background.bounds.size.width)
+        tile->icon.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:box.size.width * .39
+                                                                                                   weight:UIImageSymbolWeightSemibold];
+    tile->background.frame = box;
+    tile->icon.frame = CGRectInset(box, box.size.width * .28, box.size.height * .28);
 }

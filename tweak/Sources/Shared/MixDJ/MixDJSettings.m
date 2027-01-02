@@ -150,7 +150,8 @@ UIViewController *SGMixDJSettingsPage(void) {
         SGL(@"settings.mixdj.technical_hint", @"See the local ranking, tempo and key alongside the DJ’s usual explanation."), SGKeyMixDJTechnical);
     SGWithTile(technical, @"chart.bar.fill", UIColor.systemIndigoColor);
 
-    SGModRow *talk = SGChoiceRow(SGL(@"settings.mixdj.talk", @"Talk"), SGL(@"settings.mixdj.talk_hint", @"The DJ speaks over the music, like a radio DJ."), SGKeyMixDJTalk, SGMixDJTalkChoices(),
+    NSArray<NSString *> *talkChoices = SGMixDJTalkChoices();
+    SGModRow *talk = SGChoiceRow(SGL(@"settings.mixdj.talk", @"Talk"), SGL(@"settings.mixdj.talk_hint", @"The DJ speaks over the music, like a radio DJ."), SGKeyMixDJTalk, talkChoices,
                                  SGMixDJTalkSometimes);
     talk.choiceNotes = @[SGL(@"settings.mixdj.silent", @"The DJ stays quiet."),
                          @"Only when you pick a new vibe: \"Alright, time to mix it up…\"",
@@ -185,8 +186,13 @@ UIViewController *SGMixDJSettingsPage(void) {
 
     SGModRow *voice = SGStatActionRow(SGL(@"settings.mixdj.voice", @"Voice"), SGL(@"settings.mixdj.voice_hint", @"Each vibe gets its own DJ with a name to suit it."),
                                       ^NSString *{ return SGMixDJVoiceName(); }, ^{ SGMixDJChooseVoice(reload); });
-    voice.visible = ^BOOL { return SGMixDJTalkMode() != SGMixDJTalkOff; };
-    level.visible = announce.visible = voice.visible;
+    NSString *spokenModes = [@[talkChoices[SGMixDJTalkMoods], talkChoices[SGMixDJTalkSometimes],
+                               talkChoices[SGMixDJTalkEverySong]] componentsJoinedByString:@" / "];
+    for (SGModRow *row in @[voice, level, announce]) {
+        row.visible = ^BOOL { return SGMixDJTalkMode() != SGMixDJTalkOff; };
+        row.searchPrerequisite = talk;
+        row.searchRequirement = spokenModes;
+    }
     SGWithTile(voice, @"person.wave.2.fill", SGColorRGB(0xFFB340));
 
     SGModRow *eleven = SGStatActionRow(SGL(@"settings.mixdj.eleven", @"ElevenLabs key"), SGL(@"settings.mixdj.eleven_hint", @"A voice that sounds like a person, not a computer."),

@@ -2096,6 +2096,17 @@
 "settings.gestures.step_seconds.format" = "%@ seconds";
 "settings.gestures.title" = "Gestures";
 
+"settings.guide.appearance" = "Change colors, fonts or the app icon";
+"settings.guide.automix" = "Blend one song into the next";
+"settings.guide.backup" = "Save or restore my settings";
+"settings.guide.button" = "Guide";
+"settings.guide.effects" = "Adjust bass or equalizer settings";
+"settings.guide.lock" = "Show artwork or lyrics on the Lock Screen";
+"settings.guide.player" = "Choose a player style";
+"settings.guide.power" = "Reduce heat and battery use";
+"settings.guide.title" = "What can I change?";
+"settings.guide.translation" = "Translate lyrics automatically";
+
 "settings.headgestures.action.back_15" = "Back 15 seconds";
 "settings.headgestures.action.forget" = "Forget";
 "settings.headgestures.action.forward_15" = "Forward 15 seconds";
@@ -2815,6 +2826,7 @@
 "settings.lyrics.colors.solo" = "Solo lyrics";
 "settings.lyrics.colors.title" = "Lyric colors";
 "settings.lyrics.colors.white" = "All white";
+"settings.lyrics.controls.header" = "Controls & screen";
 "settings.lyrics.credit.from" = "Lyrics from %@";
 "settings.lyrics.delay.format" = "%ld ms";
 "settings.lyrics.delay.title" = "Delay";
@@ -2828,7 +2840,7 @@
 "settings.lyrics.hide_controls.all_note" = "The lyrics take the whole player";
 "settings.lyrics.hide_controls.keep_title" = "Keep the title";
 "settings.lyrics.hide_controls.off_note" = "The controls stay";
-"settings.lyrics.hide_controls.room" = "A few seconds after the last touch, the lyrics take the room";
+"settings.lyrics.hide_controls.room" = "Hide controls after a few seconds to adjust mic visibility and lyric spacing.";
 "settings.lyrics.hide_controls.title" = "Hide the controls";
 "settings.lyrics.hide_controls.title_note" = "The cover, the title and the top row stay; in landscape, the title";
 "settings.lyrics.hold.card" = "Share as Card";
@@ -2939,7 +2951,7 @@
 "settings.lyrics.pixie.pause" = "Pause lyrics downloads";
 "settings.lyrics.pixie.title" = "Save lyrics for Pixie downloads";
 "settings.lyrics.pixie.unavailable" = "Could not read the download library or queue.";
-"settings.lyrics.prefer_words.subtitle" = "In In order mode, keep looking past line-timed lyrics";
+"settings.lyrics.prefer_words.subtitle" = "With “In order”, keep looking for word timing if only lines are synced.";
 "settings.lyrics.prefer_words.title" = "Prefer word-by-word timing";
 "settings.lyrics.progressive_backing.subtitle" = "Keep sub-lyrics hidden until they are sung";
 "settings.lyrics.progressive_backing.title" = "Show backing vocals on cue";
@@ -2948,6 +2960,7 @@
 "settings.lyrics.pronunciation.hangul" = "Hangul";
 "settings.lyrics.pronunciation.latin" = "Latin";
 "settings.lyrics.pronunciation.subtitle" = "Shows readings in your chosen alphabet.";
+"settings.lyrics.reading.header" = "Pronunciation & reading";
 "settings.lyrics.retry" = "Retry";
 "settings.lyrics.rhymes.subtitle" = "Underline rhyming words at the ends of nearby lines";
 "settings.lyrics.rhymes.title" = "Highlight English rhymes";
@@ -2958,6 +2971,7 @@
 "settings.lyrics.simplify_titles.title" = "Simplify song titles";
 "settings.lyrics.simulate_word_timing.subtitle" = "Sweeps lines timed only by the line on estimated words. Applies at once";
 "settings.lyrics.simulate_word_timing.title" = "Simulate word timing";
+"settings.lyrics.sources.choose" = "Choose sources and set their order";
 "settings.lyrics.sources.eevee_conflict.footer" = "EeveeSpotify's lyrics are on, so it answers Spotify's lyrics and these sources stay off: both answering froze Spotify after launch. Turn its lyrics off in its own settings to use these.";
 "settings.lyrics.sources.header" = "Sources";
 "settings.lyrics.sources.row.title" = "Sources";
@@ -4483,6 +4497,7 @@
 "settings.player.background.visualizer" = "Visualizer";
 "settings.player.behind.artwork" = "Artwork";
 "settings.player.behind.black" = "Black";
+"settings.player.behind.hint" = "Choose Animated to set a fallback, Fluid to tune motion or Your Photo to change the image.";
 "settings.player.behind.photo" = "Your Photo";
 "settings.player.behind.title" = "Behind the Player";
 "settings.player.bg_desc.animated" = "Play the song's Canvas or the album's moving cover when available.";
@@ -4502,7 +4517,7 @@
 "settings.player.center_title.title" = "Center song title";
 "settings.player.connect_bottom_sheet.title" = "Connect as a bottom sheet";
 "settings.player.connect_sheet_switcher.title" = "Connect sheet from the video switcher";
-"settings.player.controls.footer" = "Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.";
+"settings.player.controls.footer" = "Icon changes apply immediately. Some controls require a Spotify restart.";
 "settings.player.controls.header" = "Controls";
 "settings.player.controls_blur.subtitle" = "Soften the background behind the song title and playback controls to make them easier to read.";
 "settings.player.controls_blur.title" = "Blur behind controls";
@@ -4512,7 +4527,7 @@
 "settings.player.device_symbols.subtitle" = "Show the connected device instead of the AirPlay icon.";
 "settings.player.device_symbols.title" = "Audio output icons";
 "settings.player.disable_canvas.title" = "Disable Canvas";
-"settings.player.elements.header" = "Player elements";
+"settings.player.elements.header" = "Icons & devices";
 "settings.player.elements.hidden" = "Hidden";
 "settings.player.elements.options" = "Lyrics options button";
 "settings.player.elements.options.keywords" = "Translate menu";
@@ -4525,12 +4540,14 @@
 "settings.player.fluid.brightness" = "Brightness";
 "settings.player.fluid.footer" = "Smooth lets the cover flow and carries the next song's cover in through it, using a little more battery. Brightness above 100% can make white text harder to read. A paused song holds the background still. Animated and Visualizer use these where they show Fluid.";
 "settings.player.fluid.grain" = "Grain";
+"settings.player.fluid.renderer.hint" = "Choose Smooth to adjust grain.";
 "settings.player.fluid.renderer.light" = "Light";
 "settings.player.fluid.renderer.smooth" = "Smooth";
 "settings.player.fluid.renderer.title" = "Style";
 "settings.player.fluid.saturation" = "Saturation";
 "settings.player.fluid.speed" = "Speed";
 "settings.player.fluid.warp" = "Warp";
+"settings.player.follows_cover.subtitle" = "Match the Like, Shuffle and Repeat buttons to the cover.";
 "settings.player.follows_cover.title" = "Follow the cover";
 "settings.player.footer.v2" = "Background changes apply immediately. You can also choose a background from the player's ⋯ menu.";
 "settings.player.full_screen_cover.subtitle" = "A tap on the cover shows it alone. Off while Gestures is on.";
@@ -4577,6 +4594,7 @@
 "settings.player.landscape.cinema" = "Cinema";
 "settings.player.landscape.clock" = "Show clock";
 "settings.player.landscape.first" = "Show lyrics when available";
+"settings.player.landscape.hint" = "Layout, artwork, lyrics and clock";
 "settings.player.landscape.layout" = "Layout";
 "settings.player.landscape.left" = "Left";
 "settings.player.landscape.pause" = "Pause";
@@ -4605,7 +4623,7 @@
 "settings.player.lyric_line.size" = "Lyrics line size";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics.";
+"settings.player.lyric_line.subtitle" = "Turn on to pick a size. Compact sits above the progress bar. Larger lines sit under the cover.";
 "settings.player.lyric_line.title" = "Lyrics Line";
 "settings.player.lyrics.thumb_a11y" = "Show the player";
 "settings.player.lyrics_line.choice.original" = "Original";
@@ -4614,17 +4632,19 @@
 "settings.player.lyrics_line.title" = "Lyrics line";
 "settings.player.mini_player.footer" = "Apple Music style moves the mini player between two tabs as you scroll down.";
 "settings.player.mini_player.header" = "Mini player";
+"settings.player.mini_player.hint" = "Buttons, artwork, tint and scrolling";
 "settings.player.model.forget" = "Don't Specify";
 "settings.player.model.title" = "Model of %@";
 "settings.player.motion_low_data.subtitle" = "Up to about 7 MB a song. Applies to animated artwork throughout Spotifix.";
 "settings.player.motion_low_data.title" = "Download in Low Data Mode";
 "settings.player.music_close.subtitle" = "Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply.";
 "settings.player.music_close.title" = "Music-like player close";
-"settings.player.music_icons.subtitle" = "The Music app's lyrics, AirPlay and queue icons under the controls, and the AI DJ's button as a waveform, in place of Spotify's.";
+"settings.player.music_icons.subtitle" = "Turn on to customize the audio output icon and use Music icons for lyrics, queue and DJ.";
 "settings.player.music_icons.title" = "Music app icons";
 "settings.player.new_slider.title" = "New progress slider";
 "settings.player.no_clip.footer" = "Full-screen cover fills the screen with the album cover. In Low Power Mode or with Reduce Motion, the artwork background stays still.";
 "settings.player.no_clip.full_screen" = "Full-screen cover";
+"settings.player.no_clip.hint" = "Choose Colors or Fluid to show Keep background still.";
 "settings.player.no_clip.hold" = "Keep background still";
 "settings.player.no_clip.sheet_note" = "These settings apply only when a song has no clip.";
 "settings.player.no_clip.title" = "Song without a clip";
@@ -4702,11 +4722,14 @@
 "settings.player.visualizer_heat.title" = "Ignore heat warnings";
 "settings.player.visualizer_shuffle.subtitle" = "A different style with each song";
 "settings.player.visualizer_shuffle.title" = "Shuffle styles";
+"settings.player.visualizer_style.hint" = "Choose Nebula, Poster or Cut to show tuning controls.";
 "settings.player.visualizer_style.title" = "Visualizer style";
 "settings.player.visualizers.footer" = "The style changes immediately in existing player and preview visualizers. To show it, choose Visualizer under Player > Background. This page leaves the background choice unchanged. Motion rests on pause or silence and stops in the background, during player transitions, in Low Power Mode or when the device is hot.";
+"settings.player.visualizers.hint" = "Preview, shuffle and tune styles without changing the background.";
 "settings.player.visualizers.intro" = "Local styles for the redesigned player's Visualizer background.";
-"settings.player.visualizers.note" = "Hills: soft spectrum hills. Bars: a mirrored spectrum with the actual audio waveform. Nebula: slow clouds in the cover's colors. Halo: a dim turning cover with a spectrum ring. Lyrics: the sung line, large, over quieter hills. Poster: the line filled in word by word as a type poster over a print of the cover. Cut: one word at a time over the cover, cut to the singing. The last three need synced lyrics.";
+"settings.player.visualizers.note" = "Lyrics, Poster and Cut need synced lyrics.";
 "settings.player.visualizers.title" = "Visualizers";
+"settings.player.volume.subtitle" = "Show a volume slider for this device or the connected speaker.";
 "settings.player.volume.title" = "Volume";
 "settings.player.widget.header" = "Widget";
 
@@ -4881,6 +4904,7 @@
 "settings.search.audio_effects.keywords" = "equalizer eq bass treble crossfeed reverb compressor limiter";
 "settings.search.automix.keywords" = "automix crossfade gapless transition mix";
 "settings.search.backup.keywords" = "export import backup restore reset keychain diagnostics report";
+"settings.search.choose_first" = "Choose %@ first.";
 "settings.search.home.keywords" = "home page gradient";
 "settings.search.labs.keywords" = "experimental experiments flags";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

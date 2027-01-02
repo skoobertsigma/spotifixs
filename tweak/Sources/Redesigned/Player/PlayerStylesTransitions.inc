@@ -71,10 +71,10 @@ static UIViewPropertyAnimator *styleReadingTransition(SGRStyleSurface *player, S
     UIColor *background = page.backgroundColor;
     NSArray<UIView *> *body = @[page.stage, page.lyric, page.nextLyric, page.upNext, page.seek, page.elapsed, page.total];
     NSArray<UIView *> *heading = @[page.title, page.artist, page.close];
-    NSArray<UIButton *> *controls = @[page.previous, page.play, page.next, page.heart];
-    NSArray<UIButton *> *keys = @[player.previous, player.play, player.next, player.heart];
+    NSArray<SGRStyleKey *> *controls = @[page.previous, page.play, page.next, page.heart];
+    NSArray<SGRStyleKey *> *keys = @[player.previous, player.play, player.next, player.heart];
     BOOL carry = travel && CGAffineTransformIsIdentity(player.transform) && ![player isKindOfClass:SGRStyleWheel.class];
-    if (carry) for (UIButton *key in keys) key.hidden = YES;
+    if (carry) for (SGRStyleKey *key in keys) key.hidden = YES;
     void (^place)(BOOL) = ^(BOOL expanded) {
         CGFloat show = expanded ? 1 : 0;
         page.backgroundColor = expanded ? background : [background colorWithAlphaComponent:0];
@@ -102,7 +102,7 @@ static UIViewPropertyAnimator *styleReadingTransition(SGRStyleSurface *player, S
             view.transform = CGAffineTransformMakeTranslation(0, expanded || !travel ? 0 : view == page.stage ? 50 : 22);
         }
         for (NSUInteger i = 0; i < controls.count; i++) {
-            UIButton *key = controls[i], *source = keys[i];
+            SGRStyleKey *key = controls[i], *source = keys[i];
             key.alpha = carry ? 1 : show;
             CGAffineTransform t = CGAffineTransformIdentity;
             if (carry && !expanded) {
@@ -119,7 +119,7 @@ static UIViewPropertyAnimator *styleReadingTransition(SGRStyleSurface *player, S
     [motion addCompletion:^(UIViewAnimatingPosition position) {
         [cover removeFromSuperview];
         if (cover) player.art.hidden = page.art.hidden = NO;
-        if (carry) for (UIButton *key in keys) key.hidden = NO;
+        if (carry) for (SGRStyleKey *key in keys) key.hidden = NO;
         if (completion) completion(position == UIViewAnimatingPositionEnd ? opening : !opening);
     }];
     return motion;

@@ -109,6 +109,8 @@ static NSArray<NSString *> *choices(void) {
     });
     color.swatch = ^UIColor *{ return SGColorRGB(SGBackgroundRGB()); };
     color.visible = ^BOOL{ return SGBackgroundEffectiveMode() == SGBackgroundSolid; };
+    color.searchPrerequisite = modes[SGBackgroundSolid];
+    color.searchRequirement = color.searchPrerequisite.title;
     SGModRow *choose = SGActionRow(SGL(@"settings.player.photo.choose", @"Choose Photo"), nil, ^{ [page choose]; });
     choose.visible = ^BOOL{ return !SGBackgroundPhotoImage(); };
     SGModRow *replace = SGActionRow(SGL(@"settings.appbackground.replace", @"Replace Photo"), nil, ^{ [page choose]; });

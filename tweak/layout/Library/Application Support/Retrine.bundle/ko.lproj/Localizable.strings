@@ -2101,6 +2101,17 @@
 "settings.gestures.step_seconds.format" = "%@초";
 "settings.gestures.title" = "제스처";
 
+"settings.guide.appearance" = "색상, 글꼴 또는 앱 아이콘 바꾸기";
+"settings.guide.automix" = "다음 곡으로 자연스럽게 이어 듣기";
+"settings.guide.backup" = "내 설정 저장 또는 복원하기";
+"settings.guide.button" = "가이드";
+"settings.guide.effects" = "저음 또는 이퀄라이저 조절하기";
+"settings.guide.lock" = "잠금 화면에 커버 또는 가사 표시하기";
+"settings.guide.player" = "플레이어 스타일 선택하기";
+"settings.guide.power" = "발열과 배터리 소모 줄이기";
+"settings.guide.title" = "무엇을 바꿀 수 있나요?";
+"settings.guide.translation" = "가사 자동 번역하기";
+
 "settings.headgestures.action.back_15" = "15초 뒤로";
 "settings.headgestures.action.forget" = "동작 잊기";
 "settings.headgestures.action.forward_15" = "15초 앞으로";
@@ -2820,6 +2831,7 @@
 "settings.lyrics.colors.solo" = "솔로 가사";
 "settings.lyrics.colors.title" = "가사 색상";
 "settings.lyrics.colors.white" = "모두 흰색";
+"settings.lyrics.controls.header" = "컨트롤 및 화면";
 "settings.lyrics.credit.from" = "가사 제공: %@";
 "settings.lyrics.delay.format" = "%ld ms";
 "settings.lyrics.delay.title" = "지연 시간";
@@ -2833,7 +2845,7 @@
 "settings.lyrics.hide_controls.all_note" = "가사가 플레이어 전체를 채웁니다";
 "settings.lyrics.hide_controls.keep_title" = "제목 유지";
 "settings.lyrics.hide_controls.off_note" = "컨트롤을 계속 표시합니다";
-"settings.lyrics.hide_controls.room" = "마지막 터치 후 몇 초가 지나면 가사 표시 영역이 넓어집니다";
+"settings.lyrics.hide_controls.room" = "몇 초 후에 컨트롤을 숨기도록 설정하면 마이크 표시 여부와 가사 간격을 조절할 수 있습니다.";
 "settings.lyrics.hide_controls.title" = "컨트롤 숨기기";
 "settings.lyrics.hide_controls.title_note" = "커버, 제목, 상단 줄을 유지합니다. 가로 모드에서는 제목을 유지합니다";
 "settings.lyrics.hold.card" = "카드로 공유";
@@ -2944,7 +2956,7 @@
 "settings.lyrics.pixie.pause" = "가사 다운로드 일시 정지";
 "settings.lyrics.pixie.title" = "Pixie로 다운로드한 곡의 가사 저장";
 "settings.lyrics.pixie.unavailable" = "다운로드한 곡 목록이나 가사 대기열을 읽을 수 없습니다.";
-"settings.lyrics.prefer_words.subtitle" = "순서대로 모드에서도 줄 단위 싱크 가사를 지나 단어 단위 싱크를 계속 찾습니다";
+"settings.lyrics.prefer_words.subtitle" = "‘순서대로’에서 줄 단위 가사만 찾으면 단어별로 싱크가 맞는 가사를 계속 찾습니다.";
 "settings.lyrics.prefer_words.title" = "단어 단위 싱크 끝까지 찾기";
 "settings.lyrics.progressive_backing.subtitle" = "서브 가사를 부르는 시점에 맞춰 펼쳐 표시합니다";
 "settings.lyrics.progressive_backing.title" = "백킹 보컬 타이밍에 맞춰 표시";
@@ -2953,6 +2965,7 @@
 "settings.lyrics.pronunciation.hangul" = "한글";
 "settings.lyrics.pronunciation.latin" = "로마자";
 "settings.lyrics.pronunciation.subtitle" = "선택한 문자로 발음을 표시합니다.";
+"settings.lyrics.reading.header" = "발음 및 읽기";
 "settings.lyrics.retry" = "다시 시도";
 "settings.lyrics.rhymes.subtitle" = "가까운 가사 줄 끝에서 운이 맞는 단어에 밑줄을 그어요";
 "settings.lyrics.rhymes.title" = "영어 가사 라임 강조";
@@ -2963,6 +2976,7 @@
 "settings.lyrics.simplify_titles.title" = "곡 제목 간단히";
 "settings.lyrics.simulate_word_timing.subtitle" = "줄 단위로만 맞춘 가사를 단어별 추정 타이밍으로 표시합니다. 바로 적용";
 "settings.lyrics.simulate_word_timing.title" = "단어 단위 싱크 추정";
+"settings.lyrics.sources.choose" = "가사 출처와 검색 순서 선택";
 "settings.lyrics.sources.eevee_conflict.footer" = "EeveeSpotify의 가사가 켜져 있어 Spotify 가사를 처리하므로 이 소스는 꺼진 상태로 유지됩니다. 둘 다 응답하면 실행 후 Spotify가 멈출 수 있습니다. 이 소스를 사용하려면 EeveeSpotify 자체 설정에서 가사를 끄세요.";
 "settings.lyrics.sources.header" = "소스";
 "settings.lyrics.sources.row.title" = "소스";
@@ -4485,6 +4499,7 @@
 "settings.player.background.visualizer" = "비주얼라이저";
 "settings.player.behind.artwork" = "아트워크";
 "settings.player.behind.black" = "검정";
+"settings.player.behind.hint" = "‘움직임’에서 대체 배경을 설정하고, ‘플루이드’에서 움직임을 조절하거나 ‘내 사진’에서 이미지를 바꿀 수 있습니다.";
 "settings.player.behind.photo" = "내 사진";
 "settings.player.behind.title" = "플레이어 뒤";
 "settings.player.bg_desc.animated" = "노래에 Canvas나 움직이는 앨범 커버가 있으면 재생합니다.";
@@ -4504,7 +4519,7 @@
 "settings.player.center_title.title" = "곡 제목 가운데 정렬";
 "settings.player.connect_bottom_sheet.title" = "하단 시트 형태의 연결";
 "settings.player.connect_sheet_switcher.title" = "비디오 전환기에서 연결 시트 열기";
-"settings.player.controls.footer" = "음량 설정은 이 iPhone의 음량 슬라이더를 컨트롤 아래에 추가하고, 다른 기기에서 재생 중일 때는 스피커 음량 슬라이더를 추가합니다. '커버 색상 따르기'를 켜면 좋아요, 셔플, 반복 버튼이 재생 중인 노래의 색상으로 표시됩니다. '음악 앱 아이콘'과 '기기 버튼에 색상 표시'는 즉시 적용됩니다. 일부 다른 설정은 Spotify를 다시 시작해야 적용됩니다.";
+"settings.player.controls.footer" = "아이콘 변경은 바로 적용됩니다. 일부 컨트롤은 Spotify를 다시 시작해야 적용됩니다.";
 "settings.player.controls.header" = "컨트롤";
 "settings.player.controls_blur.subtitle" = "노래 제목과 재생 컨트롤이 더 잘 보이도록 배경을 부드럽게 흐립니다.";
 "settings.player.controls_blur.title" = "컨트롤 배경 흐리게";
@@ -4514,7 +4529,7 @@
 "settings.player.device_symbols.subtitle" = "AirPlay 아이콘 대신 연결된 기기의 아이콘을 표시합니다.";
 "settings.player.device_symbols.title" = "오디오 출력 기기 아이콘";
 "settings.player.disable_canvas.title" = "Canvas 비활성화";
-"settings.player.elements.header" = "플레이어 요소";
+"settings.player.elements.header" = "아이콘 및 기기";
 "settings.player.elements.hidden" = "숨김";
 "settings.player.elements.options" = "가사 옵션 버튼";
 "settings.player.elements.options.keywords" = "번역 메뉴";
@@ -4527,12 +4542,14 @@
 "settings.player.fluid.brightness" = "밝기";
 "settings.player.fluid.footer" = "'스무스'는 커버가 물처럼 부드럽게 움직이고 다음 노래의 커버가 그 사이로 흘러들도록 표현하며, 배터리를 조금 더 소모합니다. 밝기가 100%를 넘으면 흰색 텍스트가 잘 보이지 않을 수 있습니다. 노래를 일시 정지하면 배경도 멈춥니다. 움직임과 비주얼라이저에서 플루이드를 표시할 때도 이 설정이 적용됩니다.";
 "settings.player.fluid.grain" = "그레인";
+"settings.player.fluid.renderer.hint" = "‘스무스’를 선택하면 그레인을 조절할 수 있습니다.";
 "settings.player.fluid.renderer.light" = "라이트";
 "settings.player.fluid.renderer.smooth" = "스무스";
 "settings.player.fluid.renderer.title" = "스타일";
 "settings.player.fluid.saturation" = "채도";
 "settings.player.fluid.speed" = "속도";
 "settings.player.fluid.warp" = "왜곡";
+"settings.player.follows_cover.subtitle" = "좋아요, 셔플, 반복 버튼 색상을 커버에 맞춥니다.";
 "settings.player.follows_cover.title" = "커버 색상 따르기";
 "settings.player.footer.v2" = "배경은 즉시 바뀝니다. 플레이어의 ⋯ 메뉴에서도 배경을 선택할 수 있습니다.";
 "settings.player.full_screen_cover.subtitle" = "커버를 탭하면 커버만 크게 보여 줍니다. 제스처가 켜져 있으면 작동하지 않습니다.";
@@ -4579,6 +4596,7 @@
 "settings.player.landscape.cinema" = "시네마";
 "settings.player.landscape.clock" = "시계 표시";
 "settings.player.landscape.first" = "가사가 있으면 먼저 표시";
+"settings.player.landscape.hint" = "레이아웃, 커버, 가사 및 시계";
 "settings.player.landscape.layout" = "레이아웃";
 "settings.player.landscape.left" = "왼쪽";
 "settings.player.landscape.pause" = "일시 정지";
@@ -4607,7 +4625,7 @@
 "settings.player.lyric_line.size" = "가사 줄 크기";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "‘조밀하게’를 선택하면 진행 막대 위에 가사 한 줄이 표시됩니다. 더 큰 크기를 선택하면 커버 아래에 표시됩니다. 가사를 탭하면 전체 가사가 열립니다.";
+"settings.player.lyric_line.subtitle" = "켜면 크기를 선택할 수 있습니다. ‘조밀하게’를 선택하면 진행 막대 위에, 더 큰 크기를 선택하면 커버 아래에 가사가 표시됩니다.";
 "settings.player.lyric_line.title" = "가사 한 줄";
 "settings.player.lyrics.thumb_a11y" = "플레이어 표시";
 "settings.player.lyrics_line.choice.original" = "원문";
@@ -4616,17 +4634,19 @@
 "settings.player.lyrics_line.title" = "가사 줄";
 "settings.player.mini_player.footer" = "Apple Music 스타일은 아래로 스크롤할 때 미니 플레이어를 두 탭 사이로 이동시킵니다.";
 "settings.player.mini_player.header" = "미니 플레이어";
+"settings.player.mini_player.hint" = "버튼, 커버, 색조 및 스크롤";
 "settings.player.model.forget" = "지정 안 함";
 "settings.player.model.title" = "%@ 모델";
 "settings.player.motion_low_data.subtitle" = "노래당 최대 약 7MB. Spotifix 전체의 움직이는 아트워크에 적용됩니다.";
 "settings.player.motion_low_data.title" = "저데이터 모드에서 다운로드";
 "settings.player.music_close.subtitle" = "탭해서 닫으면 플레이어가 단계적으로 접혀 미니 플레이어로 바뀝니다. 아래로 끌면 손가락을 따라 움직입니다. Spotify를 다시 시작하면 적용됩니다.";
 "settings.player.music_close.title" = "음악 앱처럼 플레이어 닫기";
-"settings.player.music_icons.subtitle" = "컨트롤 아래에 Spotify 아이콘 대신 음악 앱의 가사, AirPlay, 대기열 아이콘을 표시하고, AI DJ 버튼을 파형으로 바꿉니다.";
+"settings.player.music_icons.subtitle" = "켜면 오디오 출력 아이콘을 바꾸고 가사, 대기열, DJ에 음악 앱 아이콘을 사용할 수 있습니다.";
 "settings.player.music_icons.title" = "음악 앱 아이콘";
 "settings.player.new_slider.title" = "새로운 진행 슬라이더";
 "settings.player.no_clip.footer" = "전체 화면 커버는 앨범 커버로 화면을 가득 채웁니다. 저전력 모드나 동작 줄이기를 켜면 배경이 움직이지 않습니다.";
 "settings.player.no_clip.full_screen" = "전체 화면 커버";
+"settings.player.no_clip.hint" = "‘색상’ 또는 ‘플루이드’를 선택하면 ‘배경 움직임 멈추기’가 표시됩니다.";
 "settings.player.no_clip.hold" = "배경 움직임 멈추기";
 "settings.player.no_clip.sheet_note" = "이 설정은 클립이 없는 노래에만 적용됩니다.";
 "settings.player.no_clip.title" = "클립이 없는 노래";
@@ -4704,11 +4724,14 @@
 "settings.player.visualizer_heat.title" = "열 경고 무시";
 "settings.player.visualizer_shuffle.subtitle" = "노래마다 다른 스타일";
 "settings.player.visualizer_shuffle.title" = "스타일 섞기";
+"settings.player.visualizer_style.hint" = "‘성운’, ‘포스터’ 또는 ‘컷’을 선택하면 세부 설정이 표시됩니다.";
 "settings.player.visualizer_style.title" = "비주얼라이저 스타일";
 "settings.player.visualizers.footer" = "기존 플레이어 및 미리보기 비주얼라이저에 스타일이 즉시 적용됩니다. 스타일을 표시하려면 플레이어 > 배경에서 비주얼라이저를 선택하세요. 이 페이지에서는 배경 선택이 변경되지 않습니다. 모션은 일시 정지나 무음 상태일 때 정지하며, 백그라운드 환경, 플레이어 전환 중, 저전력 모드 또는 기기가 뜨거울 때 중단됩니다.";
+"settings.player.visualizers.hint" = "배경을 바꾸지 않고 스타일을 미리 보고, 무작위로 섞거나 세부 설정을 조절할 수 있습니다.";
 "settings.player.visualizers.intro" = "재설계 플레이어의 비주얼라이저 배경을 위한 로컬 스타일입니다.";
-"settings.player.visualizers.note" = "언덕: 부드러운 스펙트럼 형태의 언덕. 막대: 실제 오디오 파형을 반영하는 대칭형 스펙트럼 막대. 성운: 커버 색상으로 천천히 움직이는 구름. 헤일로: 스펙트럼 고리가 둘러진 어두운 커버가 천천히 회전합니다. 가사: 낮아진 언덕 위에 현재 부르는 가사를 크게 표시합니다. 포스터: 커버에 인쇄된 듯한 타이포그래피로 단어를 하나씩 채워 표시합니다. 컷: 노래에 맞춰 장면이 전환되듯 커버 위에 단어를 하나씩 표시합니다. 마지막 세 가지 스타일에는 싱크 가사가 필요합니다.";
+"settings.player.visualizers.note" = "‘가사’, ‘포스터’, ‘컷’에는 싱크 가사가 필요합니다.";
 "settings.player.visualizers.title" = "비주얼라이저";
+"settings.player.volume.subtitle" = "이 기기나 연결된 스피커의 음량 슬라이더를 표시합니다.";
 "settings.player.volume.title" = "음량";
 "settings.player.widget.header" = "위젯";
 
@@ -4883,6 +4906,7 @@
 "settings.search.audio_effects.keywords" = "이퀄라이저 eq 이큐 베이스 고음 크로스피드 리버브 컴프레서 리미터 음향 효과";
 "settings.search.automix.keywords" = "오토믹스 크로스페이드 갭리스 트랜지션 믹스 automix";
 "settings.search.backup.keywords" = "내보내기 가져오기 백업 복원 초기화 키체인 진단 보고서";
+"settings.search.choose_first" = "먼저 ‘%@’ 항목을 선택하세요.";
 "settings.search.home.keywords" = "홈 페이지 그라데이션 그라디언트";
 "settings.search.labs.keywords" = "실험실 실험 플래그 labs flags";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

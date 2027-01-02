@@ -111,6 +111,7 @@ CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/QueueToast.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SGLastTrack.h"
@@ -4576,18 +4577,58 @@ static void checkPlayerSearch(void) {
     id saved = [defaults objectForKey:SGKeySearchRecents];
     SGSearchForgetRecents();
     __block SGModPage *built;
+    SGModRow *cover = SGShownRow(@"Full screen cover on tap", nil, SGKeyHideFullScreenCover);
+    SGModSection *toast = SGNotedSection(nil, @[SGSearchIdentified(SGChoiceRow(@"Queue notification", nil,
+        SGKeyQueueToastStyle, @[@"Default", @"Compact", @"Off"], 0), SGKeyQueueToastStyle)], @"Queue only");
     SGModRow *player = SGSearchIdentified(SGPageRow(@"Player", ^UIViewController *{
-        built = (SGModPage *)SGRPlayerSettingsPage(@[SGRPlayerButtonsSection()]);
+        built = (SGModPage *)SGRPlayerSettingsPage(@[toast, SGRPlayerButtonsSection(), SGSection(nil, @[cover])]);
         return built;
     }), @"page.player.redesigned");
     SGModPage *root = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:@[SGSection(nil, @[player])] footer:nil];
     SGSettingsIndex *index = [SGSettingsIndex new];
     [index startWithRoot:root];
     HARNESS_CHECK([index step] && built && !built.isViewLoaded && ![built valueForKey:@"preview"] && ![built valueForKey:@"backgrounds"]);
+    NSUInteger toastIndex = [built.sections indexOfObjectIdenticalTo:toast];
+    HARNESS_CHECK(toastIndex != NSNotFound && toastIndex > 0 && [built.sections[toastIndex - 1].title isEqual:@"Queue"]);
+    SGModSection *artwork = nil;
+    for (SGModSection *section in built.sections) if ([section.rows containsObject:cover]) artwork = section;
+    HARNESS_CHECK([artwork.title isEqual:@"Artwork"] && [artwork.rows.firstObject.key isEqual:SGRKeyPlayerCoverCD]);
     SGSettingsHit *queue = [index hitsForQuery:@"Queue"].firstObject;
     SGSettingsHit *size = [index hitsForQuery:@"Lyrics line size"].firstObject;
     HARNESS_CHECK(([queue.place isEqual:@[player.searchIdentifier, SGRKeyPlayerQueueStyle]]));
     HARNESS_CHECK(([size.place isEqual:@[player.searchIdentifier, SGRKeyPlayerLyricLine @".small"]]));
+    HARNESS_CHECK([size.prerequisiteTitle isEqual:@"Lyrics Line"]);
+    SGSettingsHit *photo = [index hitsForQuery:@"Choose Photo"].firstObject;
+    SGSettingsHit *warp = [index hitsForQuery:@"Warp"].firstObject;
+    HARNESS_CHECK([photo.prerequisiteTitle isEqual:@"Behind the Player"] && [photo.requiredChoice isEqual:@"Your Photo"]);
+    HARNESS_CHECK([warp.prerequisiteTitle isEqual:@"Behind the Player"] && [warp.requiredChoice isEqual:@"Fluid"]);
+    // The compact categories retain the old places and open directly to their controls, without opening a preview.
+    NSDictionary *before = storedSettings();
+    SGSettingsHit *next = [index hitsForQuery:@"Next button"].firstObject;
+    HARNESS_CHECK((next.open && [next.place isEqual:@[player.searchIdentifier, SGRKeyBarNextButton]]));
+    SGModPage *mini = (SGModPage *)next.open();
+    HARNESS_CHECK([mini.title isEqual:@"Mini player"] && !mini.isViewLoaded);
+    HARNESS_CHECK([[mini.sections.firstObject.rows valueForKey:@"key"] containsObject:SGRKeyBarNextButton]);
+    SGSettingsHit *clock = [index hitsForQuery:@"Show clock"].firstObject;
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        HARNESS_CHECK((clock.open && [clock.place isEqual:@[player.searchIdentifier, SGRKeyLandscapeClock]]));
+        SGModPage *landscape = (SGModPage *)clock.open();
+        HARNESS_CHECK([landscape.title isEqual:@"Landscape player"] && !landscape.isViewLoaded);
+        HARNESS_CHECK([landscape.sections.firstObject.rows.firstObject.key isEqual:SGRKeyPlayerLandscape]);
+        HARNESS_CHECK(landscape.sections.firstObject.rows.count >= 3 &&
+                      landscape.sections.firstObject.rows[1].visualPreview && landscape.sections.firstObject.rows[2].visualPreview);
+    } else HARNESS_CHECK(!clock);
+    SGSettingsHit *visualizers = [index hitsForQuery:@"Visualizers"].firstObject;
+    HARNESS_CHECK(visualizers.opens && visualizers.open && [visualizers.place.lastObject isEqual:@"page.visualizers"]);
+    SGModPage *tuning = (SGModPage *)visualizers.open();
+    SGModRow *style = tuning.sections.firstObject.rows.firstObject;
+    HARNESS_CHECK(!tuning.isViewLoaded && style.visualPreview && [style.subtitle containsString:@"Nebula"]);
+    NSUInteger options = 0;
+    for (SGModSection *section in tuning.sections) for (SGModRow *row in section.rows) if (row.visible) {
+        HARNESS_CHECK(row.searchPrerequisite == style && [style.menu containsObject:row.searchRequirement]);
+        options++;
+    }
+    HARNESS_CHECK(options == 9 && [before isEqual:storedSettings()] && !built.isViewLoaded);
     for (NSString *option in @[@"Spotify", @"Apple Music"]) HARNESS_CHECK([[index hitsForQuery:option] containsObject:queue]);
     for (NSString *option in @[@"Compact", @"19 pt", @"17 pt"]) HARNESS_CHECK([[index hitsForQuery:option] containsObject:size]);
     [index rememberPlace:queue.place];
@@ -4790,6 +4831,13 @@ static void checkPlayerSearch(void) {
             SGModRow *size = rowTitled(@"Lyrics line size");
             HARNESS_CHECK(rowTitled(@"Lyrics Line").changed && [size.waitsOn isEqual:SGRKeyPlayerLyricLine]);
             HARNESS_CHECK(size && linePath && [pathOf(size) isEqual:[NSIndexPath indexPathForRow:linePath.row + 1 inSection:linePath.section]]);
+            SGModSection *lyrics = page().sections[linePath.section];
+            HARNESS_CHECK([lyrics.title isEqual:@"Lyrics"] && [lyrics.rows containsObject:rowTitled(@"Lyrics options button")] &&
+                          [lyrics.rows containsObject:rowTitled(@"Lyrics scroll timestamp")]);
+            SGModSection *queue = page().sections[pathOf(rowTitled(@"Queue")).section];
+            HARNESS_CHECK([queue.title isEqual:@"Queue"] && [queue.rows containsObject:rowTitled(@"Queue search bar")] &&
+                          [queue.rows containsObject:rowTitled(@"Show recently played songs in queue")]);
+            HARNESS_CHECK(pathOf(buttonsRow()).section == pathOf(rowTitled(@"Reset player layout")).section + 1);
             HARNESS_CHECK(([size.menu isEqual:@[@"Compact", @"19 pt", @"17 pt"]]));
             size.chosen(size.menu.count - 1);
             HARNESS_CHECK(SGRPlayerLineSmall() && [size.value() isEqual:@"17 pt"]);
@@ -4893,6 +4941,9 @@ static void checkPlayerSearch(void) {
                 step:@"VoiceOver: the card one element, the demo a button" detail:[NSString stringWithFormat:@"button \"%@\" traits %llu", toggle.accessibilityLabel, toggle.accessibilityTraits]];
         [self expect:[noClip().value() isEqualToString:@"Fluid"] && [noClip().menu isEqual:@[@"Still", @"Colors", @"Fluid", @"Full-screen cover", @"Visualizer"]] && pathOf(noClip()) && !rowTitled(@"Full-screen cover without a clip") && !rowTitled(@"Visualizer when there's no clip")
                 step:@"one Song without a clip choice, Fluid with both switches unset" detail:[NSString stringWithFormat:@"reads %@ of %@; %@", noClip().value(), noClip().menu, switches()]];
+        HARNESS_CHECK(pathOf(rowTitled(@"Visualizers")) && !pathOf(rowTitled(@"Visualizer style")));
+        HARNESS_CHECK(noClip().searchPrerequisite == rowTitled(@"Behind the Player") && [noClip().searchRequirement isEqual:@"Animated"]);
+        HARNESS_CHECK(rowTitled(@"Keep background still").searchPrerequisite == noClip() && [noClip().subtitle containsString:@"Fluid"]);
     });
     // Covered by another page, the card does nothing; the background's switches changed meanwhile, as elsewhere.
     step(0, ^{ SGRHarnessReportAlbum(@"spotify:album:0000000000000000000099"); });
@@ -4972,6 +5023,7 @@ static void checkPlayerSearch(void) {
     });
     step(0, ^{
         choose(@"Visualizer");
+        HARNESS_CHECK(pathOf(rowTitled(@"Visualizers")) && pathOf(rowTitled(@"Visualizer style")));
         [self expect:!stored(SGRKeyPlayerAnimatedStill) && stored(SGRKeyPlayerAnimatedVisualiser) && demo() && hillsOn() && !stillShown() && !motionOn()
                 step:@"Visualizer chosen: its switch alone on, the hills on the card" detail:[NSString stringWithFormat:@"%@; %@", switches(), cardState()]];
     });

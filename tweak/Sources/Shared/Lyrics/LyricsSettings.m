@@ -43,10 +43,21 @@ SGModRow *SGDeleteSavedLyricsRow(dispatch_block_t openOfflineSettings) {
     return deleteSaved;
 }
 
-NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
-    SGModRow *offline = SGSwitchRow(SGL(@"settings.lyrics.offline.title", @"Keep lyrics for offline listening"),
-        SGL(@"settings.lyrics.offline.subtitle", @"Saved lyrics play without a connection."), SGKeyLyricsOffline);
+static SGModSection *savedLyricsSection(void) {
+    SGModRow *savedSearch = SGWithNew(SGPageRow(SGL(@"settings.listening.search_lyrics", @"Search saved lyrics"),
+        ^UIViewController *{ return SGSavedLyricsSearchPage(); }), @"160.listening.searchLyrics");
+    SGModRow *favourites = SGWithNew(SGPageRow(SGL(@"settings.listening.favourite_lyrics", @"Favourite lyrics"),
+        ^UIViewController *{ return SGFavouriteLyricsPage(); }), @"160.listening.favouriteLyrics");
+    savedSearch.searchIdentifier = @"page.lyrics.searchSaved";
+    favourites.searchIdentifier = @"page.lyrics.favourites";
+    favourites.searchLeaf = savedSearch.searchLeaf = YES;
+    return SGSection(SGL(@"settings.pixie.lyrics.saved", @"Saved lyrics"), @[savedSearch, favourites]);
+}
+
+static SGModSection *sourcesSection(BOOL namingSource) {
     SGModRow *sources = SGPageRow(SGL(@"settings.lyrics.sources.row.title", @"Sources"), ^UIViewController *{ return SGLyricsSourcesPage(); });
+    sources.searchIdentifier = @"page.lyrics.sources";
+    sources.subtitle = SGL(@"settings.lyrics.sources.choose", @"Choose sources and set their order");
     sources.value = ^NSString *{
         // The first one asked and how many follow it, short enough to sit beside the title.
         NSArray<NSString *> *order = SGLyricsOrder();
@@ -54,51 +65,68 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
         NSString *first = SGLyricsProviderFor(order.firstObject).name;
         return order.count == 1 ? first : [NSString stringWithFormat:SGL(@"settings.lyrics.sources.summary.format", @"%@ +%lu"), first, (unsigned long)order.count - 1];
     };
-    SGModRow *imported = SGPageRow(SGL(@"settings.lyrics.imported_lrc.title", @"Imported lyrics files"), ^UIViewController *{ return SGImportedLRCPage(); });
-    imported.searchIdentifier = @"page.lyrics.imported";
-    sources.searchIdentifier = @"page.lyrics.sources";
-    imported.value = ^NSString *{
-        NSUInteger count = SGImportedLRCFiles().count;
-        return count ? @(count).stringValue : SGL(@"settings.lyrics.imported_lrc.value.none", @"None");
-    };
-    SGModRow *words = SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"), SGL(@"settings.lyrics.prefer_words.subtitle", @"In In order mode, keep looking past line-timed lyrics"), SGKeyLyricsPreferWordTiming);
-    NSMutableArray *files = [NSMutableArray arrayWithObjects:imported, offline, SGDeleteSavedLyricsRow(nil), nil];
-    SGModRow *favourites = SGWithNew(SGPageRow(SGL(@"settings.listening.favourite_lyrics", @"Favourite lyrics"),
-        ^UIViewController *{ return SGFavouriteLyricsPage(); }), @"160.listening.favouriteLyrics");
-    SGModRow *savedSearch = SGWithNew(SGPageRow(SGL(@"settings.listening.search_lyrics", @"Search saved lyrics"),
-        ^UIViewController *{ return SGSavedLyricsSearchPage(); }), @"160.listening.searchLyrics");
-    favourites.searchLeaf = savedSearch.searchLeaf = YES;
-    [files addObjectsFromArray:@[favourites, savedSearch]];
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words,
-        SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks), nil];
-    // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch
-    // says so, or its credit under the lyrics reads as the switch not working (issue #20).
-    if (SGPixieLyricsAvailable() && SGLyricsEnabled()) {
-        SGModRow *bulk = SGOptionRow(SGL(@"settings.lyrics.pixie.title", @"Save lyrics for Pixie downloads"),
-            SGL(@"settings.lyrics.pixie.hint", @"Ask your enabled lyrics sources about downloaded songs. Turning this off cancels the queue, not the saved lyrics."), SGKeyPixieLyrics);
-        bulk.waitsOn = SGKeyLyricsOffline;
-        bulk.changed = offline.changed = ^(BOOL on){ SGPixieLyricsSettingsChanged(); };
-        SGModRow *pause = SGOptionRow(SGL(@"settings.lyrics.pixie.pause", @"Pause lyrics downloads"),nil,SGKeyPixieLyricsPaused);
-        pause.changed = bulk.changed;
-        SGPixieStatusRow *status = SGPixieStatusRow.new;
-        status.title = SGL(@"settings.lyrics.pixie.missing", @"Download missing lyrics");
-        status.action = ^{ SGPixieLyricsDownloadMissing(); };
-        pause.visible = status.visible = ^BOOL { return SGFlag(SGKeyPixieLyrics,NO) && SGFlag(SGKeyLyricsOffline,YES); };
-        [NSNotificationCenter.defaultCenter addObserver:status selector:@selector(refresh:) name:SGPixieLyricsProgress object:nil];
-        [status refresh:nil];
-        [files addObjectsFromArray:@[bulk,pause,status]];
+    SGModRow *allTracks = SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"),
+        SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks);
+    SGModRow *words = SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"),
+        SGL(@"settings.lyrics.prefer_words.subtitle", @"With “In order”, keep looking for word timing if only lines are synced."), SGKeyLyricsPreferWordTiming);
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, allTracks, SGLyricsTypesRow(), words, nil];
+    // Spicy Lyrics requires credit even when the user switches off other source names (issue #20).
+    if (namingSource) {
+        [rows addObject:SGOptionRow(SGL(@"settings.lyrics.show_source.title", @"Show source"),
+            SGL(@"settings.lyrics.show_source.subtitle", @"Spicy Lyrics is always credited after the last line: its terms ask for it"), SGKeyLyricsCredit)];
     }
-    if (namingSource) [rows addObject:SGOptionRow(SGL(@"settings.lyrics.show_source.title", @"Show source"), SGL(@"settings.lyrics.show_source.subtitle", @"Spicy Lyrics is always credited after the last line: its terms ask for it"), SGKeyLyricsCredit)];
     NSString *note = nil;
     if (SGEeveeLyricsOn()) {
-        [rows addObject:SGOptionRow(SGL(@"settings.lyrics.use_beside_eevee.title", @"Use these sources anyway"), SGL(@"settings.lyrics.use_beside_eevee.subtitle", @"Only if EeveeSpotify's lyrics are really off"), SGKeyLyricsBesideEevee)];
+        [rows addObject:SGOptionRow(SGL(@"settings.lyrics.use_beside_eevee.title", @"Use these sources anyway"),
+            SGL(@"settings.lyrics.use_beside_eevee.subtitle", @"Only if EeveeSpotify's lyrics are really off"), SGKeyLyricsBesideEevee)];
         note = SGL(@"settings.lyrics.sources.eevee_conflict.footer", @"EeveeSpotify's lyrics are on, so it answers Spotify's lyrics and these sources stay "
                                                 @"off: both answering froze Spotify after launch. Turn its lyrics off in its own "
                                                 @"settings to use these.");
     }
-    return @[SGNotedSection(SGL(@"settings.lyrics.sources.header", @"Sources"), rows, note),
-             SGSection(SGL(@"settings.lyrics.accounts.header", @"Source accounts"), @[SGSpicyLyricsKeyRow(), SGDeezerARLRow()]),
-             SGSection(SGL(@"settings.lyrics.files.header", @"Offline & imported lyrics"), files)];
+    return SGNotedSection(SGL(@"settings.lyrics.sources.header", @"Sources"), rows, note);
+}
+
+static SGModSection *offlineLyricsSection(void) {
+    SGModRow *imported = SGPageRow(SGL(@"settings.lyrics.imported_lrc.title", @"Imported lyrics files"), ^UIViewController *{ return SGImportedLRCPage(); });
+    imported.searchIdentifier = @"page.lyrics.imported";
+    imported.value = ^NSString *{
+        NSUInteger count = SGImportedLRCFiles().count;
+        return count ? @(count).stringValue : SGL(@"settings.lyrics.imported_lrc.value.none", @"None");
+    };
+    SGModRow *offline = SGSwitchRow(SGL(@"settings.lyrics.offline.title", @"Keep lyrics for offline listening"),
+        SGL(@"settings.lyrics.offline.subtitle", @"Saved lyrics play without a connection."), SGKeyLyricsOffline);
+    NSMutableArray<SGModRow *> *files = [NSMutableArray arrayWithObjects:imported, offline, nil];
+    if (SGPixieLyricsAvailable() && SGLyricsEnabled()) {
+        SGModRow *bulk = SGOptionRow(SGL(@"settings.lyrics.pixie.title", @"Save lyrics for Pixie downloads"),
+            SGL(@"settings.lyrics.pixie.hint", @"Ask your enabled lyrics sources about downloaded songs. Turning this off cancels the queue, not the saved lyrics."), SGKeyPixieLyrics);
+        bulk.waitsOn = SGKeyLyricsOffline;
+        bulk.changed = offline.changed = ^(BOOL on) { SGPixieLyricsSettingsChanged(); };
+        SGModRow *pause = SGOptionRow(SGL(@"settings.lyrics.pixie.pause", @"Pause lyrics downloads"), nil, SGKeyPixieLyricsPaused);
+        pause.changed = bulk.changed;
+        SGPixieStatusRow *status = SGPixieStatusRow.new;
+        status.title = SGL(@"settings.lyrics.pixie.missing", @"Download missing lyrics");
+        status.action = ^{ SGPixieLyricsDownloadMissing(); };
+        status.searchIdentifier = @"action.lyrics.downloadMissing";
+        // The page follows this chain up to the first switch that needs turning on.
+        pause.waitsOn = status.waitsOn = SGKeyPixieLyrics;
+        [NSNotificationCenter.defaultCenter addObserver:status selector:@selector(refresh:) name:SGPixieLyricsProgress object:nil];
+        [status refresh:nil];
+        [files addObjectsFromArray:@[bulk, pause, status]];
+    }
+    // Storage links directly to this action on the Lyrics page.
+    [files addObject:SGDeleteSavedLyricsRow(nil)];
+    return SGSection(SGL(@"settings.lyrics.files.header", @"Offline & imported lyrics"), files);
+}
+
+NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
+    SGModRow *spicy = SGSpicyLyricsKeyRow(), *deezer = SGDeezerARLRow();
+    spicy.searchIdentifier = @"action.lyrics.spicyKey";
+    deezer.searchIdentifier = @"action.lyrics.deezerARL";
+    SGModSection *accounts = SGSection(SGL(@"settings.lyrics.accounts.header", @"Source accounts"), @[spicy, deezer]);
+    // The built-in category lists both account names and indexes their actions for search.
+    accounts.category = SGPageRow(accounts.title, nil);
+    accounts.category.searchIdentifier = @"page.lyrics.accounts";
+    return @[savedLyricsSection(), sourcesSection(namingSource), accounts, offlineLyricsSection()];
 }
 
 SGModRow *SGLockScreenLyricsRow(void) {
@@ -150,7 +178,8 @@ SGModRow *SGLyricsJapaneseReadingRow(void) {
                 [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRomanisedDidChangeNotification object:nil];
             });
     japanese.searchIdentifier = SGKeyLyricsJapaneseKana;
-    japanese.visible = ^BOOL { return SGFlag(SGKeyLyricsRomanised, NO) && !SGFlag(SGKeyLyricsPronunciationHangul, NO); };
+    japanese.waitsOn = SGKeyLyricsRomanised;
+    japanese.visible = ^BOOL { return !SGFlag(SGKeyLyricsPronunciationHangul, NO); };
     return japanese;
 }
 
@@ -168,9 +197,12 @@ SGModRow *SGLyricsWordTimingRow(void) {
 
 // Read wherever lines are timed, so it applies as the thumb moves.
 SGModRow *SGLyricsDelayRow(void) {
-    return SGSliderRow(SGL(@"settings.lyrics.delay.title", @"Delay"), nil, 0, 1000, 25, ^double { return SGInt(SGKeyLyricsDelay, 0); },
-                       ^(double value) { SGSetInt(SGKeyLyricsDelay, lround(value)); },
-                       ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.lyrics.delay.format", @"%ld ms"), lround(value)]; });
+    SGModRow *row = SGSliderRow(SGL(@"settings.lyrics.delay.title", @"Delay"), nil, 0, 1000, 25,
+        ^double { return SGInt(SGKeyLyricsDelay, 0); },
+        ^(double value) { SGSetInt(SGKeyLyricsDelay, lround(value)); },
+        ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.lyrics.delay.format", @"%ld ms"), lround(value)]; });
+    row.searchIdentifier = SGKeyLyricsDelay;
+    return row;
 }
 
 SGModRow *SGLyricsFuriganaRow(void) {
@@ -242,6 +274,7 @@ UIViewController *SGLyricsTypesPage(void) {
 
 SGModRow *SGLyricsTypesRow(void) {
     SGModRow *row = SGPageRow(SGL(@"settings.lyrics.types.title", @"Request mode & lyric types"), ^UIViewController *{ return SGLyricsTypesPage(); });
+    row.searchIdentifier = @"page.lyrics.types";
     row.value = ^NSString *{
         NSInteger mode = SGInt(SGKeyLyricsAskMode, 1);
         NSArray<NSString *> *names = askModeNames();

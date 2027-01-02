@@ -208,7 +208,7 @@ static SGRStyleReveal stylePull(SGRStyleReveal start, CGPoint delta, CGRect canv
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
     if (gesture != _pull) return YES;
     for (UIView *v = touch.view; v && v != self.view; v = v.superview) {
-        if ([v isKindOfClass:UIButton.class] && [v viewWithTag:1701]) break;
+        if ([v isKindOfClass:SGRStyleKey.class] && [v viewWithTag:1701]) break;
         if ([v isKindOfClass:UIControl.class] || [v isKindOfClass:UIScrollView.class]) return NO;
     }
     return _appeared && [self styleCanPullDown];

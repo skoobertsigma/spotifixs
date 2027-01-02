@@ -282,7 +282,7 @@ static void checkWheelInk(SGRStyleSurface *view, NSArray<UIView *> *items) {
     for (UIView *item in items) {
         CGRect box = [item convertRect:item.bounds toView:view];
         // Only sample the middle of a button so the bezel can't pass as ink.
-        if ([item isKindOfClass:UIButton.class])
+        if ([item isKindOfClass:SGRStyleKey.class])
             box = CGRectInset(box, box.size.width * .27, box.size.height * .27);
         HARNESS_CHECK(CGRectContainsRect(view.bounds, box));
         unsigned ink = 0;
@@ -461,7 +461,15 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
         if (!button.accessibilityLabel.length || !(hit == button || [hit isDescendantOfView:button]))
             HARNESS_FAIL(@"%@ %@ button missed at %@, hit %@", view.class, button.accessibilityLabel, NSStringFromCGPoint(point), hit);
     }
-    HARNESS_CHECK(view.heart.buttonType == UIButtonTypeCustom && [view.heart imageForState:UIControlStateSelected]);
+    view.heart.selected = YES;
+    [view.heart layoutIfNeeded];
+    UIImageView *heart = (id)view.heart.glyphLayer.delegate;
+    HARNESS_CHECK(heart.image && [heart.tintColor isEqual:UIColor.systemPinkColor]);
+    HARNESS_CHECK(view.heart.accessibilityTraits & UIAccessibilityTraitSelected);
+    view.heart.selected = NO;
+    [view.heart layoutIfNeeded];
+    HARNESS_CHECK(heart.image && [heart.tintColor isEqual:view.heart.tintColor]);
+    HARNESS_CHECK(!(view.heart.accessibilityTraits & UIAccessibilityTraitSelected));
     checkSeek(view);
     if (style == SGRStyleHero || style == SGRStyleBedside || style == SGRStyleCinema || style == SGRStyleTime)
         checkRotatedStyle(view);
@@ -954,16 +962,19 @@ static void measureGallery(UIWindow *window) {
     SGRStyleGallery *gallery = [[StyleGalleryPhone alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
     gallery.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
     gallery.motionEnabled = YES;
-    __block NSInteger built = 0;
+    __block NSInteger built = 0, entering = 0;
+    __block double madeAt = 0;
     UIImage *art = [UIImage systemImageNamed:@"music.note"];
     gallery.makePreview = ^SGRStyleSurface *(NSInteger index, CGSize size) {
         built++;
+        entering = index;
         SGRStyleSurface *face = SGRMakeStyle(index, size, YES);
         face.title.text = @"An example track";
         face.artist.text = @"An artist";
         face.art.image = art;
         [face updateContent];
         [face displayPosition:68 duration:224];
+        madeAt = CACurrentMediaTime();
         return face;
     };
     [window addSubview:gallery];
@@ -973,6 +984,8 @@ static void measureGallery(UIWindow *window) {
     enum { samples = 144, passes = 4 };
     double times[2][passes * samples];
     size_t counts[2] = {0, 0};
+    double create[SGRStyleEnd] = {0}, present[SGRStyleEnd] = {0};
+    unsigned mounts[SGRStyleEnd] = {0};
     CGFloat travel = (SGRStyleCount() - 1) * pages.bounds.size.width;
     for (int pass = 0; pass < passes; pass++) {
         NSInteger initial = built;
@@ -985,6 +998,11 @@ static void measureGallery(UIWindow *window) {
             [gallery layoutIfNeeded];
             CFTimeInterval end = CACurrentMediaTime();
             int mounting = last != built;
+            if (mounting) {
+                mounts[entering]++;
+                create[entering] += (madeAt - start) * 1000;
+                present[entering] += (end - madeAt) * 1000;
+            }
             times[mounting][counts[mounting]++] = (end - start) * 1000;
         }
         [gallery scrollViewDidEndDragging:pages willDecelerate:NO];
@@ -998,6 +1016,9 @@ static void measureGallery(UIWindow *window) {
         printf("gallery CPU %s n=%zu median=%.3fms p95=%.3fms max=%.3fms\n", i ? "mount" : "scroll",
             n, times[i][n / 2], times[i][(n - 1) * 95 / 100], times[i][n - 1]);
     }
+    for (NSInteger i = 0; i < SGRStyleCount(); i++) if (mounts[i])
+        printf("gallery CPU %s n=%u mean through factory=%.3fms mean attach/layout=%.3fms\n",
+            SGRStyleName(i).UTF8String, mounts[i], create[i] / mounts[i], present[i] / mounts[i]);
     [gallery removeFromSuperview];
 }
 

@@ -15,6 +15,7 @@
 #import "Settings/SGGlowSwitch.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
+#import "Core/SGLocalize.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Sing/Sing.h"
@@ -75,6 +76,75 @@ static void checkSliderText(UIView *host) {
     CGRect t = title.frame, v = value.frame;
     BOOL placed = rtl ? CGRectGetMinX(v) == 16 && CGRectGetMaxX(t) == 284 : CGRectGetMaxX(v) == 284 && CGRectGetMinX(t) == 16;
     if (!placed || CGRectIntersectsRect(t, v)) HARNESS_FAIL(@"slider row: title %@, value %@", NSStringFromCGRect(t), NSStringFromCGRect(v));
+}
+
+@interface SGModPage (WaitingTick)
+- (void)tick;
+@end
+@interface SGWaitingProbe : SGModPage
+@property (nonatomic, strong) SGModRow *nudged;
+@end
+@implementation SGWaitingProbe
+- (void)nudgeSwitch:(SGModRow *)row { self.nudged = row; }
+@end
+
+// The same gate annotation must fit both reading directions, including a
+// slider with a manually measured height and a live menu that replaces itself.
+static void checkWaitingRows(UIView *host) {
+    __block BOOL masterOn = NO, childOn = NO;
+    __block NSString *level = @"Quiet";
+    SGModRow *master = SGOptionRow(@"Playback effects", nil, @"probe.master");
+    master.readSwitch = ^{ return masterOn; };
+    SGModRow *child = SGOptionRow(@"Equalizer", nil, @"probe.child");
+    child.readSwitch = ^{ return childOn; };
+    child.waitsOn = master.key;
+    SGModRow *menu = SGMenuRow(@"Level", @[@"Quiet", @"Loud"], ^{ return level; }, nil);
+    menu.subtitle = @"Adjust volume.";
+    SGModRow *slider = SGSliderRow(@"Strength", @"Between tracks.", 0, 100, 1, ^{ return 35.; }, nil, nil);
+    menu.waitsOn = slider.waitsOn = child.key;
+    SGWaitingProbe *page = [[SGWaitingProbe alloc] initWithTitle:@"Gates" intro:nil
+        sections:@[SGSection(nil, @[master, child, menu, slider])] footer:nil];
+    page.view.frame = CGRectMake(0, 0, 320, 740);
+    [host addSubview:page.view];
+    UITableView *table = page.tableView;
+    [table layoutIfNeeded];
+    NSIndexPath *menuPath = [NSIndexPath indexPathForRow:2 inSection:0], *sliderPath = [NSIndexPath indexPathForRow:3 inSection:0];
+    NSString *format = SGL(@"settings.page.waiting.a11y", @"Turn on %@ first.");
+    NSString *hint = [NSString stringWithFormat:format, master.title];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:menuPath];
+    UIListContentConfiguration *content = (id)cell.contentConfiguration;
+    HARNESS_CHECK([content.secondaryText containsString:hint] && [content.secondaryText containsString:menu.subtitle]);
+    HARNESS_CHECK([cell.accessibilityHint isEqual:hint] && ![cell.accessibilityLabel containsString:hint]);
+    [table.delegate tableView:table didSelectRowAtIndexPath:menuPath];
+    HARNESS_CHECK(page.nudged == master);
+    level = @"Loud";
+    [page tick];
+    UIButton *button = (id)cell.accessoryView;
+    HARNESS_CHECK(!button.enabled && [button.accessibilityValue isEqual:level] && [button.accessibilityHint isEqual:hint]);
+
+    masterOn = YES;
+    [UIView performWithoutAnimation:^{ [page tick]; [table layoutIfNeeded]; }];
+    hint = [NSString stringWithFormat:format, child.title];
+    UITableViewCell *waiting = [table cellForRowAtIndexPath:sliderPath];
+    CGFloat height = [table.delegate tableView:table heightForRowAtIndexPath:sliderPath];
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    NSMutableArray<UISlider *> *controls = [NSMutableArray array];
+    findViews(waiting.contentView, UILabel.class, labels);
+    findViews(waiting.contentView, UISlider.class, controls);
+    HARNESS_CHECK(controls.count == 1 && !controls.firstObject.enabled && [waiting.accessibilityHint isEqual:hint]);
+    UILabel *description = nil;
+    for (UILabel *label in labels) if ([label.text containsString:hint]) description = label;
+    HARNESS_CHECK([description.text containsString:slider.subtitle]);
+    HARNESS_CHECK(CGRectGetMaxY(description.frame) <= CGRectGetMinY(controls.firstObject.frame));
+    HARNESS_CHECK(CGRectGetMaxY(controls.firstObject.frame) <= height);
+    childOn = YES;
+    [UIView performWithoutAnimation:^{ [page tick]; [table layoutIfNeeded]; }];
+    cell = [table cellForRowAtIndexPath:menuPath];
+    content = (id)cell.contentConfiguration;
+    HARNESS_CHECK(!cell.accessibilityHint && [(UIButton *)cell.accessoryView isEnabled]);
+    HARNESS_CHECK([content.secondaryText containsString:menu.subtitle] && ![content.secondaryText containsString:hint]);
+    HARNESS_CHECK([table.delegate tableView:table heightForRowAtIndexPath:sliderPath] < height);
+    [page.view removeFromSuperview];
 }
 
 // A row's value label and the one image beside it (its chevron or its swatch), in the cell's space.
@@ -290,6 +360,7 @@ static void checkMarquee(UIView *host) {
     dispatch_async(dispatch_get_main_queue(), ^{
         checkGlowSwitch(host);
         checkSliderText(host);
+        checkWaitingRows(host);
         checkValueRow(host);
         checkSwatchRow(host);
         checkSingCard(host);

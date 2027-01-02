@@ -1,8 +1,11 @@
 #import <UIKit/UIKit.h>
 
-// A single accessible heading combining the wordmark, current look and playback status.
-// The DJ sends changes directly. The settings page also checks the AutoMix switch on its foreground tick.
+@class SGModRow;
+
+// The heading, guide and frequent destinations below the root search field.
+// Shortcuts share the directory's page factories and never build a page until tapped.
 @interface SGRootHeader : UIView
-- (instancetype)initWithLook:(NSString *)look;
+- (instancetype)initWithLook:(NSString *)look shortcuts:(NSArray<SGModRow *> *)rows
+                       guide:(SGModRow *)guide owner:(UIViewController *)owner;
 - (void)refresh;
 @end

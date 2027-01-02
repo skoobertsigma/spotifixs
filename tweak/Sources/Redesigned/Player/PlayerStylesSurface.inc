@@ -5,10 +5,87 @@
 @property (nonatomic, weak) SGRStyleSurface *surface;
 @end
 
+// Configure the final symbol after the style has provided its size and weight.
+// There is one glyph per control. A card never loads the alternate play/heart
+// states or the default symbols discarded by the Click Wheel.
+@interface SGRStyleKey : UIControl
+@property (nonatomic, copy) NSString *symbol, *selectedSymbol;
+@property (nonatomic, readonly) CALayer *glyphLayer;
+- (void)useSize:(CGFloat)points weight:(UIImageSymbolWeight)weight;
+- (void)showMenu:(NSString *)title ink:(UIColor *)ink;
+@end
+
+@implementation SGRStyleKey {
+    UIImageView *_glyph;
+    UILabel *_menu;
+    CGFloat _points;
+    UIImageSymbolWeight _weight;
+    BOOL _needsSymbol;
+}
+
+- (void)useSize:(CGFloat)points weight:(UIImageSymbolWeight)weight {
+    if (_points == points && _weight == weight) return;
+    _points = points;
+    _weight = weight;
+    _needsSymbol = YES;
+    [self setNeedsLayout];
+}
+
+- (void)setSymbol:(NSString *)symbol {
+    if ([_symbol isEqualToString:symbol]) return;
+    _symbol = [symbol copy];
+    _needsSymbol = YES;
+    [self setNeedsLayout];
+}
+
+- (void)setSelected:(BOOL)selected {
+    if (self.selected == selected) return;
+    [super setSelected:selected];
+    self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
+    _needsSymbol = YES;
+    [self setNeedsLayout];
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    _glyph.alpha = _menu.alpha = highlighted ? .55 : 1;
+}
+
+- (void)showMenu:(NSString *)title ink:(UIColor *)ink {
+    _menu = [UILabel new];
+    _menu.text = title;
+    _menu.textColor = ink;
+    _menu.textAlignment = NSTextAlignmentCenter;
+    _menu.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    _menu.adjustsFontSizeToFitWidth = YES;
+    _menu.minimumScaleFactor = .7;
+    [self addSubview:_menu];
+}
+
+- (CALayer *)glyphLayer { return _glyph.layer ?: _menu.layer; }
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (_needsSymbol && _symbol) {
+        _needsSymbol = NO;
+        if (!_glyph) {
+            _glyph = [UIImageView new];
+            _glyph.contentMode = UIViewContentModeCenter;
+            [self addSubview:_glyph];
+        }
+        BOOL liked = self.selected && _selectedSymbol.length;
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:_points weight:_weight];
+        _glyph.image = [UIImage systemImageNamed:liked ? _selectedSymbol : _symbol withConfiguration:config];
+        _glyph.tintColor = liked ? UIColor.systemPinkColor : nil;
+    }
+    _glyph.frame = _menu.frame = self.bounds;
+}
+@end
+
 @interface SGRStyleSurface : UIView
 @property (nonatomic, readonly) UIImageView *art;
 @property (nonatomic, readonly) UILabel *title, *artist, *album, *elapsed, *total, *lyric, *nextLyric;
-@property (nonatomic, readonly) UIButton *previous, *play, *next, *heart, *close, *styles;
+@property (nonatomic, readonly) SGRStyleKey *previous, *play, *next, *heart, *close, *styles;
 @property (nonatomic, readonly) UIControl *lyricsButton, *seek;
 @property (nonatomic) BOOL preview, focusedPreview, moving, paused, showsRemaining, interactionMotion;
 @property (nonatomic) UIEdgeInsets margins;
@@ -32,10 +109,9 @@
 static CGRect styleHandleFrame(SGRStyleSurface *face) {
     CGFloat length = MIN(96, round(MIN(face.bounds.size.width, face.bounds.size.height) * .25));
     CGFloat y = MAX(22, face.margins.top + 10);
-    UIButton *button = face.styles;
+    SGRStyleKey *button = face.styles;
     UIView *bar = [button viewWithTag:1701];
     if (!bar) {
-        [button setImage:nil forState:UIControlStateNormal];
         button.backgroundColor = UIColor.clearColor;
         bar = [UIView new];
         bar.tag = 1701;
@@ -114,13 +190,14 @@ static UILabel *styleText(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     return label;
 }
 
-static UIButton *styleKey(NSString *symbol, NSString *label) {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+static SGRStyleKey *styleKey(NSString *symbol, NSString *label) {
+    SGRStyleKey *button = [SGRStyleKey new];
     button.tintColor = UIColor.whiteColor;
     button.accessibilityLabel = label;
-    [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightSemibold]
-                                forImageInState:UIControlStateNormal];
-    [button setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
+    button.isAccessibilityElement = YES;
+    button.accessibilityTraits = UIAccessibilityTraitButton;
+    [button useSize:21 weight:UIImageSymbolWeightSemibold];
+    button.symbol = symbol;
     return button;
 }
 
@@ -160,18 +237,15 @@ static NSString *styleTime(NSInteger seconds) {
     _next = styleKey(@"forward.fill", SGL(@"settings.keyboard.next", @"Next track"));
     _play = styleKey(@"pause.fill", SGL(@"settings.player.landscape.pause", @"Pause"));
     _heart = styleKey(@"heart", SGL(@"player.heart.like", @"Add to Liked Songs"));
-    UIImage *liked = [[UIImage systemImageNamed:@"heart.fill"] imageWithTintColor:UIColor.systemPinkColor
-                                                                   renderingMode:UIImageRenderingModeAlwaysOriginal];
-    [_heart setImage:liked forState:UIControlStateSelected];
+    _heart.selectedSymbol = @"heart.fill";
     _close = styleKey(@"chevron.down", SGL(@"immersive.back", @"Back to player"));
-    _styles = styleKey(@"rectangle.stack", SGL(@"player.styles.title", @"Styles"));
-    for (UIButton *button in @[_close, _styles]) {
+    _styles = styleKey(nil, SGL(@"player.styles.title", @"Styles"));
+    for (SGRStyleKey *button in @[_close, _styles]) {
         button.layer.cornerRadius = 22;
         button.backgroundColor = [UIColor colorWithWhite:.06 alpha:.54];
-        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIFontWeightSemibold]
-                                 forImageInState:UIControlStateNormal];
+        [button useSize:16 weight:UIImageSymbolWeightSemibold];
     }
-    for (UIButton *button in @[_previous, _play, _next, _heart, _close, _styles])
+    for (SGRStyleKey *button in @[_previous, _play, _next, _heart, _close, _styles])
         [button addTarget:self action:@selector(pressKey:) forControlEvents:UIControlEventTouchDown];
     _lyricsButton = [UIControl new];
     _lyricsButton.isAccessibilityElement = YES;
@@ -189,10 +263,11 @@ static NSString *styleTime(NSInteger seconds) {
 }
 
 // Animate the glyph, leaving its touch target and any artwork transition alone.
-- (void)pressKey:(UIButton *)button {
+- (void)pressKey:(SGRStyleKey *)button {
     if (!_interactionMotion || _preview) return;
-    CALayer *glyph = button.currentImage ? button.imageView.layer : button.titleLabel.layer;
+    CALayer *glyph = button.glyphLayer;
     if (button == _styles && [button viewWithTag:1701]) glyph = [button viewWithTag:1701].layer;
+    if (!glyph) return;
     CAKeyframeAnimation *press = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
     press.values = @[@1, @.86, @1.035, @1];
     press.keyTimes = @[@0, @.27, @.72, @1];
@@ -224,7 +299,7 @@ static NSString *styleTime(NSInteger seconds) {
     _paused = paused;
     if (paused) [self stopProgress];
     _play.accessibilityLabel = paused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
-    [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(paused)] forState:UIControlStateNormal];
+    _play.symbol = SGRTransportPlaySymbol(paused);
     [self updateMotion];
 }
 

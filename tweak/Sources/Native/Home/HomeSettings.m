@@ -4,73 +4,108 @@
 #import "Native/Appearance/NativePreview.h"
 #import "Home.h"
 
-static UIView *gradientPreview(CGSize size, SGHomeChoice choice, NSInteger index) {
+@interface SGNativeGradientPreview : UIView
+- (instancetype)initWithSize:(CGSize)size choice:(SGHomeChoice)choice index:(NSInteger)index;
+@end
+
+@implementation SGNativeGradientPreview {
+    SGHomeGradientStyle _style;
+    CAGradientLayer *_wash;
+    UIImageView *_avatar, *_history, *_settings, *_home, *_search, *_books;
+    UILabel *_heading, *_library, *_names[4], *_captions[4];
+    CALayer *_rows[4];
+    SGNativeTile _shortcuts[4], _sleeves[4];
+}
+
+- (instancetype)initWithSize:(CGSize)size choice:(SGHomeChoice)choice index:(NSInteger)index {
+    if (!(self = [super initWithFrame:(CGRect){CGPointZero, size}])) return nil;
+    SGConfigureNativePreview(self);
     // Substitute just the proposed setting. A disabled gradient can still be
     // inspected without flipping its switch or installing the Home hooks.
-    SGHomeGradientStyle style = SGHomeGradientFor(
-        choice == SGHomeChoiceTint ? index : SGHomeChoiceValue(SGHomeChoiceTint),
-        choice == SGHomeChoiceStrength ? index : SGHomeChoiceValue(SGHomeChoiceStrength),
-        choice == SGHomeChoiceHeight ? index : SGHomeChoiceValue(SGHomeChoiceHeight));
-    UIView *page = SGNativePreview(size);
-    CAGradientLayer *wash = [CAGradientLayer layer];
-    CGFloat span = style.height ?: size.height;
-    wash.frame = CGRectMake(0, 0, size.width, span);
-    SGPaintHomeGradient(wash, style.color, span, 0);
-    [page.layer addSublayer:wash];
-
-    BOOL wide = size.width > size.height;
-    CGFloat pad = round(MIN(size.width, size.height) * .055);
-    CGFloat y = round(size.height * .075), width = size.width - 2 * pad;
-    SGNativePreviewIcon(page, @"person.crop.circle.fill", CGPointMake(pad + 17, y + 17), 31, SGColorRGB(0xF5B7AA));
-    SGNativePreviewText(page, SGL(@"settings.main.home.title", @"Home"), CGRectMake(pad + 46, y, width - 126, 36), 28, UIFontWeightBold);
-    SGNativePreviewIcon(page, @"clock.arrow.circlepath", CGPointMake(size.width - pad - 53, y + 17), 20, UIColor.whiteColor);
-    SGNativePreviewIcon(page, @"gearshape", CGPointMake(size.width - pad - 12, y + 17), 20, UIColor.whiteColor);
-    y += 36 + pad;
-
+    _style = SGHomeGradientFor(choice == SGHomeChoiceTint ? index : SGHomeChoiceValue(SGHomeChoiceTint),
+                               choice == SGHomeChoiceStrength ? index : SGHomeChoiceValue(SGHomeChoiceStrength),
+                               choice == SGHomeChoiceHeight ? index : SGHomeChoiceValue(SGHomeChoiceHeight));
+    _wash = [CAGradientLayer layer];
+    [self.layer addSublayer:_wash];
+    _avatar = SGNativePreviewIcon(self, @"person.crop.circle.fill", 31, SGColorRGB(0xF5B7AA));
+    _heading = SGNativePreviewText(self, SGL(@"settings.main.home.title", @"Home"), 28, UIFontWeightBold);
+    _history = SGNativePreviewIcon(self, @"clock.arrow.circlepath", 20, UIColor.whiteColor);
+    _settings = SGNativePreviewIcon(self, @"gearshape", 20, UIColor.whiteColor);
+    _library = SGNativePreviewText(self, SGL(@"settings.library.preview.title", @"Your Library"), 23, UIFontWeightBold);
     NSArray *names = @[SGL(@"settings.tabbar.tab.liked_songs", @"Liked Songs"), SGL(@"settings.tabbar.tab.downloads", @"Downloads"),
                        SGL(@"settings.home.playlists.row.title", @"Playlists"), SGL(@"settings.tabbar.tab.podcasts", @"Podcasts")];
     NSArray *glyphs = @[@"heart.fill", @"arrow.down.circle.fill", @"music.note.list", @"mic.fill"];
     static const NSInteger palette[][2] = {{0x4720C6, 0xB9E5DF}, {0x004538, 0x188872}, {0xBE4575, 0xFFB673}, {0x2B3C8F, 0x82BDF6}};
-    NSInteger columns = wide ? 4 : 2;
-    CGFloat cell = (width + 8) / columns - 8, side = MIN(64, floor(cell * .31));
-    for (NSInteger i = 0; i < 4; i++) {
-        CGFloat x = pad + (i % columns) * (cell + 8), top = y + (i / columns) * (side + 8);
-        CALayer *row = [CALayer layer];
-        row.frame = CGRectMake(x, top, cell, side);
-        row.cornerRadius = 5;
-        row.backgroundColor = [UIColor colorWithWhite:1 alpha:.10].CGColor;
-        [page.layer addSublayer:row];
-        SGNativePreviewTile(page, CGRectMake(x, top, side, side), palette[i][0], palette[i][1], glyphs[i]);
-        SGNativePreviewText(page, names[i], CGRectMake(x + side + 9, top, cell - side - 14, side), 15, UIFontWeightBold);
-    }
-
-    y += (4 / columns) * (side + 8) + pad;
-    SGNativePreviewText(page, SGL(@"settings.library.preview.title", @"Your Library"),
-                        CGRectMake(pad, y, width, 32), 23, UIFontWeightBold);
-    y += 44;
     NSArray *library = @[SGL(@"settings.main.albums.title", @"Albums"), SGL(@"settings.main.artists.title", @"Artists"),
                          SGL(@"settings.localmusic.sort_recent", @"Recently added"), SGL(@"settings.localmusic.songs", @"Songs")];
     NSArray *art = @[@"opticaldisc", @"waveform", @"clock.fill", @"music.note"];
     static const NSInteger sleeves[][2] = {{0xD66A53, 0x63214E}, {0x035A75, 0x3A24A1}, {0x6658B5, 0x4CBEB5}, {0xE59434, 0xA73B47}};
-    CGFloat stride = (width + 16) / columns;
-    CGFloat shelf = floor(MIN(stride - 16, (size.height - y) / (4 / columns) - 42));
-    if (shelf > 0) for (NSInteger i = 0; i < 4; i++) {
-        CGFloat x = pad + (i % columns) * stride, top = y + (i / columns) * (shelf + 42);
-        SGNativePreviewTile(page, CGRectMake(x, top, shelf, shelf), sleeves[i][0], sleeves[i][1], art[i]);
-        SGNativePreviewText(page, library[i], CGRectMake(x, top + shelf + 6, stride - 16, 24), 16, UIFontWeightBold);
+    for (NSInteger i = 0; i < 4; i++) {
+        _rows[i] = [CALayer layer];
+        _rows[i].cornerRadius = 5;
+        _rows[i].backgroundColor = [UIColor colorWithWhite:1 alpha:.10].CGColor;
+        [self.layer addSublayer:_rows[i]];
+        _shortcuts[i] = SGNativePreviewTile(self, palette[i][0], palette[i][1], glyphs[i]);
+        _names[i] = SGNativePreviewText(self, names[i], 15, UIFontWeightBold);
+        _sleeves[i] = SGNativePreviewTile(self, sleeves[i][0], sleeves[i][1], art[i]);
+        _captions[i] = SGNativePreviewText(self, library[i], 16, UIFontWeightBold);
     }
-    if (size.height - y - (4 / columns) * (shelf + 42) > 64) {
-        CGFloat bottom = size.height - 48;
-        SGNativePreviewIcon(page, @"house.fill", CGPointMake(size.width * .2, bottom), 25, UIColor.whiteColor);
-        SGNativePreviewIcon(page, @"magnifyingglass", CGPointMake(size.width * .5, bottom), 24, UIColor.lightGrayColor);
-        SGNativePreviewIcon(page, @"books.vertical", CGPointMake(size.width * .8, bottom), 24, UIColor.lightGrayColor);
-    }
-    return page;
+    _home = SGNativePreviewIcon(self, @"house.fill", 25, UIColor.whiteColor);
+    _search = SGNativePreviewIcon(self, @"magnifyingglass", 24, UIColor.lightGrayColor);
+    _books = SGNativePreviewIcon(self, @"books.vertical", 24, UIColor.lightGrayColor);
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+    return self;
 }
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize size = self.bounds.size;
+    if (size.width <= 0 || size.height <= 0) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CGFloat span = _style.height ?: size.height;
+    if (span != _wash.bounds.size.height) SGPaintHomeGradient(_wash, _style.color, span, 0);
+    _wash.frame = CGRectMake(0, 0, size.width, span);
+    CGFloat pad = round(MIN(size.width, size.height) * .055);
+    CGFloat y = round(size.height * .075), width = size.width - 2 * pad;
+    _avatar.center = CGPointMake(pad + 17, y + 17);
+    _heading.frame = CGRectMake(pad + 46, y, MAX(0, width - 126), 36);
+    _history.center = CGPointMake(size.width - pad - 53, y + 17);
+    _settings.center = CGPointMake(size.width - pad - 12, y + 17);
+    y += 36 + pad;
+    NSInteger columns = size.width > size.height ? 4 : 2;
+    CGFloat cell = (width + 8) / columns - 8, side = MIN(64, floor(cell * .31));
+    for (NSInteger i = 0; i < 4; i++) {
+        CGFloat x = pad + (i % columns) * (cell + 8), top = y + (i / columns) * (side + 8);
+        _rows[i].frame = CGRectMake(x, top, cell, side);
+        SGPlaceNativeTile(&_shortcuts[i], CGRectMake(x, top, side, side));
+        _names[i].frame = CGRectMake(x + side + 9, top, MAX(0, cell - side - 14), side);
+    }
+    y += (4 / columns) * (side + 8) + pad;
+    _library.frame = CGRectMake(pad, y, width, 32);
+    y += 44;
+    CGFloat stride = (width + 16) / columns;
+    CGFloat shelf = MAX(0, floor(MIN(stride - 16, (size.height - y) / (4 / columns) - 42)));
+    for (NSInteger i = 0; i < 4; i++) {
+        CGFloat x = pad + (i % columns) * stride, top = y + (i / columns) * (shelf + 42);
+        SGPlaceNativeTile(&_sleeves[i], CGRectMake(x, top, shelf, shelf));
+        _captions[i].frame = CGRectMake(x, top + shelf + 6, stride - 16, 24);
+    }
+    _home.hidden = _search.hidden = _books.hidden = size.height - y - (4 / columns) * (shelf + 42) <= 64;
+    CGFloat bottom = size.height - 48;
+    _home.center = CGPointMake(size.width * .2, bottom);
+    _search.center = CGPointMake(size.width * .5, bottom);
+    _books.center = CGPointMake(size.width * .8, bottom);
+    [CATransaction commit];
+}
+@end
 
 static SGModRow *choiceRow(NSString *title, NSString *subtitle, SGHomeChoice choice) {
     SGModRow *row = SGChoiceRow(title, subtitle, SGHomeChoiceKey(choice), SGHomeChoiceNames(choice), SGHomeChoiceDefault(choice));
-    row.visualPreview = ^UIView *(NSInteger index, CGSize size) { return gradientPreview(size, choice, index); };
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        return [[SGNativeGradientPreview alloc] initWithSize:size choice:choice index:index];
+    };
     return row;
 }
 

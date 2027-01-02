@@ -74,14 +74,12 @@ static CAKeyframeAnimation *SGRPosterWave(NSArray<NSNumber *> *heights) {
     self.close.tintColor = [UIColor colorWithWhite:1 alpha:.76];
     self.close.backgroundColor = [UIColor colorWithWhite:.14 alpha:.66];
     NSUInteger i = 0;
-    for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
+    for (SGRStyleKey *button in @[self.heart, self.previous, self.play, self.next]) {
         CALayer *pill = _pills[i++] = [CALayer layer];
         pill.backgroundColor = [UIColor colorWithWhite:1 alpha:.06].CGColor;
         [button.layer insertSublayer:pill atIndex:0];
         button.tintColor = [UIColor colorWithWhite:1 alpha:.76];
-        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18
-            weight:button == self.heart ? UIImageSymbolWeightRegular : UIImageSymbolWeightBold]
-                                     forImageInState:UIControlStateNormal];
+        [button useSize:18 weight:button == self.heart ? UIImageSymbolWeightRegular : UIImageSymbolWeightBold];
     }
     return self;
 }
@@ -179,7 +177,7 @@ static CAKeyframeAnimation *SGRPosterWave(NSArray<NSNumber *> *heights) {
     handle.origin.x = MIN(handle.origin.x, CGRectGetMinX(self.close.frame) - handle.size.width);
     self.styles.frame = handle;
     NSUInteger i = 0;
-    for (UIButton *button in @[self.heart, self.previous, self.play, self.next]) {
+    for (SGRStyleKey *button in @[self.heart, self.previous, self.play, self.next]) {
         button.frame = CGRectMake(left + layout.keyX + i * layout.stepX, layout.keyY + i * layout.stepY, layout.keyWidth, 44);
         // 40pt capsules inside the original 44pt touch targets.
         CALayer *pill = _pills[i++];

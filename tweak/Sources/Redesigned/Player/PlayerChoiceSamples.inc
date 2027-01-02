@@ -47,8 +47,7 @@ static void exampleGlyph(UIView *host, NSString *symbol, CGFloat points, CGFloat
     [host addSubview:icon];
 }
 
-static void exampleCover(UIView *host, CGRect rect, CGFloat radius) {
-    UIImage *art = SGRCurrentTrackArtwork(NULL) ?: SGPlaceholderArtwork(SGGreen());
+static void exampleArtwork(UIView *host, UIImage *art, CGRect rect, CGFloat radius) {
     UIImageView *image = [[UIImageView alloc] initWithFrame:rect];
     SGAlbumCoverMarkOwnedImageView(image);
     image.contentMode = UIViewContentModeScaleAspectFill;
@@ -57,6 +56,10 @@ static void exampleCover(UIView *host, CGRect rect, CGFloat radius) {
     image.layer.cornerCurve = kCACornerCurveContinuous;
     image.image = art;
     [host addSubview:image];
+}
+
+static void exampleCover(UIView *host, CGRect rect, CGFloat radius) {
+    exampleArtwork(host, SGRCurrentTrackArtwork(NULL) ?: SGPlaceholderArtwork(SGGreen()), rect, radius);
 }
 
 static void exampleSong(UIView *host, CGRect box) {
@@ -103,56 +106,164 @@ static void examplePlate(UIView *host, CGRect frame, SGRPlayerElementStyle style
     [host addSubview:plate];
 }
 
-static UIView *queueExample(CGSize bounds, BOOL music, SGRPlayerElementStyle search) {
-    UIView *stage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 370, 584)];
-    CGFloat y = 20;
-    if (!music) {
-        stage.backgroundColor = [UIColor colorWithWhite:.07 alpha:1];
-        stage.layer.cornerRadius = 28;
-        exampleText(stage, SGL(@"settings.player.queue.header", @"Queue"), CGRectMake(22, y, 326, 42),
-            26, UIFontWeightBold, 1).textAlignment = NSTextAlignmentCenter;
-        exampleGlyph(stage, @"chevron.down", 18, 36, y + 21);
-        y += 60;
+// A small abstract sleeve for tracks whose art isn't already in the player.
+// No queue cover requests, observers or playback controls in a settings card.
+static void queueSampleSleeve(UIView *stage, CGRect box, NSUInteger index, CGFloat radius) {
+    static const NSInteger colors[][3] = {
+        {0x35205D, 0xFD945B, 0x572845}, {0x164963, 0x83E1CF, 0x133954},
+        {0xC85445, 0xFFDC86, 0x872B4D}, {0x342E66, 0xB7A5EF, 0x24203E},
+        {0x17483D, 0xB1D491, 0x234246}, {0x882757, 0xF99FA2, 0x451936}
+    };
+    const NSInteger *ink = colors[index % (sizeof(colors) / sizeof(colors[0]))];
+    CAGradientLayer *sleeve = [CAGradientLayer layer];
+    sleeve.frame = box;
+    sleeve.cornerRadius = radius;
+    sleeve.cornerCurve = kCACornerCurveContinuous;
+    sleeve.masksToBounds = YES;
+    sleeve.colors = @[(id)SGColorRGB(ink[0]).CGColor, (id)SGColorRGB(ink[1]).CGColor];
+    [stage.layer addSublayer:sleeve];
+
+    CGFloat side = box.size.width;
+    CALayer *sun = [CALayer layer];
+    sun.frame = CGRectMake(side * (.16 + .14 * (index % 3)), side * .21, side * .38, side * .38);
+    sun.cornerRadius = side * .19;
+    sun.backgroundColor = [UIColor colorWithWhite:1 alpha:.82].CGColor;
+    [sleeve addSublayer:sun];
+    CALayer *ridge = [CALayer layer];
+    ridge.bounds = CGRectMake(0, 0, side * 1.8, side * 1.8);
+    ridge.position = CGPointMake(index % 2 ? .78 * side : .22 * side, side * 1.41);
+    ridge.cornerRadius = side * .9;
+    ridge.backgroundColor = SGColorRGB(ink[2]).CGColor;
+    [sleeve addSublayer:ridge];
+}
+
+// Keep the labels in reading order, including Latin titles inside an RTL app.
+static void queueSampleText(UIView *stage, CGRect rect, BOOL rtl, NSString *title, NSString *artist, BOOL current) {
+    CGFloat y = CGRectGetMidY(rect);
+    UILabel *name = exampleText(stage, title, CGRectMake(rect.origin.x, artist.length ? y - 23 : y - 12, rect.size.width, 24),
+        current ? 20 : 17, current ? UIFontWeightBold : UIFontWeightSemibold, 1);
+    name.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
+    if (artist.length) {
+        UILabel *credit = exampleText(stage, artist, CGRectMake(rect.origin.x, y + 2, rect.size.width, 20),
+            current ? 16 : 14, UIFontWeightRegular, .76);
+        credit.textAlignment = name.textAlignment;
+        credit.lineBreakMode = NSLineBreakByTruncatingTail;
     }
-    exampleCover(stage, CGRectMake(20, y, 66, 66), 8);
-    exampleSong(stage, CGRectMake(100, y + 8, 240, 50));
-    y += 94;
-    exampleText(stage, SGL(@"settings.player.queue.playing_next", @"Playing Next"),
-        CGRectMake(20, y, 330, 32), 21, UIFontWeightBold, 1);
-    y += 44;
-    if (music) {
+}
+
+@interface SGRQueueChoiceSample : UIView
+@property (nonatomic) BOOL music;
+@property (nonatomic) SGRPlayerElementStyle search;
+@end
+
+@implementation SGRQueueChoiceSample {
+    UIView *_stage;
+    BOOL _rtl;
+}
++ (Class)layerClass { return CAGradientLayer.class; }
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    if (w < 200 || h < 200 || (_stage && CGRectEqualToRect(_stage.frame, self.bounds) && rtl == _rtl)) return;
+    [_stage removeFromSuperview];
+    _rtl = rtl;
+    UIView *stage = _stage = [[UIView alloc] initWithFrame:self.bounds];
+    [self addSubview:stage];
+    BOOL wide = w > h && w >= 540;
+    CGFloat pad = _music ? MIN(SGRPlayerSideMargin, round(w * .08)) : 20;
+    CGFloat column = wide ? floor(w * .46) : w;
+    CGFloat x = pad + (wide && rtl ? w - column : 0), width = column - 2 * pad;
+    CGFloat y = wide ? MAX(28, (h - 214) / 2) : MAX(34, round(h * .065));
+    NSTextAlignment alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    if (!_music) {
+        exampleText(stage, SGL(@"settings.player.queue.header", @"Queue"), CGRectMake(x + 26, y, width - 52, 32),
+            23, UIFontWeightBold, 1).textAlignment = NSTextAlignmentCenter;
+        exampleGlyph(stage, @"chevron.down", 17, rtl ? x + width - 10 : x + 10, y + 16);
+        y += 54;
+        exampleText(stage, SGL(@"settings.player.queue.now", @"Now Playing"), CGRectMake(x, y, width, 26),
+            18, UIFontWeightBold, 1).textAlignment = alignment;
+        y += 36;
+    }
+
+    SGShownTrack *song = SGShownTrackNow();
+    CGFloat art = _music ? 66 : 56;
+    CGRect image = CGRectMake(rtl ? x + width - art : x, y, art, art);
+    UIImage *current = SGRCurrentTrackArtwork(NULL);
+    if (current) exampleArtwork(stage, current, image, 8);
+    else queueSampleSleeve(stage, image, 0, 8);
+    queueSampleText(stage, CGRectMake(rtl ? x : x + art + 14, y, width - art - 14, art), rtl,
+        song.title.length ? song.title : @"Slow Orbit", song.title.length ? song.artist : @"Iris Vale, Sol", YES);
+    y += art + 22;
+    if (_music) {
         NSArray *buttons = @[@"shuffle", @"repeat", @"moon", @"waveform"];
+        CGFloat gap = 13, key = (width - 3 * gap) / 4;
         for (NSUInteger i = 0; i < buttons.count; ++i) {
-            examplePlate(stage, CGRectMake(20 + 84 * i, y, 74, 40), SGRPlayerElementGlass);
-            exampleGlyph(stage, buttons[i], 17, 57 + 84 * i, y + 20);
+            CGFloat left = x + (rtl ? buttons.count - 1 - i : i) * (key + gap);
+            examplePlate(stage, CGRectMake(left, y, key, 38), SGRPlayerElementGlass);
+            exampleGlyph(stage, buttons[i], 17, left + key / 2, y + 19);
         }
-        y += 58;
+        y += 52;
     }
-    if (search != SGRPlayerElementHidden) {
-        examplePlate(stage, CGRectMake(20, y, 282, 42), search);
-        exampleGlyph(stage, @"magnifyingglass", 15, 42, y + 21);
+    if (_search != SGRPlayerElementHidden) {
+        CGFloat field = x + (rtl ? 44 : 0);
+        examplePlate(stage, CGRectMake(field, y, width - 44, 42), _search);
+        exampleGlyph(stage, @"magnifyingglass", 15, rtl ? field + width - 64 : field + 20, y + 21);
         exampleText(stage, SGL(@"settings.player.queue.search", @"Search queue"),
-            CGRectMake(60, y, 232, 42), 16, UIFontWeightRegular, .70);
-        exampleGlyph(stage, @"scope", 21, 328, y + 21);
-        y += 62;
+            CGRectMake(field + (rtl ? 10 : 38), y, width - 92, 42), 16, UIFontWeightRegular, .78).textAlignment = alignment;
+        exampleGlyph(stage, @"scope", 21, rtl ? x + 16 : x + width - 16, y + 21);
+        y += 56;
     }
-    // The queue can be empty. Keep the example local and independent of
-    // listening history, with neutral stubs for the unplayed songs.
-    for (NSInteger i = 0; i < 4; i++, y += 72) {
-        UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(20, y, 54, 54)];
-        tile.backgroundColor = [UIColor colorWithHue:.54 + i * .09 saturation:.32 brightness:.53 alpha:1];
-        tile.layer.cornerRadius = 6;
-        [stage addSubview:tile];
-        exampleGlyph(stage, @"music.note", 18, 47, y + 27);
-        for (NSInteger j = 0; j < 2; ++j) {
-            UIView *line = [[UIView alloc] initWithFrame:CGRectMake(88, y + 12 + 20 * j, 162 - j * 55 + (i % 2) * 22, 9)];
-            line.layer.cornerRadius = 4.5;
-            line.backgroundColor = [UIColor colorWithWhite:1 alpha:j ? .27 : .68];
-            [stage addSubview:line];
-        }
-        exampleGlyph(stage, @"line.3.horizontal", 17, 330, y + 27);
+
+    // A wide preview leaves the upcoming list at full type size alongside
+    // the player instead of shrinking the whole portrait scene to fit.
+    if (wide) {
+        x = pad + (rtl ? 0 : column);
+        width = w - column - 2 * pad;
+        y = 28;
     }
-    return playerExample(stage, bounds);
+    exampleText(stage, _music ? SGL(@"settings.player.queue.playing_next", @"Playing Next")
+                             : SGL(@"settings.player.queue.up_next", @"Up Next"),
+        CGRectMake(x, y, width, 32), 21, UIFontWeightBold, 1).textAlignment = alignment;
+    y += 40;
+    CGFloat pitch = _music ? 56 : 64, side = _music ? 48 : 44;
+    NSUInteger count = floor(MAX(0, h - y - 16) / pitch);
+    if (!count) return;
+    NSArray<SPTPlayerTrack *> *future = SGPlayerUpcomingTracks(SGPlayerState(), count);
+    NSArray *titles = @[@"Northbound", @"Soft Focus", @"Sundial", @"Tidal Light", @"Half Moon", @"Coda",
+                        @"Low Sun", @"Far Shore", @"Lanterns", @"Still Water", @"Evening Air", @"Amber",
+                        @"In the Pines", @"Side Street", @"Pacific", @"October", @"In Transit", @"Snowfall",
+                        @"Tangerine", @"After Dark"];
+    NSArray *artists = @[@"Iris Vale", @"Sol", @"Mira Grey", @"Iris Vale, Sol"];
+    for (NSUInteger i = 0; i < count; i++, y += pitch) {
+        SPTPlayerTrack *track = i < future.count ? future[i] : nil;
+        CGFloat center = y + pitch / 2, lead = _music ? 0 : 32;
+        if (!_music) exampleGlyph(stage, @"circle", 18, rtl ? x + width - 10 : x + 10, center);
+        CGFloat tile = rtl ? x + width - lead - side : x + lead;
+        queueSampleSleeve(stage, CGRectMake(tile, center - side / 2, side, side), i + 1, _music ? 4 : 5);
+        CGFloat inset = lead + side + 12;
+        CGRect label = CGRectMake(x + (rtl ? 32 : inset), y, width - inset - 32, pitch);
+        NSString *title = track.trackTitle;
+        queueSampleText(stage, label, rtl, title.length ? title : titles[i % titles.count],
+                        title.length ? track.artistName : artists[i % artists.count], NO);
+        exampleGlyph(stage, @"line.3.horizontal", 16, rtl ? x + 10 : x + width - 10, center);
+    }
+}
+@end
+
+static UIView *queueExample(CGSize bounds, BOOL music, SGRPlayerElementStyle search) {
+    SGRQueueChoiceSample *sample = [[SGRQueueChoiceSample alloc] initWithFrame:(CGRect){CGPointZero, bounds}];
+    sample.music = music;
+    sample.search = search;
+    sample.userInteractionEnabled = NO;
+    sample.accessibilityElementsHidden = YES;
+    if (music) {
+        CAGradientLayer *wash = (id)sample.layer;
+        wash.colors = @[(id)SGColorRGB(0x44334E).CGColor, (id)SGColorRGB(0x1C1D2D).CGColor, (id)SGColorRGB(0x101015).CGColor];
+    } else sample.backgroundColor = SGColorRGB(0x121212);
+    return sample;
 }
 
 static UIView *lyricsElementExample(CGSize bounds, BOOL timestamp, SGRPlayerElementStyle style) {

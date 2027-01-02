@@ -37,8 +37,15 @@ NSArray *SGLockScreenMotionRows(void) {
                                       SGKeyLockScreenLyricsStyle, @[SGL(@"settings.lockscreen.lyrics_style.choice.still", @"Still"), SGL(@"settings.lockscreen.lyrics_style.choice.animated", @"Animated")], 0);
         style.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return SGLockArtworkSample(SGKeyLockScreenLyricsStyle, index, bounds); };
         style.visible = ^BOOL { return SGLockArtworkShowsLyrics(SGLockScreenArtwork()); };
+        NSArray<NSString *> *layouts = @[
+            SGL(@"settings.lockscreen.lyrics_layout.choice.left", @"Left"),
+            SGL(@"settings.lockscreen.lyrics_layout.choice.centered", @"Centered"),
+            SGL(@"settings.lockscreen.lyrics_layout.choice.poster", @"Poster"),
+            SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages"),
+            SGL(@"settings.lockscreen.lyrics_layout.choice.vinyl", @"Vinyl"),
+            SGL(@"settings.lockscreen.lyrics_layout.choice.over_artwork", @"Over the artwork")];
         SGModRow *layout = SGChoiceRow(SGL(@"settings.lockscreen.lyrics_layout.title", @"Layout"), SGL(@"settings.lockscreen.lyrics_layout.subtitle", @"Where the lyrics sit. Poster shows the line alone, larger."),
-                                       SGKeyLockScreenLyricsLayout, @[SGL(@"settings.lockscreen.lyrics_layout.choice.left", @"Left"), SGL(@"settings.lockscreen.lyrics_layout.choice.centered", @"Centered"), SGL(@"settings.lockscreen.lyrics_layout.choice.poster", @"Poster"), SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages"), SGL(@"settings.lockscreen.lyrics_layout.choice.vinyl", @"Vinyl"), SGL(@"settings.lockscreen.lyrics_layout.choice.over_artwork", @"Over the artwork")], 0);
+                                       SGKeyLockScreenLyricsLayout, layouts, SGLyricsClipLeft);
         layout.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return SGLockArtworkSample(SGKeyLockScreenLyricsLayout, index, bounds); };
         layout.visible = style.visible;
         SGModRow *dim = SGOptionRow(SGL(@"settings.lockscreen.dim_artwork.title", @"Dim the whole artwork"), SGL(@"settings.lockscreen.dim_artwork.subtitle", @"Blurs and darkens the whole artwork, moving artwork included, and floats the lyrics over it instead of shading only around them."), SGKeyLockScreenDimArtwork);
@@ -61,9 +68,14 @@ NSArray *SGLockScreenMotionRows(void) {
                                      SGKeyLockScreenStar);
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
         widgetCover.visible = star.visible;
+        NSArray<NSString *> *modes = @[
+            SGL(@"common.off", @"Off"),
+            SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork"),
+            SGL(@"settings.lockscreen.artwork.choice.lyrics", @"Lyrics"),
+            SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song"),
+            SGL(@"settings.lockscreen.artwork.choice.moving_with_lyrics", @"Moving artwork with lyrics")];
         SGModRow *artwork = SGChoiceRow(SGL(@"settings.lockscreen.artwork.title", @"Full-screen artwork"), nil,
-                        SGKeyLockScreenArtwork, @[SGL(@"common.off", @"Off"), SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork"), SGL(@"settings.lockscreen.artwork.choice.lyrics", @"Lyrics"), SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song"), SGL(@"settings.lockscreen.artwork.choice.moving_with_lyrics", @"Moving artwork with lyrics")],
-                        SGLockArtworkOff);
+                                       SGKeyLockScreenArtwork, modes, SGLockArtworkOff);
         artwork.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return SGLockArtworkSample(SGKeyLockScreenArtwork, index, bounds); };
         artwork.choiceNotes = @[
             SGL(@"settings.lockscreen.artwork.note.off", @"Leaves Spotify's artwork unchanged."),
@@ -95,6 +107,26 @@ NSArray *SGLockScreenMotionRows(void) {
             };
         }
         [rows insertObjects:background atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, background.count)]];
+#if SG_CLOVER
+        // Choosing another mode cannot reveal these rows while Clover owns the display.
+        if (SGShaderPortLockOverride()) return rows;
+#endif
+        NSString *lyrics = [@[modes[SGLockArtworkLyrics], modes[SGLockArtworkMotionLyrics]] componentsJoinedByString:@" / "];
+        for (SGModRow *row in @[style, layout, size, translation]) {
+            row.searchPrerequisite = artwork;
+            row.searchRequirement = lyrics;
+        }
+        dim.searchPrerequisite = layout;
+        dim.searchRequirement = layouts[SGLyricsClipOverArtwork];
+        NSString *backdrop = [@[modes[SGLockArtworkEverySong], lyrics] componentsJoinedByString:@" / "];
+        widgetCover.searchPrerequisite = star.searchPrerequisite = artwork;
+        widgetCover.searchRequirement = star.searchRequirement = [@[modes[SGLockArtworkMotion], backdrop] componentsJoinedByString:@" / "];
+        for (SGModRow *row in background) {
+            // Blur strength and color already lead to Background, which in turn leads to artwork.
+            if (row.searchPrerequisite) continue;
+            row.searchPrerequisite = artwork;
+            row.searchRequirement = backdrop;
+        }
         return rows;
     }
     return @[SGLockScreenArtworkNeedsRow()];

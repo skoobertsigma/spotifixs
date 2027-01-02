@@ -16,6 +16,8 @@
 // More words the search finds this row by, after its title, subtitle and the pages above it: the names a setting is
 // looked for by and its title does not hold ("CarPlay" for the Activity card), one per line in this language.
 @property (nonatomic, copy) NSString *searchKeywords;
+// The localized task shown in the Guide and next to a search suggestion.
+@property (nonatomic, copy) NSString *searchGoal;
 // A control in this page's header has no row of its own. Searching for its full caption should lead to this page.
 @property (nonatomic, copy) NSString *searchControlTitle;
 // What the search remembers the row as, when it was opened from its results: a name that does not change with the
@@ -30,6 +32,11 @@
 @property (nonatomic) BOOL searchShortcut;
 // Offer this root or category destination while search is empty, without building its page.
 @property (nonatomic) BOOL searchSuggested;
+// Opt in only for a preference-dependent row on the same page. Search may
+// explain how to reveal it and take the user to the prerequisite control.
+// Keep compatibility, look and hardware gates out of the search results.
+@property (nonatomic, weak) SGModRow *searchPrerequisite;
+@property (nonatomic, copy) NSString *searchRequirement; // localized choice required, nil for a switch
 // The rows behind a category can be indexed without instantiating a view controller.
 @property (nonatomic, strong) SGModSection *categoryContents;
 @property (nonatomic, copy) NSString *key;
@@ -106,6 +113,10 @@ UIViewController *SGVisualChoicePage(SGModRow *row, NSInteger initialIndex);
 @property (nonatomic, copy) NSArray<SGModRow *> *rows;
 @property (nonatomic, copy) NSString *footer;
 @end
+
+// A control may depend on a switch outside this page. When waiting, blocker
+// names the first switch to enable here, or nil when none is reachable.
+BOOL SGWaitingOnSwitch(NSArray<SGModSection *> *sections, SGModRow *row, SGModRow **blocker);
 
 @interface SGModPage : SGPage
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer;

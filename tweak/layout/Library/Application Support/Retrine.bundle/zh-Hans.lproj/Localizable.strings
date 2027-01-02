@@ -2101,6 +2101,17 @@
 "settings.gestures.step_seconds.format" = "%@ 秒";
 "settings.gestures.title" = "手势";
 
+"settings.guide.appearance" = "更改颜色、字体或 App 图标";
+"settings.guide.automix" = "让歌曲之间的过渡更平滑";
+"settings.guide.backup" = "保存或恢复我的设置";
+"settings.guide.button" = "指南";
+"settings.guide.effects" = "调节低音或均衡器";
+"settings.guide.lock" = "在锁定屏幕上显示封面或歌词";
+"settings.guide.player" = "选择播放器样式";
+"settings.guide.power" = "减少发热和耗电";
+"settings.guide.title" = "我可以更改哪些设置？";
+"settings.guide.translation" = "自动翻译歌词";
+
 "settings.headgestures.action.back_15" = "后退 15 秒";
 "settings.headgestures.action.forget" = "忘掉";
 "settings.headgestures.action.forward_15" = "快进 15 秒";
@@ -2820,6 +2831,7 @@
 "settings.lyrics.colors.solo" = "独唱歌词";
 "settings.lyrics.colors.title" = "歌词颜色";
 "settings.lyrics.colors.white" = "全部白色";
+"settings.lyrics.controls.header" = "控制与屏幕";
 "settings.lyrics.credit.from" = "歌词来自 %@";
 "settings.lyrics.delay.format" = "%ld 毫秒";
 "settings.lyrics.delay.title" = "延迟";
@@ -2833,7 +2845,7 @@
 "settings.lyrics.hide_controls.all_note" = "歌词占满整个播放器";
 "settings.lyrics.hide_controls.keep_title" = "保留标题";
 "settings.lyrics.hide_controls.off_note" = "保留控制按钮";
-"settings.lyrics.hide_controls.room" = "最后一次触摸几秒后，歌词会占满可用空间";
+"settings.lyrics.hide_controls.room" = "设置几秒后隐藏控制按钮，即可选择是否显示麦克风并调整歌词间距。";
 "settings.lyrics.hide_controls.title" = "隐藏控制按钮";
 "settings.lyrics.hide_controls.title_note" = "封面、标题和顶栏保留；横屏时保留标题";
 "settings.lyrics.hold.card" = "以卡片形式分享";
@@ -2944,7 +2956,7 @@
 "settings.lyrics.pixie.pause" = "暂停歌词下载";
 "settings.lyrics.pixie.title" = "为 Pixie 下载保存歌词";
 "settings.lyrics.pixie.unavailable" = "无法读取下载音乐库或队列。";
-"settings.lyrics.prefer_words.subtitle" = "在“按顺序”模式下，即使找到逐行同步歌词也继续查找逐字歌词";
+"settings.lyrics.prefer_words.subtitle" = "在“按顺序”模式下，如果只找到逐行同步的歌词，继续查找逐字同步的歌词。";
 "settings.lyrics.prefer_words.title" = "优先使用逐字时间轴";
 "settings.lyrics.progressive_backing.subtitle" = "副歌词在唱到之前保持隐藏";
 "settings.lyrics.progressive_backing.title" = "适时显示伴唱";
@@ -2953,6 +2965,7 @@
 "settings.lyrics.pronunciation.hangul" = "谚文";
 "settings.lyrics.pronunciation.latin" = "拉丁字母";
 "settings.lyrics.pronunciation.subtitle" = "以你选择的字母显示读音。";
+"settings.lyrics.reading.header" = "发音与阅读";
 "settings.lyrics.retry" = "重试";
 "settings.lyrics.rhymes.subtitle" = "为相近歌词行末尾的押韵词添加下划线";
 "settings.lyrics.rhymes.title" = "突出显示英文歌词中的押韵词";
@@ -2963,6 +2976,7 @@
 "settings.lyrics.simplify_titles.title" = "简化歌曲标题";
 "settings.lyrics.simulate_word_timing.subtitle" = "对只有逐行时间轴的歌词，按估算的逐字时间进行扫光。立即生效。";
 "settings.lyrics.simulate_word_timing.title" = "模拟逐字时间轴";
+"settings.lyrics.sources.choose" = "选择歌词来源并设置顺序";
 "settings.lyrics.sources.eevee_conflict.footer" = "EeveeSpotify 的歌词已开启，因此由它提供 Spotify 的歌词，这些来源会保持关闭：两者同时提供会导致 Spotify 启动后卡死。请先在 EeveeSpotify 自己的设置中关闭其歌词，再使用这些来源。";
 "settings.lyrics.sources.header" = "来源";
 "settings.lyrics.sources.row.title" = "来源";
@@ -4485,6 +4499,7 @@
 "settings.player.background.visualizer" = "可视化效果";
 "settings.player.behind.artwork" = "封面";
 "settings.player.behind.black" = "黑色";
+"settings.player.behind.hint" = "选择“动态”可设置备用背景，选择“流体”可调整动效，选择“你的照片”可更换图片。";
 "settings.player.behind.photo" = "你的照片";
 "settings.player.behind.title" = "播放器后方";
 "settings.player.bg_desc.animated" = "有可用时，播放歌曲的 Canvas 或专辑的动态封面。";
@@ -4504,7 +4519,7 @@
 "settings.player.center_title.title" = "居中显示歌曲名";
 "settings.player.connect_bottom_sheet.title" = "以底部面板显示 Connect";
 "settings.player.connect_sheet_switcher.title" = "从视频切换器打开 Connect 面板";
-"settings.player.controls.footer" = "音量会在控件下方显示滑块：在此 iPhone 上播放时控制本机音量，在其他设备上播放时控制扬声器音量。跟随封面会以正在播放歌曲的颜色为喜欢、随机播放和循环按钮着色。音乐 App 图标和“为设备按钮着色”会立即生效。其他一些控件需要重启 Spotify。";
+"settings.player.controls.footer" = "图标更改立即生效。部分控制项需要重启 Spotify 才能生效。";
 "settings.player.controls.header" = "控制";
 "settings.player.controls_blur.subtitle" = "Soften the background behind the song title and playback controls to make them easier to read.";
 "settings.player.controls_blur.title" = "Blur behind controls";
@@ -4514,7 +4529,7 @@
 "settings.player.device_symbols.subtitle" = "用已连接设备的图标替代 AirPlay 图标。";
 "settings.player.device_symbols.title" = "音频输出设备图标";
 "settings.player.disable_canvas.title" = "禁用 Canvas";
-"settings.player.elements.header" = "播放器元素";
+"settings.player.elements.header" = "图标与设备";
 "settings.player.elements.hidden" = "隐藏";
 "settings.player.elements.options" = "歌词选项按钮";
 "settings.player.elements.options.keywords" = "翻译 菜单";
@@ -4527,12 +4542,14 @@
 "settings.player.fluid.brightness" = "亮度";
 "settings.player.fluid.footer" = "平滑样式会让封面以流体效果流动，并带入下一首歌曲的封面，会稍微多耗电。亮度超过 100% 时，白色文字可能更难看清。歌曲暂停时背景会保持静止。动态和可视化效果在显示流体背景的位置会使用这些设置。";
 "settings.player.fluid.grain" = "颗粒";
+"settings.player.fluid.renderer.hint" = "选择“平滑”即可调整颗粒感。";
 "settings.player.fluid.renderer.light" = "轻量";
 "settings.player.fluid.renderer.smooth" = "平滑";
 "settings.player.fluid.renderer.title" = "样式";
 "settings.player.fluid.saturation" = "饱和度";
 "settings.player.fluid.speed" = "速度";
 "settings.player.fluid.warp" = "扭曲";
+"settings.player.follows_cover.subtitle" = "让喜欢、随机播放和循环播放按钮的颜色与封面相配。";
 "settings.player.follows_cover.title" = "跟随封面配色";
 "settings.player.footer.v2" = "背景更改会立即生效。你也可以从播放器的 ⋯ 菜单中选择背景。";
 "settings.player.full_screen_cover.subtitle" = "轻点封面可单独显示封面。“手势”开启时，此功能关闭。";
@@ -4579,6 +4596,7 @@
 "settings.player.landscape.cinema" = "影院";
 "settings.player.landscape.clock" = "显示时钟";
 "settings.player.landscape.first" = "有歌词时优先显示";
+"settings.player.landscape.hint" = "布局、封面、歌词和时钟";
 "settings.player.landscape.layout" = "布局";
 "settings.player.landscape.left" = "左侧";
 "settings.player.landscape.pause" = "暂停";
@@ -4607,7 +4625,7 @@
 "settings.player.lyric_line.size" = "歌词行大小";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "紧凑模式在进度条上方显示一行歌词。选择较大字号时，歌词会显示在封面下方。轻点这行歌词即可打开完整歌词。";
+"settings.player.lyric_line.subtitle" = "开启后可选择字号。“紧凑”会在进度条上方显示歌词，较大字号会在封面下方显示歌词。";
 "settings.player.lyric_line.title" = "歌词行";
 "settings.player.lyrics.thumb_a11y" = "显示播放器";
 "settings.player.lyrics_line.choice.original" = "原文";
@@ -4616,17 +4634,19 @@
 "settings.player.lyrics_line.title" = "歌词行";
 "settings.player.mini_player.footer" = "Apple Music 样式会在你向下滚动时，让迷你播放器在两个标签页之间移动。";
 "settings.player.mini_player.header" = "迷你播放器";
+"settings.player.mini_player.hint" = "按钮、封面、色调和滚动";
 "settings.player.model.forget" = "不指定";
 "settings.player.model.title" = "%@ 的型号";
 "settings.player.motion_low_data.subtitle" = "每首歌曲最多约 7 MB。适用于 Spotifix 中的所有动态封面。";
 "settings.player.motion_low_data.title" = "在低数据模式下下载";
 "settings.player.music_close.subtitle" = "轻点可分阶段关闭并收起为迷你播放器；向下拖动时，播放器会跟随手指移动。重启 Spotify 后生效。";
 "settings.player.music_close.title" = "类似 Apple Music 的播放器关闭方式";
-"settings.player.music_icons.subtitle" = "在控制按钮下方显示“音乐”App 的歌词、AirPlay 和播放队列图标，并将 AI DJ 的按钮显示为波形，以取代 Spotify 的图标。";
+"settings.player.music_icons.subtitle" = "开启后可自定音频输出图标，并为歌词、队列和 DJ 使用“音乐”App 的图标。";
 "settings.player.music_icons.title" = "音乐 App 图标";
 "settings.player.new_slider.title" = "新进度滑块";
 "settings.player.no_clip.footer" = "全屏封面会用专辑封面铺满屏幕。在低电量模式或减弱动态效果时，封面背景保持静止。";
 "settings.player.no_clip.full_screen" = "全屏封面";
+"settings.player.no_clip.hint" = "选择“颜色”或“流体”后会显示“保持背景静止”。";
 "settings.player.no_clip.hold" = "保持背景静止";
 "settings.player.no_clip.sheet_note" = "这些设置仅在歌曲没有短片时生效。";
 "settings.player.no_clip.title" = "无短片的歌曲";
@@ -4704,11 +4724,14 @@
 "settings.player.visualizer_heat.title" = "忽略发热警告";
 "settings.player.visualizer_shuffle.subtitle" = "每首歌曲使用不同的样式";
 "settings.player.visualizer_shuffle.title" = "随机切换样式";
+"settings.player.visualizer_style.hint" = "选择“星云”“海报”或“切字”即可显示调节选项。";
 "settings.player.visualizer_style.title" = "可视化效果样式";
 "settings.player.visualizers.footer" = "样式会立即应用于现有播放器和预览中的可视化效果。要显示它，请在“播放器”>“背景”中选择“可视化效果”。此页面不会更改背景选择。动画会在暂停或静音时静止，并在后台、播放器切换期间、低电量模式或设备过热时停止。";
+"settings.player.visualizers.hint" = "预览、随机切换和调整样式，不会更改背景。";
 "settings.player.visualizers.intro" = "重新设计播放器的“可视化效果”背景的本地样式。";
-"settings.player.visualizers.note" = "山丘：柔和的频谱山丘。条形：带实际音频波形的镜像频谱。星云：以封面颜色呈现的缓慢流动的云。光环：带频谱环的暗色旋转封面。歌词：当前演唱行大字显示，下方是更淡的山丘。海报：歌词行逐字填充，如排版海报般叠在封面印刷图上。切词：在封面上一次显示一个词，随演唱节奏切换。后三种需要同步歌词。";
+"settings.player.visualizers.note" = "“歌词”“海报”和“切字”需要同步歌词。";
 "settings.player.visualizers.title" = "可视化效果";
+"settings.player.volume.subtitle" = "显示此设备或已连接扬声器的音量滑块。";
 "settings.player.volume.title" = "音量";
 "settings.player.widget.header" = "小组件";
 
@@ -4883,6 +4906,7 @@
 "settings.search.audio_effects.keywords" = "均衡器 eq 低音 高音 交叉馈送 混响 压缩器 限制器";
 "settings.search.automix.keywords" = "自动混音 交叉淡入淡出 无缝过渡 混合";
 "settings.search.backup.keywords" = "导出设置 导入设置 备份 恢复设置 还原设置 重置所有设置 钥匙串 诊断 报告 export import backup restore reset keychain diagnostics report";
+"settings.search.choose_first" = "请先选择“%@”。";
 "settings.search.home.keywords" = "首页 页面 渐变 home page gradient";
 "settings.search.labs.keywords" = "实验性 实验 功能开关";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

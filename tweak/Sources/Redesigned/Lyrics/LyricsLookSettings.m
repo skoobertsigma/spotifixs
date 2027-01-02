@@ -431,6 +431,8 @@ static SGModSection *colorSection(void) {
             SGPickColor(title, SGRLyricsVoiceRGB(role), ^(NSInteger rgb) { SGRSetLyricsVoiceRGB(role, rgb); });
         });
         row.visible = custom;
+        row.searchPrerequisite = mode;
+        row.searchRequirement = choices[SGRLyricsColorCustom];
         row.swatch = ^UIColor *{ return SGColorRGB(SGRLyricsVoiceRGB(role)); };
         row.value = ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGRLyricsVoiceRGB(role)]; };
         [rows addObject:row];
@@ -439,6 +441,8 @@ static SGModSection *colorSection(void) {
         SGRResetLyricsColors();
     });
     reset.visible = custom;
+    reset.searchPrerequisite = mode;
+    reset.searchRequirement = choices[SGRLyricsColorCustom];
     [rows addObject:reset];
     return SGSection(nil, rows);
 }
@@ -457,6 +461,8 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
         if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsStudyDisabledNotification object:nil];
         [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
     };
-    return [[SGRLyricsPage alloc] initWithTitle:title note:intro
-                                      sections:[@[colorSection(), SGSection(nil, @[rhymes, study])] arrayByAddingObjectsFromArray:sections]];
+    NSMutableArray *groups = [NSMutableArray arrayWithObject:colorSection()];
+    [groups addObjectsFromArray:sections];
+    [groups addObject:SGSection(nil, @[rhymes, study])];
+    return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:groups];
 }

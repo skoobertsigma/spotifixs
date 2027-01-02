@@ -1,5 +1,6 @@
 #import "Settings/SGModPage.h"
 #import "App/Pages.h"
+#import "App/Appearance/Studio.h"
 #import "Core/SGPrefs.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -29,6 +30,10 @@ UIViewController *SGTopController(void) { return nil; }
 - (void)tick {}
 - (void)revealRowTitled:(NSString *)title {}
 @end
+// Keep the assembled sections under test without mounting the interactive Studio header.
+UIViewController *SGStudioAppearancePage(NSArray<SGModSection *> *sections) {
+    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:sections footer:nil];
+}
 NSArray *SGAppFontRows(void) { return @[]; }
 SGModRow *SGAppIconRow(void) { return nil; }
 SGModRow *SGAppBackgroundRow(void) { return [SGModRow new]; }

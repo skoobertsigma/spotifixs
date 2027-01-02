@@ -53,11 +53,12 @@ static NSInteger shownRGB(void) {
     return rgb < 0 ? SGSpotifyGreen : rgb;
 }
 
-static NSInteger presetIndex(void) {
-    NSInteger rgb = storedAccent();
+static NSInteger presetForRGB(NSInteger rgb) {
     for (NSInteger i = 0; i < kAccentCount; i++) if (kAccents[i].rgb == rgb) return i;
     return -1;
 }
+
+static NSInteger presetIndex(void) { return presetForRGB(storedAccent()); }
 
 static NSInteger customRGB(void) {
     NSInteger rgb = SGInt(customKey(), -1);
@@ -318,14 +319,15 @@ static NSUInteger previewCreateGroup(void) {
 
 // A small player in the accent: the Spotifix cover, a progress bar, the play button and a tab bar, so a pick is seen
 // on what it changes before any screen of Spotify's draws again. Burgundy also previews its wine field.
-@interface SGStudioPreview : UIView
-- (void)showAccent:(UIColor *)accent;
+@interface SGStudioPreview : UIControl
+- (instancetype)initWithFrame:(CGRect)frame expanded:(BOOL)expanded createGroup:(NSUInteger)create;
+- (void)showAccent:(UIColor *)accent rgb:(NSInteger)rgb;
 @end
 
 @implementation SGStudioPreview {
     UIColor *_sampleColor;
     CAGradientLayer *_wash;
-    UIImageView *_cover;
+    UIImageView *_cover, *_paint;
     UILabel *_title, *_subtitle;
     UIView *_track;
     UIImageView *_fill, *_back, *_forward, *_heart, *_play, *_playGlyph;
@@ -333,18 +335,26 @@ static NSUInteger previewCreateGroup(void) {
     NSArray<UIImageView *> *_tabIcons;
 }
 
-- (instancetype)initWithFrame:(CGRect)frame {
+- (instancetype)initWithFrame:(CGRect)frame expanded:(BOOL)expanded createGroup:(NSUInteger)create {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.backgroundColor = SGCardBackground();
-    self.layer.cornerRadius = 26;
+    self.layer.cornerRadius = expanded ? 0 : 26;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.clipsToBounds = YES;
-    self.isAccessibilityElement = YES;
+    self.clipsToBounds = !expanded;
+    self.isAccessibilityElement = !expanded;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
     self.accessibilityLabel = SGL(@"settings.appearance.accent_preview", @"Preview of the accent color");
 
     _wash = [CAGradientLayer layer];
     [self.layer addSublayer:_wash];
 
+    if (expanded) {
+        // Reuse the progress fill's original-color image for the large swatch.
+        _paint = [UIImageView new];
+        _paint.layer.cornerCurve = kCACornerCurveContinuous;
+        _paint.clipsToBounds = YES;
+        [self addSubview:_paint];
+    }
     _cover = [[UIImageView alloc] initWithImage:SGBrandLogo(76)];
     _cover.contentMode = UIViewContentModeScaleAspectFit;
     [self addSubview:_cover];
@@ -362,7 +372,9 @@ static NSUInteger previewCreateGroup(void) {
     _subtitle.textColor = SGQuietText();
     _subtitle.numberOfLines = 3;
     [self addSubview:_subtitle];
-    _heart = [[UIImageView alloc] initWithImage:symbol(@"checkmark.circle.fill", 22, UIImageSymbolWeightSemibold)];
+    _heart = [[UIImageView alloc] initWithImage:symbol(expanded ? @"checkmark.circle.fill" : @"rectangle.stack.fill",
+                                                      22, UIImageSymbolWeightSemibold)];
+    _heart.contentMode = UIViewContentModeScaleAspectFit;
     [self addSubview:_heart];
 
     _track = [UIView new];
@@ -389,7 +401,6 @@ static NSUInteger previewCreateGroup(void) {
     [self addSubview:_tabs];
     NSMutableArray<UIImageView *> *icons = [NSMutableArray array];
     NSArray *names = @[@"house.fill", @"magnifyingglass", @"books.vertical.fill"];
-    NSUInteger create = previewCreateGroup();
     if (create == 0) names = [names arrayByAddingObject:@"plus"];
     if (create == 1) {
         _create = [[UIVisualEffectView alloc] initWithEffect:_tabs.effect];
@@ -408,6 +419,8 @@ static NSUInteger previewCreateGroup(void) {
         [icons addObject:icon];
     }
     _tabIcons = icons;
+    // The whole sample, including the tab bar and progress rail, opens the picker.
+    for (UIView *part in self.subviews) part.userInteractionEnabled = NO;
     return self;
 }
 
@@ -418,8 +431,8 @@ static NSUInteger previewCreateGroup(void) {
     [self setNeedsLayout];
 }
 
-- (void)showAccent:(UIColor *)accent {
-    UIColor *wash = SGAccentWashForRGB(shownRGB(), 0.14);
+- (void)showAccent:(UIColor *)accent rgb:(NSInteger)rgb {
+    UIColor *wash = SGAccentWashForRGB(rgb, 0.14);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _wash.colors = wash ? @[(id)wash.CGColor, (id)[wash colorWithAlphaComponent:0].CGColor] : nil;
@@ -427,8 +440,10 @@ static NSUInteger previewCreateGroup(void) {
     if (![_sampleColor isEqual:accent]) {
         _sampleColor = accent;
         _fill.image = colorSample(accent);
+        _paint.image = _fill.image;
     }
-    BOOL redesigned = redesign(), burgundy = redesigned && shownRGB() == SGRBurgundyAccent;
+    if (_paint) _subtitle.text = [NSString stringWithFormat:@"#%06lX", (long)rgb];
+    BOOL redesigned = redesign(), burgundy = redesigned && rgb == SGRBurgundyAccent;
     _play.image = redesigned ? nil : _fill.image;
     UIColor *primary = burgundy ? UIColor.whiteColor : SGPagePrimary();
     [UIView animateWithDuration:self.window && studioMotion() ? 0.22 : 0 delay:0
@@ -439,7 +454,7 @@ static NSUInteger previewCreateGroup(void) {
         self->_track.backgroundColor = burgundy ? [UIColor colorWithWhite:1 alpha:0.18] : SGPageTrack();
         self->_back.tintColor = self->_forward.tintColor = primary;
         self->_playGlyph.tintColor = redesigned ? primary : inkOn(accent);
-        self->_heart.tintColor = accent;
+        self->_heart.tintColor = self->_paint || SGColorReadsOn(accent, self.backgroundColor, 3) ? accent : primary;
         for (NSUInteger i = 0; i < self->_tabIcons.count; i++) self->_tabIcons[i].tintColor = i == 0 ? accent : [UIColor colorWithWhite:1 alpha:0.7];
     } completion:nil];
 }
@@ -448,6 +463,10 @@ static NSUInteger previewCreateGroup(void) {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width, pad = 18;
     _wash.frame = self.bounds;
+    if (_paint) {
+        [self layoutExpandedSample];
+        return;
+    }
     CGFloat art = w < 330 ? 60 : 76;
     _cover.frame = CGRectMake(pad, pad + (76 - art) / 2, art, art);
     CGFloat textX = CGRectGetMaxX(_cover.frame) + 14;
@@ -459,16 +478,48 @@ static NSUInteger previewCreateGroup(void) {
     CGFloat textY = pad + MAX(0, floor((76 - titleHeight - 2 - lineHeight) / 2));
     _title.frame = CGRectMake(textX, textY, textWidth, titleHeight);
     _subtitle.frame = CGRectMake(textX, textY + titleHeight + 2, textWidth, lineHeight);
-    _track.frame = CGRectMake(pad, 116, w - 2 * pad, 4);
+    [self layoutControlsAt:pad width:w - 2 * pad track:116 row:158 tabs:202];
+}
+
+- (void)layoutExpandedSample {
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    BOOL wide = w > h;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat pad = MIN(36, MIN(w, h) * .075);
+    CGFloat title = ceil(_title.font.lineHeight), sub = ceil(_subtitle.font.lineHeight);
+    CGFloat labels = title + 2 + sub;
+    CGFloat controls = 4 + 54 + 42; // progress, transport and tab bar
+    CGFloat side = wide ? MIN(h - 2 * pad, w * .4) : MIN(w - 2 * pad, h - 2 * pad - labels - controls - 4 * 23);
+    side = MAX(0, side);
+    CGFloat x = wide && !rtl ? side + 2 * pad : pad;
+    CGFloat width = MAX(0, w - 2 * pad - (wide ? side + pad : 0));
+    CGFloat gap = (h - 2 * pad - labels - controls - (wide ? 0 : side)) / (wide ? 3 : 4);
+    CGFloat y = wide ? pad : pad + side + gap;
+    CGFloat paintX = wide ? (rtl ? w - pad - side : pad) : (w - side) / 2;
+    _paint.frame = CGRectMake(paintX, wide ? (h - side) / 2 : pad, side, side);
+    _paint.layer.cornerRadius = side * .12;
+    CGFloat mark = MIN(76, side * .34);
+    _cover.bounds = CGRectMake(0, 0, mark, mark);
+    _cover.center = _paint.center;
+    CGFloat textX = rtl ? x + 32 : x;
+    _title.frame = CGRectMake(textX, y, MAX(0, width - 32), title);
+    _subtitle.frame = CGRectMake(textX, y + title + 2, MAX(0, width - 32), sub);
+    _heart.frame = CGRectMake(rtl ? x : x + width - 24, y + labels / 2 - 12, 24, 24);
+    CGFloat rail = y + labels + gap;
+    [self layoutControlsAt:x width:width track:rail row:rail + 4 + gap + 27 tabs:h - pad - 42];
+}
+
+- (void)layoutControlsAt:(CGFloat)x width:(CGFloat)width track:(CGFloat)track row:(CGFloat)row tabs:(CGFloat)tabs {
+    _track.frame = CGRectMake(x, track, width, 4);
     _fill.frame = CGRectMake(0, 0, round(_track.bounds.size.width * 0.62), 4);
-    CGFloat mid = w / 2, row = 158;
+    CGFloat mid = x + width / 2, spacing = MIN(78, width * .34);
     _play.frame = CGRectMake(mid - 27, row - 27, 54, 54);
     _playGlyph.center = CGPointMake(29, 27);
-    _back.center = CGPointMake(mid - 78, row);
-    _forward.center = CGPointMake(mid + 78, row);
-    CGFloat tabsWidth = MIN(w - 2 * pad, 300);
-    _tabs.frame = CGRectMake((w - tabsWidth) / 2, 202, tabsWidth - (_create ? 50 : 0), 42);
-    _create.frame = CGRectMake(CGRectGetMaxX(_tabs.frame) + 8, 202, 42, 42);
+    _back.center = CGPointMake(mid - spacing, row);
+    _forward.center = CGPointMake(mid + spacing, row);
+    CGFloat tabsWidth = MIN(width, 300);
+    _tabs.frame = CGRectMake(mid - tabsWidth / 2, tabs, MAX(0, tabsWidth - (_create ? 50 : 0)), 42);
+    _create.frame = CGRectMake(CGRectGetMaxX(_tabs.frame) + 8, tabs, 42, 42);
     _tabs.layer.cornerRadius = 21;
     CGFloat slot = _tabs.bounds.size.width / _tabIcons.count;
     for (NSUInteger i = 0; i < _tabIcons.count; i++) _tabIcons[i].frame = CGRectMake(i * slot, 0, slot, 42);
@@ -545,7 +596,8 @@ static const CGFloat kPreviewHeight = 262;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _preview = [SGStudioPreview new];
+    _preview = [[SGStudioPreview alloc] initWithFrame:CGRectZero expanded:NO createGroup:previewCreateGroup()];
+    [_preview addTarget:self action:@selector(openAccentGallery) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_preview];
 
     _accentCaption = caption(SGL(@"settings.appearance.accent.header", @"Accent"));
@@ -703,7 +755,8 @@ static const CGFloat kPreviewHeight = 262;
 // Picking a colour should never rebuild the collection menu or remeasure every icon tile.
 - (void)refreshAccent {
     NSInteger preset = presetIndex();
-    UIColor *accent = SGColorRGB(shownRGB());
+    NSInteger rgb = shownRGB();
+    UIColor *accent = SGColorRGB(rgb);
     _accentCaption.textColor = _iconCaption.textColor = SGQuietText();
     for (SGStudioSwatch *swatch in _swatchViews) {
         if (swatch.index < 0) {
@@ -714,10 +767,10 @@ static const CGFloat kPreviewHeight = 262;
             swatch.chosen = swatch.index == preset;
         }
     }
-    _accentName.text = preset >= 0 ? @(kAccents[preset].name) : [NSString stringWithFormat:@"#%06lX", (long)shownRGB()];
+    _accentName.text = preset >= 0 ? @(kAccents[preset].name) : [NSString stringWithFormat:@"#%06lX", (long)rgb];
     _accentName.textColor = SGColorReadsOn(accent, SGPageBackground(), 4.5) ? accent : SGPagePrimary();
     _preview.accessibilityValue = preset >= 0 ? @(kAccents[preset].spoken) : _accentName.text;
-    [_preview showAccent:accent];
+    [_preview showAccent:accent rgb:rgb];
     _selectionColor = SGColorReadsOn(accent, SGPageBackground(), 3) ? accent : SGPagePrimary();
     _editIcons.tintColor = _accentName.textColor;
     for (SGStudioIconTile *tile in _tiles) if (tile.chosen) [tile showSelection:YES accent:_selectionColor];
@@ -812,29 +865,64 @@ static const CGFloat kPreviewHeight = 262;
     [self.owner.viewIfLoaded setNeedsLayout];
 }
 
+- (void)applyAccent:(NSInteger)rgb custom:(BOOL)custom {
+    storeAccent(rgb, custom);
+    [self refreshAccent];
+    if (self.changed) self.changed();
+}
+
+// A staged choice from the same palette as the quick swatches. The custom
+// picker stays independent, and its last distinct color is also previewable.
+- (UIViewController *)accentGalleryPage {
+    NSInteger current = storedAccent(), active = presetForRGB(current);
+    NSInteger custom = active < 0 ? current : customRGB();
+    NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:kAccentCount + 1];
+    for (NSInteger i = 0; i < kAccentCount; i++) {
+        [names addObject:@(kAccents[i].name)];
+        if (custom == kAccents[i].rgb) custom = -1;
+    }
+    if (custom >= 0) [names addObject:SGL(@"settings.appearance.custom_color", @"Custom color")];
+    if (active < 0) active = kAccentCount;
+    SGModRow *row = SGMenuRow(SGL(@"settings.appearance.accent_color.title", @"Accent color"), names,
+        ^NSString *{ return names[active]; }, ^(NSInteger index) {
+            BOOL isCustom = index == kAccentCount;
+            [self applyAccent:isCustom ? custom : kAccents[index].rgb custom:isCustom];
+            CGRect choice = self->_swatchViews[index].frame;
+            if (!CGRectIsEmpty(choice)) [self->_swatches scrollRectToVisible:CGRectInset(choice, -6, 0) animated:self.window && studioMotion()];
+        });
+    NSUInteger create = previewCreateGroup();
+    row.previewMotion = ^BOOL { return studioMotion(); };
+    row.visualPreview = ^UIView *(NSInteger index, CGSize size) {
+        NSInteger value = index == kAccentCount ? custom : kAccents[index].rgb;
+        NSInteger rgb = value < 0 ? SGSpotifyGreen : value;
+        SGStudioPreview *sample = [[SGStudioPreview alloc] initWithFrame:(CGRect){CGPointZero, size}
+            expanded:YES createGroup:create];
+        [sample showAccent:SGColorRGB(rgb) rgb:rgb];
+        sample.accessibilityHint = index == kAccentCount ? [NSString stringWithFormat:@"#%06lX", (long)rgb] :
+            @(kAccents[index].spoken);
+        return sample;
+    };
+    return SGVisualChoicePage(row, NSNotFound);
+}
+
+- (void)openAccentGallery {
+    if (!_owner || _owner.presentedViewController) return;
+    SGShowPage(_owner, [self accentGalleryPage]);
+}
+
 - (void)swatchTapped:(SGStudioSwatch *)swatch {
     tick();
     if (swatch.index >= 0) {
-        storeAccent(kAccents[swatch.index].rgb, NO);
-        [self refreshAccent];
-        if (self.changed) self.changed();
+        [self applyAccent:kAccents[swatch.index].rgb custom:NO];
         return;
     }
     // Custom: the colour kept from before when another preset is on, else the picker.
     NSInteger custom = customRGB();
     if (presetIndex() >= 0 && custom >= 0) {
-        storeAccent(custom, YES);
-        [self refreshAccent];
-        if (self.changed) self.changed();
+        [self applyAccent:custom custom:YES];
         return;
     }
-    __weak SGStudioHeader *weakSelf = self;
-    SGPickColor(SGL(@"settings.appearance.accent_color.title", @"Accent color"), shownRGB(), ^(NSInteger rgb) {
-        storeAccent(rgb, YES);
-        SGStudioHeader *strongSelf = weakSelf;
-        [strongSelf refreshAccent];
-        if (strongSelf.changed) strongSelf.changed();
-    });
+    [self pickCustomAccent];
 }
 
 - (void)editIcons {
@@ -874,12 +962,12 @@ static const CGFloat kPreviewHeight = 262;
 - (void)customHeld:(UILongPressGestureRecognizer *)hold {
     if (hold.state != UIGestureRecognizerStateBegan) return;
     tick();
-    __weak SGStudioHeader *weakSelf = self;
+    [self pickCustomAccent];
+}
+
+- (void)pickCustomAccent {
     SGPickColor(SGL(@"settings.appearance.accent_color.title", @"Accent color"), shownRGB(), ^(NSInteger rgb) {
-        storeAccent(rgb, YES);
-        SGStudioHeader *strongSelf = weakSelf;
-        [strongSelf refreshAccent];
-        if (strongSelf.changed) strongSelf.changed();
+        [self applyAccent:rgb custom:YES];
     });
 }
 @end

@@ -112,7 +112,8 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     SGModRow *on = SGOptionRow(SGL(@"settings.liveactivity.title", @"Live Activity"), nil, SGKeyLiveActivity);
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
     on.visible = ^BOOL { return SGLiveActivityAllowedByInstall(); };
-    SGModRow *view = SGChoiceRow(SGL(@"settings.liveactivity.shows.title", @"Shows"), nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
+    NSArray<NSString *> *views = viewNames();
+    SGModRow *view = SGChoiceRow(SGL(@"settings.liveactivity.shows.title", @"Shows"), nil, SGKeyLiveActivityView, views, SGLiveActivityLyrics);
     view.visualPreview = ^UIView *(NSInteger index, CGSize size) { return SGLiveActivitySample(SGKeyLiveActivityView, index, size); };
     // The lyrics view's own rows, shown while it is picked.
     SGModRow *without = menuRow(SGL(@"settings.liveactivity.withoutlyrics.title", @"Without lyrics"), SGKeyLiveActivityWithoutLyrics, @[SGL(@"settings.liveactivity.withoutlyrics.choice.note", @"Note"), SGL(@"settings.liveactivity.withoutlyrics.choice.track", @"Track")], SGLiveActivityWithoutLyricsNote, preview);
@@ -121,7 +122,11 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     translation.changed = switched;
     SGModRow *size = SGChoiceRow(SGL(@"settings.liveactivity.textsize.title", @"Text size"), nil, SGKeyLiveActivityTextSize, @[SGL(@"settings.liveactivity.textsize.choice.small", @"Small"), SGL(@"settings.liveactivity.textsize.choice.medium", @"Medium"), SGL(@"settings.liveactivity.textsize.choice.large", @"Large")], SGLiveActivityTextMedium);
     size.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return SGLiveActivitySample(SGKeyLiveActivityTextSize, index, bounds); };
-    for (SGModRow *row in @[without, alignment, translation, size]) row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
+    for (SGModRow *row in @[without, alignment, translation, size]) {
+        row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
+        row.searchPrerequisite = view;
+        row.searchRequirement = views[SGLiveActivityLyrics];
+    }
     // Every view's.
     SGModRow *artwork = SGSwitchRow(SGL(@"settings.liveactivity.artwork.title", @"Artwork"), SGL(@"settings.liveactivity.artwork.subtitle", @"The cover beside the track's name and in the Dynamic Island"), SGKeyLiveActivityArtwork);
     artwork.changed = switched;

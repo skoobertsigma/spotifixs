@@ -209,6 +209,7 @@ static void checkShortcuts(void) {
     [index startWithRoot:root recentsOnly:YES];
     while (index.running) pass(index);
     check(opened == 1 && [titles(index.recentHits) isEqual:@[@"Player"]], @"a suggestion has one stable recent");
+    check(![index suggestionsAfter:index.recentHits].count, @"a recent never appears again as a suggestion");
     [index startWithRoot:root];
     while (index.running) pass(index);
     NSArray *matches = [index hitsForQuery:@"Player"];
@@ -216,6 +217,120 @@ static void checkShortcuts(void) {
           @"the exact page precedes style prefixes, with each child page read once");
     checkEveryHitIsUnique(matches, @"quick access");
     SGSearchForgetRecents();
+}
+
+static void checkSuggestions(void) {
+    __block NSUInteger builds = 0;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSString *name in @[@"Player", @"Lyrics", @"Effects", @"Playback", @"Library", @"Home", @"Backup"]) {
+        SGModRow *link = pageRow(name, ^UIViewController *{
+            builds++;
+            return pageOf(name, @[row(@"Layout", nil)]);
+        });
+        link.searchSuggested = YES;
+        [rows addObject:link];
+    }
+    SGModPage *root = pageOf(@"Settings", rows);
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:root recentsOnly:YES];
+    check([index suggestionsAfter:index.recentHits].count == 6 && !builds,
+          @"a fresh field immediately offers six settings without building their pages");
+    [index rememberPlace:@[@"row.Player"]];
+    [index rememberPlace:@[@"row.Home", @"row.Layout"]];
+    [index startWithRoot:root recentsOnly:YES];
+    check(![index suggestionsAfter:index.recentHits].count && !builds,
+          @"suggestions wait for an unresolved recent instead of moving under a finger");
+    while (index.running) pass(index);
+    check(builds == 1 && [titles(index.recentHits) isEqual:@[@"Layout", @"Player"]] &&
+          [titles([index suggestionsAfter:index.recentHits]) isEqual:@[@"Lyrics", @"Effects", @"Playback", @"Library"]],
+          @"suggestions fill the space below recent settings without duplicate destinations");
+    SGSearchForgetRecents();
+}
+
+static void checkPrerequisites(void) {
+    NSString *secondary = @"spotifyglass.harness.searchsecondary";
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:secondary];
+    SGModRow *master = SGOptionRow(@"Music effects", nil, kGate);
+    SGModRow *equalizer = SGOptionRow(@"Equalizer", nil, secondary);
+    equalizer.waitsOn = kGate;
+    __block NSUInteger builds = 0, visibleReads = 0;
+    SGModRow *presets = pageRow(@"Presets", ^UIViewController *{
+        builds++;
+        return pageOf(@"Presets", @[row(@"Deep bass", nil)]);
+    });
+    presets.waitsOn = secondary;
+    presets.searchSuggested = YES;
+    SGModRow *hidden = pageRow(@"Custom filter", ^UIViewController *{
+        builds++;
+        return pageOf(@"Custom filter", @[]);
+    });
+    hidden.visible = ^BOOL { return SGFlag(secondary, NO); };
+    hidden.searchPrerequisite = equalizer;
+    hidden.searchKeywords = @"resonance";
+    hidden.searchSuggested = YES;
+    SGModRow *source = SGMenuRow(@"Source", @[@"Automatic", @"Custom"], nil, nil);
+    source.visible = ^BOOL { visibleReads++; return YES; };
+    SGModRow *colour = SGMenuRow(@"Tint", @[@"Warm", @"Cool"], nil, nil);
+    colour.visible = ^BOOL { return NO; };
+    colour.searchPrerequisite = source;
+    colour.searchRequirement = @"Custom";
+    SGModRow *temperature = row(@"Temperature", nil);
+    temperature.visible = ^BOOL { return NO; };
+    temperature.searchPrerequisite = colour;
+    temperature.searchRequirement = @"Warm";
+    SGModRow *unavailable = row(@"Unsupported device", nil);
+    unavailable.visible = ^BOOL { return NO; };
+    unavailable.waitsOn = kGate;
+    SGModRow *badLink = row(@"Inaccessible control", nil);
+    badLink.visible = ^BOOL { return NO; };
+    badLink.searchPrerequisite = unavailable;
+    SGModRow *missing = pageRow(@"Missing switch", presets.page);
+    missing.waitsOn = @"spotifyglass.harness.missing";
+    SGModPage *settings = [[SGModPage alloc] initWithTitle:@"Audio" intro:nil sections:@[
+        SGSection(nil, @[hidden, presets, colour, temperature, badLink, unavailable, missing]),
+        SGSection(nil, @[master, equalizer, source])] footer:nil];
+    SGModPage *root = pageOf(@"Settings", @[pageRow(@"Audio", ^UIViewController *{ return settings; })]);
+    SGSettingsIndex *index = [SGSettingsIndex new];
+    [index startWithRoot:root];
+    while (index.running) pass(index);
+    SGSettingsHit *filter = [index hitsForQuery:@"resonance"].firstObject;
+    SGSettingsHit *preset = [index hitsForQuery:@"Presets"].firstObject;
+    SGSettingsHit *bass = [index hitsForQuery:@"deep bass"].firstObject;
+    check([filter.title isEqual:@"Custom filter"] && [filter.prerequisiteTitle isEqual:master.title] &&
+          !filter.opens && filter.open && filter.open() == settings && builds == 1,
+          @"an explicitly hidden page leads to the first switch without constructing its hidden destination");
+    check(!preset.opens && [preset.prerequisiteTitle isEqual:master.title] && preset.open && preset.open() == settings &&
+          !bass.opens && [bass.prerequisiteTitle isEqual:master.title] && bass.open && bass.open() == settings,
+          @"a waiting page and its descendants lead to the accessible switch on the earlier page");
+    SGSettingsHit *tint = [index hitsForQuery:@"Custom Tint"].firstObject;
+    check([tint.prerequisiteTitle isEqual:@"Source"] && [tint.requiredChoice isEqual:@"Custom"] &&
+          [tint.trail isEqual:@[@"Audio"]] && visibleReads == 1 && !settings.isViewLoaded,
+          @"a choice prerequisite is searchable, with its page and control read once and no view loaded");
+    SGSettingsHit *nested = [index hitsForQuery:@"Temperature"].firstObject;
+    check([nested.prerequisiteTitle isEqual:@"Source"] && [nested.requiredChoice isEqual:@"Custom"],
+          @"when a required choice is itself hidden, search points to the first reachable choice");
+    check(![index hitsForQuery:@"unsupported"].count && ![index hitsForQuery:@"inaccessible"].count &&
+          ![index hitsForQuery:@"missing switch"].count,
+          @"a hidden capability and settings depending on it stay out of search");
+    check(!SGFlag(kGate, NO) && !SGFlag(secondary, NO), @"following a search result never enables a switch");
+    [index rememberPlace:filter.place];
+    SGSetEnabled(kGate, YES);
+    [index startWithRoot:root recentsOnly:YES];
+    while (index.running) pass(index);
+    check([index.recentHits.firstObject.prerequisiteTitle isEqual:equalizer.title] && builds == 1 &&
+          [SGSearchRecents() isEqual:@[@[@"row.Audio", @"row.Custom filter"]]],
+          @"a recent keeps the original identifier and finds the next switch after a preference change");
+    SGSetEnabled(secondary, YES);
+    [index startWithRoot:root recentsOnly:YES];
+    while (index.running) pass(index);
+    SGSettingsHit *enabled = index.recentHits.firstObject;
+    check(!enabled.prerequisiteTitle && enabled.opens && enabled.open && [enabled.open().title isEqual:hidden.title],
+          @"the same recent goes directly to the requested destination once available");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:secondary];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
+    SGSearchForgetRecents();
+    [index startWithRoot:settings recentsOnly:YES];
+    check(!index.suggestedHits.count, @"first-use suggestions skip hidden or waiting pages");
 }
 
 static void checkIncrementalRanking(void) {
@@ -240,6 +355,21 @@ static void checkIncrementalRanking(void) {
     check([[index hitsForQuery:@"bass"] isEqualToArray:next], @"returning to a query restores its full stable order");
     [index stop];
     check(![index hitsForQuery:@"bass"].count, @"stopping drops cached results");
+    SGModRow *hint = row(@"Playback", nil);
+    hint.info = @"Adjust player volume";
+    [index startWithRoot:pageOf(@"Settings", @[hint, pageRow(@"Player", ^UIViewController *{
+        return pageOf(@"Player", @[row(@"Volume", nil)]);
+    })])];
+    check([titles([index hitsForQuery:@"player volume"]) isEqual:@[@"Playback"]], @"compact controls remain searchable by help text");
+    pass(index);
+    check([titles([index hitsForQuery:@"player volume"]) isEqual:@[@"Volume", @"Playback"]] &&
+          [titles([index hitsForQuery:@"volume player"]) isEqual:@[@"Volume", @"Playback"]],
+          @"a title plus a page matches ahead of incidental text in either word order");
+    SGModRow *guide = row(@"Audio effects", nil);
+    guide.searchGoal = @"Adjust bass";
+    [index startWithRoot:pageOf(@"Settings", @[row(@"Example", @"Adjust bass"), guide, row(@"Adjust bass", nil)])];
+    check([titles([index hitsForQuery:@"ADJUST BÁSS"]) isEqual:@[@"Adjust bass", @"Audio effects", @"Example"]],
+          @"an exact guide task finds its destination after a real title and before a mention in help text");
 }
 
 static void runChecks(void) {
@@ -247,6 +377,8 @@ static void runChecks(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kGate];
     checkRecentPaths();
     checkShortcuts();
+    checkSuggestions();
+    checkPrerequisites();
     checkIncrementalRanking();
 
     __block NSUInteger visibilityReads = 0;
@@ -637,12 +769,32 @@ static UIButton *clearButton(UIView *view) {
     return nil;
 }
 
-static SGModPage *searchPage(void) {
+@interface SearchRevealPage : SGModPage
+@property (nonatomic, copy) NSString *revealedTitle;
+@end
+@implementation SearchRevealPage
+- (void)revealRowTitled:(NSString *)title {
+    self.revealedTitle = title;
+    [super revealRowTitled:title];
+}
+@end
+
+static SearchRevealPage *searchPage(void) {
     SGModRow *gated = row(@"Conditional", nil);
     gated.visible = ^BOOL { return SGFlag(kGate, NO); };
     SGModRow *suggestion = pageRow(@"Audio effects", ^UIViewController *{ return pageOf(@"Audio effects", @[]); });
     suggestion.searchSuggested = YES;
-    SGModPage *page = pageOf(@"Settings", @[row(@"Example", nil), gated, suggestion]);
+    suggestion.searchGoal = @"Adjust bass or equalizer settings";
+    SGModRow *switchRow = SGOptionRow(@"Music haptics", nil, kGate);
+    SGModRow *strength = row(@"Vibration strength", nil);
+    strength.waitsOn = kGate;
+    SGModRow *source = SGMenuRow(@"Background", @[@"Artwork", @"Photo"], ^{ return @"Artwork"; }, nil);
+    SGModRow *photo = row(@"Choose image", nil);
+    photo.visible = ^BOOL { return NO; };
+    photo.searchPrerequisite = source;
+    photo.searchRequirement = @"Photo";
+    SearchRevealPage *page = [[SearchRevealPage alloc] initWithTitle:@"Settings" intro:nil sections:@[
+        SGSection(nil, @[row(@"Example", nil), gated, suggestion, switchRow, strength, source, photo])] footer:nil];
     page.searchable = YES;
     [page loadViewIfNeeded];
     return page;
@@ -751,7 +903,28 @@ static void checkRebuilds(SGModPage *page, BOOL active) {
     deliverDefaults();
     search.searchBar.text = @"";
     [search.searchResultsUpdater updateSearchResultsForSearchController:search];
-    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && [table numberOfRowsInSection:1] == 0);
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && [table numberOfRowsInSection:1] == 1);
+}
+
+static void checkPrerequisiteSelection(SearchRevealPage *page) {
+    UISearchController *search = SGSettingsSearchField(page);
+    UITableView *results = ((UITableViewController *)search.searchResultsController).tableView;
+    NSIndexPath *first = [NSIndexPath indexPathForRow:0 inSection:1];
+    UIListContentConfiguration *(^searchFor)(NSString *) = ^(NSString *query) {
+        search.searchBar.text = query;
+        [search.searchResultsUpdater updateSearchResultsForSearchController:search];
+        HARNESS_CHECK([results numberOfRowsInSection:1] == 1);
+        UITableViewCell *cell = [results.dataSource tableView:results cellForRowAtIndexPath:first];
+        return (UIListContentConfiguration *)cell.contentConfiguration;
+    };
+    UIListContentConfiguration *choice = searchFor(@"Choose image");
+    HARNESS_CHECK([choice.text isEqual:@"Choose image"] && [choice.secondaryText containsString:@"Choose Photo first."] &&
+                  [choice.secondaryText containsString:@"Background"]);
+    UIListContentConfiguration *strength = searchFor(@"Vibration strength");
+    HARNESS_CHECK([strength.secondaryText isEqual:@"Turn on Music haptics first."]);
+    [results.delegate tableView:results didSelectRowAtIndexPath:first];
+    HARNESS_AWAIT(!search.active && [page.revealedTitle isEqual:@"Music haptics"]);
+    HARNESS_CHECK(!SGFlag(kGate, NO) && [SGSearchRecents().firstObject isEqual:@[@"row.Vibration strength"]]);
 }
 
 static void checkSearchMargins(SGModPage *page) {
@@ -997,7 +1170,7 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
         puts("PASS Elision launch covers the host splash through the fold, reduced motion and cleanup");
         checkRapidTyping();
         checkLiveRows(nav);
-        SGModPage *page = searchPage();
+        SearchRevealPage *page = searchPage();
         UISearchController *search = SGSettingsSearchField(page);
         HARNESS_CHECK(styled(search.searchBar, UIColor.magentaColor, UIUserInterfaceStyleDark));
         [nav pushViewController:page animated:NO];
@@ -1031,19 +1204,20 @@ static SGElisionLaunch *checkElisionLaunch(UIWindow *window, BOOL quick) {
         HARNESS_CHECK(styled(search.searchBar, UIColor.cyanColor, UIUserInterfaceStyleDark));
         HARNESS_CHECK(styled(bar, UIColor.cyanColor, UIUserInterfaceStyleDark));
         HARNESS_AWAIT([clearButton(results).tintColor isEqual:UIColor.cyanColor]);
-        HARNESS_CHECK(search.active && results.window && ![results numberOfRowsInSection:1]);
+        HARNESS_CHECK(search.active && results.window && [results numberOfRowsInSection:1] == 1);
         [clearButton(results) sendActionsForControlEvents:UIControlEventTouchUpInside];
         HARNESS_AWAIT([results numberOfRowsInSection:0] == 0 && [results numberOfRowsInSection:1] == 1);
         NSIndexPath *suggestion = [NSIndexPath indexPathForRow:0 inSection:1];
         UITableViewCell *item = [results.dataSource tableView:results cellForRowAtIndexPath:suggestion];
         HARNESS_CHECK([((UIListContentConfiguration *)item.contentConfiguration).text isEqual:@"Audio effects"]);
+        HARNESS_CHECK([((UIListContentConfiguration *)item.contentConfiguration).secondaryText isEqual:@"Adjust bass or equalizer settings"]);
         HARNESS_CHECK(!SGSearchRecents().count);
         // Rebuilds verify that a new recent survives a change of visibility
         // in both the active and hidden search controllers.
         [[SGSettingsIndex new] rememberPlace:@[@"row.Example"]];
         checkRebuilds(page, YES);
         checkRebuilds(cached, NO);
-        search.active = NO;
+        checkPrerequisiteSelection(page);
         HARNESS_AWAIT(!results.window && !search.transitionCoordinator);
         HARNESS_AWAIT(!page.refreshPaused && ![search.searchResultsController valueForKey:@"index"]);
         checkSearchMargins(page);

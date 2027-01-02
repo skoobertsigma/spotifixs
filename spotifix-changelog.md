@@ -13,7 +13,9 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 * Open Settings → Quick access → Player styles. Tap the preview or Layout to compare all seven styles. Turn on Open with Now Playing to use your choice automatically for songs.
 * Swipe through preview cards for App layout, backgrounds, visualizers, lyrics, player controls, covers, colors and Lock Screen options. A checkmark shows the saved choice. Tap a neighboring card to bring it forward, then tap the center card or Set to apply. Close to cancel.
 * For a quick pick, hold the value beside a setting with the stacked cards icon.
-* Quick access also brings Player, Lyrics, Appearance and Optimized mode to the top of Settings. Search suggests common destinations before you type.
+* Tap Guide in Settings to find the controls for a task, from translating lyrics to reducing heat. Player, Lyrics, Appearance, DJ, AutoMix and Audio effects each have a shortcut below Search.
+* Search points to the switch or choice that unlocks a setting. Disabled controls also show what to turn on first.
+* Tap the player in Appearance to compare accent colors. Your current color stays in place until you apply a choice.
 * Slide your finger around Click Wheel to seek, then lift to play from that point. Tap the center for lyrics.
 * Swipe through live previews and tap Set to expand a card into the player. Pull down to return to Now Playing.
 * Poster’s bars move during playback. Lines rise as the song advances, with separate highlights for timed backing vocals. Bedside scrolls the lyrics below the controls.

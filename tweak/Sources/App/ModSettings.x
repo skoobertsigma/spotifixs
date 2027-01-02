@@ -1,5 +1,5 @@
 // Spotifix opens from the Spotify settings list, the drawer or a hold on Home.
-// DJ and AutoMix lead, followed by device warnings, quick access and the six settings groups.
+// Search, the guide and shortcuts lead into quick controls and the full directory.
 //
 // Tree (trees/settings.txt): SettingsListViewController.view > SettingsListCollectionView of
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
@@ -238,19 +238,22 @@ static SGModSection *category(NSString *name, NSString *title, NSString *hint, N
     return group;
 }
 
-// The shortcuts share their category's page factory. The factory still chooses
-// the stored look when tapped, including after a postponed restart.
-static SGModRow *quickPage(SGModRow *row) {
-    SGModRow *shortcut = pageRow(row.title, row.symbol, row.tint, row.page);
-    shortcut.visible = row.visible;
-    shortcut.searchShortcut = YES;
-    return shortcut;
+// A second route to an existing setting. Resolve look-specific pages on tap
+// and add the goal to the real destination's search terms only once.
+static SGModRow *guidedPage(NSString *goal, SGModRow *destination) {
+    SGModRow *row = pageRow(goal, destination.symbol, destination.tint, destination.page);
+    row.tileGlyph = destination.tileGlyph;
+    row.subtitle = destination.title;
+    row.visible = destination.visible;
+    row.searchShortcut = YES;
+    destination.searchGoal = goal;
+    return row;
 }
 
 static UIViewController *modSettingsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     NSMutableArray<NSArray *> *looked = [NSMutableArray array];
-    // A dedicated first group keeps both playback tools within reach in either layout.
+    // Both mixers also appear as one-tap shortcuts in the header.
     SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
                            namedFor(@"dj"),
                            SGL(@"settings.search.mixdj.keywords", @"echo dj mix disco voice host talk next song vibe"));
@@ -263,9 +266,8 @@ static UIViewController *modSettingsPage(void) {
     autoMix.tileGlyph = SGAutoMixMark(14);
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
     SGWithNew(autoMix, @"autoMixPage");
-    [sections addObject:SGSection(nil, @[dj, autoMix])];
 
-    // Keep device and signing warnings visible directly below the two primary controls.
+    // Keep signing and device warnings above the settings groups.
     SGModRow *signing = SGSigningWarningRow();
     NSMutableArray<SGModRow *> *warnings = [NSMutableArray arrayWithArray:SGEnvironmentWarningRows()];
     if (signing) [warnings insertObject:signing atIndex:0];
@@ -404,7 +406,7 @@ static UIViewController *modSettingsPage(void) {
     quickPower.changed = power.changed;
     quickPower.searchShortcut = YES;
     [sections insertObject:SGSection(SGL(@"settings.main.quick_access.header", @"Quick access"),
-        @[styles, quickPage(player), quickPage(lyrics), quickPage(appearance), quickPower]) atIndex:quickIndex];
+        @[styles, quickPower]) atIndex:quickIndex];
 
     [sections addObject:category(@"screens", SGL(@"settings.main.screens.header", @"Screens"),
         SGL(@"settings.main.screens.summary", @"Home, Player, Lyrics and Library"), @"square.grid.2x2.fill", UIColor.systemBlueColor, @[
@@ -437,7 +439,7 @@ static UIViewController *modSettingsPage(void) {
     SGWithNew(listening, @"160.listening.tools");
     [sections addObject:category(@"audio", SGL(@"settings.main.audio.header", @"Audio & playback"),
         SGL(@"settings.main.audio.summary", @"Effects, karaoke, local files and stats"), @"waveform", UIColor.systemPinkColor,
-        @[audioEffects, sing, playback, listening, stats], nil)];
+        @[audioEffects, dj, autoMix, sing, playback, listening, stats], nil)];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
@@ -517,7 +519,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *backup = foundBy(pageRow(SGL(@"settings.main.backup.title", @"Backup & reset"), @"externaldrive.fill", SGColorRGB(0x636366), ^UIViewController *{ return SGBackupPage(); }),
                                namedFor(@"backup"),
                                SGL(@"settings.search.backup.keywords", @"export import backup restore reset keychain diagnostics report"));
-    // These common destinations are behind categories and do not already have quick access.
+    // Search can offer these immediately, before any subpage is opened.
     audioEffects.searchSuggested = playback.searchSuggested = lock.searchSuggested = backup.searchSuggested = YES;
     SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
                               namedFor(@"allflags"),
@@ -554,7 +556,33 @@ static UIViewController *modSettingsPage(void) {
     NSString *look = nil;
     if (SGRedesignedUI() && (NSUInteger)sg_activeLayout < layouts.count && (NSUInteger)activeMode < titles.count)
         look = [NSString stringWithFormat:@"%@ · %@", layouts[sg_activeLayout], titles[activeMode]];
-    SGRootHeader *header = [[SGRootHeader alloc] initWithLook:look];
+    // Help people choose by goal without turning on a preset or changing any
+    // preferences. The guide and the directory open the same controllers.
+    SGModRow *translate = pageRow(SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"),
+        @"character.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsTranslationSettingsPage(); });
+    SGModRow *reduce = SGWithTile(SGSwitchRow(SGL(@"settings.guide.power", @"Reduce heat and battery use"),
+        power.subtitle, power.key), power.symbol, power.tint);
+    reduce.changed = power.changed;
+    power.searchGoal = reduce.title;
+    NSArray *goals = @[
+        SGSection(SGL(@"settings.main.look.header", @"Look & navigation"), @[
+            guidedPage(SGL(@"settings.guide.player", @"Choose a player style"), styles),
+            guidedPage(SGL(@"settings.guide.appearance", @"Change colors, fonts or the app icon"), appearance),
+            guidedPage(SGL(@"settings.guide.lock", @"Show artwork or lyrics on the Lock Screen"), lock)]),
+        SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[
+            guidedPage(SGL(@"settings.guide.translation", @"Translate lyrics automatically"), translate),
+            guidedPage(SGL(@"settings.guide.automix", @"Blend one song into the next"), autoMix),
+            guidedPage(SGL(@"settings.guide.effects", @"Adjust bass or equalizer settings"), audioEffects)]),
+        SGSection(nil, @[reduce, guidedPage(SGL(@"settings.guide.backup", @"Save or restore my settings"), backup)])
+    ];
+    NSString *guideTitle = SGL(@"settings.guide.title", @"What can I change?");
+    SGModRow *guide = SGPageRow(guideTitle, ^UIViewController *{
+        SGModPage *child = [[SGModPage alloc] initWithTitle:guideTitle intro:nil sections:goals footer:nil];
+        child.tiles = YES;
+        return child;
+    });
+    SGRootHeader *header = [[SGRootHeader alloc] initWithLook:look
+        shortcuts:@[player, lyrics, appearance, dj, autoMix, audioEffects] guide:guide owner:page];
     page.banner = header;
     __weak SGRootHeader *weakHeader = header;
     page.ticked = ^{ [weakHeader refresh]; };

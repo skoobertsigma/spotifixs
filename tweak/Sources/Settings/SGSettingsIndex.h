@@ -40,6 +40,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 
 @interface SGSettingsHit : NSObject
 @property (nonatomic, readonly, copy) NSString *title, *subtitle;
+@property (nonatomic, readonly, copy) NSString *goal;             // a task from the guide, also used in suggestions
 @property (nonatomic, readonly, copy) NSArray<NSString *> *trail;   // the pages above the row, the searched page's row first
 // The names of the trail's pages and of the row, which is what a recent destination is stored as; nil when one of
 // them has no name, and then the row is not remembered.
@@ -47,8 +48,11 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 @property (nonatomic, readonly, copy) NSString *symbol;             // the tile of the searched page's row the trail starts from
 @property (nonatomic, readonly, strong) UIColor *tint;
 @property (nonatomic, readonly, strong) UIImage *tileGlyph;
+// A disabled or explicitly discoverable hidden setting keeps its own title and place. Picking it reveals the
+// accessible control the user needs first. A required choice names the option to select instead of a switch.
+@property (nonatomic, readonly, copy) NSString *prerequisiteTitle, *requiredChoice;
 // What picking it opens: the page the row sits on (nil for a row of the searched page itself), or the row's own
-// page when `opens`.
+// page when `opens`. A prerequisite redirects to the page containing that control.
 @property (nonatomic, readonly, copy) UIViewController *(^open)(void);
 @property (nonatomic, readonly) BOOL opens;
 @end
@@ -75,7 +79,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 // Asks the run loop for the first pass, which asks for the next one after it until the pages are read.
 - (void)scheduleStep;
 // The best 60 matches, ordered by exact title, full control caption, title prefix,
-// other title matches, then keywords, subtitles and trails.
+// all words in the title, complete guide task, some words in the title, then other text.
 // Rows within a rank retain page order. The query is the
 // text as typed; it is folded here, so width, diacritics and case do not tell two words apart.
 - (NSArray<SGSettingsHit *> *)hitsForQuery:(NSString *)query;
@@ -83,5 +87,7 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *));
 - (NSArray<SGSettingsHit *> *)recentHits;
 // Visible root destinations for a fresh field. Their child pages are only built when selected or searched.
 - (NSArray<SGSettingsHit *> *)suggestedHits;
+// Fill the remaining space after recents, without repeating a destination or displacing a pending recent.
+- (NSArray<SGSettingsHit *> *)suggestionsAfter:(NSArray<SGSettingsHit *> *)recents;
 - (void)rememberPlace:(NSArray<NSString *> *)place;
 @end

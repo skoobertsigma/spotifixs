@@ -2101,6 +2101,17 @@
 "settings.gestures.step_seconds.format" = "%@ с";
 "settings.gestures.title" = "Жесты";
 
+"settings.guide.appearance" = "Изменить цвета, шрифты или значок приложения";
+"settings.guide.automix" = "Сделать переходы между треками плавными";
+"settings.guide.backup" = "Сохранить или восстановить мои настройки";
+"settings.guide.button" = "Гид";
+"settings.guide.effects" = "Настроить басы или эквалайзер";
+"settings.guide.lock" = "Показать обложку или текст песни на экране блокировки";
+"settings.guide.player" = "Выбрать стиль плеера";
+"settings.guide.power" = "Снизить нагрев и расход заряда";
+"settings.guide.title" = "Что можно изменить?";
+"settings.guide.translation" = "Переводить тексты песен автоматически";
+
 "settings.headgestures.action.back_15" = "Назад на 15 секунд";
 "settings.headgestures.action.forget" = "Забыть";
 "settings.headgestures.action.forward_15" = "Вперёд на 15 секунд";
@@ -2820,6 +2831,7 @@
 "settings.lyrics.colors.solo" = "Сольный вокал";
 "settings.lyrics.colors.title" = "Цвета текста песни";
 "settings.lyrics.colors.white" = "Всё белым";
+"settings.lyrics.controls.header" = "Управление и экран";
 "settings.lyrics.credit.from" = "Текст: %@";
 "settings.lyrics.delay.format" = "%ld мс";
 "settings.lyrics.delay.title" = "Задержка";
@@ -2833,7 +2845,7 @@
 "settings.lyrics.hide_controls.all_note" = "Текст занимает весь экран плеера";
 "settings.lyrics.hide_controls.keep_title" = "Оставлять название";
 "settings.lyrics.hide_controls.off_note" = "Элементы управления остаются";
-"settings.lyrics.hide_controls.room" = "Через несколько секунд после последнего касания текст занимает свободное место";
+"settings.lyrics.hide_controls.room" = "Включите скрытие элементов управления через несколько секунд, чтобы настроить видимость микрофона и интервалы между строками.";
 "settings.lyrics.hide_controls.title" = "Скрывать управление";
 "settings.lyrics.hide_controls.title_note" = "Остаются обложка, название и верхний ряд; в горизонтальной ориентации — название";
 "settings.lyrics.hold.card" = "Поделиться карточкой";
@@ -2944,7 +2956,7 @@
 "settings.lyrics.pixie.pause" = "Приостановить загрузку текстов";
 "settings.lyrics.pixie.title" = "Сохранять тексты для загрузок Pixie";
 "settings.lyrics.pixie.unavailable" = "Не удалось прочитать библиотеку загрузок или очередь.";
-"settings.lyrics.prefer_words.subtitle" = "В режиме «По порядку» продолжать поиск после построчных текстов";
+"settings.lyrics.prefer_words.subtitle" = "В режиме «По порядку» продолжать поиск синхронизации по словам, если найдена только построчная.";
 "settings.lyrics.prefer_words.title" = "Предпочитать пословную синхронизацию";
 "settings.lyrics.progressive_backing.subtitle" = "Скрывать бэк-вокал до момента исполнения";
 "settings.lyrics.progressive_backing.title" = "Показывать бэк-вокал по времени";
@@ -2953,6 +2965,7 @@
 "settings.lyrics.pronunciation.hangul" = "Хангыль";
 "settings.lyrics.pronunciation.latin" = "Латиница";
 "settings.lyrics.pronunciation.subtitle" = "Показывает чтение в выбранном алфавите.";
+"settings.lyrics.reading.header" = "Произношение и чтение";
 "settings.lyrics.retry" = "Повторить";
 "settings.lyrics.rhymes.subtitle" = "Подчёркивать рифмующиеся слова в конце близких строк";
 "settings.lyrics.rhymes.title" = "Выделять рифмы на английском";
@@ -2963,6 +2976,7 @@
 "settings.lyrics.simplify_titles.title" = "Упрощать названия песен";
 "settings.lyrics.simulate_word_timing.subtitle" = "Плавно выделяет слова по оценке в построчно синхронизированных текстах. Применяется сразу";
 "settings.lyrics.simulate_word_timing.title" = "Имитация пословной синхронизации";
+"settings.lyrics.sources.choose" = "Выберите источники и задайте их порядок";
 "settings.lyrics.sources.eevee_conflict.footer" = "Включены тексты EeveeSpotify, поэтому оно отвечает за тексты Spotify, а эти источники отключены: одновременный ответ замораживал Spotify при запуске. Выключите тексты в настройках EeveeSpotify, чтобы использовать эти.";
 "settings.lyrics.sources.header" = "Источники";
 "settings.lyrics.sources.row.title" = "Источники";
@@ -4485,6 +4499,7 @@
 "settings.player.background.visualizer" = "Визуализатор";
 "settings.player.behind.artwork" = "Обложка";
 "settings.player.behind.black" = "Чёрный";
+"settings.player.behind.hint" = "Выберите «Анимированный», чтобы задать запасной фон, «Живой», чтобы настроить движение, или «Ваше фото», чтобы сменить изображение.";
 "settings.player.behind.photo" = "Ваше фото";
 "settings.player.behind.title" = "За плеером";
 "settings.player.bg_desc.animated" = "Воспроизводит Canvas трека или анимированную обложку альбома, если доступна.";
@@ -4504,7 +4519,7 @@
 "settings.player.center_title.title" = "Название трека по центру";
 "settings.player.connect_bottom_sheet.title" = "Подключение в виде нижней панели";
 "settings.player.connect_sheet_switcher.title" = "Панель подключения из переключателя видео";
-"settings.player.controls.footer" = "«Громкость» добавляет ползунок под элементами управления для этого iPhone или динамика при воспроизведении на другом устройстве. «В цвете обложки» окрашивает кнопки лайка, перемешивания и повтора в цвет играющей песни. Значки приложения «Музыка» и цвет кнопки устройств применяются сразу. Некоторые другие элементы требуют перезапуска Spotify.";
+"settings.player.controls.footer" = "Значки меняются сразу. Для некоторых настроек управления нужно перезапустить Spotify.";
 "settings.player.controls.header" = "Управление";
 "settings.player.controls_blur.subtitle" = "Слегка размывает фон под названием трека и кнопками управления, чтобы они были лучше видны.";
 "settings.player.controls_blur.title" = "Размытие фона за кнопками";
@@ -4514,7 +4529,7 @@
 "settings.player.device_symbols.subtitle" = "Вместо значка AirPlay показывать значок подключённого устройства.";
 "settings.player.device_symbols.title" = "Значки устройств вывода звука";
 "settings.player.disable_canvas.title" = "Отключить Canvas";
-"settings.player.elements.header" = "Элементы плеера";
+"settings.player.elements.header" = "Значки и устройства";
 "settings.player.elements.hidden" = "Скрыть";
 "settings.player.elements.options" = "Кнопка параметров текста";
 "settings.player.elements.options.keywords" = "Перевод меню";
@@ -4527,12 +4542,14 @@
 "settings.player.fluid.brightness" = "Яркость";
 "settings.player.fluid.footer" = "«Плавный» создаёт текучее движение обложки и плавный переход к следующей, расходуя чуть больше заряда. Яркость выше 100% может ухудшить читаемость белого текста. На паузе фон замирает. «Анимированный» и «Визуализатор» используют эти параметры, когда показывают «Живой» фон.";
 "settings.player.fluid.grain" = "Зернистость";
+"settings.player.fluid.renderer.hint" = "Выберите «Плавный», чтобы настроить зернистость.";
 "settings.player.fluid.renderer.light" = "Лёгкий";
 "settings.player.fluid.renderer.smooth" = "Плавный";
 "settings.player.fluid.renderer.title" = "Стиль";
 "settings.player.fluid.saturation" = "Насыщенность";
 "settings.player.fluid.speed" = "Скорость";
 "settings.player.fluid.warp" = "Искажение";
+"settings.player.follows_cover.subtitle" = "Окрашивать кнопки «Нравится», «Перемешать» и «Повтор» в цвета обложки.";
 "settings.player.follows_cover.title" = "В цвете обложки";
 "settings.player.footer.v2" = "Изменения фона применяются сразу. Фон также можно выбрать в меню ⋯ плеера.";
 "settings.player.full_screen_cover.subtitle" = "Нажатие на обложку открывает её на весь экран. Отключается при включённых «Жестах».";
@@ -4579,6 +4596,7 @@
 "settings.player.landscape.cinema" = "Кино";
 "settings.player.landscape.clock" = "Показывать часы";
 "settings.player.landscape.first" = "Показывать текст песни, если он доступен";
+"settings.player.landscape.hint" = "Расположение, обложка, текст песни и часы";
 "settings.player.landscape.layout" = "Макет";
 "settings.player.landscape.left" = "Слева";
 "settings.player.landscape.pause" = "Пауза";
@@ -4607,7 +4625,7 @@
 "settings.player.lyric_line.size" = "Размер строки текста";
 "settings.player.lyric_line.size_17" = "17 пт";
 "settings.player.lyric_line.size_19" = "19 пт";
-"settings.player.lyric_line.subtitle" = "В компактном режиме строка видна над полосой прогресса, а при крупном шрифте — под обложкой. Нажмите на строку, чтобы открыть текст песни.";
+"settings.player.lyric_line.subtitle" = "Включите, чтобы выбрать размер. В режиме «Компактный» строка видна над полосой прогресса. Более крупные строки — под обложкой.";
 "settings.player.lyric_line.title" = "Строка текста";
 "settings.player.lyrics.thumb_a11y" = "Показать плеер";
 "settings.player.lyrics_line.choice.original" = "Оригинал";
@@ -4616,17 +4634,19 @@
 "settings.player.lyrics_line.title" = "Строка текста";
 "settings.player.mini_player.footer" = "В стиле Apple Music мини-плеер сдвигается между двумя вкладками при прокрутке вниз.";
 "settings.player.mini_player.header" = "Мини-плеер";
+"settings.player.mini_player.hint" = "Кнопки, обложка, оттенок и прокрутка";
 "settings.player.model.forget" = "Не указывать";
 "settings.player.model.title" = "Модель %@";
 "settings.player.motion_low_data.subtitle" = "До 7 Мб за песню. Применяется к анимационным произведениям искусства по всему Spotifix.";
 "settings.player.motion_low_data.title" = "Загружать в режиме экономии данных";
 "settings.player.music_close.subtitle" = "Нажмите для поэтапного сворачивания в мини-плеер. При смахивании вниз плеер следует за пальцем. Перезапустите Spotify для применения.";
 "settings.player.music_close.title" = "Закрытие плеера как в Музыке";
-"settings.player.music_icons.subtitle" = "Значки текста, AirPlay и очереди из приложения «Музыка» под управлением, а также волна для кнопки AI DJ вместо значков Spotify.";
+"settings.player.music_icons.subtitle" = "Включите, чтобы настроить значок аудиовыхода и использовать значки приложения «Музыка» для текста песни, очереди и DJ.";
 "settings.player.music_icons.title" = "Значки приложения «Музыка»";
 "settings.player.new_slider.title" = "Новый ползунок прогресса";
 "settings.player.no_clip.footer" = "Полноэкранная обложка заполняет экран обложкой альбома. В режиме энергосбережения или при уменьшении движения фон обложки остаётся неподвижным.";
 "settings.player.no_clip.full_screen" = "Полноэкранная обложка";
+"settings.player.no_clip.hint" = "Выберите «Цвета» или «Живой», чтобы появилась настройка «Удерживать фон неподвижным».";
 "settings.player.no_clip.hold" = "Удерживать фон неподвижным";
 "settings.player.no_clip.sheet_note" = "Эти параметры применяются, только если у песни нет клипа.";
 "settings.player.no_clip.title" = "Песня без клипа";
@@ -4704,11 +4724,14 @@
 "settings.player.visualizer_heat.title" = "Игнорировать перегрев";
 "settings.player.visualizer_shuffle.subtitle" = "Новый стиль для каждой песни";
 "settings.player.visualizer_shuffle.title" = "Чередовать стили";
+"settings.player.visualizer_style.hint" = "Выберите «Туманность», «Постер» или «Кадр», чтобы открыть настройки стиля.";
 "settings.player.visualizer_style.title" = "Стиль визуализатора";
 "settings.player.visualizers.footer" = "Стиль сразу меняется в открытом плеере и окне предпросмотра. Чтобы включить его, выберите «Визуализатор» в Плеер > Фон. На этой странице сам выбор фона не меняется. Анимация затихает на паузе или в тишине и останавливается в фоне, при анимации перехода, в режиме энергосбережения и при перегреве.";
+"settings.player.visualizers.hint" = "Просматривайте, перемешивайте и настраивайте стили, не меняя фон.";
 "settings.player.visualizers.intro" = "Локальные стили для фона «Визуализатор» в обновлённом плеере.";
-"settings.player.visualizers.note" = "Холмы: мягкие волны спектра. Полосы: зеркальный спектр с реальной формой звуковой волны. Туманность: медленные облака в цветах обложки. Ореол: приглушённая вращающаяся обложка с кольцом спектра. Текст: крупная текущая строка поверх спокойных холмов. Постер: строка заполняется по словам как типографский плакат поверх отпечатка обложки. Кадр: по одному слову поверх обложки в такт пению. Трём последним нужен синхронизированный текст.";
+"settings.player.visualizers.note" = "Для стилей «Текст», «Постер» и «Кадр» нужен синхронизированный текст песни.";
 "settings.player.visualizers.title" = "Визуализаторы";
+"settings.player.volume.subtitle" = "Показать ползунок громкости для этого устройства или подключённой колонки.";
 "settings.player.volume.title" = "Громкость";
 "settings.player.widget.header" = "Виджет";
 
@@ -4883,6 +4906,7 @@
 "settings.search.audio_effects.keywords" = "эквалайзер eq бас высокие crossfeed реверберация компрессор лимитер";
 "settings.search.automix.keywords" = "automix кроссфейд плавный переход сведение микс";
 "settings.search.backup.keywords" = "Экспортно-импортное резервное восстановление Reset Keychain";
+"settings.search.choose_first" = "Сначала выберите «%@».";
 "settings.search.home.keywords" = "главная страница градиент";
 "settings.search.labs.keywords" = "экспериментальные эксперименты флаги";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

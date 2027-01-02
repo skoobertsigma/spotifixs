@@ -1,5 +1,5 @@
 // The field over Mod Settings and the results under it: a field with words typed shows the rows the pages read so
-// far hold (SGSettingsIndex). An empty field shows recents or suggested settings. A row picked opens the
+// far hold (SGSettingsIndex). An empty field shows recents and suggested settings. A row picked opens the
 // page it sits on, scrolled to it and lit for a moment, or the page it opens. The pages are built by their rows'
 // blocks as they are opened, so nothing lists every row ahead of time: opening the field reads the searched page
 // itself, and the pages under it follow one per pass of the main run loop.
@@ -222,8 +222,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 }
 
 // What the pages read so far hold, shown at once, and again as passes add to it. A field with nothing typed
-// shows recent places. Wait for stored paths before offering suggestions so
-// a late recent result cannot replace a button under the user's finger.
+// shows recent places together with suggested destinations once their order is stable.
 - (void)showResults {
     _reloadScheduled = NO;
     _reloadToken++;
@@ -236,7 +235,7 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
         nextRecents = @[];
     } else {
         nextRecents = [_index recentHits] ?: @[];
-        nextHits = !nextRecents.count && !_index.running ? [_index suggestedHits] ?: @[] : @[];
+        nextHits = [_index suggestionsAfter:nextRecents] ?: @[];
     }
     BOOL suggestions = !_query.length && nextHits.count;
     // "No results" only once every page has been read: before that, the rows a later pass brings are still coming.
@@ -308,14 +307,29 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     else [self showResults];
 }
 
-// The row as it reads on its page, its trail where its subtitle would be, under the tile of the page it is in.
+// Keep the user's search target as the title. The first line under it says what they can change, followed by
+// the page path. A choice names both the option and the control that offers it.
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     NSArray<SGSettingsHit *> *hits = path.section == 0 ? _recents : _hits;
     SGSettingsHit *hit = hits[(NSUInteger)path.row];
     UITableViewCell *cell = SGDequeueCell(table, @"hit");
     BOOL rtl = table.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    NSString *where = hit.trail.count ? [hit.trail componentsJoinedByString:rtl ? @" ‹ " : @" › "] : hit.subtitle;
-    UIListContentConfiguration *content = SGPrepareCell(cell, hit.title, where, nil, nil);
+    NSString *separator = rtl ? @" ‹ " : @" › ";
+    NSString *where = hit.trail.count ? [hit.trail componentsJoinedByString:separator] : nil;
+    if (_showingSuggestions && path.section == 1 && hit.goal.length) {
+        where = hit.goal;
+    } else if (hit.prerequisiteTitle) {
+        NSString *instruction;
+        if (hit.requiredChoice.length) {
+            instruction = [NSString stringWithFormat:SGL(@"settings.search.choose_first", @"Choose %@ first."), hit.requiredChoice];
+            if (![hit.requiredChoice isEqualToString:hit.prerequisiteTitle])
+                where = [[hit.trail arrayByAddingObject:hit.prerequisiteTitle] componentsJoinedByString:separator];
+        } else {
+            instruction = [NSString stringWithFormat:SGL(@"settings.page.waiting.a11y", @"Turn on %@ first."), hit.prerequisiteTitle];
+        }
+        where = where.length ? [instruction stringByAppendingFormat:@"\n%@", where] : instruction;
+    }
+    UIListContentConfiguration *content = SGPrepareCell(cell, hit.title, where ?: hit.subtitle, nil, nil);
     SGApplyTile(content, hit.symbol, hit.tileGlyph, hit.tint);
     cell.contentConfiguration = content;
     cell.separatorInset = UIEdgeInsetsMake(0, content.image ? SGTileRowInset : 16, 0, 0);
@@ -369,11 +383,12 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
     UINavigationController *nav = owner.navigationController;
     if (!hit || search.active || (nav ? nav.topViewController != owner : !owner.viewIfLoaded.window)) return;
     UIViewController *page = hit.open ? hit.open() : nil;
+    NSString *target = hit.prerequisiteTitle ?: hit.title;
     if (!page) {
-        [owner revealRowTitled:hit.title];
+        [owner revealRowTitled:target];
         return;
     }
-    if (!hit.opens && [page isKindOfClass:SGModPage.class]) [(SGModPage *)page revealRowTitled:hit.title];
+    if (!hit.opens && [page isKindOfClass:SGModPage.class]) [(SGModPage *)page revealRowTitled:target];
     SGMarkVisitedPageSeen(page);
     SGShowPage(owner, page);
 }

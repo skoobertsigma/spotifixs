@@ -100,8 +100,9 @@ static SGRPagePreview *albumPreview(NSDictionary<NSString *, NSString *> *names)
 }
 
 UIViewController *SGRAlbumSettingsPage(void) {
+    NSString *fullCover = SGL(@"settings.cover_layout.full_screen", @"Full screen");
     SGModRow *cover = SGChoiceRow(SGL(@"settings.album.cover_layout", @"Cover layout"), nil, SGRKeyAlbumFullCover,
-        @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
+        @[SGL(@"settings.cover_layout.card", @"Card"), fullCover],
         SGRPageFullCover(SGRKeyAlbumFullCover));
     cover.visualPreview = ^UIView *(NSInteger index, CGSize size) {
         return SGRCoverLayoutPreview(size, NO, index == 1);
@@ -110,6 +111,8 @@ UIViewController *SGRAlbumSettingsPage(void) {
     // its own, so its footer goes with it.
     SGModRow *adaptive = SGOptionRow(SGL(@"settings.album.adaptive_cover.title", @"Picture-aware cover"), nil, SGRKeyAlbumAdaptiveCover);
     adaptive.visible = ^BOOL { return SGRPageFullCover(SGRKeyAlbumFullCover); };
+    adaptive.searchPrerequisite = cover;
+    adaptive.searchRequirement = fullCover;
     // Read on every pass of the header, so unlike the page's other switches it applies to the albums open.
     SGModRow *artistPicture = SGSwitchRow(SGL(@"settings.album.artist_picture.title", @"Artist picture"),
                                           SGL(@"settings.album.artist_picture.subtitle", @"Shows the artists' pictures beside their names."),
@@ -122,9 +125,12 @@ UIViewController *SGRAlbumSettingsPage(void) {
         @[SGL(@"settings.album.play_counts.your_plays", @"Your plays"), SGL(@"settings.album.play_counts.spotify_plays", @"Spotify plays")],
         SGRAlbumUsesSpotifyCounts());
     source.visible = ^BOOL { return SGRAlbumPlayCountsWhere() != SGRAlbumPlayCountsOff; };
+    NSString *inRow = SGL(@"settings.album.play_counts.choice.in_row", @"In the row");
+    NSString *inMenu = SGL(@"settings.album.play_counts.choice.in_menu", @"In menu");
     SGModRow *plays = SGChoiceRow(SGL(@"settings.album.play_counts.title", @"Play counts"), nil, SGRKeyAlbumPlayCountsPlace,
-                                  @[SGL(@"settings.album.play_counts.choice.off", @"Off"), SGL(@"settings.album.play_counts.choice.in_row", @"In the row"),
-                                    SGL(@"settings.album.play_counts.choice.in_menu", @"In menu")], SGRAlbumPlayCountsWhere());
+                                  @[SGL(@"settings.album.play_counts.choice.off", @"Off"), inRow, inMenu], SGRAlbumPlayCountsWhere());
+    source.searchPrerequisite = plays;
+    source.searchRequirement = [@[inRow, inMenu] componentsJoinedByString:@" / "];
     SGModRow *trackArtists = SGSwitchRow(SGL(@"settings.album.hide_track_artists.title", @"Repeated track artists"), SGL(@"settings.album.hide_track_artists.subtitle", @"The artist under a track when it is the album's own"), SGRKeyAlbumHideTrackArtists);
     NSArray<SGModRow *> *underTracks = @[
         SGSwitchRow(SGL(@"settings.album.hide.more_by_artist.title", @"More by the artist"), nil, SGRKeyAlbumHideMoreBy),

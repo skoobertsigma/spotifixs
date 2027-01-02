@@ -197,6 +197,10 @@ UIViewController *SGPlanLabelSettingsPage(void) {
 
     SGModRow *background = colorRow(SGL(@"settings.plan_label.background.title", @"Badge background"), SGKeyPlanLabelBackgroundColor, refreshPage);
     SGModRow *foreground = colorRow(SGL(@"settings.plan_label.color.title", @"Text color"), SGKeyPlanLabelColor, refreshPage);
+    for (SGModRow *row in @[textRow, background, foreground]) {
+        row.searchPrerequisite = modeRow;
+        row.searchRequirement = modes[SGPlanLabelModeCustom];
+    }
     SGModRow *resetColorRow = SGActionRow(SGL(@"settings.plan_label.reset_color.title", @"Reset colors to default"), nil, ^{
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlanLabelBackgroundColor];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlanLabelColor];

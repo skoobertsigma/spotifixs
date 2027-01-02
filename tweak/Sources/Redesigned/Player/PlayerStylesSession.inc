@@ -142,7 +142,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
              forControlEvents:UIControlEventTouchUpInside];
     [_face.close addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
     [_face.lyricsButton addTarget:self action:@selector(toggleLyrics) forControlEvents:UIControlEventTouchUpInside];
-    for (UIButton *key in @[_face.play, _face.previous, _face.next, _face.heart])
+    for (SGRStyleKey *key in @[_face.play, _face.previous, _face.next, _face.heart])
         [key addTarget:self action:@selector(command:) forControlEvents:UIControlEventTouchUpInside];
     [_face.seek addTarget:self action:@selector(scrubCancelled) forControlEvents:UIControlEventTouchCancel];
     __weak typeof(self) weakSelf = self;
@@ -257,7 +257,7 @@ static BOOL styleInlineLyrics(NSInteger index) {
 
 - (id<SPTPlayer>)player { return SGKaraokePlayer() ?: SGPlayerInstance(); }
 
-- (void)command:(UIButton *)sender {
+- (void)command:(SGRStyleKey *)sender {
     if (![self currentSong]) return;
     id<SPTPlayer> player = self.player;
     if (sender == _face.heart) {

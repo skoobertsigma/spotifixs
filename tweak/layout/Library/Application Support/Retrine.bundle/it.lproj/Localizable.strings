@@ -2101,6 +2101,17 @@
 "settings.gestures.step_seconds.format" = "%@ secondi";
 "settings.gestures.title" = "Gesti";
 
+"settings.guide.appearance" = "Cambia i colori, i font o l’icona dell’app";
+"settings.guide.automix" = "Sfuma un brano nel successivo";
+"settings.guide.backup" = "Salva o ripristina le impostazioni";
+"settings.guide.button" = "Guida";
+"settings.guide.effects" = "Regola i bassi o l’equalizzatore";
+"settings.guide.lock" = "Mostra la copertina o il testo sulla schermata di blocco";
+"settings.guide.player" = "Scegli lo stile del lettore";
+"settings.guide.power" = "Riduci il surriscaldamento e il consumo di batteria";
+"settings.guide.title" = "Cosa posso cambiare?";
+"settings.guide.translation" = "Traduci i testi in automatico";
+
 "settings.headgestures.action.back_15" = "Indietro di 15 secondi";
 "settings.headgestures.action.forget" = "Dimentica";
 "settings.headgestures.action.forward_15" = "Avanti di 15 secondi";
@@ -2820,6 +2831,7 @@
 "settings.lyrics.colors.solo" = "Testo solista";
 "settings.lyrics.colors.title" = "Colori del testo";
 "settings.lyrics.colors.white" = "Tutto bianco";
+"settings.lyrics.controls.header" = "Comandi e schermo";
 "settings.lyrics.credit.from" = "Testo da %@";
 "settings.lyrics.delay.format" = "%ld ms";
 "settings.lyrics.delay.title" = "Ritardo";
@@ -2833,7 +2845,7 @@
 "settings.lyrics.hide_controls.all_note" = "Il testo occupa tutto il lettore";
 "settings.lyrics.hide_controls.keep_title" = "Mantieni il titolo";
 "settings.lyrics.hide_controls.off_note" = "I comandi restano visibili";
-"settings.lyrics.hide_controls.room" = "Pochi secondi dopo l’ultimo tocco il testo si espande";
+"settings.lyrics.hide_controls.room" = "Nascondi i comandi dopo qualche secondo per scegliere se mostrare il microfono e regolare la spaziatura del testo.";
 "settings.lyrics.hide_controls.title" = "Nascondi i comandi";
 "settings.lyrics.hide_controls.title_note" = "Restano la copertina, il titolo e la riga superiore. In orizzontale resta il titolo";
 "settings.lyrics.hold.card" = "Condividi come scheda";
@@ -2944,7 +2956,7 @@
 "settings.lyrics.pixie.pause" = "Sospendi download dei testi";
 "settings.lyrics.pixie.title" = "Salva i testi per i download di Pixie";
 "settings.lyrics.pixie.unavailable" = "Impossibile leggere la libreria dei download o la coda.";
-"settings.lyrics.prefer_words.subtitle" = "In modalità In ordine, continua la ricerca anche dopo aver trovato il testo sincronizzato per riga";
+"settings.lyrics.prefer_words.subtitle" = "Con “In ordine”, se il testo è sincronizzato solo per riga, continua a cercare una versione sincronizzata parola per parola.";
 "settings.lyrics.prefer_words.title" = "Preferisci la sincronizzazione parola per parola";
 "settings.lyrics.progressive_backing.subtitle" = "Nascondi le parti secondarie finché non vengono cantate";
 "settings.lyrics.progressive_backing.title" = "Mostra i cori al momento giusto";
@@ -2953,6 +2965,7 @@
 "settings.lyrics.pronunciation.hangul" = "Hangul";
 "settings.lyrics.pronunciation.latin" = "Latino";
 "settings.lyrics.pronunciation.subtitle" = "Mostra le letture nell’alfabeto scelto.";
+"settings.lyrics.reading.header" = "Pronuncia e lettura";
 "settings.lyrics.retry" = "Riprova";
 "settings.lyrics.rhymes.subtitle" = "Sottolinea le parole in rima alla fine di righe vicine";
 "settings.lyrics.rhymes.title" = "Evidenzia le rime in inglese";
@@ -2963,6 +2976,7 @@
 "settings.lyrics.simplify_titles.title" = "Semplifica titoli dei brani";
 "settings.lyrics.simulate_word_timing.subtitle" = "Evidenzia le parole con tempi stimati nei testi sincronizzati solo per riga. Effetto immediato";
 "settings.lyrics.simulate_word_timing.title" = "Simula sincronizzazione delle parole";
+"settings.lyrics.sources.choose" = "Scegli le fonti e il loro ordine";
 "settings.lyrics.sources.eevee_conflict.footer" = "I testi di EeveeSpotify sono attivi e rispondono alle richieste di Spotify. Queste fonti restano disattivate perché la risposta di entrambi bloccava Spotify dopo l’avvio. Per usarle, disattiva i testi nelle impostazioni di EeveeSpotify.";
 "settings.lyrics.sources.header" = "Fonti";
 "settings.lyrics.sources.row.title" = "Fonti";
@@ -4485,6 +4499,7 @@
 "settings.player.background.visualizer" = "Visualizzatore";
 "settings.player.behind.artwork" = "Copertina";
 "settings.player.behind.black" = "Nero";
+"settings.player.behind.hint" = "Scegli “Animato” per impostare uno sfondo alternativo, “Fluido” per regolare il movimento o “La tua foto” per cambiare immagine.";
 "settings.player.behind.photo" = "La tua foto";
 "settings.player.behind.title" = "Dietro il lettore";
 "settings.player.bg_desc.animated" = "Riproduce il Canvas del brano o la copertina animata dell’album, se disponibili.";
@@ -4504,7 +4519,7 @@
 "settings.player.center_title.title" = "Centra il titolo del brano";
 "settings.player.connect_bottom_sheet.title" = "Connect come pannello inferiore";
 "settings.player.connect_sheet_switcher.title" = "Pannello Connect dal selettore video";
-"settings.player.controls.footer" = "Volume aggiunge sotto i comandi un cursore per questo iPhone o per l’altoparlante se Spotify riproduce su un altro dispositivo. Segui la copertina usa il colore del brano per Mi piace, Riproduzione casuale e Ripeti. Icone dell’app Musica e Colora il pulsante dispositivi si applicano subito. Altri comandi possono richiedere il riavvio di Spotify.";
+"settings.player.controls.footer" = "Le modifiche alle icone sono immediate. Alcuni comandi richiedono il riavvio di Spotify.";
 "settings.player.controls.header" = "Comandi";
 "settings.player.controls_blur.subtitle" = "Sfoca lo sfondo dietro il titolo del brano e i comandi di riproduzione per renderli più leggibili.";
 "settings.player.controls_blur.title" = "Sfoca dietro i comandi";
@@ -4514,7 +4529,7 @@
 "settings.player.device_symbols.subtitle" = "Mostra il dispositivo collegato al posto dell’icona AirPlay.";
 "settings.player.device_symbols.title" = "Icone di uscita audio";
 "settings.player.disable_canvas.title" = "Disattiva Canvas";
-"settings.player.elements.header" = "Elementi del lettore";
+"settings.player.elements.header" = "Icone e dispositivi";
 "settings.player.elements.hidden" = "Nascosti";
 "settings.player.elements.options" = "Pulsante opzioni del testo";
 "settings.player.elements.options.keywords" = "Menu Traduci";
@@ -4527,12 +4542,14 @@
 "settings.player.fluid.brightness" = "Luminosità";
 "settings.player.fluid.footer" = "Morbido fa scorrere la copertina e la fonde con quella del brano successivo, consumando un po’ più di batteria. Una luminosità superiore al 100% può rendere meno leggibile il testo bianco. In pausa lo sfondo resta fermo. Animato e Visualizzatore usano queste impostazioni quando mostrano Fluido.";
 "settings.player.fluid.grain" = "Grana";
+"settings.player.fluid.renderer.hint" = "Scegli “Morbido” per regolare la grana.";
 "settings.player.fluid.renderer.light" = "Leggero";
 "settings.player.fluid.renderer.smooth" = "Morbido";
 "settings.player.fluid.renderer.title" = "Stile";
 "settings.player.fluid.saturation" = "Saturazione";
 "settings.player.fluid.speed" = "Velocità";
 "settings.player.fluid.warp" = "Deformazione";
+"settings.player.follows_cover.subtitle" = "Abbina i colori dei pulsanti Mi piace, Riproduzione casuale e Ripeti alla copertina.";
 "settings.player.follows_cover.title" = "Segui la copertina";
 "settings.player.footer.v2" = "Le modifiche allo sfondo sono immediate. Puoi anche scegliere uno sfondo dal menu ⋯ del lettore.";
 "settings.player.full_screen_cover.subtitle" = "Tocca la copertina per vederla da sola. Disattivato quando Gesti è attivo.";
@@ -4579,6 +4596,7 @@
 "settings.player.landscape.cinema" = "Cinema";
 "settings.player.landscape.clock" = "Mostra orologio";
 "settings.player.landscape.first" = "Mostra il testo quando disponibile";
+"settings.player.landscape.hint" = "Layout, copertina, testo e orologio";
 "settings.player.landscape.layout" = "Layout";
 "settings.player.landscape.left" = "Sinistra";
 "settings.player.landscape.pause" = "Pausa";
@@ -4607,7 +4625,7 @@
 "settings.player.lyric_line.size" = "Dimensioni della riga del testo";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "Con “Compatto” vedi una riga sopra la barra di avanzamento. Con le dimensioni maggiori, il testo appare sotto la copertina. Tocca la riga per aprire il testo.";
+"settings.player.lyric_line.subtitle" = "Attiva per scegliere la dimensione. Con “Compatto” il testo appare sopra la barra di avanzamento. Con le dimensioni maggiori appare sotto la copertina.";
 "settings.player.lyric_line.title" = "Riga del testo";
 "settings.player.lyrics.thumb_a11y" = "Mostra il lettore";
 "settings.player.lyrics_line.choice.original" = "Originale";
@@ -4616,17 +4634,19 @@
 "settings.player.lyrics_line.title" = "Riga del testo";
 "settings.player.mini_player.footer" = "Lo stile Apple Music sposta il mini lettore tra due schede quando scorri verso il basso.";
 "settings.player.mini_player.header" = "Mini lettore";
+"settings.player.mini_player.hint" = "Pulsanti, copertina, tinta e scorrimento";
 "settings.player.model.forget" = "Non specificare";
 "settings.player.model.title" = "Modello di %@";
 "settings.player.motion_low_data.subtitle" = "Fino a circa 7 MB per brano. Vale per le copertine animate in tutta l’app Spotifix.";
 "settings.player.motion_low_data.title" = "Scarica con Consumo limitato di dati";
 "settings.player.music_close.subtitle" = "Tocca per ridurre gradualmente il lettore al mini lettore. Se trascini verso il basso, il lettore segue il dito. Riavvia Spotify per applicare.";
 "settings.player.music_close.title" = "Chiusura del lettore come in Musica";
-"settings.player.music_icons.subtitle" = "Sostituisce le icone di Spotify sotto i comandi con quelle di Testi, AirPlay e Coda dell’app Musica e usa una forma d’onda per il pulsante del DJ IA.";
+"settings.player.music_icons.subtitle" = "Attiva per personalizzare l’icona dell’uscita audio e usare le icone di Musica per testi, coda e DJ.";
 "settings.player.music_icons.title" = "Icone dell’app Musica";
 "settings.player.new_slider.title" = "Nuovo cursore di avanzamento";
 "settings.player.no_clip.footer" = "La copertina dell’album riempie lo schermo. Con Risparmio energetico o Riduci movimento, lo sfondo della copertina resta fermo.";
 "settings.player.no_clip.full_screen" = "Copertina a tutto schermo";
+"settings.player.no_clip.hint" = "Scegli “Colori” o “Fluido” per vedere “Mantieni fermo lo sfondo”.";
 "settings.player.no_clip.hold" = "Mantieni fermo lo sfondo";
 "settings.player.no_clip.sheet_note" = "Queste impostazioni valgono solo per i brani senza clip.";
 "settings.player.no_clip.title" = "Brano senza clip";
@@ -4704,11 +4724,14 @@
 "settings.player.visualizer_heat.title" = "Ignora avvisi di temperatura";
 "settings.player.visualizer_shuffle.subtitle" = "Uno stile diverso per ogni brano";
 "settings.player.visualizer_shuffle.title" = "Stili casuali";
+"settings.player.visualizer_style.hint" = "Scegli “Nebulosa”, “Poster” o “Ritaglio” per visualizzare i comandi di regolazione.";
 "settings.player.visualizer_style.title" = "Stile del visualizzatore";
 "settings.player.visualizers.footer" = "Lo stile cambia subito nei visualizzatori attivi del lettore e dell’anteprima. Per vederlo, scegli Visualizzatore in Lettore > Sfondo. Questa pagina non cambia lo sfondo scelto. Il movimento si ferma in pausa, durante i silenzi, in background, nelle transizioni del lettore, con il risparmio energetico o quando il dispositivo è caldo.";
+"settings.player.visualizers.hint" = "Prova, alterna in modo casuale e regola gli stili senza cambiare lo sfondo.";
 "settings.player.visualizers.intro" = "Stili locali per lo sfondo Visualizzatore del lettore ridisegnato.";
-"settings.player.visualizers.note" = "Colline: dolci colline dello spettro sonoro. Barre: spettro speculare con la forma d’onda reale. Nebulosa: nuvole lente nei colori della copertina. Alone: copertina in penombra che ruota in un anello di frequenze. Testi: la riga cantata in grande su colline discrete. Poster: la riga si colora parola per parola su una stampa della copertina. Ritaglio: una parola alla volta sulla copertina a tempo con il canto. Gli ultimi tre stili richiedono il testo sincronizzato.";
+"settings.player.visualizers.note" = "“Testi”, “Poster” e “Ritaglio” richiedono testi sincronizzati.";
 "settings.player.visualizers.title" = "Visualizzatori";
+"settings.player.volume.subtitle" = "Mostra un cursore del volume per questo dispositivo o per l’altoparlante collegato.";
 "settings.player.volume.title" = "Volume";
 "settings.player.widget.header" = "Widget";
 
@@ -4883,6 +4906,7 @@
 "settings.search.audio_effects.keywords" = "equalizzatore eq bassi alti crossfeed riverbero compressore limiter";
 "settings.search.automix.keywords" = "automix dissolvenza incrociata senza pause transizione mix";
 "settings.search.backup.keywords" = "esporta importa backup ripristina reimposta portachiavi diagnostica segnalazione";
+"settings.search.choose_first" = "Prima scegli “%@”.";
 "settings.search.home.keywords" = "home pagina iniziale sfumatura";
 "settings.search.labs.keywords" = "sperimentale esperimenti flag";
 "settings.search.language.keywords" = "lingua sistema inglese coreano spagnolo francese russo vietnamita cinese italiano Italian English 한국어 Español Français Русский Tiếng Việt 简体中文";

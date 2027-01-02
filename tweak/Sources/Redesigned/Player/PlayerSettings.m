@@ -30,12 +30,9 @@
 // card showing it at once. A note under the control says what the choice does; it is given the room of the longest
 // note, so the rows under it hold still as it changes.
 //
-// Under the header: the rows that follow the choice (Animated's sources, Song without a clip, whose choice the open
-// player follows at once, SGRPlayerStillChanged and SGRPlayerAnimatedVisualiserChanged, and its Low Data Mode switch;
-// Fluid's sliders and their Reset, which the card and the player follow as they move, SGRFluid.h, Grain among them
-// only while Smooth draws), the Controls section, whose Header glass and Music app icons switches the open player
-// follows at once (SGRPlayerLookChanged), the Mini player section (Redesigned/NowPlayingBar/NowPlayingBarSettings.m),
-// then the sections either look shares, the Buttons chips among them (SGRPlayerButtonsSection).
+// Keep background tuning and layout changes beside the live preview. Mini player and Landscape player have
+// independent galleries, so each has a compact category link. Shared rows such as the Buttons chips and queue
+// notifications sit alongside the player controls they affect.
 //
 // Threading: main thread only.
 #import "Redesigned/Kit/SGRAddChoice.h"
@@ -55,6 +52,7 @@
 #import "Redesigned/Podcast/Podcast.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SGPlayerClock.h"
 #import "Player.h"
@@ -1440,7 +1438,8 @@ SGModRow *SGRVisualiserStyleRow(void) {
         if ((NSUInteger)index >= styles.count) return nil;
         return backgroundSample(SGRPlayerBackgroundVisualiser, size, SGRFluidRendererChosen(), styles[index], NO);
     };
-    return row;
+    SGSearchKeywords(row, [row.menu componentsJoinedByString:@" "]);
+    return SGSearchIdentified(row, SGRKeyVisualiserStyle);
 }
 
 // Per-style parameter rows (PlayerLyricStages.m), shown only while that style is chosen. The switches keep
@@ -1488,6 +1487,7 @@ static NSArray<SGModSection *> *visualiserSections(dispatch_block_t refresh, BOO
         visualiserSwitch(SGL(@"settings.visualizer.subtitle.title", @"Whole line"), SGRVisualiserCutID, SGRVisualiserSubtitle)];
     // Picking a style brings its rows in and takes the last one's away.
     SGModRow *style = SGRVisualiserStyleRow();
+    style.subtitle = SGL(@"settings.player.visualizer_style.hint", @"Choose Nebula, Poster or Cut to show tuning controls.");
     void (^pick)(NSInteger) = style.chosen;
     style.chosen = ^(NSInteger index) {
         pick(index);
@@ -1501,19 +1501,23 @@ static NSArray<SGModSection *> *visualiserSections(dispatch_block_t refresh, BOO
                                  SGRKeyVisualiserIgnoreHeat);
     heat.changed = ^(BOOL on) { SGRVisualiserIgnoreHeatChanged(); };
     NSArray *sections = @[SGNotedSection(nil, @[style, shuffle],
-            SGL(@"settings.player.visualizers.note", @"Hills: soft spectrum hills. Bars: a mirrored spectrum with the actual audio waveform. "
-             @"Nebula: slow clouds in the cover's colors. Halo: a dim turning cover with a spectrum ring. Lyrics: the sung line, large, "
-             @"over quieter hills. Poster: the line filled in word by word as a type poster over a print of the cover. Cut: one word "
-             @"at a time over the cover, cut to the singing. The last three need synced lyrics.")),
+            SGL(@"settings.player.visualizers.note", @"Lyrics, Poster and Cut need synced lyrics.")),
                    SGSection(SGL(@"settings.visualizer.style.choice.nebula", @"Nebula"), @[intensity]),
                    SGNotedSection(SGL(@"settings.visualizer.style.choice.poster", @"Poster"), poster,
                                   SGL(@"settings.visualizer.poster.note", @"The sung line set word by word as a type poster over a print of the cover. Needs synced lyrics.")),
                    SGNotedSection(SGL(@"settings.visualizer.style.choice.cut", @"Cut"), cut,
                                   SGL(@"settings.visualizer.cut.note", @"One word at a time over the cover, cut to the singing. Needs synced lyrics.")),
                    SGSection(nil, @[heat])];
-    if (enabled) for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
-        BOOL (^visible)(void) = row.visible;
-        row.visible = ^BOOL { return enabled() && (!visible || visible()); };
+    for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
+        if (enabled) {
+            // The player's sheet also depends on the current background.
+            BOOL (^visible)(void) = row.visible;
+            row.visible = ^BOOL { return enabled() && (!visible || visible()); };
+        } else if (row.visible) {
+            // Each parameter group is named for its exact choice in the style gallery.
+            row.searchPrerequisite = style;
+            row.searchRequirement = section.title;
+        }
     }
     return sections;
 }
@@ -1530,7 +1534,7 @@ UIViewController *SGRVisualiserSettingsPage(void) {
 }
 
 SGModRow *SGRLyricsHideRow(void) {
-    SGModRow *row = SGChoiceRow(SGL(@"settings.lyrics.hide_controls.title", @"Hide the controls"), SGL(@"settings.lyrics.hide_controls.room", @"A few seconds after the last touch, the lyrics take the room"),
+    SGModRow *row = SGChoiceRow(SGL(@"settings.lyrics.hide_controls.title", @"Hide the controls"), SGL(@"settings.lyrics.hide_controls.room", @"Hide controls after a few seconds to adjust mic visibility and lyric spacing."),
                                 SGRKeyLyricsAutoHide, @[SGL(@"common.off", @"Off"), SGL(@"settings.lyrics.hide_controls.all", @"Everything"), SGL(@"settings.lyrics.hide_controls.keep_title", @"Keep the title")], SGRLyricsHideMode());
     row.choiceNotes = @[SGL(@"settings.lyrics.hide_controls.off_note", @"The controls stay"), SGL(@"settings.lyrics.hide_controls.all_note", @"The lyrics take the whole player"), SGL(@"settings.lyrics.hide_controls.title_note", @"The cover, the title and the top row stay; in landscape, the title")];
     return row;
@@ -1577,6 +1581,7 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     };
     noClip.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
     noClip.searchIdentifier = @"spotifyglass.redesign.player.noClip";
+    noClip.subtitle = SGL(@"settings.player.no_clip.hint", @"Choose Colors or Fluid to show Keep background still.");
     SGModRow *holdNoClip = SGOptionRow(SGL(@"settings.player.no_clip.hold", @"Keep background still"), nil, SGRKeyPlayerHoldNoClip);
     holdNoClip.visible = ^BOOL {
         SGRNoClip choice = noClipStored();
@@ -1591,6 +1596,7 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     SGModRow *behind = SGMenuRow(title, SGRPlayerPrimaryBackgroundNames(), ^NSString *{
         return SGRPlayerPrimaryBackgroundNames()[SGRPlayerBackground()];
     }, ^(NSInteger index) { SGRSelectPlayerBackground(index, host(), changed); });
+    behind.subtitle = SGL(@"settings.player.behind.hint", @"Choose Animated to set a fallback, Fluid to tune motion or Your Photo to change the image.");
     behind.choiceNotes = backgroundNotes();
     behind.visualPreview = ^UIView *(NSInteger index, CGSize size) {
         return backgroundGalleryPreview((SGRPlayerBackgroundKind)index, size);
@@ -1605,6 +1611,13 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
         SGRPlayerPickPhoto(host(), nil);
     });
     choosePhoto.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundPhoto; };
+    if (!sheet) {
+        choosePhoto.searchPrerequisite = noClip.searchPrerequisite = behind;
+        choosePhoto.searchRequirement = behind.menu[SGRPlayerBackgroundPhoto];
+        noClip.searchRequirement = behind.menu[SGRPlayerBackgroundAnimated];
+        holdNoClip.searchPrerequisite = noClip;
+        holdNoClip.searchRequirement = [@[noClip.menu[SGRNoClipColours], noClip.menu[SGRNoClipFluid]] componentsJoinedByString:@" / "];
+    }
 
     SGModRow *reset = SGActionRow(SGL(@"common.reset", @"Reset"), nil, ^{
         SGRResetFluidSettings();
@@ -1618,6 +1631,8 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
         SGRSetFluidRenderer(index == SGRFluidRendererSmooth ? SGRFluidRendererSmooth : SGRFluidRendererLight);
         refresh();
     });
+    renderer.subtitle = SGL(@"settings.player.fluid.renderer.hint", @"Choose Smooth to adjust grain.");
+    SGSearchKeywords(renderer, [renderer.menu componentsJoinedByString:@" "]);
     renderer.visualPreview = ^UIView *(NSInteger index, CGSize size) {
         if (index != SGRFluidRendererLight && index != SGRFluidRendererSmooth) return nil;
         return backgroundSample(SGRPlayerBackgroundFluid, size, (SGRFluidRenderer)index, nil, NO);
@@ -1630,25 +1645,36 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     ];
     BOOL (^showFluid)(void) = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundFluid ||
         (sheet && SGRPlayerBackground() == SGRPlayerBackgroundAnimated && noClipStored() == SGRNoClipFluid); };
-    for (SGModRow *row in fluid) row.visible = showFluid;
+    NSString *fluidName = behind.menu[SGRPlayerBackgroundFluid];
+    for (SGModRow *row in fluid) {
+        row.visible = showFluid;
+        // The renderer and grain also depend on Metal. Never suggest them on unsupported devices.
+        if (!sheet && row.number && row != grain) {
+            row.searchPrerequisite = behind;
+            row.searchRequirement = fluidName;
+        }
+    }
     renderer.visible = ^BOOL { return showFluid() && SGRFluidGPUAvailable(); };
     grain.visible = ^BOOL {
         return showFluid() && SGRFluidGPUAvailable() && SGRFluidRendererChosen() == SGRFluidRendererSmooth;
     };
-    NSMutableArray *sections = [NSMutableArray arrayWithObjects:SGSection(nil, @[behind, choosePhoto]),
+    NSMutableArray *sections = [NSMutableArray arrayWithObjects:SGSection(sheet ? nil : SGL(@"settings.player.background.sheet", @"Background & Visualizer"), @[behind, choosePhoto]),
         SGNotedSection(nil, @[noClip, holdNoClip], sheet ? SGL(@"settings.player.no_clip.sheet_note", @"These settings apply only when a song has no clip.") :
                        SGL(@"settings.player.no_clip.footer", @"Full-screen cover fills the screen with the album cover. In Low Power Mode or with Reduce Motion, the artwork background stays still.")), nil];
+    BOOL (^usesVisualizer)(void) = ^BOOL {
+        return SGRPlayerBackground() == SGRPlayerBackgroundVisualiser ||
+            (SGRPlayerBackground() == SGRPlayerBackgroundAnimated && noClipStored() == SGRNoClipVisualiser);
+    };
     if (sheet) {
-        [sections addObjectsFromArray:visualiserSections(refresh, ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundVisualiser ||
-            (SGRPlayerBackground() == SGRPlayerBackgroundAnimated && noClipStored() == SGRNoClipVisualiser); })];
+        [sections addObjectsFromArray:visualiserSections(refresh, usesVisualizer)];
     } else {
+        // Keep the live gallery beside either use of the visualizer. Its full page stays available in every mode.
         SGModRow *style = SGRVisualiserStyleRow();
-        SGModRow *visualizers = SGSearchIdentified(SGPageRow(SGL(@"settings.player.visualizers.title", @"Visualizers"),
-            ^UIViewController *{ return SGRVisualiserSettingsPage(); }), @"page.visualizers");
-        style.visible = visualizers.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundVisualiser; };
-        [sections addObject:SGSection(nil, @[style, visualizers])];
+        style.visible = usesVisualizer;
+        style.searchShortcut = YES;
+        [sections addObject:SGSection(nil, @[style])];
     }
-    [sections addObject:SGNotedSection(nil, fluid, SGL(@"settings.player.fluid.footer", @"Smooth lets the cover flow and carries the next song's cover in through it, "
+    [sections addObject:SGNotedSection(fluidName, fluid, SGL(@"settings.player.fluid.footer", @"Smooth lets the cover flow and carries the next song's cover in through it, "
                                    @"using a little more battery. Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."))];
     return sections;
@@ -1656,6 +1682,50 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
 
 NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
     return backgroundSections(host, nil, nil, nil);
+}
+
+// Category links keep the existing search paths and open just the rows for that player.
+static SGModRow *playerCategory(NSString *title, NSString *summary, NSString *identifier, NSString *symbol, UIColor *tint) {
+    SGModRow *link = SGSearchIdentified(SGPageRow(title, nil), identifier);
+    link.subtitle = summary;
+    return SGWithTile(link, symbol, tint);
+}
+
+static SGModSection *miniPlayerSection(void) {
+    NSString *title = SGL(@"settings.player.mini_player.header", @"Mini player");
+    SGModSection *section = SGNotedSection(title, SGRNowPlayingBarRows(),
+        SGL(@"settings.player.mini_player.footer", @"Apple Music style moves the mini player between two tabs as you scroll down."));
+    section.category = playerCategory(title, SGL(@"settings.player.mini_player.hint", @"Buttons, artwork, tint and scrolling"),
+                                      @"category.player.mini", @"pip", UIColor.systemTealColor);
+    return section;
+}
+
+static SGModSection *landscapePlayerSection(void) {
+    NSString *title = SGL(@"settings.player.landscape.title", @"Landscape player");
+    SGModRow *landscape = SGWithNew(SGOptionRow(title,
+        SGL(@"settings.player.landscape.subtitle", @"Turn your iPhone while the player is open, even with the lyrics closed."),
+        SGRKeyPlayerLandscape), @"playerLandscape");
+    SGModRow *layout = SGChoiceRow(SGL(@"settings.player.landscape.layout", @"Layout"), nil, SGRKeyLandscapeCinema,
+        @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0);
+    layout.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
+        return landscapeExample(bounds, index == 1, SGFlag(SGRKeyLandscapeRight, NO));
+    };
+    SGModRow *side = SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
+        @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0);
+    side.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return landscapeExample(bounds, NO, index == 1); };
+    // Landscape lyrics also uses this layout, even with the player switch off.
+    SGModSection *section = SGSection(title, @[
+        landscape, layout, side,
+        SGOptionRow(SGL(@"settings.player.landscape.clock", @"Show clock"), nil, SGRKeyLandscapeClock),
+        SGOptionRow(SGL(@"settings.player.landscape.progress", @"Playback progress"), nil, SGRKeyLandscapeProgress),
+        SGOptionRow(SGL(@"settings.player.landscape.first", @"Show lyrics when available"), nil, SGRKeyLandscapeLyricsFirst),
+        SGOptionRow(SGL(@"settings.player.landscape.awake", @"Keep screen on during playback"), nil, SGRKeyLandscapeAwake),
+        SGOptionRow(SGL(@"settings.player.landscape.tap", @"Hide controls only on tap"), nil, SGRKeyLandscapeTapOnly)
+    ]);
+    section.category = playerCategory(SGL(@"settings.lyrics.pip.landscape", @"Landscape"),
+        SGL(@"settings.player.landscape.hint", @"Layout, artwork, lyrics and clock"),
+        @"category.player.landscape", @"iphone.landscape", UIColor.systemBlueColor);
+    return section;
 }
 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
@@ -1674,7 +1744,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                   SGL(@"settings.player.header_glass.subtitle", @"Glass circles behind the AI DJ header buttons and, in visual modes, the buttons beside the track title."),
                                                   SGRKeyPlayerHeaderGlass), @"playerHeaderGlass");
     SGModRow *musicIcons = SGWithNew(SGSwitchRow(SGL(@"settings.player.music_icons.title", @"Music app icons"),
-                                                 SGL(@"settings.player.music_icons.subtitle", @"The Music app's lyrics, AirPlay and queue icons under the controls, and the AI DJ's button as a waveform, in place of Spotify's."),
+                                                 SGL(@"settings.player.music_icons.subtitle", @"Turn on to customize the audio output icon and use Music icons for lyrics, queue and DJ."),
                                                  SGRKeyPlayerMusicIcons), @"playerMusicIcons");
     musicIcons.changed = ^(BOOL on) { SGRPlayerLookChanged(); SGRPlayerMusicIconsChanged(); };
     SGModRow *deviceSymbols = SGSwitchRow(SGL(@"settings.player.device_symbols.title", @"Audio output icons"),
@@ -1752,12 +1822,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerCoverStyleChanged();
         [weakPlayerPage.preview setNeedsLayout];
     };
-    // iPad turns Spotify's own player.
-    SGModRow *landscape = SGWithNew(SGOptionRow(SGL(@"settings.player.landscape.title", @"Landscape player"),
-                                                SGL(@"settings.player.landscape.subtitle", @"Turn your iPhone while the player is open, even with the lyrics closed."),
-                                                SGRKeyPlayerLandscape), @"playerLandscape");
     SGModRow *lyricsLine = SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
-        SGL(@"settings.player.lyric_line.subtitle", @"Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics."),
+        SGL(@"settings.player.lyric_line.subtitle", @"Turn on to pick a size. Compact sits above the progress bar. Larger lines sit under the cover."),
         SGRKeyPlayerLyricLine), @"playerLyricLine");
     lyricsLine.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineChangedNotification object:nil];
@@ -1781,59 +1847,71 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
     SGModRow *styles = SGRPlayerStylesSettingsRow();
     styles.searchShortcut = YES; // Quick access owns the search result and recents.
-    [sections insertObject:SGSection(nil, @[styles]) atIndex:0];
+    SGModRow *visualizers = SGSearchIdentified(SGPageRow(SGL(@"settings.player.visualizers.title", @"Visualizers"),
+        ^UIViewController *{ return SGRVisualiserSettingsPage(); }), @"page.visualizers");
+    visualizers.subtitle = SGL(@"settings.player.visualizers.hint", @"Preview, shuffle and tune styles without changing the background.");
+    SGWithTile(visualizers, @"waveform", UIColor.systemPurpleColor);
+    [sections addObject:SGSection(nil, @[visualizers, styles])];
+    [sections addObject:miniPlayerSection()];
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)
+        [sections addObject:landscapePlayerSection()];
+
+    SGModSection *lyrics = SGSection(SGL(@"settings.lyrics.title", @"Lyrics"), @[
+        lyricsLine, size,
+        elementRow(SGL(@"settings.player.elements.options", @"Lyrics options button"), SGRKeyLyricsOptionsStyle,
+                   SGL(@"settings.player.elements.options.keywords", @"Translate menu")),
+        elementRow(SGL(@"settings.player.elements.timestamp", @"Lyrics scroll timestamp"), SGRKeyLyricsTimestampStyle,
+                   SGL(@"settings.player.elements.timestamp.keywords", @"Time while scrolling"))
+    ]);
+    SGModSection *queue = SGSection(SGL(@"settings.player.queue.header", @"Queue"), @[
+        queueStyle,
+        elementRow(SGL(@"settings.player.elements.queue", @"Queue search bar"), SGRKeyQueueSearchStyle,
+                   SGL(@"settings.player.queue.jump", @"Jump to Now Playing")),
+        SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory)
+    ]);
     SGRPlayerPage *(^host)(void) = ^{ return weakPlayerPage; };
-    [sections addObjectsFromArray:@[
-        SGNotedSection(SGL(@"settings.player.layout.title", @"Player layout"),
-            @[layoutRow(SGRLayoutShuffle, host), layoutRow(SGRLayoutRepeat, host), hideContext, centerTitle,
-              layoutRow(SGRLayoutAdd, host), layoutRow(SGRLayoutMore, host), layoutResetRow(host)],
-            SGL(@"settings.player.layout.hint", @"Tap or drag Shuffle, Repeat, Add or More in the preview. Moving Add or More centers the title. Moving Shuffle or Repeat swaps sides.")),
-        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
-                                      SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover),
-                                      lyricsLine, size, coverCD, SGSimplifyTitlesRow(),
-                                      SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
-                                                  SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
-                                                  SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
-                                      addButton,
-                                      hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
-                                      SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
-                                      SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),
-                                                  SGL(@"settings.podcast.subtitle", @"Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply."),
-                                                  SGRKeyPodcast),
-                                      SGOptionRow(SGL(@"settings.player.music_close.title", @"Music-like player close"),
-                                                  SGL(@"settings.player.music_close.subtitle", @"Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply."),
-                                                  SGRKeyPlayerMusicClose)],
-                       SGL(@"settings.player.controls.footer", @"Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. "
-                       @"Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.")),
-        SGSection(SGL(@"settings.player.elements.header", @"Player elements"), @[
-            elementRow(SGL(@"settings.player.elements.queue", @"Queue search bar"), SGRKeyQueueSearchStyle,
-                       SGL(@"settings.player.queue.jump", @"Jump to Now Playing")),
-            elementRow(SGL(@"settings.player.elements.options", @"Lyrics options button"), SGRKeyLyricsOptionsStyle,
-                       SGL(@"settings.player.elements.options.keywords", @"Translate menu")),
-            elementRow(SGL(@"settings.player.elements.timestamp", @"Lyrics scroll timestamp"), SGRKeyLyricsTimestampStyle,
-                       SGL(@"settings.player.elements.timestamp.keywords", @"Time while scrolling"))
-        ]),
-        SGNotedSection(SGL(@"settings.player.mini_player.header", @"Mini player"), SGRNowPlayingBarRows(),
-                       SGL(@"settings.player.mini_player.footer", @"Apple Music style moves the mini player between two tabs as you scroll down."))]];
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-        SGModRow *layout = SGChoiceRow(SGL(@"settings.player.landscape.layout", @"Layout"), nil, SGRKeyLandscapeCinema,
-            @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0);
-        layout.visualPreview = ^UIView *(NSInteger index, CGSize bounds) {
-            return landscapeExample(bounds, index == 1, SGFlag(SGRKeyLandscapeRight, NO));
-        };
-        SGModRow *side = SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
-            @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0);
-        side.visualPreview = ^UIView *(NSInteger index, CGSize bounds) { return landscapeExample(bounds, NO, index == 1); };
-        [sections addObject:SGSection(SGL(@"settings.player.landscape.title", @"Landscape player"), @[
-            landscape, layout, side,
-            SGOptionRow(SGL(@"settings.player.landscape.clock", @"Show clock"), nil, SGRKeyLandscapeClock),
-            SGOptionRow(SGL(@"settings.player.landscape.progress", @"Playback progress"), nil, SGRKeyLandscapeProgress),
-            SGOptionRow(SGL(@"settings.player.landscape.first", @"Show lyrics when available"), nil, SGRKeyLandscapeLyricsFirst),
-            SGOptionRow(SGL(@"settings.player.landscape.awake", @"Keep screen on during playback"), nil, SGRKeyLandscapeAwake),
-            SGOptionRow(SGL(@"settings.player.landscape.tap", @"Hide controls only on tap"), nil, SGRKeyLandscapeTapOnly)
-        ])];
+    SGModSection *layout = SGNotedSection(SGL(@"settings.player.layout.title", @"Player layout"),
+        @[layoutRow(SGRLayoutShuffle, host), layoutRow(SGRLayoutRepeat, host),
+          layoutRow(SGRLayoutAdd, host), layoutRow(SGRLayoutMore, host),
+          hideContext, centerTitle, SGSimplifyTitlesRow(), layoutResetRow(host)],
+        SGL(@"settings.player.layout.hint", @"Tap or drag Shuffle, Repeat, Add or More in the preview. Moving Add or More centers the title. Moving Shuffle or Repeat swaps sides."));
+    SGModSection *controls = SGSection(SGL(@"settings.player.controls.header", @"Controls"), @[
+        SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"),
+                    SGL(@"settings.player.volume.subtitle", @"Show a volume slider for this device or the connected speaker."), SGRKeyPlayerVolume),
+        SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"),
+                    SGL(@"settings.player.follows_cover.subtitle", @"Match the Like, Shuffle and Repeat buttons to the cover."), SGRKeyPlayerFollowsCover),
+        controlsBlur,
+        SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
+                              SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
+                              SGRKeyPlayerRollingDigits), @"playerRollingDigits"),
+        addButton, hideDislike, hideChat
+    ]);
+    SGModSection *icons = SGNotedSection(SGL(@"settings.player.elements.header", @"Icons & devices"),
+        @[headerGlass, musicIcons, deviceSymbols, litDevice],
+        SGL(@"settings.player.controls.footer", @"Icon changes apply immediately. Some controls require a Spotify restart."));
+    SGModSection *artwork = SGSection(SGL(@"settings.player.artwork.header", @"Artwork"), @[coverCD]);
+    SGModSection *playback = SGSection(SGL(@"settings.playback.rules", @"Playback"), @[
+        SGOptionRow(SGL(@"settings.player.music_close.title", @"Music-like player close"),
+                    SGL(@"settings.player.music_close.subtitle", @"Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply."),
+                    SGRKeyPlayerMusicClose),
+        SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),
+                    SGL(@"settings.podcast.subtitle", @"Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply."),
+                    SGRKeyPodcast)
+    ]);
+    [sections addObjectsFromArray:@[lyrics, queue, layout, controls, icons, artwork, playback]];
+    // App/Pages supplies shared sections. Match stable keys, keeping each section's own footer and callbacks.
+    for (SGModSection *section in more) {
+        SGModRow *first = section.rows.firstObject;
+        SGModSection *after = nil;
+        if ([first isKindOfClass:SGRPlayerButtonsRow.class]) after = layout;
+        else if ([first.searchIdentifier isEqual:SGKeyQueueToastStyle]) after = queue;
+        else if ([first.key isEqual:SGKeyHideFullScreenCover] && !section.title && !section.footer) {
+            artwork.rows = [artwork.rows arrayByAddingObjectsFromArray:section.rows];
+            continue;
+        }
+        if (after) [sections insertObject:section atIndex:[sections indexOfObjectIdenticalTo:after] + 1];
+        else [sections addObject:section];
     }
-    [sections addObjectsFromArray:more];
     NSString *footer = SGL(@"settings.player.footer.v2", @"Background changes apply immediately. You can also choose a background from the player's ⋯ menu.");
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:SGL(@"settings.player.title", @"Player") intro:nil sections:sections footer:footer];
     page.tiles = YES;

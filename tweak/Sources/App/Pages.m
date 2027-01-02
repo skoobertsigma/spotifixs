@@ -226,6 +226,10 @@ static UIViewController *translationPage(BOOL redesigned) {
     ] footer:nil];
 }
 
+UIViewController *SGLyricsTranslationSettingsPage(void) {
+    return translationPage(SGRedesignedUIStored());
+}
+
 // Pronunciation, romanized lines, translation, word sweeping and line meanings exist only in the redesign's lyrics view.
 static UIViewController *lyricsPage(void) {
     BOOL redesigned = SGRedesignedUIStored();
@@ -234,6 +238,11 @@ static UIViewController *lyricsPage(void) {
         redesigned ? SGL(@"settings.lyrics.timing.footer.redesigned", @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. "
                          @"Sync in the lyrics' corner menu adds an offset for one song, and one for the headphones it plays through. Applies at once.")
                    : SGL(@"settings.lyrics.timing.footer", @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Applies at once."));
+    SGModRow *translation = named(SGPageRow(SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"),
+        ^UIViewController *{ return SGLyricsTranslationSettingsPage(); }), @"lyrics.translation");
+    translation.value = SGLyricsTranslationLanguageRow().value;
+    translation.searchGoal = SGL(@"settings.guide.translation", @"Translate lyrics automatically");
+    [sections addObject:SGSection(nil, redesigned ? @[translation, SGLyricsMeaningsRow()] : @[translation])];
     if (redesigned) {
         SGModRow *backing = SGOptionRow(SGL(@"settings.lyrics.progressive_backing.title", @"Show backing vocals on cue"),
                                         SGL(@"settings.lyrics.progressive_backing.subtitle", @"Keep sub-lyrics hidden until they are sung"), SGRKeyLyricsProgressiveBacking);
@@ -243,26 +252,26 @@ static UIViewController *lyricsPage(void) {
         highlight.changed = ^(BOOL on) {
             if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyLyricsTapHighlight object:nil];
         };
-        [sections addObject:SGNotedSection(SGL(@"settings.lyrics.display.header", @"Display"), @[
-                SGWithNew(named(SGPageRow(SGL(@"settings.lyricsstyle.title", @"Lyrics styles"), ^UIViewController *{ return SGRLyricsStylesSettingsPage(); }), @"lyricsstyles"), @"lyricsStyles"),
-                SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(),
-                SGLyricsAlphabetRow(), SGLyricsJapaneseReadingRow(), SGLyricsFuriganaRow(), SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
-                SGOptionRow(SGL(@"settings.lyrics.break_labels.title", @"Name the breaks"), SGL(@"settings.lyrics.break_labels.subtitle", @"Intro, Interlude or Outro beside the dots"), SGRKeyLyricsBreakLabels),
-                backing,
-                highlight,
-                SGRLyricsHideRow(),
-                SGRLyricsKeepMicRow(),
-                SGRLyricsBehindMicRow(),
-                SGSwitchRow(SGL(@"settings.lyrics.landscape.title", @"Landscape lyrics"), SGL(@"settings.lyrics.landscape.subtitle", @"Turn the phone with the lyrics open"), SGRKeyLyricsLandscape)],
-                SGL(@"settings.lyrics.pronunciation.alphabet.footer", @"Hangul reads Japanese and Chinese offline, replacing the Japanese reading choice. Other languages keep their usual readings. Applies at once."))];
+        SGModRow *alphabet = SGLyricsAlphabetRow(), *japanese = SGLyricsJapaneseReadingRow();
+        japanese.searchPrerequisite = alphabet;
+        japanese.searchRequirement = alphabet.menu.firstObject;
+        SGModRow *hide = SGRLyricsHideRow(), *mic = SGRLyricsKeepMicRow(), *behind = SGRLyricsBehindMicRow();
+        mic.searchPrerequisite = behind.searchPrerequisite = hide;
+        mic.searchRequirement = behind.searchRequirement = SGL(@"settings.lyrics.hide_controls.all", @"Everything");
+        [sections addObject:SGSection(SGL(@"settings.lyrics.display.header", @"Display"), @[
+            SGWithNew(named(SGPageRow(SGL(@"settings.lyricsstyle.title", @"Lyrics styles"), ^UIViewController *{ return SGRLyricsStylesSettingsPage(); }), @"lyricsstyles"), @"lyricsStyles"),
+            SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), backing, highlight,
+            SGOptionRow(SGL(@"settings.lyrics.break_labels.title", @"Name the breaks"), SGL(@"settings.lyrics.break_labels.subtitle", @"Intro, Interlude or Outro beside the dots"), SGRKeyLyricsBreakLabels)])];
+        [sections addObject:SGNotedSection(SGL(@"settings.lyrics.reading.header", @"Pronunciation & reading"),
+            @[SGLyricsRomanisedRow(), alphabet, japanese, SGLyricsFuriganaRow()],
+            SGL(@"settings.lyrics.pronunciation.alphabet.footer", @"Hangul reads Japanese and Chinese offline, replacing the Japanese reading choice. Other languages keep their usual readings. Applies at once."))];
+        [sections addObject:SGSection(SGL(@"settings.lyrics.controls.header", @"Controls & screen"), @[
+            hide, mic, behind, SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
+            SGSwitchRow(SGL(@"settings.lyrics.landscape.title", @"Landscape lyrics"), SGL(@"settings.lyrics.landscape.subtitle", @"Turn the phone with the lyrics open"), SGRKeyLyricsLandscape)])];
     } else {
         [sections addObject:SGSection(SGL(@"settings.lyrics.display.header", @"Display"), @[SGGlassLyricsRow()])];
     }
     [sections addObject:timing];
-    SGModRow *translation = named(SGPageRow(SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"),
-        ^UIViewController *{ return translationPage(redesigned); }), @"lyrics.translation");
-    translation.value = SGLyricsTranslationLanguageRow().value;
-    [sections addObject:SGSection(nil, redesigned ? @[translation, SGLyricsMeaningsRow()] : @[translation])];
     [sections addObjectsFromArray:SGLyricsSourcesSections(redesigned)];
     // The redesign's page leads with its lyrics playing in the look the page sets, and that look's presets.
     if (redesigned) return SGRLyricsSettingsPage(SGL(@"settings.lyrics.title", @"Lyrics"), SGL(@"settings.lyrics.intro", @"The look, romanization, furigana, estimated word timing, delay and automatic translation apply without restarting. Other changes may need a Spotify restart."), sections);

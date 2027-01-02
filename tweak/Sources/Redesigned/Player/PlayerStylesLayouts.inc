@@ -20,9 +20,8 @@
     _fill.layer.anchorPoint = CGPointMake(1, 0);
     [_track addSubview:_fill];
     [self.seek addSubview:_track];
-    for (UIButton *button in @[self.previous, self.play, self.next]) {
-        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:31 weight:UIFontWeightBold]
-                                forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *button in @[self.previous, self.play, self.next]) {
+        [button useSize:31 weight:UIImageSymbolWeightBold];
     }
     return self;
 }
@@ -47,7 +46,7 @@
 }
 - (void)placeTransportAt:(CGPoint)center spacing:(CGFloat)spacing {
     CGFloat side = MIN(68, spacing);
-    for (UIButton *key in @[self.previous, self.play, self.next]) {
+    for (SGRStyleKey *key in @[self.previous, self.play, self.next]) {
         CGFloat dx = key == self.play ? 0 : key == self.next ? spacing : -spacing;
         key.frame = CGRectMake(center.x + dx - side / 2, center.y - side / 2, side, side);
     }
@@ -117,9 +116,8 @@
         self.nextLyric.hidden = YES;
     }
     CGFloat points = bed ? 22 : 39;
-    for (UIButton *button in @[self.previous, self.play, self.next])
-        [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points weight:UIFontWeightBold]
-                                  forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *button in @[self.previous, self.play, self.next])
+        [button useSize:points weight:UIImageSymbolWeightBold];
     return self;
 }
 
@@ -298,9 +296,8 @@
     self.play.backgroundColor = [UIColor colorWithWhite:1 alpha:.15];
     self.play.layer.borderWidth = .5;
     self.play.layer.borderColor = [UIColor colorWithWhite:1 alpha:.20].CGColor;
-    for (UIButton *key in @[self.previous, self.next])
-        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightBold]
-                             forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *key in @[self.previous, self.next])
+        [key useSize:24 weight:UIImageSymbolWeightBold];
     return self;
 }
 - (CGFloat)railThickness { return 4; }
@@ -365,7 +362,7 @@
     self.art.layer.cornerRadius = 15;
     self.title.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
     self.artist.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-    for (UIButton *key in @[self.previous, self.play, self.next]) styleSmallKey(key, 16, key == self.play ? .28 : .14);
+    for (SGRStyleKey *key in @[self.previous, self.play, self.next]) styleSmallKey(key, 16, key == self.play ? .28 : .14);
     styleSmallKey(self.close, 14, .14);
     styleSmallKey(self.heart, 16, .14);
     return self;
@@ -388,7 +385,7 @@
     self.lyricsButton.frame = CGRectMake(x, top, right - x, 57);
     NSInteger i = 0;
     CGFloat spacing = MAX(44, MIN(80, w * .21));
-    for (UIButton *button in @[self.previous, self.play, self.next])
+    for (SGRStyleKey *button in @[self.previous, self.play, self.next])
         button.frame = CGRectMake(mid + (i++ - 1) * spacing - 22, bottom - 44, 44, 44);
     CGFloat size = MIN(107, MIN(w * .196, h * .112));
     self.elapsed.font = self.total.font = [UIFont monospacedDigitSystemFontOfSize:size weight:UIFontWeightBold];
@@ -435,13 +432,12 @@
     self.artist.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     styleSmallKey(self.heart, 16, .17);
     styleSmallKey(self.close, 13, .17);
-    for (UIButton *key in @[self.play, self.previous, self.next])
-        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:38 weight:UIFontWeightBold]
-                                  forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *key in @[self.play, self.previous, self.next])
+        [key useSize:38 weight:UIImageSymbolWeightBold];
     self.lyric.font = [UIFont systemFontOfSize:33 weight:UIFontWeightBold];
     self.styles.hidden = YES;
     self.lyricsButton.hidden = YES;
-    [self.close setImage:[UIImage systemImageNamed:@"chevron.up"] forState:UIControlStateNormal];
+    self.close.symbol = @"chevron.up";
     _stage = [UIView new];
     _stage.clipsToBounds = YES;
     [self insertSubview:_stage belowSubview:self.heart];

@@ -2101,6 +2101,17 @@
 "settings.gestures.step_seconds.format" = "%@ giây";
 "settings.gestures.title" = "Cử chỉ";
 
+"settings.guide.appearance" = "Đổi màu, phông chữ hoặc biểu tượng ứng dụng";
+"settings.guide.automix" = "Chuyển tiếp mượt mà giữa các bài hát";
+"settings.guide.backup" = "Lưu hoặc khôi phục cài đặt của tôi";
+"settings.guide.button" = "Hướng dẫn";
+"settings.guide.effects" = "Chỉnh âm trầm hoặc bộ cân bằng";
+"settings.guide.lock" = "Hiện ảnh bìa hoặc lời bài hát trên màn hình khóa";
+"settings.guide.player" = "Chọn kiểu trình phát";
+"settings.guide.power" = "Giảm nóng máy và tiết kiệm pin";
+"settings.guide.title" = "Tôi có thể thay đổi những gì?";
+"settings.guide.translation" = "Tự động dịch lời bài hát";
+
 "settings.headgestures.action.back_15" = "Lùi 15 giây";
 "settings.headgestures.action.forget" = "Quên";
 "settings.headgestures.action.forward_15" = "Tiến 15 giây";
@@ -2820,6 +2831,7 @@
 "settings.lyrics.colors.solo" = "Đơn ca";
 "settings.lyrics.colors.title" = "Màu lời bài hát";
 "settings.lyrics.colors.white" = "Tất cả màu trắng";
+"settings.lyrics.controls.header" = "Điều khiển và màn hình";
 "settings.lyrics.credit.from" = "Lời bài hát từ %@";
 "settings.lyrics.delay.format" = "%ld ms";
 "settings.lyrics.delay.title" = "Độ trễ";
@@ -2833,7 +2845,7 @@
 "settings.lyrics.hide_controls.all_note" = "Lời bài hát chiếm toàn bộ trình phát";
 "settings.lyrics.hide_controls.keep_title" = "Giữ tiêu đề";
 "settings.lyrics.hide_controls.off_note" = "Các nút điều khiển giữ nguyên";
-"settings.lyrics.hide_controls.room" = "Vài giây sau lần chạm cuối, lời bài hát mở rộng chiếm không gian";
+"settings.lyrics.hide_controls.room" = "Ẩn các nút điều khiển sau vài giây để chọn có hiển thị mic hay không và chỉnh khoảng cách giữa các dòng lời.";
 "settings.lyrics.hide_controls.title" = "Ẩn các nút điều khiển";
 "settings.lyrics.hide_controls.title_note" = "Ảnh bìa, tiêu đề và hàng trên cùng vẫn giữ nguyên; khi xoay ngang, giữ tiêu đề";
 "settings.lyrics.hold.card" = "Chia sẻ dạng thẻ";
@@ -2944,7 +2956,7 @@
 "settings.lyrics.pixie.pause" = "Tạm dừng tải lời bài hát";
 "settings.lyrics.pixie.title" = "Lưu lời bài hát cho bản tải Pixie";
 "settings.lyrics.pixie.unavailable" = "Không thể đọc thư viện tải xuống hoặc hàng đợi.";
-"settings.lyrics.prefer_words.subtitle" = "Trong chế độ Theo thứ tự, tiếp tục tìm thêm sau khi gặp lời đồng bộ theo dòng";
+"settings.lyrics.prefer_words.subtitle" = "Ở chế độ “Theo thứ tự”, tiếp tục tìm lời đồng bộ từng từ nếu chỉ có lời đồng bộ theo dòng.";
 "settings.lyrics.prefer_words.title" = "Ưu tiên đồng bộ từng từ";
 "settings.lyrics.progressive_backing.subtitle" = "Ẩn lời hát bè cho đến khi đến lượt hát";
 "settings.lyrics.progressive_backing.title" = "Hiện giọng bè đúng nhịp";
@@ -2953,6 +2965,7 @@
 "settings.lyrics.pronunciation.hangul" = "Hangul";
 "settings.lyrics.pronunciation.latin" = "Latin";
 "settings.lyrics.pronunciation.subtitle" = "Hiển thị cách đọc theo bảng chữ cái bạn chọn.";
+"settings.lyrics.reading.header" = "Phát âm và cách đọc";
 "settings.lyrics.retry" = "Thử lại";
 "settings.lyrics.rhymes.subtitle" = "Gạch chân các từ cùng vần ở cuối những dòng gần nhau";
 "settings.lyrics.rhymes.title" = "Làm nổi bật vần tiếng Anh";
@@ -2963,6 +2976,7 @@
 "settings.lyrics.simplify_titles.title" = "Đơn giản hóa tên bài hát";
 "settings.lyrics.simulate_word_timing.subtitle" = "Quét các dòng chỉ đồng bộ theo dòng dựa trên thời gian từ ước tính. Áp dụng ngay";
 "settings.lyrics.simulate_word_timing.title" = "Mô phỏng đồng bộ từng từ";
+"settings.lyrics.sources.choose" = "Chọn nguồn và sắp xếp thứ tự ưu tiên";
 "settings.lyrics.sources.eevee_conflict.footer" = "Lời bài hát của EeveeSpotify đang bật nên nó phản hồi cho Spotify và các nguồn này bị tắt: cả hai cùng phản hồi sẽ làm Spotify bị treo sau khi mở. Hãy tắt lời bài hát trong cài đặt của EeveeSpotify để dùng các nguồn này.";
 "settings.lyrics.sources.header" = "Nguồn";
 "settings.lyrics.sources.row.title" = "Nguồn";
@@ -4485,6 +4499,7 @@
 "settings.player.background.visualizer" = "Hiệu ứng hình ảnh";
 "settings.player.behind.artwork" = "Ảnh bìa";
 "settings.player.behind.black" = "Đen";
+"settings.player.behind.hint" = "Chọn “Chuyển động” để đặt nền thay thế, “Lưu chuyển” để chỉnh chuyển động hoặc “Ảnh của bạn” để đổi hình.";
 "settings.player.behind.photo" = "Ảnh của bạn";
 "settings.player.behind.title" = "Phía sau trình phát";
 "settings.player.bg_desc.animated" = "Phát Canvas của bài hát hoặc ảnh bìa động của album khi khả dụng.";
@@ -4504,7 +4519,7 @@
 "settings.player.center_title.title" = "Căn giữa tên bài hát";
 "settings.player.connect_bottom_sheet.title" = "Kết nối dạng bảng trượt từ dưới lên";
 "settings.player.connect_sheet_switcher.title" = "Bảng kết nối từ nút chuyển video";
-"settings.player.controls.footer" = "Âm lượng đặt thanh trượt dưới các nút điều khiển cho iPhone này, hoặc của loa khi Spotify phát trên thiết bị khác. Theo ảnh bìa sẽ tô màu nút thích, trộn bài và lặp lại theo màu bài đang phát. Biểu tượng ứng dụng Nhạc và Tô màu nút thiết bị áp dụng ngay lập tức. Một số nút điều khiển khác yêu cầu khởi động lại Spotify.";
+"settings.player.controls.footer" = "Biểu tượng thay đổi ngay. Một số nút điều khiển chỉ thay đổi sau khi bạn khởi động lại Spotify.";
 "settings.player.controls.header" = "Điều khiển";
 "settings.player.controls_blur.subtitle" = "Soften the background behind the song title and playback controls to make them easier to read.";
 "settings.player.controls_blur.title" = "Blur behind controls";
@@ -4514,7 +4529,7 @@
 "settings.player.device_symbols.subtitle" = "Hiện biểu tượng thiết bị đang kết nối thay cho biểu tượng AirPlay.";
 "settings.player.device_symbols.title" = "Biểu tượng thiết bị đầu ra âm thanh";
 "settings.player.disable_canvas.title" = "Tắt Canvas";
-"settings.player.elements.header" = "Thành phần trình phát";
+"settings.player.elements.header" = "Biểu tượng và thiết bị";
 "settings.player.elements.hidden" = "Ẩn";
 "settings.player.elements.options" = "Nút tùy chọn lời bài hát";
 "settings.player.elements.options.keywords" = "Dịch menu";
@@ -4527,12 +4542,14 @@
 "settings.player.fluid.brightness" = "Độ sáng";
 "settings.player.fluid.footer" = "Mượt mà cho phép ảnh bìa chuyển động trôi và hòa ảnh bìa bài tiếp theo vào, tốn thêm một ít pin. Độ sáng trên 100% có thể khiến chữ trắng khó đọc hơn. Bài hát tạm dừng sẽ giữ nền đứng yên. Chuyển động và Hiệu ứng hình ảnh dùng các thiết lập này ở phần hiển thị Lưu chuyển.";
 "settings.player.fluid.grain" = "Nhiễu hạt";
+"settings.player.fluid.renderer.hint" = "Chọn “Mượt mà” để chỉnh độ nhiễu hạt.";
 "settings.player.fluid.renderer.light" = "Nhẹ";
 "settings.player.fluid.renderer.smooth" = "Mượt mà";
 "settings.player.fluid.renderer.title" = "Kiểu";
 "settings.player.fluid.saturation" = "Độ bão hòa";
 "settings.player.fluid.speed" = "Tốc độ";
 "settings.player.fluid.warp" = "Biến dạng";
+"settings.player.follows_cover.subtitle" = "Đổi màu các nút Thích, Trộn bài và Lặp lại theo ảnh bìa.";
 "settings.player.follows_cover.title" = "Theo ảnh bìa";
 "settings.player.footer.v2" = "Thay đổi nền áp dụng ngay lập tức. Bạn cũng có thể chọn nền từ menu ⋯ của trình phát.";
 "settings.player.full_screen_cover.subtitle" = "Chạm vào ảnh bìa để chỉ hiển thị mình nó. Tắt khi Cử chỉ đang bật.";
@@ -4579,6 +4596,7 @@
 "settings.player.landscape.cinema" = "Điện ảnh";
 "settings.player.landscape.clock" = "Hiện đồng hồ";
 "settings.player.landscape.first" = "Hiện lời bài hát khi có";
+"settings.player.landscape.hint" = "Bố cục, ảnh bìa, lời bài hát và đồng hồ";
 "settings.player.landscape.layout" = "Bố cục";
 "settings.player.landscape.left" = "Trái";
 "settings.player.landscape.pause" = "Tạm dừng";
@@ -4607,7 +4625,7 @@
 "settings.player.lyric_line.size" = "Cỡ chữ dòng lời";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "Chế độ Gọn nhẹ hiển thị một dòng lời phía trên thanh tiến trình. Cỡ chữ lớn hơn hiển thị lời bên dưới ảnh bìa. Chạm vào dòng lời để mở toàn bộ lời bài hát.";
+"settings.player.lyric_line.subtitle" = "Bật để chọn kích cỡ. “Gọn nhẹ” hiển thị lời phía trên thanh tiến trình. Cỡ lớn hơn hiển thị lời bên dưới ảnh bìa.";
 "settings.player.lyric_line.title" = "Dòng lời bài hát";
 "settings.player.lyrics.thumb_a11y" = "Hiện trình phát";
 "settings.player.lyrics_line.choice.original" = "Bản gốc";
@@ -4616,17 +4634,19 @@
 "settings.player.lyrics_line.title" = "Dòng lời bài hát";
 "settings.player.mini_player.footer" = "Kiểu Apple Music di chuyển trình phát thu gọn giữa hai tab khi bạn cuộn xuống.";
 "settings.player.mini_player.header" = "Trình phát thu gọn";
+"settings.player.mini_player.hint" = "Nút, ảnh bìa, sắc màu và thao tác cuộn";
 "settings.player.model.forget" = "Không chỉ định";
 "settings.player.model.title" = "Mẫu của %@";
 "settings.player.motion_low_data.subtitle" = "Tối đa khoảng 7 MB mỗi bài. Áp dụng cho ảnh bìa động trên toàn Spotifix.";
 "settings.player.motion_low_data.title" = "Tải xuống ở Chế độ dữ liệu thấp";
 "settings.player.music_close.subtitle" = "Chạm để thu về trình phát thu gọn theo từng bước. Nếu bạn kéo xuống, trình phát sẽ đi theo ngón tay. Khởi động lại Spotify để áp dụng.";
 "settings.player.music_close.title" = "Đóng trình phát kiểu ứng dụng Nhạc";
-"settings.player.music_icons.subtitle" = "Dùng biểu tượng lời bài hát, AirPlay và hàng đợi của ứng dụng Nhạc bên dưới nút điều khiển, cùng nút AI DJ dạng sóng âm, thay cho biểu tượng của Spotify.";
+"settings.player.music_icons.subtitle" = "Bật để tùy chỉnh biểu tượng đầu ra âm thanh và dùng biểu tượng của ứng dụng Nhạc cho lời bài hát, hàng đợi và DJ.";
 "settings.player.music_icons.title" = "Biểu tượng ứng dụng Nhạc";
 "settings.player.new_slider.title" = "Thanh tiến trình mới";
 "settings.player.no_clip.footer" = "Ảnh bìa toàn màn hình lấp đầy màn hình bằng ảnh bìa album. Ở Chế độ nguồn điện thấp hoặc khi bật Giảm chuyển động, nền ảnh bìa sẽ giữ tĩnh.";
 "settings.player.no_clip.full_screen" = "Ảnh bìa toàn màn hình";
+"settings.player.no_clip.hint" = "Chọn “Màu sắc” hoặc “Lưu chuyển” để hiện tùy chọn “Giữ nền đứng yên”.";
 "settings.player.no_clip.hold" = "Giữ nền đứng yên";
 "settings.player.no_clip.sheet_note" = "Các cài đặt này chỉ áp dụng khi bài hát không có clip.";
 "settings.player.no_clip.title" = "Bài hát không có clip";
@@ -4704,11 +4724,14 @@
 "settings.player.visualizer_heat.title" = "Bỏ qua cảnh báo nhiệt";
 "settings.player.visualizer_shuffle.subtitle" = "Mỗi bài hát một kiểu khác nhau";
 "settings.player.visualizer_shuffle.title" = "Trộn kiểu hiển thị";
+"settings.player.visualizer_style.hint" = "Chọn “Tinh vân”, “Áp phích” hoặc “Cắt chữ” để hiện các tùy chọn tinh chỉnh.";
 "settings.player.visualizer_style.title" = "Kiểu hiệu ứng hình ảnh";
 "settings.player.visualizers.footer" = "Kiểu thay đổi ngay lập tức trong trình phát đang mở và bản xem trước. Để hiển thị nó, hãy chọn Hiệu ứng hình ảnh trong Trình phát > Nền. Trang này giữ nguyên lựa chọn nền. Chuyển động sẽ lắng khi tạm dừng hoặc im lặng và dừng ở nền, khi chuyển tiếp trình phát, ở Chế độ nguồn điện thấp hoặc khi thiết bị nóng.";
+"settings.player.visualizers.hint" = "Xem trước, xáo trộn và tinh chỉnh kiểu hiển thị mà không đổi nền.";
 "settings.player.visualizers.intro" = "Các kiểu cục bộ cho nền Hiệu ứng hình ảnh của trình phát thiết kế lại.";
-"settings.player.visualizers.note" = "Đồi sóng: các đồi phổ tần mềm mại. Cột nhạc: phổ tần đối xứng cùng dạng sóng âm thực tế. Tinh vân: những đám mây trôi chậm theo màu ảnh bìa. Hào quang: ảnh bìa tối xoay chậm kèm vòng phổ tần. Lời bài hát: dòng đang hát cỡ lớn trên nền đồi sóng dịu. Áp phích: từng từ được tô đầy như áp phích chữ trên bản in ảnh bìa. Cắt chữ: từng từ một trên ảnh bìa, cắt nhịp theo giọng hát. Ba kiểu cuối cần lời bài hát đồng bộ.";
+"settings.player.visualizers.note" = "“Lời bài hát”, “Áp phích” và “Cắt chữ” cần lời bài hát đã đồng bộ.";
 "settings.player.visualizers.title" = "Hiệu ứng hình ảnh";
+"settings.player.volume.subtitle" = "Hiện thanh trượt âm lượng cho thiết bị này hoặc loa đã kết nối.";
 "settings.player.volume.title" = "Âm lượng";
 "settings.player.widget.header" = "Tiện ích";
 
@@ -4883,6 +4906,7 @@
 "settings.search.audio_effects.keywords" = "bộ chỉnh âm eq âm trầm âm cao crossfeed tiếng vang máy nén giới hạn";
 "settings.search.automix.keywords" = "automix chuyển bài mượt không khoảng nghỉ chuyển tiếp hòa âm";
 "settings.search.backup.keywords" = "xuất nhập cài đặt sao lưu khôi phục đặt lại chuỗi khóa chẩn đoán báo cáo export import backup restore reset keychain diagnostics report";
+"settings.search.choose_first" = "Hãy chọn “%@” trước.";
 "settings.search.home.keywords" = "trang chủ dải màu";
 "settings.search.labs.keywords" = "thử nghiệm cờ tính năng";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык Italian italiano lingua";

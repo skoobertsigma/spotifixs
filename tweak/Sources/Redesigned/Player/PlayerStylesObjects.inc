@@ -19,10 +19,9 @@ static CALayer *SGRDeckPart(CALayer *parent, CGFloat white, CGFloat radius) {
 }
 
 // Keep the full 44pt touch target around the smaller circular controls.
-static void styleSmallKey(UIButton *button, CGFloat size, CGFloat alpha) {
+static void styleSmallKey(SGRStyleKey *button, CGFloat size, CGFloat alpha) {
     button.backgroundColor = UIColor.clearColor;
-    [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold]
-                                forImageInState:UIControlStateNormal];
+    [button useSize:size weight:UIImageSymbolWeightSemibold];
     CALayer *disc = [CALayer layer];
     disc.backgroundColor = [UIColor colorWithWhite:1 alpha:alpha].CGColor;
     disc.frame = CGRectMake(6, 6, 32, 32);
@@ -149,9 +148,8 @@ static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
     self.total.textColor = [UIColor colorWithWhite:1 alpha:.64];
     self.play.backgroundColor = UIColor.whiteColor;
     self.play.tintColor = SGRDeckGray(.07);
-    for (UIButton *key in @[self.previous, self.next, self.play]) {
-        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:23 weight:UIImageSymbolWeightBold]
-                                  forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *key in @[self.previous, self.next, self.play]) {
+        [key useSize:23 weight:UIImageSymbolWeightBold];
     }
     styleSmallKey(self.heart, 16, .085);
     styleSmallKey(self.close, 14, .085);
@@ -517,28 +515,20 @@ static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
 
     self.title.numberOfLines = 2;
     UIColor *ink = SGRDeckGray(.41);
-    for (UIButton *key in @[self.previous, self.play, self.next, self.heart, self.close, self.styles]) {
+    for (SGRStyleKey *key in @[self.previous, self.play, self.next, self.heart, self.close, self.styles]) {
         key.backgroundColor = UIColor.clearColor;
         key.tintColor = ink;
     }
-    [self.close setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold]
-        forImageInState:UIControlStateNormal];
+    [self.close useSize:18 weight:UIImageSymbolWeightSemibold];
     self.close.tintColor = SGRDeckGray(.35);
-    for (UIButton *key in @[self.previous, self.next, self.play])
-        [key setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightBold]
-                              forImageInState:UIControlStateNormal];
-    [self.previous setImage:[UIImage systemImageNamed:@"backward.end.fill"] forState:UIControlStateNormal];
-    [self.next setImage:[UIImage systemImageNamed:@"forward.end.fill"] forState:UIControlStateNormal];
-    [self.play setImage:[UIImage systemImageNamed:@"playpause.fill"] forState:UIControlStateNormal];
-    [self.heart setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]
-        forImageInState:UIControlStateNormal];
+    for (SGRStyleKey *key in @[self.previous, self.next, self.play])
+        [key useSize:17 weight:UIImageSymbolWeightBold];
+    self.previous.symbol = @"backward.end.fill";
+    self.next.symbol = @"forward.end.fill";
+    self.play.symbol = @"playpause.fill";
+    [self.heart useSize:15 weight:UIImageSymbolWeightSemibold];
     self.heart.tintColor = [UIColor colorWithRed:.14 green:.36 blue:.64 alpha:1];
-    [self.styles setImage:nil forState:UIControlStateNormal];
-    [self.styles setTitle:SGL(@"menu.dropdown.title", @"Menu").uppercaseString forState:UIControlStateNormal];
-    [self.styles setTitleColor:ink forState:UIControlStateNormal];
-    self.styles.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    self.styles.titleLabel.adjustsFontSizeToFitWidth = YES;
-    self.styles.titleLabel.minimumScaleFactor = .7;
+    [self.styles showMenu:SGL(@"menu.dropdown.title", @"Menu").uppercaseString ink:ink];
     // The blank hub remains a real button for opening the lyrics.
     return self;
 }
@@ -546,7 +536,7 @@ static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
 - (void)setPaused:(BOOL)paused {
     if (self.paused == paused) return;
     [super setPaused:paused];
-    [self.play setImage:[UIImage systemImageNamed:@"playpause.fill"] forState:UIControlStateNormal];
+    self.play.symbol = @"playpause.fill";
     _status.image = [UIImage systemImageNamed:paused ? @"pause.fill" : @"play.fill"];
 }
 

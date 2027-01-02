@@ -2,8 +2,9 @@
 // sit on and the words their owner adds (SGModRow.searchKeywords), on the page and on the pages its rows open, three
 // pages deep, the way Settings' own search finds its rows. The pages are read a page at a time on the main run
 // loop (SGSettingsIndex.h), so what the pages read so far hold shows at once and the rest joins it. Picking a row
-// opens the page it is on, scrolled to it and lit for a moment; picking a row that opens a page opens that page. An
-// empty field shows recent settings or suggested destinations. Search terms are never stored.
+// opens the page it is on, scrolled to it and lit for a moment. A result with a prerequisite points to the
+// first control to change without changing it. An empty field shows recent and suggested settings.
+// Search terms are never stored.
 #import "SGModPage.h"
 
 void SGSettingsSearchAttach(SGModPage *page);
