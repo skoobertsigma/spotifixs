@@ -5,18 +5,80 @@
 @property (nonatomic, weak) SGRStyleSurface *surface;
 @end
 
-// Configure the final symbol after the style has provided its size and weight.
-// There is one glyph per control. A card never loads the alternate play/heart
-// states or the default symbols discarded by the Click Wheel.
+// These controls need one vector each, including at the reduced size of a
+// gallery card. Build the path at its final point size. Switching play state
+// changes only the path, and liking a song changes only the ink.
+typedef NS_ENUM(NSInteger, SGRKeyShape) {
+    SGRKeyNone, SGRKeyPrevious, SGRKeyNext, SGRKeyPlay, SGRKeyPause,
+    SGRKeyPlayPause, SGRKeyBackEnd, SGRKeyForwardEnd, SGRKeyHeart,
+    SGRKeyDown, SGRKeyUp
+};
+
+static void styleTriangle(UIBezierPath *path, CGFloat x, CGFloat width, CGFloat h) {
+    [path moveToPoint:CGPointMake(x, -h)];
+    [path addLineToPoint:CGPointMake(x + width, 0)];
+    [path addLineToPoint:CGPointMake(x, h)];
+    [path closePath];
+}
+
+static UIBezierPath *styleKeyPath(SGRKeyShape shape, CGFloat size) {
+    UIBezierPath *p = [UIBezierPath bezierPath];
+    // A 24 pt design grid centered at the control's origin. Round line joins
+    // soften the tips without rounding off the gap between the pause bars.
+    switch (shape) {
+        case SGRKeyHeart:
+            [p moveToPoint:CGPointMake(0, 9.5)];
+            [p addCurveToPoint:CGPointMake(-10.7, -3.3) controlPoint1:CGPointMake(-1.8, 8.2) controlPoint2:CGPointMake(-10.7, 2.7)];
+            [p addCurveToPoint:CGPointMake(0, -6.9) controlPoint1:CGPointMake(-10.7, -9.6) controlPoint2:CGPointMake(-3.8, -11.8)];
+            [p addCurveToPoint:CGPointMake(10.7, -3.3) controlPoint1:CGPointMake(3.8, -11.8) controlPoint2:CGPointMake(10.7, -9.6)];
+            [p addCurveToPoint:CGPointMake(0, 9.5) controlPoint1:CGPointMake(10.7, 2.7) controlPoint2:CGPointMake(1.8, 8.2)];
+            [p closePath];
+            break;
+        case SGRKeyPlay:
+            styleTriangle(p, -6.6, 16.4, 9.5);
+            break;
+        case SGRKeyPause:
+        case SGRKeyPlayPause: {
+            BOOL both = shape == SGRKeyPlayPause;
+            if (both) styleTriangle(p, -13, 13, 8);
+            CGFloat x = both ? 3 : -7.1, w = both ? 3.4 : 5.5, h = both ? 17 : 20;
+            for (NSUInteger i = 0; i < 2; ++i)
+                [p appendPath:[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x + i * (w + 3.2), -h / 2, w, h) cornerRadius:1.25]];
+            break;
+        }
+        case SGRKeyNext:
+        case SGRKeyPrevious:
+            styleTriangle(p, -13.4, 13.4, 8.4);
+            styleTriangle(p, 0, 13.4, 8.4);
+            break;
+        case SGRKeyForwardEnd:
+        case SGRKeyBackEnd:
+            styleTriangle(p, -10, 14.8, 8.9);
+            [p appendPath:[UIBezierPath bezierPathWithRoundedRect:CGRectMake(6.6, -9, 3.4, 18) cornerRadius:1.1]];
+            break;
+        case SGRKeyDown:
+        case SGRKeyUp:
+            [p moveToPoint:CGPointMake(-8.7, -4.3)];
+            [p addLineToPoint:CGPointMake(0, 4.3)];
+            [p addLineToPoint:CGPointMake(8.7, -4.3)];
+            break;
+        case SGRKeyNone: break;
+    }
+    CGFloat scale = size / 24;
+    BOOL back = shape == SGRKeyPrevious || shape == SGRKeyBackEnd;
+    [p applyTransform:CGAffineTransformMakeScale(back ? -scale : scale, shape == SGRKeyUp ? -scale : scale)];
+    return p;
+}
+
 @interface SGRStyleKey : UIControl
-@property (nonatomic, copy) NSString *symbol, *selectedSymbol;
+@property (nonatomic) SGRKeyShape shape;
 @property (nonatomic, readonly) CALayer *glyphLayer;
 - (void)useSize:(CGFloat)points weight:(UIImageSymbolWeight)weight;
 - (void)showMenu:(NSString *)title ink:(UIColor *)ink;
 @end
 
 @implementation SGRStyleKey {
-    UIImageView *_glyph;
+    CAShapeLayer *_glyph;
     UILabel *_menu;
     CGFloat _points;
     UIImageSymbolWeight _weight;
@@ -31,24 +93,47 @@
     [self setNeedsLayout];
 }
 
-- (void)setSymbol:(NSString *)symbol {
-    if ([_symbol isEqualToString:symbol]) return;
-    _symbol = [symbol copy];
+- (void)setShape:(SGRKeyShape)shape {
+    if (_shape == shape) return;
+    _shape = shape;
     _needsSymbol = YES;
     [self setNeedsLayout];
+}
+
+- (void)colorGlyph {
+    if (!_glyph) return;
+    BOOL heart = _shape == SGRKeyHeart;
+    BOOL open = _shape == SGRKeyUp || _shape == SGRKeyDown || (heart && !self.selected);
+    CGColorRef ink = (heart && self.selected ? UIColor.systemPinkColor : self.tintColor).CGColor;
+    _glyph.fillColor = open ? NULL : ink;
+    _glyph.strokeColor = ink;
+}
+
+- (void)tintColorDidChange {
+    [super tintColorDidChange];
+    if (!_glyph) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self colorGlyph];
+    [CATransaction commit];
 }
 
 - (void)setSelected:(BOOL)selected {
     if (self.selected == selected) return;
     [super setSelected:selected];
     self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
-    _needsSymbol = YES;
-    [self setNeedsLayout];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self colorGlyph];
+    [CATransaction commit];
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
-    _glyph.alpha = _menu.alpha = highlighted ? .55 : 1;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _glyph.opacity = _menu.alpha = highlighted ? .55 : 1;
+    [CATransaction commit];
 }
 
 - (void)showMenu:(NSString *)title ink:(UIColor *)ink {
@@ -62,23 +147,30 @@
     [self addSubview:_menu];
 }
 
-- (CALayer *)glyphLayer { return _glyph.layer ?: _menu.layer; }
+- (CALayer *)glyphLayer { return _glyph ?: _menu.layer; }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (_needsSymbol && _symbol) {
+    if (!_shape) { _menu.frame = self.bounds; return; }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (_needsSymbol) {
         _needsSymbol = NO;
         if (!_glyph) {
-            _glyph = [UIImageView new];
-            _glyph.contentMode = UIViewContentModeCenter;
-            [self addSubview:_glyph];
+            _glyph = [CAShapeLayer layer];
+            _glyph.lineJoin = kCALineJoinRound;
+            _glyph.lineCap = kCALineCapRound;
+            [self.layer addSublayer:_glyph];
         }
-        BOOL liked = self.selected && _selectedSymbol.length;
-        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:_points weight:_weight];
-        _glyph.image = [UIImage systemImageNamed:liked ? _selectedSymbol : _symbol withConfiguration:config];
-        _glyph.tintColor = liked ? UIColor.systemPinkColor : nil;
+        _glyph.path = styleKeyPath(_shape, _points).CGPath;
+        CGFloat line = _shape == SGRKeyHeart ? (_weight == UIImageSymbolWeightRegular ? 2.1 : 2.5) :
+            (_shape == SGRKeyUp || _shape == SGRKeyDown) ? 3.4 : _shape == SGRKeyPause ? 0 : 1.75;
+        _glyph.lineWidth = line * _points / 24;
+        _glyph.bounds = CGRectMake(-_points, -_points, _points * 2, _points * 2);
+        [self colorGlyph];
     }
-    _glyph.frame = _menu.frame = self.bounds;
+    _glyph.position = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+    [CATransaction commit];
 }
 @end
 
@@ -190,14 +282,14 @@ static UILabel *styleText(CGFloat size, UIFontWeight weight, CGFloat alpha) {
     return label;
 }
 
-static SGRStyleKey *styleKey(NSString *symbol, NSString *label) {
+static SGRStyleKey *styleKey(SGRKeyShape shape, NSString *label) {
     SGRStyleKey *button = [SGRStyleKey new];
     button.tintColor = UIColor.whiteColor;
     button.accessibilityLabel = label;
     button.isAccessibilityElement = YES;
     button.accessibilityTraits = UIAccessibilityTraitButton;
     [button useSize:21 weight:UIImageSymbolWeightSemibold];
-    button.symbol = symbol;
+    button.shape = shape;
     return button;
 }
 
@@ -233,13 +325,12 @@ static NSString *styleTime(NSInteger seconds) {
     _elapsed.font = _total.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
     _total.textAlignment = NSTextAlignmentRight;
     _lastElapsed = _lastTotal = -1;
-    _previous = styleKey(@"backward.fill", SGL(@"settings.keyboard.previous", @"Previous track"));
-    _next = styleKey(@"forward.fill", SGL(@"settings.keyboard.next", @"Next track"));
-    _play = styleKey(@"pause.fill", SGL(@"settings.player.landscape.pause", @"Pause"));
-    _heart = styleKey(@"heart", SGL(@"player.heart.like", @"Add to Liked Songs"));
-    _heart.selectedSymbol = @"heart.fill";
-    _close = styleKey(@"chevron.down", SGL(@"immersive.back", @"Back to player"));
-    _styles = styleKey(nil, SGL(@"player.styles.title", @"Styles"));
+    _previous = styleKey(SGRKeyPrevious, SGL(@"settings.keyboard.previous", @"Previous track"));
+    _next = styleKey(SGRKeyNext, SGL(@"settings.keyboard.next", @"Next track"));
+    _play = styleKey(SGRKeyPause, SGL(@"settings.player.landscape.pause", @"Pause"));
+    _heart = styleKey(SGRKeyHeart, SGL(@"player.heart.like", @"Add to Liked Songs"));
+    _close = styleKey(SGRKeyDown, SGL(@"immersive.back", @"Back to player"));
+    _styles = styleKey(SGRKeyNone, SGL(@"player.styles.title", @"Styles"));
     for (SGRStyleKey *button in @[_close, _styles]) {
         button.layer.cornerRadius = 22;
         button.backgroundColor = [UIColor colorWithWhite:.06 alpha:.54];
@@ -299,7 +390,7 @@ static NSString *styleTime(NSInteger seconds) {
     _paused = paused;
     if (paused) [self stopProgress];
     _play.accessibilityLabel = paused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
-    _play.symbol = SGRTransportPlaySymbol(paused);
+    _play.shape = paused ? SGRKeyPlay : SGRKeyPause;
     [self updateMotion];
 }
 

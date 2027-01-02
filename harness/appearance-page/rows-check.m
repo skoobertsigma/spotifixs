@@ -212,12 +212,13 @@ static void checkSavedMark(void) {
 
 int main(void) {
     @autoreleasepool {
-        checkRecents(SGAccentRecentFrom, SGAccentRecentAdding, 0x1ED760);
-        checkRecents(SGRAccentRecentFrom, SGRAccentRecentAdding, 0x37F200);
-        expect([SGRAccentRecentFrom(@[@0x1ED760, @0x37F200, @0xFA2D48]) isEqual:@[@0xFA2D48]], @"redesign omits both preset greens");
-        expect([SGRAccentRecentAdding(@[], 0x1ED760, 0x37F200) isEqual:@[]], @"Spotify preset not saved");
-        expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
-        values = [@{SGRKeyAccent: @0x123456} mutableCopy];
+        checkRecents(SGAccentRecentFrom, SGAccentRecentAdding, SGSpotifyGreen);
+        checkRecents(SGRAccentRecentFrom, SGRAccentRecentAdding, SGRDefaultAccent);
+        expect([SGRAccentRecentFrom(@[@(SGSpotifyGreen), @(SGRDefaultAccent), @(SGAppleMusicRed)]) isEqual:@[@(SGAppleMusicRed)]],
+               @"redesign omits Spotify green and its own default");
+        expect([SGRAccentRecentAdding(@[], SGSpotifyGreen, SGRDefaultAccent) isEqual:@[]], @"Spotify preset not saved");
+        expect([SGAccentRecentAdding(@[], SGRDefaultAccent, SGSpotifyGreen) isEqual:@[@(SGRDefaultAccent)]], @"native history owns its colors");
+        values = [@{SGRKeyAccent: @0x123456, SGKeyAccentCustom: @0xAA4477} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
         NSDictionary *saved = values.copy;
         checkAlbumSamples(named([nativeSections[1] rows], @"Accent color preset"), 3);

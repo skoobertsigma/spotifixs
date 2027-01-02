@@ -114,6 +114,7 @@ typedef struct {
     config.imagePadding = 5;
     config.contentInsets = NSDirectionalEdgeInsetsMake(6, 11, 6, 11);
     _guide = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    _guide.isAccessibilityElement = YES;
     _guide.accessibilityLabel = guide.title;
     [_guide addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_guide];

@@ -1,5 +1,6 @@
 // Include the same factory, drawing and controls as the phone. The session
 // that talks to Spotify and owns the playback clock stays outside this test.
+#include <time.h>
 #define SGR_STYLE_SURFACES_ONLY 1
 #import "Settings/SGVisualGallery.inc"
 #import "Redesigned/Player/PlayerStyles.m"
@@ -463,12 +464,12 @@ static void checkSurface(UIWindow *window, NSInteger style, CGSize phone, UIEdge
     }
     view.heart.selected = YES;
     [view.heart layoutIfNeeded];
-    UIImageView *heart = (id)view.heart.glyphLayer.delegate;
-    HARNESS_CHECK(heart.image && [heart.tintColor isEqual:UIColor.systemPinkColor]);
+    CAShapeLayer *heart = (id)view.heart.glyphLayer;
+    HARNESS_CHECK(heart.path && CGColorEqualToColor(heart.fillColor, UIColor.systemPinkColor.CGColor));
     HARNESS_CHECK(view.heart.accessibilityTraits & UIAccessibilityTraitSelected);
     view.heart.selected = NO;
     [view.heart layoutIfNeeded];
-    HARNESS_CHECK(heart.image && [heart.tintColor isEqual:view.heart.tintColor]);
+    HARNESS_CHECK(!heart.fillColor && CGColorEqualToColor(heart.strokeColor, view.heart.tintColor.CGColor));
     HARNESS_CHECK(!(view.heart.accessibilityTraits & UIAccessibilityTraitSelected));
     checkSeek(view);
     if (style == SGRStyleHero || style == SGRStyleBedside || style == SGRStyleCinema || style == SGRStyleTime)
@@ -982,7 +983,9 @@ static void measureGallery(UIWindow *window) {
     UIScrollView *pages = [gallery valueForKey:@"pages"];
     HARNESS_CHECK(built == 2 && pages.bounds.size.width > 0);
     enum { samples = 144, passes = 4 };
-    double times[2][passes * samples];
+    // Wall time includes any period for which a shared runner preempts
+    // the main thread. Report that separately from work on this thread.
+    double times[2][passes * samples], cpu[2][passes * samples];
     size_t counts[2] = {0, 0};
     double create[SGRStyleEnd] = {0}, present[SGRStyleEnd] = {0};
     unsigned mounts[SGRStyleEnd] = {0};
@@ -993,11 +996,14 @@ static void measureGallery(UIWindow *window) {
         for (int i = 1; i <= samples; i++) @autoreleasepool {
             CGFloat fraction = (CGFloat)i / samples;
             NSInteger last = built;
+            uint64_t threadStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
             CFTimeInterval start = CACurrentMediaTime();
             pages.contentOffset = CGPointMake(travel * (pass % 2 ? 1 - fraction : fraction), 0);
             [gallery layoutIfNeeded];
             CFTimeInterval end = CACurrentMediaTime();
+            uint64_t threadTime = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - threadStart;
             int mounting = last != built;
+            cpu[mounting][counts[mounting]] = threadTime / 1e6;
             if (mounting) {
                 mounts[entering]++;
                 create[entering] += (madeAt - start) * 1000;
@@ -1012,8 +1018,11 @@ static void measureGallery(UIWindow *window) {
     for (int i = 0; i < 2; i++) {
         size_t n = counts[i];
         HARNESS_CHECK(n);
+        qsort(cpu[i], n, sizeof(double), compareSample);
+        printf("gallery CPU thread %s n=%zu median=%.3fms p95=%.3fms max=%.3fms\n", i ? "mount" : "scroll",
+            n, cpu[i][n / 2], cpu[i][(n - 1) * 95 / 100], cpu[i][n - 1]);
         qsort(times[i], n, sizeof(double), compareSample);
-        printf("gallery CPU %s n=%zu median=%.3fms p95=%.3fms max=%.3fms\n", i ? "mount" : "scroll",
+        printf("gallery CPU wall %s n=%zu median=%.3fms p95=%.3fms max=%.3fms\n", i ? "mount" : "scroll",
             n, times[i][n / 2], times[i][(n - 1) * 95 / 100], times[i][n - 1]);
     }
     for (NSInteger i = 0; i < SGRStyleCount(); i++) if (mounts[i])

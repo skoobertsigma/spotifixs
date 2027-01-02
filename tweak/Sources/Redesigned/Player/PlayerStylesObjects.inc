@@ -523,9 +523,9 @@ static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
     self.close.tintColor = SGRDeckGray(.35);
     for (SGRStyleKey *key in @[self.previous, self.next, self.play])
         [key useSize:17 weight:UIImageSymbolWeightBold];
-    self.previous.symbol = @"backward.end.fill";
-    self.next.symbol = @"forward.end.fill";
-    self.play.symbol = @"playpause.fill";
+    self.previous.shape = SGRKeyBackEnd;
+    self.next.shape = SGRKeyForwardEnd;
+    self.play.shape = SGRKeyPlayPause;
     [self.heart useSize:15 weight:UIImageSymbolWeightSemibold];
     self.heart.tintColor = [UIColor colorWithRed:.14 green:.36 blue:.64 alpha:1];
     [self.styles showMenu:SGL(@"menu.dropdown.title", @"Menu").uppercaseString ink:ink];
@@ -536,7 +536,7 @@ static const CGFloat SGRNeedleSweep = 19 * M_PI / 180;
 - (void)setPaused:(BOOL)paused {
     if (self.paused == paused) return;
     [super setPaused:paused];
-    self.play.symbol = @"playpause.fill";
+    self.play.shape = SGRKeyPlayPause;
     _status.image = [UIImage systemImageNamed:paused ? @"pause.fill" : @"play.fill"];
 }
 

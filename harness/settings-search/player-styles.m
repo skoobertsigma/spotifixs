@@ -86,7 +86,8 @@ static void checkRootHeader(void) {
             [head layoutIfNeeded];
             NSMutableArray *placed = [NSMutableArray array];
             for (UIControl *button in [buttons arrayByAddingObject:help]) {
-                HARNESS_CHECK(button.isAccessibilityElement && button.accessibilityLabel.length);
+                if (!button.isAccessibilityElement || !button.accessibilityLabel.length)
+                    HARNESS_FAIL(@"Missing accessible button %@ (%@)", button.class, button.accessibilityLabel);
                 HARNESS_CHECK(button.bounds.size.width >= 44 && button.bounds.size.height >= 44);
                 HARNESS_CHECK(CGRectContainsRect(CGRectInset(head.bounds, -.01, -.01), button.frame));
                 for (UIView *other in placed) HARNESS_CHECK(!CGRectIntersectsRect(button.frame, other.frame));

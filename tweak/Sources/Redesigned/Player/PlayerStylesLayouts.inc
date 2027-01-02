@@ -437,7 +437,7 @@
     self.lyric.font = [UIFont systemFontOfSize:33 weight:UIFontWeightBold];
     self.styles.hidden = YES;
     self.lyricsButton.hidden = YES;
-    self.close.symbol = @"chevron.up";
+    self.close.shape = SGRKeyUp;
     _stage = [UIView new];
     _stage.clipsToBounds = YES;
     [self insertSubview:_stage belowSubview:self.heart];
