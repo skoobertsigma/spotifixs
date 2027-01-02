@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Codici Spotify";
 "settings.search_tab.title" = "Cerca";
 
+"settings.shortcuts.add" = "Aggiungi scorciatoia";
+"settings.shortcuts.all_added" = "Hai aggiunto tutte le scorciatoie disponibili.";
+"settings.shortcuts.choose" = "Scegli una scorciatoia";
+"settings.shortcuts.columns" = "Colonne";
+"settings.shortcuts.earlier" = "Sposta prima";
+"settings.shortcuts.edit" = "Modifica scorciatoie";
+"settings.shortcuts.empty" = "Aggiungi una scorciatoia per iniziare.";
+"settings.shortcuts.find" = "Cerca scorciatoie";
+"settings.shortcuts.height" = "Altezza";
+"settings.shortcuts.hint" = "Tieni premuto per modificare le scorciatoie.";
+"settings.shortcuts.instructions" = "Trascina una scorciatoia per spostarla. Trascina un angolo per ridimensionarla.";
+"settings.shortcuts.later" = "Sposta dopo";
+"settings.shortcuts.narrower" = "Riduci larghezza";
+"settings.shortcuts.remove" = "Rimuovi scorciatoia";
+"settings.shortcuts.replace" = "Sostituisci scorciatoia";
+"settings.shortcuts.reset" = "Ripristina le scorciatoie predefinite";
+"settings.shortcuts.resize" = "Ridimensiona scorciatoia";
+"settings.shortcuts.shorter" = "Riduci altezza";
+"settings.shortcuts.size" = "Larghezza %ld, altezza %ld";
+"settings.shortcuts.taller" = "Aumenta altezza";
+"settings.shortcuts.wider" = "Aumenta larghezza";
+"settings.shortcuts.width" = "Larghezza";
+
 "settings.signing.action.copy_bundle_id" = "Copia ID bundle";
 "settings.signing.action.read_more" = "Scopri di più";
 "settings.signing.fix.alert.message" = "Firma di nuovo Spotify impostando come ID bundle\n\n%@\n\nIn Feather usa il campo Identifier. Lascia disattivata la protezione PPQ perché aggiunge una stringa casuale e causa di nuovo il problema.\n\nQuesta versione è installata come %@ ma firmata con l’ID app %@. iOS apre la scheda di riproduzione tramite l’ID app e cerca quindi un’app assente. Il resto della mod non è interessato.";

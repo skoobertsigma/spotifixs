@@ -13,7 +13,9 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 * Open Settings → Quick access → Player styles. Tap the preview or Layout to compare all seven styles. Turn on Open with Now Playing to use your choice automatically for songs.
 * Swipe through preview cards for App layout, backgrounds, visualizers, lyrics, player controls, covers, colors and Lock Screen options. A checkmark shows the saved choice. Tap a neighboring card to bring it forward, then tap the center card or Set to apply. Close to cancel.
 * For a quick pick, hold the value beside a setting with the stacked cards icon.
-* Tap Guide in Settings to find the controls for a task, from translating lyrics to reducing heat. Player, Lyrics, Appearance, DJ, AutoMix and Audio effects each have a shortcut below Search.
+* Hold a shortcut below Search or tap the sliders beside Guide. Add, replace or remove shortcuts, choose the number of columns, drag tiles to move them and drag a corner to change width and height. Tap Done to save or Cancel to discard your changes.
+* Shortcuts start in two columns. Clover takes the place of Audio effects on builds with Clover. Audio effects remains in the shortcut picker and under Audio & playback.
+* Tap Guide in Settings to find the controls for a task, from translating lyrics to reducing heat.
 * Search points to the switch or choice that unlocks a setting. Disabled controls also show what to turn on first.
 * Tap the player in Appearance to compare accent colors. Your current color stays in place until you apply a choice.
 * Slide your finger around Click Wheel to seek, then lift to play from that point. Tap the center for lyrics.

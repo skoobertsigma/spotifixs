@@ -8,68 +8,21 @@
 
 static const CGFloat kGap = 8;
 
+#import "RootShortcutLayout.inc"
+#import "RootShortcutTile.inc"
+#import "RootShortcutEditor.inc"
+
 typedef struct {
-    CGRect word, sentence, mark, guide;
-    CGFloat gridY, cellWidth, cellHeight, height;
-    NSUInteger columns;
+    CGRect word, sentence, mark, guide, edit;
+    CGFloat gridY, height;
 } SGRootHeaderFrames;
-
-// One accessible control per destination. The icon matches the canonical row.
-@interface SGRootShortcut : UIControl
-@property (nonatomic, readonly) SGModRow *row;
-@property (nonatomic, readonly) UILabel *label;
-- (instancetype)initWithRow:(SGModRow *)row;
-@end
-
-@implementation SGRootShortcut {
-    UIImageView *_icon;
-}
-
-- (instancetype)initWithRow:(SGModRow *)row {
-    if (!(self = [super initWithFrame:CGRectZero])) return nil;
-    _row = row;
-    _icon = [[UIImageView alloc] initWithImage:row.tileGlyph ? SGTileImageWithGlyph(row.tileGlyph, row.tint)
-                                                             : SGTileImageTinted(row.symbol, row.tint)];
-    _icon.contentMode = UIViewContentModeScaleAspectFit;
-    _label = [UILabel new];
-    _label.text = row.title;
-    _label.numberOfLines = 0;
-    [self addSubview:_icon];
-    [self addSubview:_label];
-    self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.cornerRadius = 15;
-    self.isAccessibilityElement = YES;
-    self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityLabel = row.title;
-    self.accessibilityIdentifier = row.searchIdentifier;
-    return self;
-}
-
-- (void)setHighlighted:(BOOL)highlighted {
-    [super setHighlighted:highlighted];
-    self.alpha = highlighted ? .62 : 1;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
-    if (SGAccessibilityTextSize()) {
-        BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        _icon.frame = CGRectMake(rtl ? width - 40 : 12, floor((height - 28) / 2), 28, 28);
-        _label.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-        _label.frame = CGRectMake(rtl ? 12 : 52, 0, MAX(1, width - 64), height);
-    } else {
-        _icon.frame = CGRectMake(floor((width - 26) / 2), 10, 26, 26);
-        _label.textAlignment = NSTextAlignmentCenter;
-        _label.frame = CGRectMake(5, 40, MAX(1, width - 10), height - 48);
-    }
-}
-@end
 
 @implementation SGRootHeader {
     UIImageView *_mark;
     NSArray<SGRootShortcut *> *_buttons;
-    UIButton *_guide;
+    UIButton *_guide, *_edit;
+    SGShortcutLayout *_shortcuts;
+    BOOL _redesigned;
     SGModRow *_guideRow;
     __weak UIViewController *_owner;
     NSString *_look;
@@ -85,7 +38,7 @@ typedef struct {
 }
 
 - (instancetype)initWithLook:(NSString *)look shortcuts:(NSArray<SGModRow *> *)rows
-                       guide:(SGModRow *)guide owner:(UIViewController *)owner {
+                     catalog:(NSArray<SGModRow *> *)catalog guide:(SGModRow *)guide owner:(UIViewController *)owner {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _look = [look copy];
     _owner = owner;
@@ -118,32 +71,85 @@ typedef struct {
     _guide.accessibilityLabel = guide.title;
     [_guide addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_guide];
-    NSMutableArray *buttons = [NSMutableArray arrayWithCapacity:rows.count];
-    for (SGModRow *row in rows) {
-        SGRootShortcut *button = [[SGRootShortcut alloc] initWithRow:row];
+    _edit = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_edit setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
+    _edit.isAccessibilityElement = YES;
+    _edit.accessibilityIdentifier = @"spotifix.shortcuts.edit";
+    _edit.accessibilityLabel = SGL(@"settings.shortcuts.edit", @"Edit shortcuts");
+    [_edit addTarget:self action:@selector(editShortcuts) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_edit];
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(holdShortcuts:)];
+    [self addGestureRecognizer:hold];
+    _shortcuts = [[SGShortcutLayout alloc] initWithDefaults:rows catalog:catalog
+        saved:[NSUserDefaults.standardUserDefaults objectForKey:SGKeyRootShortcuts]];
+    [self rebuildShortcuts];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applyColors) name:SGPageThemeDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(measureAgain) name:UIContentSizeCategoryDidChangeNotification object:nil];
+    return self;
+}
+
+- (void)rebuildShortcuts {
+    for (SGRootShortcut *button in _buttons) [button removeFromSuperview];
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (SGShortcutItem *item in _shortcuts.visibleItems) {
+        SGRootShortcut *button = [[SGRootShortcut alloc] initWithItem:item];
         [button addTarget:self action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
         [buttons addObject:button];
         [self addSubview:button];
     }
     _buttons = buttons.copy;
+    _redesigned = SGRedesignedUIStored();
+    _read = NO;
     [self applyColors];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applyColors) name:SGPageThemeDidChange object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
     [self refresh];
-    return self;
+    [self measureAgain];
 }
+
+- (void)holdShortcuts:(UILongPressGestureRecognizer *)hold {
+    if (hold.state != UIGestureRecognizerStateBegan) return;
+    CGPoint touch = [hold locationInView:self];
+    if (touch.y < _frames.gridY || !_buttons.count) return;
+    UIImpactFeedbackGenerator *generator = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [generator impactOccurred];
+    [self editShortcuts];
+}
+
+- (void)editShortcuts {
+    UIViewController *owner = _owner;
+    if (!owner || owner.presentedViewController) return;
+    __weak typeof(self) weakSelf = self;
+    SGShortcutEditor *editor = [[SGShortcutEditor alloc] initWithLayout:_shortcuts completion:^(SGShortcutLayout *updated) {
+        SGRootHeader *header = weakSelf;
+        if (!header) return;
+        header->_shortcuts = updated;
+        [header rebuildShortcuts];
+        [header->_owner.viewIfLoaded setNeedsLayout];
+    }];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    SGPresentDark(nav);
+    if (SGPageColors) {
+        nav.overrideUserInterfaceStyle = SGPageColors.style;
+        if (@available(iOS 17.0, macCatalyst 17.0, *))
+            nav.presentationController.traitOverrides.userInterfaceStyle = SGPageColors.style;
+    }
+    nav.view.tintColor = SGAccentText();
+    [owner presentViewController:nav animated:YES completion:nil];
+}
+
 
 - (void)open:(UIControl *)sender {
     UIViewController *owner = _owner;
     if (!owner || owner.presentedViewController) return;
-    SGModRow *row = sender == _guide ? _guideRow : ((SGRootShortcut *)sender).row;
-    if (row.page && (!row.visible || row.visible())) SGShowPage(owner, row.page());
+    SGModRow *row = sender == _guide ? _guideRow : ((SGRootShortcut *)sender).item.row;
+    if (shortcutAvailable(row)) SGShowPage(owner, row.page());
 }
 
 - (void)applyColors {
     _word.textColor = SGPagePrimary();
     _sentence.textColor = SGGrey();
-    _guide.tintColor = SGAccentText();
+    _edit.tintColor = _guide.tintColor = SGAccentText();
     for (SGRootShortcut *button in _buttons) {
         button.backgroundColor = SGCardBackground();
         button.label.textColor = SGPagePrimary();
@@ -177,6 +183,10 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
 }
 
 - (void)refresh {
+    if (_redesigned != SGRedesignedUIStored()) {
+        [self rebuildShortcuts];
+        return;
+    }
     BOOL djOn = SGMixDJOn(), autoMixOn = SGFlag(SGKeyAutoMix, NO);
     if (_read && djOn == _djOn && autoMixOn == _autoMixOn) return;
     UIImage *image = SGBrandStatusMark(djOn, autoMixOn);
@@ -189,13 +199,13 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _djOn = djOn;
     _autoMixOn = autoMixOn;
     for (SGRootShortcut *button in _buttons) {
-        NSString *identifier = button.row.searchIdentifier;
+        NSString *identifier = button.item.row.searchIdentifier;
         BOOL dj = [identifier isEqualToString:@"page.dj"];
         if (!dj && ![identifier isEqualToString:@"page.automix"]) continue;
         BOOL on = dj ? djOn : autoMixOn;
         button.accessibilityValue = on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
         button.layer.borderWidth = on ? 1.5 : 0;
-        button.layer.borderColor = button.row.tint.CGColor;
+        button.layer.borderColor = button.item.row.tint.CGColor;
     }
     if (_look) {
         _word.accessibilityValue = statusSentence(djOn, autoMixOn);
@@ -253,9 +263,10 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     CGSize guide = [_guide sizeThatFits:CGSizeMake(full, CGFLOAT_MAX)];
     guide.width = MIN(full, MAX(44, ceil(guide.width)));
     guide.height = MAX(44, ceil(guide.height));
-    BOOL separate = large || full < guide.width + 174;
+    CGFloat controlsWidth = guide.width + 44;
+    BOOL separate = large || full < controlsWidth + 162;
     CGFloat mark = MIN(34, full * .16);
-    CGFloat titleW = MAX(1, full - mark - 9 - (separate ? 0 : guide.width + 6));
+    CGFloat titleW = MAX(1, full - mark - 9 - (separate ? 0 : controlsWidth + 6));
     CGFloat textX = rtl ? width - side - mark - 9 - titleW : side + mark + 9;
     CGFloat lineW = separate ? full : titleW;
     CGFloat lineH = _look ? ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height) : [self tallestSentenceAt:lineW];
@@ -268,22 +279,14 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     f.mark = CGRectMake(rtl ? width - side - mark : side, 5 + floor(((separate ? first : height) - mark) / 2), mark, mark);
     f.word = CGRectMake(textX, y, titleW, first);
     f.sentence = CGRectMake(separate ? side : textX, y + first + 2, lineW, lineH);
-    f.guide = separate ? CGRectMake(side, 11 + height, full, guide.height)
-                       : CGRectMake(rtl ? side : width - side - guide.width, 5 + floor((height - guide.height) / 2), guide.width, guide.height);
-    f.gridY = (separate ? CGRectGetMaxY(f.guide) : 5 + height) + 10;
-    UIFont *font = SGSectionHeaderFont();
-    f.columns = large ? 1 : full >= 320 && font.pointSize <= 17 ? 3 : 2;
-    f.cellWidth = (full - (f.columns - 1) * kGap) / f.columns;
-    CGFloat textHeight = 0;
-    for (SGRootShortcut *button in _buttons) {
-        button.label.font = font;
-        CGFloat available = MAX(1, f.cellWidth - (large ? 64 : 10));
-        textHeight = MAX(textHeight, ceil([button.label sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)].height));
-        [button setNeedsLayout];
-    }
-    f.cellHeight = large ? MAX(48, textHeight + 20) : textHeight + 48;
-    NSUInteger lines = (_buttons.count + f.columns - 1) / f.columns;
-    f.height = f.gridY + lines * (f.cellHeight + kGap) - kGap;
+    CGFloat controlsY = separate ? 11 + height : 5 + floor((height - guide.height) / 2);
+    f.edit = CGRectMake(rtl ? side : width - side - 44, controlsY + (guide.height - 44) / 2, 44, 44);
+    CGFloat guideW = separate ? full - 44 : guide.width;
+    f.guide = CGRectMake(rtl ? side + 44 : width - side - 44 - guideW, controlsY, guideW, guide.height);
+    CGFloat base = separate ? CGRectGetMaxY(f.guide) : 5 + height;
+    f.gridY = base + 12;
+    SGShortcutMetrics grid = placeShortcuts(_buttons, _shortcuts.columns, full, CGPointMake(side, f.gridY), rtl);
+    f.height = _buttons.count ? f.gridY + grid.height : base;
     return f;
 }
 
@@ -320,19 +323,12 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _sentence.frame = _frames.sentence;
     _mark.frame = _frames.mark;
     _guide.frame = _frames.guide;
-    NSUInteger i = 0;
+    _edit.frame = _frames.edit;
     for (SGRootShortcut *button in _buttons) {
-        NSUInteger col = i % _frames.columns;
-        if (_fitRTL) col = _frames.columns - 1 - col;
-        button.frame = CGRectMake(_fitSide + col * (_frames.cellWidth + kGap),
-            _frames.gridY + (i / _frames.columns) * (_frames.cellHeight + kGap), _frames.cellWidth, _frames.cellHeight);
-        i++;
+        if (!CGRectEqualToRect(button.frame, button.placement)) button.frame = button.placement;
+        if (button.semanticContentAttribute != self.semanticContentAttribute)
+            button.semanticContentAttribute = self.semanticContentAttribute;
     }
-}
-
-- (void)traitCollectionDidChange:(UITraitCollection *)previous {
-    [super traitCollectionDidChange:previous];
-    if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) [self measureAgain];
 }
 
 @end

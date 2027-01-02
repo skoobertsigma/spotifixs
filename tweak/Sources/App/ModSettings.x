@@ -253,7 +253,7 @@ static SGModRow *guidedPage(NSString *goal, SGModRow *destination) {
 static UIViewController *modSettingsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     NSMutableArray<NSArray *> *looked = [NSMutableArray array];
-    // Both mixers also appear as one-tap shortcuts in the header.
+    // Both mixers start in the shortcut grid.
     SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
                            namedFor(@"dj"),
                            SGL(@"settings.search.mixdj.keywords", @"echo dj mix disco voice host talk next song vibe"));
@@ -560,6 +560,7 @@ static UIViewController *modSettingsPage(void) {
     // preferences. The guide and the directory open the same controllers.
     SGModRow *translate = pageRow(SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"),
         @"character.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsTranslationSettingsPage(); });
+    SGSearchIdentified(translate, namedFor(@"lyrics.translation"));
     SGModRow *reduce = SGWithTile(SGSwitchRow(SGL(@"settings.guide.power", @"Reduce heat and battery use"),
         power.subtitle, power.key), power.symbol, power.tint);
     reduce.changed = power.changed;
@@ -581,8 +582,22 @@ static UIViewController *modSettingsPage(void) {
         child.tiles = YES;
         return child;
     });
-    SGRootHeader *header = [[SGRootHeader alloc] initWithLook:look
-        shortcuts:@[player, lyrics, appearance, dj, autoMix, audioEffects] guide:guide owner:page];
+    // Only named pages can be pinned. Reuse the rows so destinations stay lazy
+    // and their visibility follows the selected look even after a change.
+    NSMutableArray<SGModRow *> *catalog = [NSMutableArray arrayWithObjects:styles, translate, nil];
+    for (SGModSection *section in sections) {
+        if (!section.category) continue;
+        for (SGModRow *row in section.rows) {
+            if (row.page && row.searchIdentifier.length && !row.searchShortcut) [catalog addObject:row];
+        }
+    }
+#if SG_CLOVER
+    SGModRow *lastShortcut = clover;
+#else
+    SGModRow *lastShortcut = audioEffects;
+#endif
+    NSArray<SGModRow *> *defaults = @[player, lyrics, appearance, dj, autoMix, lastShortcut];
+    SGRootHeader *header = [[SGRootHeader alloc] initWithLook:look shortcuts:defaults catalog:catalog guide:guide owner:page];
     page.banner = header;
     __weak SGRootHeader *weakHeader = header;
     page.ticked = ^{ [weakHeader refresh]; };

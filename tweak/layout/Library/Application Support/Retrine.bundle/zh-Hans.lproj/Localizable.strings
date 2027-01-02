@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Spotify Codes";
 "settings.search_tab.title" = "搜索";
 
+"settings.shortcuts.add" = "添加快捷方式";
+"settings.shortcuts.all_added" = "已添加所有可用的快捷方式。";
+"settings.shortcuts.choose" = "选择快捷方式";
+"settings.shortcuts.columns" = "列数";
+"settings.shortcuts.earlier" = "前移";
+"settings.shortcuts.edit" = "编辑快捷方式";
+"settings.shortcuts.empty" = "添加一个快捷方式即可开始。";
+"settings.shortcuts.find" = "搜索快捷方式";
+"settings.shortcuts.height" = "高度";
+"settings.shortcuts.hint" = "长按即可编辑快捷方式。";
+"settings.shortcuts.instructions" = "拖动快捷方式可移动位置。拖动边角可调整大小。";
+"settings.shortcuts.later" = "后移";
+"settings.shortcuts.narrower" = "减小宽度";
+"settings.shortcuts.remove" = "移除快捷方式";
+"settings.shortcuts.replace" = "替换快捷方式";
+"settings.shortcuts.reset" = "恢复默认快捷方式";
+"settings.shortcuts.resize" = "调整快捷方式大小";
+"settings.shortcuts.shorter" = "减小高度";
+"settings.shortcuts.size" = "宽 %ld 格，高 %ld 格";
+"settings.shortcuts.taller" = "增加高度";
+"settings.shortcuts.wider" = "增加宽度";
+"settings.shortcuts.width" = "宽度";
+
 "settings.signing.action.copy_bundle_id" = "复制 Bundle ID";
 "settings.signing.action.read_more" = "了解更多";
 "settings.signing.fix.alert.message" = "请重新为 Spotify 签名，并将 bundle id 设置为\n\n%@\n\n在 Feather 中，这就是 Identifier 字段；请关闭 PPQ 保护，它会附加随机字符串，导致此问题再次出现。\n\n原因：此版本的安装标识为 %@，但签名使用的 App ID 是 %@。iOS 会依据 App ID 打开“正在播放”卡片，因此它请求的是一个不存在的 App。插件的其他功能不受影响。";

@@ -6,6 +6,8 @@ SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=${HARNESS_BUILD_DIR:-"$HERE/build"}
 APP="$OUT/SettingsSearch.app"
 mkdir -p "$APP/Contents/MacOS" "$OUT/tmp"
+xcrun clang -std=c11 -O2 -Wall -Wextra -Werror "$HERE/shortcut-grid.c" -o "$OUT/shortcut-grid"
+"$OUT/shortcut-grid"
 # The index writes the recents under the app's own defaults domain; a throwaway home keeps the real one untouched.
 export CFFIXED_USER_HOME="$OUT/tmp"
 export TMPDIR="$OUT/tmp"

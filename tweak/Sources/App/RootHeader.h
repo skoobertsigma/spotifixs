@@ -6,6 +6,6 @@
 // Shortcuts share the directory's page factories and never build a page until tapped.
 @interface SGRootHeader : UIView
 - (instancetype)initWithLook:(NSString *)look shortcuts:(NSArray<SGModRow *> *)rows
-                       guide:(SGModRow *)guide owner:(UIViewController *)owner;
+                     catalog:(NSArray<SGModRow *> *)catalog guide:(SGModRow *)guide owner:(UIViewController *)owner;
 - (void)refresh;
 @end

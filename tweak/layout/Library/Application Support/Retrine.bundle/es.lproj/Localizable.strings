@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Códigos de Spotify";
 "settings.search_tab.title" = "Buscar";
 
+"settings.shortcuts.add" = "Añadir acceso directo";
+"settings.shortcuts.all_added" = "Ya has añadido todos los accesos directos disponibles.";
+"settings.shortcuts.choose" = "Elegir un acceso directo";
+"settings.shortcuts.columns" = "Columnas";
+"settings.shortcuts.earlier" = "Mover hacia el inicio";
+"settings.shortcuts.edit" = "Editar accesos directos";
+"settings.shortcuts.empty" = "Añade un acceso directo para empezar.";
+"settings.shortcuts.find" = "Buscar accesos directos";
+"settings.shortcuts.height" = "Alto";
+"settings.shortcuts.hint" = "Mantén pulsado para editar los accesos directos.";
+"settings.shortcuts.instructions" = "Arrastra un acceso directo para moverlo. Arrastra una esquina para cambiar su tamaño.";
+"settings.shortcuts.later" = "Mover hacia el final";
+"settings.shortcuts.narrower" = "Reducir ancho";
+"settings.shortcuts.remove" = "Quitar acceso directo";
+"settings.shortcuts.replace" = "Sustituir acceso directo";
+"settings.shortcuts.reset" = "Restaurar accesos directos predeterminados";
+"settings.shortcuts.resize" = "Cambiar tamaño del acceso directo";
+"settings.shortcuts.shorter" = "Reducir alto";
+"settings.shortcuts.size" = "%ld de ancho por %ld de alto";
+"settings.shortcuts.taller" = "Aumentar alto";
+"settings.shortcuts.wider" = "Aumentar ancho";
+"settings.shortcuts.width" = "Ancho";
+
 "settings.signing.action.copy_bundle_id" = "Copiar ID del paquete";
 "settings.signing.action.read_more" = "Leer más";
 "settings.signing.fix.alert.message" = "Firma Spotify de nuevo con el ID del paquete establecido en\n\n%@\n\nEn Feather es el campo Identifier; deja desactivada la protección PPQ, ya que añade una cadena aleatoria y vuelve a romperlo.\n\nPor qué: esta compilación está instalada como %@ pero firmada bajo el App ID %@. iOS abre la tarjeta en reproducción mediante el App ID, así que pide una app que no está ahí. Nada más del mod se ve afectado.";

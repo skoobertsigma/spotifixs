@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Коды Spotify";
 "settings.search_tab.title" = "Поиск";
 
+"settings.shortcuts.add" = "Добавить ярлык";
+"settings.shortcuts.all_added" = "Все доступные ярлыки уже добавлены.";
+"settings.shortcuts.choose" = "Выбрать ярлык";
+"settings.shortcuts.columns" = "Столбцы";
+"settings.shortcuts.earlier" = "Переместить ближе к началу";
+"settings.shortcuts.edit" = "Изменить ярлыки";
+"settings.shortcuts.empty" = "Для начала добавьте ярлык.";
+"settings.shortcuts.find" = "Найти ярлыки";
+"settings.shortcuts.height" = "Высота";
+"settings.shortcuts.hint" = "Нажмите и удерживайте, чтобы изменить ярлыки.";
+"settings.shortcuts.instructions" = "Перетащите ярлык, чтобы переместить его. Потяните за угол, чтобы изменить размер.";
+"settings.shortcuts.later" = "Переместить ближе к концу";
+"settings.shortcuts.narrower" = "Уменьшить ширину";
+"settings.shortcuts.remove" = "Убрать ярлык";
+"settings.shortcuts.replace" = "Заменить ярлык";
+"settings.shortcuts.reset" = "Восстановить ярлыки по умолчанию";
+"settings.shortcuts.resize" = "Изменить размер ярлыка";
+"settings.shortcuts.shorter" = "Уменьшить высоту";
+"settings.shortcuts.size" = "Ширина %ld, высота %ld";
+"settings.shortcuts.taller" = "Увеличить высоту";
+"settings.shortcuts.wider" = "Увеличить ширину";
+"settings.shortcuts.width" = "Ширина";
+
 "settings.signing.action.copy_bundle_id" = "Скопировать Bundle ID";
 "settings.signing.action.read_more" = "Подробнее";
 "settings.signing.fix.alert.message" = "Переподпишите Spotify, указав Bundle ID\n\n%@\n\nВ Feather это поле Identifier; отключите защиту PPQ — она добавляет случайную строку и снова ломает это.\n\nПочему: сборка установлена как %@, но подписана с App ID %@. iOS открывает карточку «Сейчас играет» по App ID, поэтому ищет отсутствующее приложение. На остальные функции мода это не влияет.";

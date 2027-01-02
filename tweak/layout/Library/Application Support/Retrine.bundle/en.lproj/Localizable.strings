@@ -4951,6 +4951,29 @@
 "settings.search_tab.spotify_codes.title" = "Spotify Codes";
 "settings.search_tab.title" = "Search";
 
+"settings.shortcuts.add" = "Add shortcut";
+"settings.shortcuts.all_added" = "All available shortcuts are here.";
+"settings.shortcuts.choose" = "Choose a shortcut";
+"settings.shortcuts.columns" = "Columns";
+"settings.shortcuts.earlier" = "Move earlier";
+"settings.shortcuts.edit" = "Edit shortcuts";
+"settings.shortcuts.empty" = "Add a shortcut to get started.";
+"settings.shortcuts.find" = "Find shortcuts";
+"settings.shortcuts.height" = "Height";
+"settings.shortcuts.hint" = "Touch and hold to edit shortcuts.";
+"settings.shortcuts.instructions" = "Drag a shortcut to move it. Drag its corner to resize it.";
+"settings.shortcuts.later" = "Move later";
+"settings.shortcuts.narrower" = "Make narrower";
+"settings.shortcuts.remove" = "Remove shortcut";
+"settings.shortcuts.replace" = "Replace shortcut";
+"settings.shortcuts.reset" = "Restore default shortcuts";
+"settings.shortcuts.resize" = "Resize shortcut";
+"settings.shortcuts.shorter" = "Make shorter";
+"settings.shortcuts.size" = "%ld wide by %ld tall";
+"settings.shortcuts.taller" = "Make taller";
+"settings.shortcuts.wider" = "Make wider";
+"settings.shortcuts.width" = "Width";
+
 "settings.signing.action.copy_bundle_id" = "Copy the bundle id";
 "settings.signing.action.read_more" = "Read more";
 "settings.signing.fix.alert.message" = "Sign Spotify again with the bundle id set to\n\n%@\n\nIn Feather that is the Identifier field; leave PPQ protection off, it appends a random string and breaks this again.\n\nWhy: this build is installed as %@ but signed under the App ID %@. iOS opens the now playing card by the App ID, so it asks for an app that is not there. Nothing else in the mod is affected.";

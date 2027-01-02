@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Spotify Codes";
 "settings.search_tab.title" = "Tìm kiếm";
 
+"settings.shortcuts.add" = "Thêm lối tắt";
+"settings.shortcuts.all_added" = "Bạn đã thêm tất cả lối tắt có sẵn.";
+"settings.shortcuts.choose" = "Chọn lối tắt";
+"settings.shortcuts.columns" = "Số cột";
+"settings.shortcuts.earlier" = "Chuyển lên trước";
+"settings.shortcuts.edit" = "Sửa lối tắt";
+"settings.shortcuts.empty" = "Thêm lối tắt để bắt đầu.";
+"settings.shortcuts.find" = "Tìm lối tắt";
+"settings.shortcuts.height" = "Chiều cao";
+"settings.shortcuts.hint" = "Nhấn giữ để sửa các lối tắt.";
+"settings.shortcuts.instructions" = "Kéo lối tắt để di chuyển. Kéo góc của lối tắt để đổi kích thước.";
+"settings.shortcuts.later" = "Chuyển ra sau";
+"settings.shortcuts.narrower" = "Giảm chiều rộng";
+"settings.shortcuts.remove" = "Gỡ lối tắt";
+"settings.shortcuts.replace" = "Thay thế lối tắt";
+"settings.shortcuts.reset" = "Khôi phục lối tắt mặc định";
+"settings.shortcuts.resize" = "Đổi kích thước lối tắt";
+"settings.shortcuts.shorter" = "Giảm chiều cao";
+"settings.shortcuts.size" = "Rộng %ld, cao %ld";
+"settings.shortcuts.taller" = "Tăng chiều cao";
+"settings.shortcuts.wider" = "Tăng chiều rộng";
+"settings.shortcuts.width" = "Chiều rộng";
+
 "settings.signing.action.copy_bundle_id" = "Sao chép bundle id";
 "settings.signing.action.read_more" = "Đọc thêm";
 "settings.signing.fix.alert.message" = "Hãy ký lại Spotify với bundle id được đặt thành\n\n%@\n\nTrong Feather, đó là trường Identifier; hãy tắt bảo vệ PPQ vì nó thêm chuỗi ngẫu nhiên và lại làm lỗi tính năng này.\n\nLý do: bản dựng này được cài đặt dưới dạng %@ nhưng lại ký theo App ID %@. iOS mở thẻ đang phát bằng App ID, nên hệ thống sẽ tìm một ứng dụng không tồn tại. Không có phần nào khác trong mod bị ảnh hưởng.";

@@ -4953,6 +4953,29 @@
 "settings.search_tab.spotify_codes.title" = "Spotify Codes";
 "settings.search_tab.title" = "Rechercher";
 
+"settings.shortcuts.add" = "Ajouter un raccourci";
+"settings.shortcuts.all_added" = "Tous les raccourcis disponibles ont été ajoutés.";
+"settings.shortcuts.choose" = "Choisir un raccourci";
+"settings.shortcuts.columns" = "Colonnes";
+"settings.shortcuts.earlier" = "Déplacer vers le début";
+"settings.shortcuts.edit" = "Modifier les raccourcis";
+"settings.shortcuts.empty" = "Ajoutez un raccourci pour commencer.";
+"settings.shortcuts.find" = "Rechercher des raccourcis";
+"settings.shortcuts.height" = "Hauteur";
+"settings.shortcuts.hint" = "Appuyez longuement pour modifier les raccourcis.";
+"settings.shortcuts.instructions" = "Faites glisser un raccourci pour le déplacer. Faites glisser un coin pour le redimensionner.";
+"settings.shortcuts.later" = "Déplacer vers la fin";
+"settings.shortcuts.narrower" = "Réduire la largeur";
+"settings.shortcuts.remove" = "Retirer le raccourci";
+"settings.shortcuts.replace" = "Remplacer le raccourci";
+"settings.shortcuts.reset" = "Rétablir les raccourcis par défaut";
+"settings.shortcuts.resize" = "Redimensionner le raccourci";
+"settings.shortcuts.shorter" = "Réduire la hauteur";
+"settings.shortcuts.size" = "%ld en largeur sur %ld en hauteur";
+"settings.shortcuts.taller" = "Augmenter la hauteur";
+"settings.shortcuts.wider" = "Augmenter la largeur";
+"settings.shortcuts.width" = "Largeur";
+
 "settings.signing.action.copy_bundle_id" = "Copier l'identifiant du paquet";
 "settings.signing.action.read_more" = "En savoir plus";
 "settings.signing.fix.alert.message" = "Signez Spotify à nouveau avec l'identifiant du paquet\n\n%@\n\nDans la plume qui est le champ Identificateur; laissez la protection PPQ hors, il ajoute une chaîne aléatoire et casse à nouveau cela.\n\nPourquoi : cette compilation est installée sous le numéro %@ mais signée sous l'App ID %@. iOS ouvre la carte maintenant en cours de lecture par l'AppID, donc il demande une application qui n'est pas là. Rien d'autre dans le mod n'est affecté.";
